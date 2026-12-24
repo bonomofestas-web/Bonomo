@@ -11,7 +11,8 @@ export const LIMIT_NAMES: Record<string, string> = {
   conversations: 'conversas do mês', call_numbers: 'números para ligação', workspaces: 'espaços de trabalho',
 };
 
-export const limitReached = (s: LimitState | null, key: string) => Boolean(s?.[key] && s[key].used >= s[key].limit);
+/** Limite 0 = o plano não contempla o recurso: isso não é limite estourado (não avisa nem bloqueia como tal). */
+export const limitReached = (s: LimitState | null, key: string) => Boolean(s?.[key] && s[key].limit > 0 && s[key].used >= s[key].limit);
 
 let cache: LimitState | null = null;
 const load = async (): Promise<LimitState | null> => {

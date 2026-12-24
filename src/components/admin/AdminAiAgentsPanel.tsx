@@ -58,8 +58,10 @@ const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR'
 type OpenLead = (leadId: string, where: 'chat' | 'card') => void;
 
 export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpenLead }) => {
-  const { funnels, venues, activeVenueId, entitlements, currentUser } = useAdminState();
-  const canCreateCustom = entitlements.plan_code === 'fundador';
+  const { funnels, venues, activeVenueId, currentUser } = useAdminState();
+  // Ninguém cria avatar sozinho (nem Fundador): o pedido vai para a equipe do F5 (AvatarRequests).
+  const canCreateCustom = false;
+  const canAskAvatar = currentUser?.role === 'master' || Boolean(currentUser?.isDev);
   const [agents, setAgents] = useState<AiAgent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -115,13 +117,13 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
           <div>
             <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Avatares de IA</h2>
             <p style={{ ...muted, margin: '2px 0 0' }}>
-              {agents.length === 0 ? 'Atendentes de IA: cada um pertence a uma unidade e cuida de um funil.' : `${agents.length} avatar(s) · ${totalActive} em operação. Cada avatar pertence a uma unidade e cuida de um funil.`}
+              {agents.length === 0 ? 'Atendentes de IA: cada um pertence a um negócio e cuida de um funil.' : `${agents.length} avatar(s) · ${totalActive} em operação. Cada avatar pertence a um negócio e cuida de um funil.`}
             </p>
           </div>
         </div>
-        {canCreateCustom
-          ? <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => setCreating(true)}>
-              <Plus size={14} /> Novo Avatar de IA
+        {canAskAvatar
+          ? <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => window.dispatchEvent(new Event('f5:new-avatar'))}>
+              <Plus size={14} /> Novo avatar de IA
             </button>
           : null}
       </div>

@@ -1,6 +1,7 @@
 // Avatares entregues pela equipe do F5: o que está sendo preparado, pedido de avatar personalizado e pedidos de configuração da conta.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Clock, Loader2, MessageCircle, Plus, Rocket, Send, X } from 'lucide-react';
+import { Clock, Loader2, MessageCircle, Rocket, Send, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { askUpgrade } from '../../../utils/upgrade';
 import { toast } from 'sonner';
 import { AVATAR_STATUS, REQUEST_KIND, REQUEST_STATUS, avatarService, type AvatarOverview, type MyRequest } from '../../../services/avatarService';
 import { ImageUploadField } from '../ImageUploadField';
@@ -57,6 +58,7 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
   const [ov, setOv] = useState<AvatarOverview | null>(null);
   const [reqs, setReqs] = useState<MyRequest[]>([]);
   const [form, setForm] = useState<null | 'avatar' | 'account'>(null);
+  const [chooser, setChooser] = useState(false);
   const [name, setName] = useState('');
   const [photo, setPhoto] = useState('');
   const [text, setText] = useState('');
@@ -72,6 +74,7 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
   // enquanto algum avatar espera o onboarding, confere de tempos em tempos se ele já avisou que está pronto
   const waiting = Boolean(ov?.items.some(i => i.status === 'configurado' && !i.released_at));
   useEffect(() => { if (!waiting) return; const t = window.setInterval(() => void load(), 15000); return () => window.clearInterval(t); }, [waiting, load]);
+  useEffect(() => { const h = () => setChooser(true); window.addEventListener('f5:new-avatar', h); return () => window.removeEventListener('f5:new-avatar', h); }, []);
   if (!ov) return null;
 
   const left = ov.custom_limit == null ? null : Math.max(0, ov.custom_limit - ov.custom_used);
@@ -89,23 +92,37 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
     } catch (e: any) { toast.error(e.message || 'Não foi possível enviar.'); } finally { setBusy(false); }
   };
 
-  if (preparing.length === 0 && activating.length === 0 && reqs.length === 0 && !canManage) return null;
+  if (preparing.length === 0 && activating.length === 0 && reqs.length === 0 && !chooser && !form) return null;
   return (
-    <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>Avatares preparados pela equipe do F5</div>
-          <div style={muted}>A nossa equipe configura cada avatar na sua conta. Quando ficar configurado, você liga e desliga quando quiser.</div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {chooser && (
+        <div role="dialog" aria-modal="true" onClick={() => setChooser(false)} style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.45)', display: 'grid', placeItems: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ ...card, maxWidth: 560, width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center' }}>
+              <b style={{ flex: 1, color: 'var(--adm-text-title)', fontSize: '1rem' }}>Novo avatar de IA</b>
+              <button type="button" aria-label="Fechar" style={btn} onClick={() => setChooser(false)}><X size={14} /></button>
+            </div>
+            <div style={muted}>Avatares são como colaboradores com mente própria, que atuam dentro do F5. A nossa equipe monta e conecta cada um na sua conta.</div>
+            <button type="button" style={{ ...btn, height: 'auto', padding: 14, justifyContent: 'flex-start', textAlign: 'left', gap: 12 }}
+              onClick={() => { setChooser(false); if (canRequestAvatar) setForm('avatar'); else askUpgrade('custom_avatars'); }}>
+              <Sparkles size={20} />
+              <span><b style={{ display: 'block', fontSize: '0.86rem' }}>Avatar personalizado {left != null && canRequestAvatar ? `(restam ${left})` : ''}</b>
+                <span style={muted}>{canRequestAvatar ? 'Descreva o que você quer que ele faça. Nossa equipe monta para você.' : 'Não liberado no seu plano. Toque para ver como liberar.'}</span></span>
+            </button>
+            <button type="button" style={{ ...btn, height: 'auto', padding: 14, justifyContent: 'flex-start', textAlign: 'left', gap: 12 }}
+              onClick={() => { setChooser(false); window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'marketplace' } })); }}>
+              <ShoppingBag size={20} />
+              <span><b style={{ display: 'block', fontSize: '0.86rem' }}>Avatar do catálogo F5</b><span style={muted}>Escolha um avatar pronto e peça a implementação na sua conta.</span></span>
+            </button>
+          </div>
         </div>
-        {canManage && canRequestAvatar && <button type="button" style={btn} onClick={() => setForm('avatar')}><Plus size={14} /> Pedir avatar personalizado {left != null ? `(restam ${left})` : ''}</button>}
-        {canManage && <button type="button" style={btn} onClick={() => setForm('account')}><Send size={14} /> Pedir configuração da conta</button>}
-      </div>
+      )}
 
       {preparing.map(a => (
         <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', border: '1px solid var(--adm-border)', borderRadius: 10 }}>
           {a.photo_url ? <img src={a.photo_url} alt={a.name} style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }} /> : <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--adm-border)' }} />}
           <div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: '0.82rem', color: 'var(--adm-text-title)' }}>{a.name}</b><div style={muted}>{a.is_custom ? 'Personalizado' : (a.role_title || 'Avatar padrão')}</div></div>
-          <span style={{ ...muted, display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700 }}><Clock size={12} /> Estamos preparando o seu avatar{dueText(a.due_at) ? `, previsão até ${dueText(a.due_at)}` : ''} ({AVATAR_STATUS[a.status]})</span>
+          <span style={{ ...muted, display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700 }}><Clock size={12} /> Solicitado: estamos preparando o seu avatar{dueText(a.due_at) ? `, previsão até ${dueText(a.due_at)}` : ''} ({AVATAR_STATUS[a.status]})</span>
         </div>
       ))}
 
@@ -144,12 +161,12 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
 
       {form && (
         <div style={{ border: '1px solid var(--adm-border)', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ fontWeight: 800, fontSize: '0.82rem', color: 'var(--adm-text-title)' }}>{form === 'avatar' ? 'Novo avatar personalizado' : 'Pedido de configuração da conta'}</div>
+          <div style={{ fontWeight: 800, fontSize: '0.82rem', color: 'var(--adm-text-title)' }}>{form === 'avatar' ? 'Avatar personalizado: descreva o que ele deve fazer' : 'Pedido de configuração da conta'}</div>
           <input style={input} value={name} maxLength={form === 'avatar' ? 80 : 160} onChange={e => setName(e.target.value)} placeholder={form === 'avatar' ? 'Nome do avatar' : 'O que você precisa? (ex.: conectar um novo número)'} />
           {form === 'avatar' && <ImageUploadField label="Foto do avatar" value={photo} folder="avatars" shape="circle" aspectRatio="1:1" previewHeight="84px" onChange={setPhoto} onUploadingChange={setUploading} />}
           <div>
             <textarea style={{ ...input, minHeight: 110, resize: 'vertical' }} value={text} maxLength={form === 'avatar' ? 1000 : 2000} onChange={e => setText(e.target.value)}
-              placeholder={form === 'avatar' ? 'Resuma o que o avatar deve fazer (até 1000 caracteres)' : 'Explique com detalhes para a nossa equipe'} />
+              placeholder={form === 'avatar' ? 'Descreva com clareza o que o avatar deve fazer (obrigatório, até 1000 caracteres)' : 'Explique com detalhes para a nossa equipe'} />
             <div style={{ ...muted, textAlign: 'right' }}>{text.length}/{form === 'avatar' ? 1000 : 2000}</div>
           </div>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>

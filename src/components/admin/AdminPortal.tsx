@@ -1,4 +1,5 @@
 import { OPEN_UPGRADE_EVENT } from '../../utils/upgrade';
+import { markFirstStep } from '../../utils/firstSteps';
 import { AgentReturnPrompt } from './aiAgents/AgentStatus';
 import { accessSectorsOf, canAccessFinance, isUserDirector } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -587,6 +588,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     void ensureLead(leadId).then(found => (found ? setWorkspaceLeadId(leadId) : handleOpenLeadFromTask(leadId)));
   };
   // Relatórios e listas completas precisam da base inteira: buscada uma vez, só quando uma dessas telas é aberta
+  useEffect(() => { if (activeTab === 'crm') markFirstStep('pipeline'); }, [activeTab]);
   useEffect(() => { if (!LIGHT_LEAD_VIEWS.has(activeTab)) void loadColdLeads({ all: true }); }, [activeTab, scopedMasterId, loadColdLeads]);
 
   const handleOpenLeadInFunnel = (leadId: string, funnelId?: string) => {
@@ -1640,7 +1642,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'agentes-ia') { category = 'Configurações'; title = 'Avatares'; }
               else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Unidades, Colaboradores e Avatares'; }
               else if (activeTab === 'collaborators') { category = 'Configurações'; title = 'Colaboradores'; }
-              else if (activeTab === 'venues') { category = 'Configurações'; title = 'Unidades'; }
+              else if (activeTab === 'venues') { category = 'Configurações'; title = 'Negócios'; }
               else if (activeTab === 'venue-goals') { category = 'Gerência'; title = 'Metas'; }
               else if (activeTab === 'surveys') { category = 'Gerência'; title = 'Pesquisa'; }
               else if (activeTab === 'finance') { category = 'Financeiro'; title = 'Visão geral'; }

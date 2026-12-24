@@ -19,8 +19,8 @@ interface AdminSystemSettingsViewProps {
 }
 
 const SECTIONS: Array<{ id: SystemSection; label: string; description: string; icon: React.ReactNode }> = [
-  { id: 'unidades', label: 'Unidades', get description() { return bySegment('Casas de festa, dados de contato, metas e métricas base.', 'Unidades e dados de contato.'); }, icon: <Building2 size={15} /> },
-  { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e unidades de cada pessoa.', icon: <Users size={15} /> },
+  { id: 'unidades', label: 'Negócios', get description() { return bySegment('Casas de festa, dados de contato, metas e métricas base.', 'Seus negócios, dados de contato, metas e métricas base.'); }, icon: <Building2 size={15} /> },
+  { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e negócios de cada pessoa.', icon: <Users size={15} /> },
   { id: 'agentes', label: 'Avatares', description: 'Avatares de IA da equipe: unidade, funis, conexão e permissões.', icon: <Bot size={15} /> },
   { id: 'ligacoes', label: 'Ligações', description: 'Gravação das ligações pelo F5: quanto tempo guardar e aviso ao contato.', icon: <Phone size={15} /> },
   { id: 'assistente', label: 'Fiore', description: 'Pessoas com acesso ao Fiore, vínculos e histórico das conversas.', icon: <Sparkles size={15} /> },
@@ -67,7 +67,7 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
         flexShrink: 0,
       }}>
         <div style={{ paddingBottom: '14px' }}>
-          <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Unidades e equipe</h1>
+          <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Configurações</h1>
           <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>{current.description}</p>
         </div>
         <div role="tablist" style={{ display: 'flex', gap: '4px' }}>

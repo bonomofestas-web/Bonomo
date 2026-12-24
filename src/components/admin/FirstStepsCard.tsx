@@ -1,44 +1,58 @@
-// Primeiros passos do dono da conta, na Home. Os números vêm do banco (my_first_steps) e o cartão some quando tudo estiver feito ou for dispensado.
+// Primeiros passos do dono da conta, na Home. Só tarefas que a pessoa executa sozinha, sem depender de plano nem de terceiros.
+// O X dispensa para sempre; ao concluir tudo aparece um parabéns uma única vez e o cartão some.
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Circle, X } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
-import InstallAppStep from '../onboarding/InstallAppStep';
-import { isMobileDevice, isStandalone } from '../../utils/pwa';
+import { CheckCircle2, Circle, PartyPopper, X } from 'lucide-react';
+import { useAdminState } from '../../context/AdminStateContext';
+import { FIRST_STEP_EVENT, isFirstStepMarked } from '../../utils/firstSteps';
+import { isMobileDevice } from '../../utils/pwa';
 
-interface Steps { venues: number; whatsapp: number; funnels: number; team: number; agents: number; leads: number }
 const KEY = 'f5_first_steps_dismissed';
+const CELEBRATED = 'f5_first_steps_celebrated';
+const flag = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
 
 export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo }) => {
-  const [s, setS] = useState<Steps | null>(null);
-  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } });
-  const [installPending, setInstallPending] = useState(false);
-  const [installOpen, setInstallOpen] = useState(false);
+  const { sources, leads, quickMessages } = useAdminState() as any;
+  const [hidden, setHidden] = useState(() => flag(KEY) || flag(CELEBRATED));
+  const [, bump] = useState(0);
+  const [party, setParty] = useState(false);
   useEffect(() => {
-    if (hidden || !isMobileDevice() || isStandalone()) return;
-    void supabase.rpc('f5_tour_state').then(({ data }) => { if ((data as { pwa_install?: string | null } | null)?.pwa_install === 'skipped') setInstallPending(true); });
-  }, [hidden]);
-  useEffect(() => {
-    if (hidden) return;
-    void supabase.rpc('my_first_steps').then(({ data }) => { if (data) setS(data as Steps); });
-  }, [hidden]);
-  if (hidden || !s) return null;
+    const h = () => bump(n => n + 1);
+    window.addEventListener(FIRST_STEP_EVENT, h);
+    return () => window.removeEventListener(FIRST_STEP_EVENT, h);
+  }, []);
 
+  const connected = ((sources || []) as any[]).some(s => s?.configuration?.connectionStatus === 'connected');
   const items: Array<{ done: boolean; label: string; hint: string; tab: string }> = [
-    { done: s.whatsapp > 0, label: 'Conectar um número de WhatsApp', hint: isMobileDevice() ? 'Faça pelo computador, em Origens (precisa escanear o QR code).' : 'Em Origens, escaneie o QR code do número da empresa.', tab: 'sources' },
-    { done: s.funnels > 0, label: 'Ajustar seu funil de vendas', hint: 'Etapas e responsáveis no CRM.', tab: 'crm' },
-    { done: s.team > 1, label: 'Convidar sua equipe', hint: 'Em Colaboradores, cada pessoa recebe o próprio acesso.', tab: 'collaborators' },
-    { done: s.agents > 0, label: 'Pedir seu primeiro avatar de IA', hint: 'Em Agentes de IA, escolha um avatar e conte sua rotina.', tab: 'agentes-ia' },
-    { done: s.leads > 0, label: 'Receber o primeiro lead', hint: 'Assim que alguém escrever para o número conectado.', tab: 'crm' },
-    ...(installPending ? [{ done: false, label: 'Instalar o app no celular', hint: 'Coloque o F5 na tela inicial e abra como aplicativo.', tab: 'install-app' }] : []),
+    { done: connected, label: 'Conectar um número de WhatsApp', hint: isMobileDevice() ? 'Faça pelo computador, em Origens (precisa escanear o QR code).' : 'Em Origens, escaneie o QR code do número da empresa.', tab: 'sources' },
+    { done: isFirstStepMarked('pipeline'), label: 'Conhecer o seu funil de vendas', hint: 'Abra o CRM e veja as etapas por onde os leads passam.', tab: 'crm' },
+    { done: ((leads || []) as any[]).some(l => l?.createdBy), label: 'Adicionar um lead manualmente', hint: 'No CRM, cadastre um contato para ver a ficha na prática.', tab: 'crm' },
+    { done: ((quickMessages || []) as any[]).length > 0, label: 'Cadastrar uma mensagem rápida', hint: 'Respostas prontas que você chama digitando / no chat.', tab: 'quick-messages' },
   ];
   const left = items.filter(i => !i.done).length;
-  if (left === 0) return null;
+  const complete = left === 0;
+
+  useEffect(() => {
+    if (hidden || !complete) return;
+    try { localStorage.setItem(CELEBRATED, '1'); } catch { /* sem memória local */ }
+    setParty(true);
+  }, [hidden, complete]);
+
+  if (party) {
+    const close = () => { setParty(false); setHidden(true); };
+    return (
+      <div role="dialog" aria-modal="true" onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 100001, background: 'rgba(8,6,16,.6)', display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 420, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 22, padding: 30, textAlign: 'center', boxShadow: '0 24px 60px rgba(0,0,0,.4)' }}>
+          <div style={{ width: 64, height: 64, borderRadius: 20, margin: '0 auto 14px', display: 'grid', placeItems: 'center', background: 'linear-gradient(135deg, #7C3AED, #A855F7)', color: '#fff' }}><PartyPopper size={32} /></div>
+          <h2 style={{ margin: '0 0 8px', fontSize: '1.25rem', color: 'var(--adm-text-title)' }}>Parabéns!</h2>
+          <p style={{ margin: '0 0 20px', fontSize: '0.9rem', lineHeight: 1.55, color: 'var(--adm-text-muted)' }}>Você concluiu todos os primeiros passos e já está preparado para usar o F5 System da melhor forma possível.</p>
+          <button type="button" className="adm-btn-primary" onClick={close} style={{ width: '100%', padding: '12px 16px', borderRadius: 12, border: 'none', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Vamos lá</button>
+        </div>
+      </div>
+    );
+  }
+  if (hidden || complete) return null;
   const dismiss = () => { try { localStorage.setItem(KEY, '1'); } catch { /* sem memória local */ } setHidden(true); };
 
-  if (installOpen) {
-    const close = (v: 'done' | 'skipped') => { void supabase.rpc('f5_pwa_install_set', { p_value: v }); setInstallOpen(false); if (v === 'done') setInstallPending(false); };
-    return <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'var(--adm-bg, #0b1220)', overflow: 'auto' }}><InstallAppStep onDone={() => close('done')} onSkip={() => close('skipped')} /></div>;
-  }
   return (
     <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: '18px 20px', boxShadow: 'var(--adm-shadow)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -50,7 +64,7 @@ export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo
       </div>
       <div style={{ display: 'flex', flexDirection: 'column' }}>
         {items.map(i => (
-          <button key={i.label} type="button" disabled={i.done} onClick={() => (i.tab === 'install-app' ? setInstallOpen(true) : onGo(i.tab))} style={{ display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', background: 'none', border: 'none', borderTop: '1px solid var(--adm-border)', padding: '10px 0', cursor: i.done ? 'default' : 'pointer', fontFamily: 'inherit' }}>
+          <button key={i.label} type="button" disabled={i.done} onClick={() => onGo(i.tab)} style={{ display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', background: 'none', border: 'none', padding: '9px 0', cursor: i.done ? 'default' : 'pointer', fontFamily: 'inherit' }}>
             {i.done ? <CheckCircle2 size={18} color="#16A34A" /> : <Circle size={18} color="var(--adm-text-muted)" />}
             <span style={{ display: 'flex', flexDirection: 'column' }}>
               <span style={{ fontSize: '0.88rem', fontWeight: 700, color: i.done ? 'var(--adm-text-muted)' : 'var(--adm-text-title)', textDecoration: i.done ? 'line-through' : 'none' }}>{i.label}</span>

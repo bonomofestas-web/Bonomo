@@ -1,6 +1,6 @@
 // Cobrança da assinatura: vencida mostra faixa fixa; 7 dias depois, a tela fica bloqueada.
 import React from 'react';
-import { AlertTriangle, LifeBuoy, Lock, LogOut, RefreshCw } from 'lucide-react';
+import { AlertTriangle, LifeBuoy, Lock, LogOut, RefreshCw, X } from 'lucide-react';
 import type { BillingState } from '../../utils/entitlements';
 import { LIMIT_NAMES, heldLeadsService, limitReached, useLimitState, type HeldLeads } from '../../services/limitService';
 import { openUpgrade } from '../../utils/upgrade';
@@ -41,7 +41,12 @@ export const CancelNotice: React.FC<{ scheduledFor: string; onUndo: () => void }
 export const LimitBanner: React.FC = () => {
   const state = useLimitState();
   const [held, setHeld] = React.useState<HeldLeads | null>(null);
-  const hit = Object.keys(state || {}).filter(k => limitReached(state, k));
+  // Só o que a pessoa não controla aparece na faixa: leads, contatos e conversas. Espaços de trabalho e avatares só avisam quando ela tenta criar.
+  const BANNER_KEYS = ['leads', 'contacts', 'conversations'];
+  const hit = BANNER_KEYS.filter(k => limitReached(state, k));
+  const [dismissed, setDismissed] = React.useState(false);
+  const near = BANNER_KEYS.filter(k => state?.[k] && state[k].limit > 0 && !limitReached(state, k) && state[k].used / state[k].limit >= 0.8)
+    .sort((a, b) => state![b].used / state![b].limit - state![a].used / state![a].limit);
   const volume = hit.filter(k => k === 'leads' || k === 'contacts');
   const hasHit = hit.length > 0;
   React.useEffect(() => { void heldLeadsService.get().then(setHeld); }, [hasHit, state]);
@@ -60,7 +65,21 @@ export const LimitBanner: React.FC = () => {
       </div>
     );
   }
-  if (!hasHit) return null;
+  if (!hasHit) {
+    // Aviso antecipado (80% e 90%): pode fechar, mas volta a cada recarga. Ao chegar a 100% a faixa não fecha mais.
+    if (near.length === 0 || dismissed) return null;
+    const k = near[0];
+    const p = Math.floor((state![k].used / state![k].limit) * 100);
+    const level = p >= 90 ? 90 : 80;
+    return (
+      <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: '#FDE68A', color: '#451A03', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
+        <AlertTriangle size={15} />
+        <span>Sua conta já atingiu {level}% do limite de {LIMIT_NAMES[k] || k}. Deseja fazer upgrade?</span>
+        <button type="button" onClick={() => openUpgrade(`Sua conta já atingiu ${level}% do limite de ${LIMIT_NAMES[k] || k}. Faça o upgrade antes de chegar ao limite.`)} style={{ background: '#451A03', color: '#fff', border: 'none', borderRadius: 8, padding: '4px 12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Fazer upgrade</button>
+        <button type="button" aria-label="Fechar aviso" onClick={() => setDismissed(true)} style={{ background: 'transparent', border: 'none', color: '#451A03', cursor: 'pointer', display: 'flex', padding: 4 }}><X size={15} /></button>
+      </div>
+    );
+  }
   const names = hit.map(k => LIMIT_NAMES[k] || k).join(', ');
   const pct = Math.max(...hit.map(k => Math.round((state![k].used / state![k].limit) * 100)));
   const tol = held?.overage_pct ?? 10;
@@ -74,7 +93,7 @@ export const LimitBanner: React.FC = () => {
           : <>Limite do plano atingido: {names}. Para continuar criando, faça o upgrade.</>}
         {heldCount > 0 ? ` ${heldCount} ${heldCount === 1 ? 'contato novo está retido' : 'contatos novos estão retidos'}: faça o upgrade para liberar.` : ''}
       </span>
-      <button type="button" onClick={() => openUpgrade()} style={{ background: '#451A03', color: '#fff', border: 'none', borderRadius: 8, padding: '4px 12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Fazer upgrade</button>
+      <button type="button" onClick={() => openUpgrade(`Você atingiu o limite de ${names} do seu plano. Para continuar, faça agora o seu upgrade.`)} style={{ background: '#451A03', color: '#fff', border: 'none', borderRadius: 8, padding: '4px 12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Fazer upgrade</button>
     </div>
   );
 };

@@ -17,7 +17,7 @@ export interface PlatformRequest extends MyRequest {
   master_id: string; account_name: string | null; ref_id: string | null; requested_by_name: string | null; requested_by_email: string | null; handled_by: string | null; handled_at: string | null;
 }
 
-export const AVATAR_STATUS: Record<AvatarStatus, string> = { pendente: 'Pendente', em_configuracao: 'Em configuração', configurado: 'Configurado' };
+export const AVATAR_STATUS: Record<AvatarStatus, string> = { pendente: 'Solicitado', em_configuracao: 'Em configuração', configurado: 'Em treinamento' };
 export const REQUEST_STATUS: Record<RequestStatus, string> = { aberto: 'Aberto', em_andamento: 'Em andamento', concluido: 'Concluído', recusado: 'Recusado' };
 export const REQUEST_KIND: Record<RequestKind, string> = {
   avatar_padrao: 'Avatar padrão', avatar_personalizado: 'Avatar personalizado', configurar_conta: 'Configurar conta', marketplace: 'Marketplace', outro: 'Outro',

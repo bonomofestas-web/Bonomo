@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-18-0',
+    version: 'v6.18.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Limites só quando fazem sentido, primeiros passos reais e pedido de avatar pela equipe',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A faixa de limite cuida só de leads, contatos e conversas, com aviso aos 80% e 90%; recurso que o plano não inclui (limite zero) nunca aparece como limite. Os primeiros passos passam a ter só tarefas que a pessoa faz sozinha, com parabéns no final. O avatar de IA agora é pedido à equipe do F5, e Unidades viram Negócios nas Configurações.',
+    features: [
+      { name: 'Limite zero não é limite estourado', description: 'Contas novas não veem mais a faixa de limite por recursos que o plano não contempla, como avatares.', status: 'improved', kind: 'fix', area: 'Planos' },
+      { name: 'Aviso antecipado de limite', description: 'Aos 80% e 90% de leads, contatos ou conversas aparece um aviso que pode ser fechado; ao chegar a 100% a faixa não fecha mais.', status: 'new', area: 'Planos' },
+      { name: 'Primeiros passos que dependem só de você', description: 'Conectar o WhatsApp (só conta quando conecta de verdade), conhecer o funil, adicionar um lead manualmente e cadastrar uma mensagem rápida. Ao concluir, aparece um parabéns e o cartão some.', status: 'improved', area: 'Início' },
+      { name: 'Novo avatar de IA por pedido', description: 'Ninguém cria avatar sozinho: o botão Novo avatar de IA oferece avatar personalizado (nome e descrição obrigatórios) ou avatar do catálogo F5, e o andamento aparece como Solicitado, Em configuração e Em treinamento.', status: 'improved', area: 'Avatares' },
+      { name: 'Negócios e Configurações', description: 'Unidades passam a se chamar Negócios e a central de equipe virou Configurações.', status: 'improved', area: 'Configurações' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-17-0',
     version: 'v6.17.0',
     date: '24 de Dezembro de 2026',
