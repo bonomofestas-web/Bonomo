@@ -31,6 +31,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-15-0',
+    version: 'v6.15.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Entrar no computador com QR Code autorizado pelo celular, contas novas no tom claro e tutorial claro',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'No login do computador há "Entrar com QR Code": o celular já logado escaneia, confirma um número e o computador entra sozinho. No celular, o primeiro acesso agora recomenda a introdução pelo computador, com o passo a passo do QR Code. Contas novas e o tutorial passam a ser no tom claro.',
+    features: [
+      { name: 'Entrar com QR Code', description: 'O QR vale 2 minutos, só leva o id da sessão e exige confirmar no celular o número que aparece no computador. A sessão só pode ser retirada uma vez.', status: 'new', area: 'Acesso' },
+      { name: 'Introdução pelo computador', description: 'No celular, depois de criar a senha, a primeira tela recomenda o computador e ensina o QR Code. Quem preferir continua no celular e segue para a instalação do app.', status: 'improved', area: 'Primeiro acesso' },
+      { name: 'Tom claro como padrão', description: 'Contas novas nascem no tom claro e o tutorial de boas-vindas também é claro.', status: 'improved', area: 'Primeiro acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-14-0',
     version: 'v6.14.0',
     date: '24 de Dezembro de 2026',

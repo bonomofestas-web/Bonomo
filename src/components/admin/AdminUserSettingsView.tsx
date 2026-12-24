@@ -1,3 +1,4 @@
+import { ScanQrButton } from '../auth/QrLogin';
 import { usePhotoCrop } from '../ui/PhotoCropModal';
 import { getCaptchaToken } from '../../utils/turnstile';
 import React, { useEffect, useRef, useState } from 'react';
@@ -655,6 +656,9 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
 
           {section === 'security' && (
             <>
+              <div style={card}>
+                {sectionHeader('Entrar no computador pelo celular', 'No login do computador, escolha "Entrar com QR Code" e escaneie por aqui. Você confirma um número e o computador entra na sua conta.', <ScanQrButton label="Escanear QR Code" style={{ width: 'auto', minHeight: 40, padding: '0 16px', fontSize: '0.84rem' }} />)}
+              </div>
               <div style={card}>
                 {sectionHeader(
                   'Alterar senha',

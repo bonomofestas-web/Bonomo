@@ -7,6 +7,7 @@ import OnboardingWizard from './OnboardingWizard';
 import CollaboratorWelcome from './CollaboratorWelcome';
 import ProductTour from './ProductTour';
 import InstallAppStep from './InstallAppStep';
+import DeviceChoice from './DeviceChoice';
 import { isMobileDevice, isStandalone } from '../../utils/pwa';
 import type { TourVariant } from './tourSteps';
 import { saveCollaboratorPhoto, saveOwnerAnswers } from './saveOnboarding';
@@ -44,7 +45,7 @@ const FirstAccess: React.FC = () => {
   const { currentUser, isInitialSyncComplete, dataLoadFailed, venues, funnels, leads, theme, isPlatformAdmin, updateVenue, updateCurrentUserProfile } = useAdminState();
   const userId = currentUser?.id;
   const [welcome, setWelcome] = useState(false);
-  const [gate, setGate] = useState<'install' | null>(null);
+  const [gate, setGate] = useState<'device' | 'waiting' | 'install' | null>(null);
   const [saving, setSaving] = useState(false);
   const owner = currentUser?.role === 'master';
 
@@ -63,11 +64,15 @@ const FirstAccess: React.FC = () => {
         updateCurrentUserProfile({ isFirstAccess: false });
         return;
       }
-      // No celular: primeiro instalar o app, depois as boas-vindas, sem passeio (o passeio é só do computador).
+      // No celular: primeiro a recomendação do computador (QR Code); quem fica no celular instala o app e vê as boas-vindas, sem passeio.
       if (isMobileDevice()) {
         const { data: st } = await supabase.rpc('f5_tour_state');
         if (cancelled) return;
         const pwa = (st as { pwa_install?: string | null } | null)?.pwa_install || null;
+        const dev = (st as { tour_device?: string | null } | null)?.tour_device || null;
+        // Primeiro a recomendação do computador; só quem escolhe continuar no celular passa a instalar o app
+        if (dev === 'computer') { setGate('waiting'); return; }
+        if (!dev) { setGate('device'); return; }
         if (!pwa && isStandalone()) { void supabase.rpc('f5_pwa_install_set', { p_value: 'done' }); }
         else if (!pwa) { setGate('install'); return; }
       }
@@ -77,8 +82,22 @@ const FirstAccess: React.FC = () => {
   }, [userId, isInitialSyncComplete, dataLoadFailed, isPlatformAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const afterInstall = (value: 'done' | 'skipped') => { void supabase.rpc('f5_pwa_install_set', { p_value: value }); setGate(null); setWelcome(true); };
+  const pickDevice = (value: 'computer' | 'phone') => {
+    void supabase.rpc('f5_tour_device_set', { p_value: value });
+    if (value === 'computer') { setGate('waiting'); return; }
+    void supabase.rpc('f5_tour_state').then(({ data }) => {
+      const pwa = (data as { pwa_install?: string | null } | null)?.pwa_install || null;
+      if (!pwa && !isStandalone()) setGate('install'); else { setGate(null); setWelcome(true); }
+    });
+  };
   if (gate && userId) {
-    return <div className="ob-overlay"><InstallAppStep onDone={() => afterInstall('done')} onSkip={() => afterInstall('skipped')} /></div>;
+    return (
+      <div className="ob-overlay">
+        {gate === 'install'
+          ? <InstallAppStep onDone={() => afterInstall('done')} onSkip={() => afterInstall('skipped')} />
+          : <DeviceChoice waiting={gate === 'waiting'} onComputer={() => pickDevice('computer')} onPhone={() => pickDevice('phone')} />}
+      </div>
+    );
   }
   if (!welcome || !userId) return null;
   const venue = venues[0];
@@ -105,7 +124,7 @@ const FirstAccess: React.FC = () => {
 
   return (
     <div className="ob-overlay">
-      {saving && <div role="status" style={{ position: 'fixed', inset: 0, zIndex: 5, display: 'grid', placeItems: 'center', background: 'rgba(7,11,19,0.85)', color: '#fff', fontWeight: 800 }}>Salvando o seu cadastro...</div>}
+      {saving && <div role="status" style={{ position: 'fixed', inset: 0, zIndex: 5, display: 'grid', placeItems: 'center', background: 'rgba(246,248,251,0.92)', color: '#0b1526', fontWeight: 800 }}>Salvando o seu cadastro...</div>}
       {owner
         ? <OnboardingWizard
           initial={{ name: currentUser?.name || '', company: venue?.name || '', address: venue?.address || '', email: venue?.email || '', tagline: venue?.tagline || '', description: venue?.description || '' }}

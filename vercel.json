@@ -55,6 +55,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/qr-login",
+      "destination": "/api/hub?__fn=qr-login"
+    },
+    {
       "source": "/api/public-form",
       "destination": "/api/hub?__fn=public-form"
     },

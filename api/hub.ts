@@ -13,6 +13,7 @@ import calls from './_handlers/calls.js';
 import waEvents from './_handlers/wa-events.js';
 import spaces from './_handlers/spaces.js';
 import avatarReady from './_handlers/avatar-ready.js';
+import qrLogin from './_handlers/qr-login.js';
 
 /**
  * Uma função serverless para várias rotas: o plano Hobby da Vercel aceita no máximo 12 funções por deploy.
@@ -34,6 +35,7 @@ const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => unknow
   'wa-events': waEvents,
   spaces,
   'avatar-ready': avatarReady,
+  'qr-login': qrLogin,
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

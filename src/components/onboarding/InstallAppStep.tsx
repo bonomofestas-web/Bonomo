@@ -28,7 +28,7 @@ export const InstallAppStep: React.FC<{ onDone: () => void; onSkip: () => void }
         {steps.map((t, i) => <li key={i}>{t}</li>)}
       </ol>
       <button type="button" className="ob-btn" style={{ minHeight: 54, fontSize: '1.05rem', width: '100%' }} onClick={onDone}><Check size={18} /> Já instalei</button>
-      <button type="button" onClick={onSkip} style={{ alignSelf: 'center', background: 'none', border: 'none', color: 'rgba(255,255,255,.3)', fontSize: '.74rem', textDecoration: 'underline', cursor: 'pointer', padding: 12, minHeight: 44, fontFamily: 'inherit' }}>Fazer depois</button>
+      <button type="button" onClick={onSkip} style={{ alignSelf: 'center', background: 'none', border: 'none', color: 'rgba(15,23,42,.4)', fontSize: '.74rem', textDecoration: 'underline', cursor: 'pointer', padding: 12, minHeight: 44, fontFamily: 'inherit' }}>Fazer depois</button>
     </div>
   );
 };

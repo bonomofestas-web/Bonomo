@@ -10,12 +10,14 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { LegalConsent } from './LegalConsent';
 import { DEMO_LOGIN } from '../../demo/demoMode';
 import { recordLegalAccept } from '../../utils/legalConsent';
+import { QrLoginPanel } from '../auth/QrLogin';
+import { isMobileDevice } from '../../utils/pwa';
 
 interface AdminLoginViewProps {
   onSuccessLogin?: () => void;
 }
 
-type AuthMode = 'login' | 'first_access_email' | 'first_access_code';
+type AuthMode = 'login' | 'first_access_email' | 'first_access_code' | 'qr';
 
 interface PasswordChecklist {
   minChars: boolean;
@@ -705,11 +707,16 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               <span>{loading ? 'Entrando...' : 'Entrar'}</span>
               <ArrowRight size={16} />
             </button>
+            {!isMobileDevice() && (
+              <button type="button" onClick={() => { setError(null); setAuthMode('qr'); }} style={{ background: 'transparent', border: '1px solid rgba(20,169,215,.4)', color: '#14A9D7', borderRadius: 12, padding: 12, fontSize: '0.84rem', fontWeight: 700, cursor: 'pointer', fontFamily: "'Poppins', sans-serif" }}>Entrar com QR Code (pelo celular)</button>
+            )}
 
           </form>
         </div>
       );
     }
+
+    if (authMode === 'qr') return <QrLoginPanel onBack={() => setAuthMode('login')} />;
 
     if (authMode === 'first_access_email') {
       return (

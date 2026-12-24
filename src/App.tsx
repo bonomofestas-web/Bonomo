@@ -683,7 +683,12 @@ if (typeof window !== 'undefined' && /^\/primeiro-acesso\/?$/.test(window.locati
   window.history.replaceState(null, '', '/');
 }
 
+const QrApprovePage = React.lazy(() => import('./components/auth/QrApprovePage'));
+
 export default function App() {
+  if (/^\/qr\/?$/.test(window.location.pathname)) {
+    return <React.Suspense fallback={null}><QrApprovePage /></React.Suspense>;
+  }
   if (/^\/conheca\/?$/.test(window.location.pathname)) {
     return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;
   }
