@@ -12,7 +12,7 @@ import { isMobileDevice, isStandalone } from '../../utils/pwa';
 import type { TourVariant } from './tourSteps';
 import { saveCollaboratorPhoto, saveOwnerAnswers } from './saveOnboarding';
 import { toast } from 'sonner';
-import { signalAccountReady } from '../auth/LoginSuccess';
+import { rememberOnboarding, signalAccountReady } from '../auth/LoginSuccess';
 
 type Phase = 'welcome' | 'fading' | 'tour';
 const DONE_KEY = 'f5_tour_finished';
@@ -53,21 +53,23 @@ const FirstAccess: React.FC = () => {
   useEffect(() => {
     if (!userId || !isInitialSyncComplete) return;
     // A tela de "login realizado" só sai quando já se sabe qual tela mostrar (sistema ou boas-vindas): sem piscar
-    if (dataLoadFailed || isPlatformAdmin || !isSupabaseConfigured || !/^\/(admin.*)?$/.test(window.location.pathname)) { signalAccountReady(); return; }
+    if (dataLoadFailed || isPlatformAdmin || !isSupabaseConfigured || !/^\/(admin.*)?$/.test(window.location.pathname)) { rememberOnboarding(false); signalAccountReady(); return; }
     let cancelled = false;
     void (async () => {
       let finished = false;
       try { finished = window.sessionStorage.getItem(DONE_KEY) === userId; } catch { /* sem armazenamento */ }
       const { data: pending, error } = await supabase.rpc('f5_tour_pending');
       if (cancelled) return;
-      if (error || !pending) { signalAccountReady(); return; }
+      if (error || !pending) { rememberOnboarding(false); signalAccountReady(); return; }
       if (finished) {
         try { window.sessionStorage.removeItem(DONE_KEY); } catch { /* sem armazenamento */ }
         await supabase.rpc('f5_tour_done');
         updateCurrentUserProfile({ isFirstAccess: false });
+        rememberOnboarding(false);
         signalAccountReady();
         return;
       }
+      rememberOnboarding(true);
       // No celular: primeiro a recomendação do computador (QR Code); quem fica no celular instala o app e vê as boas-vindas, sem passeio.
       if (isMobileDevice()) {
         const { data: st } = await supabase.rpc('f5_tour_state');
@@ -112,6 +114,7 @@ const FirstAccess: React.FC = () => {
     if (isMobileDevice()) {
       void supabase.rpc('f5_tour_done');
       updateCurrentUserProfile({ isFirstAccess: false });
+      rememberOnboarding(false);
       setWelcome(false); setSaving(false);
       return;
     }

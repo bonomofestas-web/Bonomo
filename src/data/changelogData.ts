@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-15-2',
+    version: 'v6.15.2',
+    date: '24 de Dezembro de 2026',
+    title: 'Recarregar durante o primeiro acesso não mostra mais o sistema por trás',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Ao atualizar a página com a conta ainda no onboarding, a tela já abre coberta no tom escuro do primeiro acesso, sem o sistema e o menu aparecendo antes das boas-vindas.',
+    features: [
+      { name: 'Sem piscar ao recarregar no onboarding', description: 'O navegador lembra que a conta está no primeiro acesso e cobre a tela até as boas-vindas ficarem prontas.', status: 'improved', kind: 'fix', area: 'Primeiro acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-15-1',
     version: 'v6.15.1',
     date: '24 de Dezembro de 2026',

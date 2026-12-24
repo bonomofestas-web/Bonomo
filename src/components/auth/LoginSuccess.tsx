@@ -8,6 +8,9 @@ export const markLoginSuccess = () => { accountReady = false; try { sessionStora
 export const clearLoginSuccess = () => { try { sessionStorage.removeItem(KEY); } catch { /* idem */ } };
 const SECONDS = 3;
 const READY_EVENT = 'f5-account-ready';
+const PENDING_KEY = 'f5_onb_pending';
+/** Guarda se esta conta estava no primeiro acesso: ao recarregar a página, a tela já nasce coberta e não mostra o sistema antes das boas-vindas. */
+export const rememberOnboarding = (pending: boolean) => { try { if (pending) localStorage.setItem(PENDING_KEY, '1'); else localStorage.removeItem(PENDING_KEY); } catch { /* sem armazenamento */ } };
 /** Avisa que a conta já sabe qual tela mostrar (o sistema ou as boas-vindas). */
 export const signalAccountReady = () => { accountReady = true; window.dispatchEvent(new Event(READY_EVENT)); };
 
@@ -41,4 +44,18 @@ export const LoginSuccessOverlay: React.FC = () => {
       </div>
     </div>
   );
+};
+
+/** Cobre o sistema, no mesmo tom do primeiro acesso, enquanto se descobre se a conta ainda está nas boas-vindas. */
+export const OnboardingCover: React.FC = () => {
+  const [on, setOn] = useState<boolean>(() => { try { return localStorage.getItem(PENDING_KEY) === '1' && !accountReady && !new URLSearchParams(window.location.search).has('demo'); } catch { return false; } });
+  useEffect(() => {
+    if (!on) return;
+    const hide = () => setOn(false);
+    window.addEventListener(READY_EVENT, hide);
+    const cap = window.setTimeout(hide, 10_000);
+    return () => { window.removeEventListener(READY_EVENT, hide); window.clearTimeout(cap); };
+  }, [on]);
+  if (!on) return null;
+  return <div aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 99990, background: '#070b13' }} />;
 };
