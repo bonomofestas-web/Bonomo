@@ -69,3 +69,22 @@ export const feedbackService = {
     if (error) throw new Error(error.message);
   },
 };
+
+/** Conclusão da assinatura no fim do teste: dados de cobrança do dono da conta (a conta vem da sessão no banco). */
+export interface SubscriptionAddress { cep: string; street: string; number: string; complement: string; district: string; city: string; state: string }
+export interface SubscriptionState {
+  name: string | null; email: string | null; document: string | null; phone: string | null;
+  address: Partial<SubscriptionAddress>; requested_at: string | null;
+  plan: { id: string | null; name: string | null; price_monthly: number | null };
+}
+export const subscriptionService = {
+  async state(): Promise<SubscriptionState> {
+    const { data, error } = await supabase.rpc('my_subscription_state');
+    if (error) throw new Error(error.message);
+    return data as SubscriptionState;
+  },
+  async complete(p: { name: string; document: string; phone: string; address: SubscriptionAddress; accepted: boolean }): Promise<void> {
+    const { error } = await supabase.rpc('my_complete_subscription', { p });
+    if (error) throw new Error(error.message);
+  },
+};

@@ -10,7 +10,7 @@ const visible = (n: Element) => { const r = n.getBoundingClientRect(); return r.
 const findMenuItem = (label: string): HTMLElement | null =>
   Array.from(document.querySelectorAll<HTMLElement>('button, a, [role="button"], [role="menuitem"]')).find(n => {
     const text = (n.textContent || n.getAttribute('title') || n.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ');
-    return text.startsWith(label) && text.length <= label.length + 4 && visible(n) && n.getBoundingClientRect().left < 360;
+    return text.startsWith(label) && text.length <= label.length + 4 && visible(n) && (window.innerWidth < 700 || n.getBoundingClientRect().left < 360);
   }) || null;
 
 const findTarget = (s: TourStep): HTMLElement | null => (s.target
@@ -23,7 +23,12 @@ const CARD_W = 360, CARD_H = 250, GAP = 16;
 /** Onde colocar o balão sem cobrir o que está iluminado. */
 const cardPosition = (box: Box | null): React.CSSProperties => {
   const vw = window.innerWidth, vh = window.innerHeight;
-  if (vw < 700) return box && box.top + box.height / 2 > vh / 2 ? { left: 16, right: 16, top: 16 } : { left: 16, right: 16, bottom: 16 };
+  if (vw < 700) {
+    // Celular: o balão fica na metade livre, longe do item iluminado, e cabe na tela com rolagem interna.
+    const vv = window.visualViewport; const h = vv ? vv.height : vh;
+    const base: React.CSSProperties = { left: 12, right: 12, maxHeight: `${Math.max(180, h - 24)}px`, overflowY: 'auto' };
+    return box && box.top + box.height / 2 > h / 2 ? { ...base, top: 12 } : { ...base, bottom: 'max(12px, env(safe-area-inset-bottom))' };
+  }
   if (!box) return { left: (vw - CARD_W) / 2, top: (vh - CARD_H) / 2 };
   const top = Math.max(GAP, Math.min(vh - CARD_H - GAP, box.top));
   if (vw - (box.left + box.width) >= CARD_W + GAP * 2) return { left: box.left + box.width + GAP, top };
@@ -41,6 +46,12 @@ export const ProductTour: React.FC<{ variant: TourVariant; onClose: () => void }
   const steps = variant === 'owner' ? OWNER_TOUR : COLLABORATOR_TOUR;
   const step = steps[index];
   const scrolled = useRef(false);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick(n => n + 1);
+    window.addEventListener('resize', bump); window.visualViewport?.addEventListener('resize', bump);
+    return () => { window.removeEventListener('resize', bump); window.visualViewport?.removeEventListener('resize', bump); };
+  }, []);
 
   const pipelineId = useMemo(() => funnels.filter(f => !f.isPostSale && (!scopedMasterId || !f.masterId || f.masterId === scopedMasterId))[0]?.id, [funnels, scopedMasterId]);
 
@@ -82,7 +93,7 @@ export const ProductTour: React.FC<{ variant: TourVariant; onClose: () => void }
         <h4>{step.title}</h4>
         <p>{step.text}</p>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center' }}>
-          {last ? <span /> : <button type="button" className="ob-btn ghost sm" onClick={onClose}>Pular</button>}
+          {last ? <span /> : <button type="button" className="ob-btn ghost sm" onClick={onClose}>Pular passeio</button>}
           <div style={{ display: 'flex', gap: 8 }}>
             {index > 0 && <button type="button" className="ob-btn ghost sm" onClick={() => setIndex(i => i - 1)}><ArrowLeft size={13} /> Voltar</button>}
             {last

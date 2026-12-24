@@ -16,6 +16,7 @@ import { PlanLimitNotice } from './PlanLimitNotice';
 import { BillingBanner, BillingLock, CancelNotice, LimitBanner } from './BillingNotice';
 import { SpaceGate } from './spaces/SpaceGate';
 import { TestBadge } from './TestBadge';
+import { TrialEndGate } from './TrialEndGate';
 import { AccountDeletionLock } from './AdminPrivacyPanel';
 import { LegalGate } from './LegalGate';
 import { AdminUpgradeView } from './AdminUpgradeView';
@@ -1524,6 +1525,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {!isPlatformAdmin && entitlements.billing?.state === 'blocked' && (entitlements.billing.reason === 'blocked' || entitlements.billing.reason === 'canceled') && <BillingLock billing={entitlements.billing} onLogout={logout} />}
       {currentUser?.email && <SpaceGate userEmail={currentUser.email} />}
       {!isPlatformAdmin && currentUser && <LegalGate onLogout={logout} />}
+      {!isPlatformAdmin && currentUser && <TrialEndGate isOwner={String(currentUser.role).toLowerCase() === 'master'} onLogout={logout} />}
       <PlanLimitNotice />
       {!isPlatformAdmin && <PushPrompt />}
       <main className="admin-portal-main" style={{

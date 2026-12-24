@@ -187,3 +187,11 @@
 .ob-swatches button.on { outline-color: #fff; }
 
 .ob-tourroot .ob-tour { z-index: 99990; }
+
+/* Celular: balão cabe na tela, botões com área de toque de 44px, campos sem zoom do iOS */
+@media (max-width: 700px) {
+  .ob-tour { width: auto; box-sizing: border-box; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .ob-tour .ob-btn.sm, .ob-btn.sm { min-height: 44px; }
+  .ob-overlay input, .ob-overlay textarea, .ob-overlay select { font-size: 16px; }
+  .ob-overlay { min-height: 100svh; }
+}

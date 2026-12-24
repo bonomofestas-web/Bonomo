@@ -6,6 +6,9 @@ import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import OnboardingWizard from './OnboardingWizard';
 import CollaboratorWelcome from './CollaboratorWelcome';
 import ProductTour from './ProductTour';
+import InstallAppStep from './InstallAppStep';
+import DeviceChoice from './DeviceChoice';
+import { isMobileDevice, isStandalone } from '../../utils/pwa';
 import type { TourVariant } from './tourSteps';
 import { saveCollaboratorPhoto, saveOwnerAnswers } from './saveOnboarding';
 import { toast } from 'sonner';
@@ -42,30 +45,55 @@ const FirstAccess: React.FC = () => {
   const { currentUser, isInitialSyncComplete, dataLoadFailed, venues, funnels, leads, theme, isPlatformAdmin, updateVenue, updateCurrentUserProfile } = useAdminState();
   const userId = currentUser?.id;
   const [welcome, setWelcome] = useState(false);
+  const [gate, setGate] = useState<'install' | 'device' | 'waiting' | null>(null);
   const [saving, setSaving] = useState(false);
   const owner = currentUser?.role === 'master';
 
   useEffect(() => {
     if (!userId || !isInitialSyncComplete || dataLoadFailed || isPlatformAdmin || !isSupabaseConfigured) return;
     if (!/^\/(admin.*)?$/.test(window.location.pathname)) return;
-    const seenKey = `f5_tour_done_${userId}`;
     let cancelled = false;
     void (async () => {
       let finished = false;
-      try { finished = window.sessionStorage.getItem(DONE_KEY) === userId || Boolean(window.localStorage.getItem(seenKey)); } catch { /* sem armazenamento */ }
+      try { finished = window.sessionStorage.getItem(DONE_KEY) === userId; } catch { /* sem armazenamento */ }
       const { data: pending, error } = await supabase.rpc('f5_tour_pending');
       if (cancelled || error || !pending) return;
       if (finished) {
-        try { window.localStorage.setItem(seenKey, '1'); window.sessionStorage.removeItem(DONE_KEY); } catch { /* sem armazenamento */ }
+        try { window.sessionStorage.removeItem(DONE_KEY); } catch { /* sem armazenamento */ }
         await supabase.rpc('f5_tour_done');
         updateCurrentUserProfile({ isFirstAccess: false });
         return;
+      }
+      // No celular: primeiro instalar o app, depois a recomendação de fazer o tutorial no computador.
+      if (isMobileDevice()) {
+        const { data: st } = await supabase.rpc('f5_tour_state');
+        if (cancelled) return;
+        const pwa = (st as { pwa_install?: string | null } | null)?.pwa_install || null;
+        const dev = (st as { tour_device?: string | null } | null)?.tour_device || null;
+        if (!pwa && isStandalone()) { void supabase.rpc('f5_pwa_install_set', { p_value: 'done' }); }
+        else if (!pwa) { setGate('install'); return; }
+        if (dev === 'computer') { setGate('waiting'); return; }
+        if (!dev) { setGate('device'); return; }
       }
       setWelcome(true);
     })();
     return () => { cancelled = true; };
   }, [userId, isInitialSyncComplete, dataLoadFailed, isPlatformAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const afterInstall = (value: 'done' | 'skipped') => { void supabase.rpc('f5_pwa_install_set', { p_value: value }); setGate('device'); };
+  const pickDevice = (value: 'computer' | 'phone') => {
+    void supabase.rpc('f5_tour_device_set', { p_value: value });
+    if (value === 'computer') setGate('waiting'); else { setGate(null); setWelcome(true); }
+  };
+  if (gate && userId) {
+    return (
+      <div className="ob-overlay">
+        {gate === 'install'
+          ? <InstallAppStep onDone={() => afterInstall('done')} onSkip={() => afterInstall('skipped')} />
+          : <DeviceChoice waiting={gate === 'waiting'} onComputer={() => pickDevice('computer')} onPhone={() => pickDevice('phone')} />}
+      </div>
+    );
+  }
   if (!welcome || !userId) return null;
   const venue = venues[0];
 

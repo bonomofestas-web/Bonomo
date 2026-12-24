@@ -93,9 +93,9 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
 
   const errors: Record<string, string> = {};
   if (!f.name.trim()) errors.name = 'Informe o nome.';
-  if (!f.document.trim() || !validDocument(f.document)) errors.document = 'Informe um CPF ou CNPJ válido.';
+  if (f.document.trim() && !validDocument(f.document)) errors.document = 'CPF ou CNPJ inválido. Deixe em branco se o cliente informar depois.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) errors.email = 'Informe um e-mail válido.';
-  if (f.phone.replace(/\D/g, '').length < 10) errors.phone = 'Informe o telefone com DDD.';
+  if (f.phone.trim() && f.phone.replace(/\D/g, '').length < 10) errors.phone = 'Informe o telefone com DDD ou deixe em branco.';
   if (!f.plan) errors.plan = 'Escolha o pacote.';
   const err = (k: string) => (tried ? errors[k] : undefined);
   const bad = (k: string): React.CSSProperties => (err(k) ? { ...field, borderColor: RED } : field);
@@ -185,8 +185,8 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
               <div style={title}>1. Dados do cliente</div>
               <Lbl text="Nome completo" error={err('name')}><input style={bad('name')} autoFocus autoComplete="off" value={f.name} onChange={e => set('name', e.target.value)} /></Lbl>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-                <Lbl text="CPF ou CNPJ" error={err('document')}><input style={bad('document')} inputMode="numeric" value={f.document} onChange={e => set('document', maskDocument(e.target.value))} /></Lbl>
-                <Lbl text="Telefone" error={err('phone')}><input style={bad('phone')} inputMode="tel" value={f.phone} onChange={e => set('phone', maskPhoneInput(e.target.value))} placeholder="(21) 99999-9999" /></Lbl>
+                <Lbl text="CPF ou CNPJ (opcional)" error={err('document')}><input style={bad('document')} inputMode="numeric" value={f.document} onChange={e => set('document', maskDocument(e.target.value))} /></Lbl>
+                <Lbl text="Telefone (opcional)" error={err('phone')}><input style={bad('phone')} inputMode="tel" value={f.phone} onChange={e => set('phone', maskPhoneInput(e.target.value))} placeholder="(21) 99999-9999" /></Lbl>
               </div>
               <Lbl text="E-mail de acesso" error={err('email')}><input style={bad('email')} type="email" autoComplete="off" value={f.email} onChange={e => set('email', e.target.value)} placeholder="nome@email.com" /></Lbl>
             </div>

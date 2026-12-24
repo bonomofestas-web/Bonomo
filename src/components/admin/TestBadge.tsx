@@ -4,6 +4,7 @@ import { AlertTriangle, Clock } from 'lucide-react';
 import { fetchAccountStatus, type AccountTest } from '../../services/accountService';
 import type { StartState } from '../../services/platformService';
 import { LOCK_EVENT } from '../../lib/lockedNotice';
+import { OPEN_TRIAL_GATE } from './TrialEndGate';
 
 export const TestBadge: React.FC = () => {
   const [test, setTest] = useState<AccountTest | null>(null);
@@ -30,6 +31,9 @@ export const TestBadge: React.FC = () => {
           ? `Seu teste terminou em ${until}. Você continua vendo seus dados, mas não consegue registrar nada. Fale com o F5 System para ativar o plano.`
           : `${test.days_left <= 1 ? `Seu período de teste termina hoje (${until}).` : `Período de teste: ${test.days_left} dias restantes (até ${until}).`}${start?.mode === 'card_trial' && start.first_charge_on ? ` Nada foi cobrado agora; a primeira cobrança é em ${start.first_charge_on.split('-').reverse().join('/')}.` : ''}`}
       </span>
+      {(expired || test.days_left <= 3) && (
+        <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_TRIAL_GATE))} style={{ background: '#fff', color: expired ? '#B91C1C' : '#1f2937', border: 'none', borderRadius: 8, padding: '4px 12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Concluir assinatura</button>
+      )}
     </div>
   );
 };

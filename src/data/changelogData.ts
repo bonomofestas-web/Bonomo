@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-12-0',
+    version: 'v6.12.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Primeiro acesso no celular, instalar o app, fim do teste e crédito correto dos agendamentos do avatar',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Criar a senha e fazer o tutorial funcionam bem no celular, com a missão de instalar o app e a recomendação de usar o computador. No fim do teste, o dono conclui a assinatura. Agendamentos marcados pelo avatar passam a ser dele.',
+    features: [
+      { name: 'Criar senha sem zoom no celular', description: 'Campos legíveis, Enter funcionando e aviso claro quando o link já foi usado ou venceu.', status: 'improved', kind: 'fix', area: 'Acesso' },
+      { name: 'Tutorial completo no celular', description: 'O balão cabe na tela, não cobre o item iluminado e sempre dá para seguir ou sair.', status: 'improved', area: 'Primeiro acesso' },
+      { name: 'Instalar o app e escolher o dispositivo', description: 'No celular, a primeira missão é colocar o F5 na tela inicial; depois, a recomendação de fazer o tutorial pelo computador.', status: 'new', area: 'Primeiro acesso' },
+      { name: 'Concluir assinatura no fim do teste', description: 'Ao acabar o teste, o dono confere os dados, informa endereço de cobrança e aceita os termos. O cadastro de cliente exige só nome e e-mail.', status: 'new', area: 'Assinatura' },
+      { name: 'Agendamento do avatar é do avatar', description: 'O SDR do agendamento marcado pelo avatar passa a ser o próprio avatar (fora do expediente, só se ele conduziu a conversa), e os de dezembro foram corrigidos.', status: 'improved', kind: 'fix', area: 'Agenda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v6-11-0',
     version: 'v6.11.0',
     date: '23 de Dezembro de 2026',

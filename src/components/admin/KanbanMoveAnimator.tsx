@@ -67,7 +67,6 @@ function fly(el: HTMLElement, from: DOMRect, to: DOMRect, mover: string) {
     zIndex: '9996', pointerEvents: 'none', transition: 'none', boxSizing: 'border-box',
   });
   const dx = to.left - from.left, dy = to.top - from.top;
-  const tilt = dx === 0 ? 0 : dx > 0 ? 3 : -3;
   const wrap = document.createElement('div');
   wrap.setAttribute('aria-hidden', 'true');
   Object.assign(wrap.style, { pointerEvents: 'none' });
@@ -85,17 +84,24 @@ function fly(el: HTMLElement, from: DOMRect, to: DOMRect, mover: string) {
   document.body.appendChild(wrap);
   const prevVis = el.style.visibility;
   el.style.visibility = 'hidden';
-  const dur = 650;
+  // Duração proporcional à distância (pular 2 ou 3 etapas leva mais tempo); levantar e pousar têm tempo fixo e suave
+  const dist = Math.hypot(dx, dy);
+  const lift = 260, land = 300;
+  const travel = Math.min(1500, Math.max(500, dist * 1.1));
+  const dur = lift + travel + land;
+  const t1 = lift / dur, t2 = (lift + travel) / dur;
+  const rest = '0 1px 2px rgba(0,0,0,.1)', up = '0 14px 28px rgba(76,29,149,.28)';
+  ghost.style.willChange = 'transform';
+  ghost.style.transformOrigin = '50% 50%';
   const anim = ghost.animate([
-    { transform: 'translate(0,0) scale(1) rotate(0deg)', boxShadow: '0 1px 2px rgba(0,0,0,.1)', offset: 0 },
-    { transform: 'translate(0,0) scale(1.05) rotate(0deg)', boxShadow: '0 18px 36px rgba(76,29,149,.35)', offset: 0.14 },
-    { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 14}px) scale(1.06) rotate(${tilt}deg)`, boxShadow: '0 22px 44px rgba(76,29,149,.38)', offset: 0.55 },
-    { transform: `translate(${dx}px,${dy}px) scale(1.05) rotate(0deg)`, boxShadow: '0 18px 36px rgba(76,29,149,.3)', offset: 0.88 },
-    { transform: `translate(${dx}px,${dy}px) scale(1) rotate(0deg)`, boxShadow: '0 1px 2px rgba(0,0,0,.1)', offset: 1 },
-  ], { duration: dur, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' });
+    { transform: 'translate3d(0,0,0) scale(1)', boxShadow: rest, offset: 0, easing: 'ease-out' },
+    { transform: 'translate3d(0,0,0) scale(1.02)', boxShadow: up, offset: t1, easing: 'cubic-bezier(.45,.05,.25,1)' },
+    { transform: `translate3d(${dx}px,${dy}px,0) scale(1.02)`, boxShadow: up, offset: t2, easing: 'ease-in-out' },
+    { transform: `translate3d(${dx}px,${dy}px,0) scale(1)`, boxShadow: rest, offset: 1 },
+  ], { duration: dur, fill: 'forwards' });
   const done = () => { el.style.visibility = prevVis; wrap.remove(); };
   anim.onfinish = done; anim.oncancel = done;
-  window.setTimeout(done, dur + 250);
+  window.setTimeout(done, dur + 300);
 }
 
 export default KanbanMoveAnimator;

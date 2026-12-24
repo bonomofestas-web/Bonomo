@@ -140,8 +140,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       const urlParams = new URLSearchParams(search);
       const isRecovery = hash.includes('type=recovery') || search.includes('type=recovery') || hash.includes('type=invite') || search.includes('type=invite');
 
-      if (isRecovery) {
+      const linkProblem = /error_code=otp_expired|error=access_denied|error_description=/.test(hash + search);
+      if (linkProblem) setError('Este link já foi usado ou venceu. Digite seu e-mail e toque em "Esqueceu a senha?" para receber um link novo.');
+      if (isRecovery && !linkProblem) {
         supabase.auth.getUser().then(async ({ data: userData }) => {
+          if (!userData?.user?.email) setError('Este link já foi usado ou venceu. Digite seu e-mail e toque em "Esqueceu a senha?" para receber um link novo.');
           if (userData?.user?.email) {
             const clean = userData.user.email.toLowerCase().trim();
             const valid = await validateCollabStatus(clean);
@@ -1024,6 +1027,9 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   type={showNewPassword ? 'text' : 'password'}
                   required
                   placeholder="Crie sua senha pessoal"
+                  autoComplete="new-password"
+                  enterKeyHint="next"
+                  onFocus={(e) => window.setTimeout(() => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   style={{
@@ -1041,7 +1047,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowNewPassword(!showNewPassword)}
-                  style={{ position: 'absolute', right: '12px', top: '12px', background: 'transparent', border: 'none', color: '#5B6B7F', cursor: 'pointer' }}
+                  style={{ position: 'absolute', right: '4px', top: '0', width: '44px', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent', border: 'none', color: '#5B6B7F', cursor: 'pointer' }}
+                  aria-label="Mostrar ou ocultar a senha"
                 >
                   {showNewPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
@@ -1058,6 +1065,9 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   type={showConfirmPassword ? 'text' : 'password'}
                   required
                   placeholder="Repita a nova senha"
+                  autoComplete="new-password"
+                  enterKeyHint="go"
+                  onFocus={(e) => window.setTimeout(() => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   style={{
@@ -1075,7 +1085,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  style={{ position: 'absolute', right: '12px', top: '12px', background: 'transparent', border: 'none', color: '#5B6B7F', cursor: 'pointer' }}
+                  style={{ position: 'absolute', right: '4px', top: '0', width: '44px', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent', border: 'none', color: '#5B6B7F', cursor: 'pointer' }}
+                  aria-label="Mostrar ou ocultar a senha"
                 >
                   {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
@@ -1131,7 +1142,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
             <div data-captcha-slot className="login-captcha" />
             <button
               type="submit"
-              disabled={loading || (!isResetMode && !acceptedTerms) || (!isDirectRecoverySession && otpDigits.join('').length < 6) || strengthScore < 50 || newPassword !== confirmPassword}
+              disabled={loading}
               style={{
                 background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
                 color: '#080C14',
@@ -1140,8 +1151,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                 padding: '13px',
                 fontSize: '0.88rem',
                 fontWeight: 800,
-                cursor: (loading || (!isDirectRecoverySession && otpDigits.join('').length < 6) || strengthScore < 50 || newPassword !== confirmPassword) ? 'not-allowed' : 'pointer',
-                opacity: ((!isDirectRecoverySession && otpDigits.join('').length < 6) || strengthScore < 50 || newPassword !== confirmPassword) ? 0.5 : 1,
+                cursor: loading ? 'not-allowed' : 'pointer',
+                opacity: loading ? 0.6 : 1,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1190,7 +1201,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   };
 
   return (
-    <div className="login-page">
+    <div className={`login-page${authMode === 'first_access_code' ? ' login-setpass' : ''}`}>
       <main className="login-side">
         {/* Só no celular: faixa escura de marca no topo, como o painel do computador */}
         <header className="login-top">
@@ -1325,6 +1336,15 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
           .login-card h2 { font-size: 1.6rem !important; text-align: center; }
           .login-card form, .login-card label { text-align: left; }
           .login-footer { margin-top: 18px; }
+          /* iOS dá zoom em campo com fonte menor que 16px: todos os campos do login ficam em 16px */
+          .login-card input { font-size: 16px !important; }
+          .login-page { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+          /* Criar senha: topo compacto para o formulário ficar à vista com o teclado aberto */
+          .login-setpass .login-top { min-height: 0; padding: max(14px, env(safe-area-inset-top)) 24px 14px; border-radius: 0 0 20px 20px; }
+          .login-setpass .login-top img { width: 110px; }
+          .login-setpass .login-card { padding-top: 16px; }
+          .login-setpass .login-card h2 { font-size: 1.3rem !important; }
+          .login-page { min-height: 100svh; }
         }
       `}</style>
     </div>

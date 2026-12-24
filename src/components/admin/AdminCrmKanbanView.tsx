@@ -14,6 +14,7 @@ import { DateRangeField, FunnelSummaryBar } from '../ui';
 import { AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, FormFillingLine, formFillingOf, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import KanbanMoveAnimator, { markUserKanbanDrop } from './KanbanMoveAnimator';
+import { isDemoAccount } from '../../demo/demoMode';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { MobileStageBar, useStageSwipe } from './kanban/MobileStageBar';
 import { MobileSheet } from '../ui/MobileSheet';
@@ -827,7 +828,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     venueId: 'all',
     collaboratorId: 'all',
     debutanteId: 'all',
-    sortBy: 'waiting_time',
+    sortBy: isDemoAccount ? 'message_recent' : 'waiting_time', // a demonstração abre com a mensagem mais recente na frente
   });
   const [extraFilters, setExtraFilters] = useState<{ tasting: string; visit: string }>({ tasting: 'all', visit: 'all' });
   // Diretoria e gerência comercial abrem em "Todos"; os demais (SDR) em "Meus"

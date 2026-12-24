@@ -269,6 +269,7 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   // quem agendou (aparece na ficha do vendedor); coluna nova, então a falha nunca derruba o agendamento
   await db().from('appointments').update({ scheduled_by_name: `Agente ${ctx.agentName}`, scheduled_by_id: ctx.agentId }).eq('id', appt.id).then(() => undefined, () => undefined);
 
+  // SDR de apoio como ponto de partida; o gatilho trg_appointment_sign_credit passa o crédito ao agente (dentro do expediente ou se ele conduziu a conversa)
   if (sdrId) await db().from('appointments').update({ sdr_id: sdrId }).eq('id', appt.id).then(() => undefined, () => undefined);
 
   // 2) lead: compromisso + Closer
