@@ -31,6 +31,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-12-1',
+    version: 'v6.12.1',
+    date: '24 de Dezembro de 2026',
+    title: 'Instalar o app no celular: botão certo em destaque, passo a passo por navegador e nome completo',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Na missão de instalar o app, "Já instalei" ficou grande e "Fazer depois" discreto. O passo a passo muda conforme o aparelho e o navegador, e o app instalado agora se chama F5 System.',
+    features: [
+      { name: 'Botões da missão de instalar', description: '"Já instalei" é o botão grande; "Fazer depois" fica pequeno e discreto.', status: 'improved', kind: 'fix', area: 'Primeiro acesso' },
+      { name: 'Passo a passo por navegador', description: 'Orientação própria para Safari e Chrome no iPhone (incluindo o menu dos três pontinhos), Chrome, Samsung e Firefox no Android, e aviso quando o link foi aberto dentro de outro aplicativo.', status: 'improved', area: 'Primeiro acesso' },
+      { name: 'Nome do app instalado', description: 'O ícone na tela inicial passa a mostrar F5 System em vez de só F5.', status: 'improved', kind: 'fix', area: 'Primeiro acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-12-0',
     version: 'v6.12.0',
     date: '24 de Dezembro de 2026',

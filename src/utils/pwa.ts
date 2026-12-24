@@ -22,3 +22,16 @@ export const promptInstall = async (): Promise<boolean> => {
   const ev = deferred; deferred = null;
   try { await ev.prompt(); return (await ev.userChoice).outcome === 'accepted'; } catch { return false; }
 };
+
+export type BrowserKind = 'safari' | 'chrome' | 'samsung' | 'firefox' | 'edge' | 'inapp' | 'other';
+/** Navegador do aparelho: o caminho para instalar muda de um para o outro (no iPhone, todos usam o motor do Safari mas têm menus diferentes). */
+export const browserOf = (): BrowserKind => {
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  if (/FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|TikTok|Twitter|LinkedInApp/i.test(ua)) return 'inapp';
+  if (/SamsungBrowser/i.test(ua)) return 'samsung';
+  if (/EdgiOS|EdgA|Edg\//i.test(ua)) return 'edge';
+  if (/FxiOS|Firefox/i.test(ua)) return 'firefox';
+  if (/CriOS|Chrome/i.test(ua)) return 'chrome';
+  if (/Safari/i.test(ua)) return 'safari';
+  return 'other';
+};
