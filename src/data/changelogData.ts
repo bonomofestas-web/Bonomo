@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-30-2',
+    version: 'v6.30.2',
+    date: '24 de Dezembro de 2026',
+    title: 'Avatar ativo aparece no card e na conversa do cliente do pós-venda',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Quando o avatar é ativado num cliente do pós-venda (pela automação da etapa ou na ficha), o card fica roxo enquanto ele estiver no cliente, e o topo da conversa mostra o avatar ativo com o botão Desativar. Antes, a tela olhava outro registro e parecia que nada tinha acontecido.',
+    features: [
+      { name: 'Card roxo no pós-venda', description: 'O card fica roxo enquanto o avatar estiver atendendo o cliente.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Ativar e Desativar na conversa', description: 'No pós-venda, a faixa do avatar na conversa e no card usa Ativar e Desativar do cliente.', status: 'improved', area: 'Pós-venda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-30-1',
     version: 'v6.30.1',
     date: '24 de Dezembro de 2026',

@@ -22,12 +22,32 @@ export interface AgentLeadState {
   takeover_due_at?: string | null;
   /** Agente em follow-up neste lead: sai quando o cliente responde ou uma pessoa fala com ele */
   followup_since?: string | null;
+  /** Pós-venda: o avatar atende o cliente por este funil (a conversa é lead_id) */
+  postsale_funnel_id?: string | null;
+  postsale_client_id?: string | null;
 }
 export interface AgentInfo { id: string; name: string; funnelIds: string[]; active: boolean; avatarUrl: string; masterId: string }
 export interface AgentSnapshot { states: Map<string, AgentLeadState>; agents: AgentInfo[] }
 
 const BASE_COLS = 'lead_id, agent_id, owner, state, reason, task_id, queued_at, taken_by, takeover_due_at';
-const COLS = `${BASE_COLS}, followup_since`;
+const COLS = `${BASE_COLS}, followup_since, postsale_funnel_id, postsale_client_id`;
+
+/** Pós-venda: conversa (lead_id) em que o avatar atende o cliente. Índice refeito só quando os estados mudam. */
+let psIndexFor: Map<string, AgentLeadState> | null = null;
+let psIndex = new Map<string, string>();
+export function postSaleLeadOf(states: Map<string, AgentLeadState>, clientId?: string | null, funnelId?: string | null): string | null {
+  if (!clientId) return null;
+  if (psIndexFor !== states) {
+    psIndex = new Map();
+    states.forEach(s => {
+      if (!s.postsale_client_id) return;
+      psIndex.set(s.postsale_client_id, s.lead_id);
+      if (s.postsale_funnel_id) psIndex.set(`${s.postsale_client_id}|${s.postsale_funnel_id}`, s.lead_id);
+    });
+    psIndexFor = states;
+  }
+  return (funnelId ? psIndex.get(`${clientId}|${funnelId}`) : undefined) || psIndex.get(clientId) || null;
+}
 let snapshot: AgentSnapshot = { states: new Map(), agents: [] };
 const listeners = new Set<() => void>();
 let started = false;

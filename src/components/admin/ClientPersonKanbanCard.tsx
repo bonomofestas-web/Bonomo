@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { AgentCardBanner, agentVisualOf, BOT_COLOR } from './aiAgents/AgentStatus';
-import { useAgentSnapshot } from './aiAgents/agentStore';
+import { AgentCardBanner, isAgentLead, BOT_COLOR } from './aiAgents/AgentStatus';
+import { useAgentSnapshot, postSaleLeadOf } from './aiAgents/agentStore';
 import { MoreVertical, Eye, MessageSquare, Trash2, Check, Link2, Building2, Phone, Copy, ArrowRightLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatPhone } from '../../utils/phoneFormatter';
@@ -110,8 +110,9 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
   };
 
   const agentStates = useAgentSnapshot().states;
-  const agentLeadId = agentStates.has(client.id) ? client.id : ((client as any).commercialLeadId || client.id);
-  const botActive = agentVisualOf(agentStates.get(agentLeadId)) === 'acting';
+  const agentLeadId = postSaleLeadOf(agentStates, client.id, (client as any).funnelId) || (agentStates.has(client.id) ? client.id : ((client as any).commercialLeadId || client.id));
+  // roxo enquanto o avatar está no cliente (não só no instante em que responde)
+  const botActive = isAgentLead(agentStates.get(agentLeadId));
 
   const menuItem: React.CSSProperties = {
     display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 5, border: 'none', background: 'transparent',
@@ -138,7 +139,7 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
         zIndex: menuOpen ? 150 : 1,
       }}
     >
-      <AgentCardBanner leadId={agentLeadId} funnelId={(client as any).funnelId} />
+      <AgentCardBanner leadId={client.id} funnelId={(client as any).funnelId} />
 
       {/* Faixa: sem contrato (nitidamente diferente do card de contrato) */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
