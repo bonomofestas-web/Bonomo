@@ -1,7 +1,8 @@
 // Avatares entregues pela equipe do F5: o que está sendo preparado, pedido de avatar personalizado e pedidos de configuração da conta.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Clock, Loader2, MessageCircle, Paperclip, Rocket, Send, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { BrainCircuit, Clock, Loader2, MessageCircle, Paperclip, Rocket, Send, ShoppingBag, X } from 'lucide-react';
 import { askUpgrade } from '../../../utils/upgrade';
+import { AvatarRequestWizard } from './AvatarRequestWizard';
 import { toast } from 'sonner';
 import { AVATAR_STATUS, REQUEST_KIND, REQUEST_STATUS, avatarService, type Attachment, type AvatarCatalog, type AvatarOverview, type CatalogItem, type MyRequest } from '../../../services/avatarService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
@@ -65,6 +66,8 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
   const [fileBusy, setFileBusy] = useState(false);
   const [catalog, setCatalog] = useState<AvatarCatalog | null>(null);
   const [openItem, setOpenItem] = useState<CatalogItem | null>(null);
+  const [wizard, setWizard] = useState(false);
+  const [catArea, setCatArea] = useState<'comercial' | 'pos_venda'>('comercial');
   const [name, setName] = useState('');
   const [photo, setPhoto] = useState('');
   const [text, setText] = useState('');
@@ -116,9 +119,10 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
     } catch (e: any) { toast.error(e.message || 'Não foi possível enviar.'); } finally { setBusy(false); }
   };
 
-  if (preparing.length === 0 && activating.length === 0 && reqs.length === 0 && !chooser && !form && !catalog) return null;
+  if (preparing.length === 0 && activating.length === 0 && reqs.length === 0 && !chooser && !form && !catalog && !wizard) return null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {wizard && <AvatarRequestWizard left={left} onClose={() => setWizard(false)} onSent={() => void load()} />}
       {catalog && (
         <div role="dialog" aria-modal="true" onClick={() => { setCatalog(null); setOpenItem(null); }} style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.45)', display: 'grid', placeItems: 'center', padding: 16 }}>
           <div onClick={e => e.stopPropagation()} style={{ ...card, width: 'min(860px, 100%)', maxHeight: '90vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -128,7 +132,7 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
                 return (<>
                   <button type="button" style={{ ...btn, alignSelf: 'flex-start' }} onClick={() => setOpenItem(null)}>Voltar ao catálogo</button>
                   <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                    {openItem.photo_url ? <img src={openItem.photo_url} alt={openItem.name} style={{ width: 120, height: 120, borderRadius: 24, objectFit: 'cover' }} /> : <div style={{ width: 120, height: 120, borderRadius: 24, background: 'var(--adm-border)', display: 'grid', placeItems: 'center' }}><Sparkles size={36} /></div>}
+                    {openItem.photo_url ? <img src={openItem.photo_url} alt={openItem.name} style={{ width: 120, height: 120, borderRadius: 24, objectFit: 'cover' }} /> : <div style={{ width: 120, height: 120, borderRadius: 24, background: 'var(--adm-border)', display: 'grid', placeItems: 'center' }}><BrainCircuit size={36} /></div>}
                     <div style={{ flex: 1, minWidth: 240 }}>
                       <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--adm-text-title)' }}>{openItem.name}</div>
                       <div style={{ ...muted, fontSize: '0.84rem', marginBottom: 8 }}>{openItem.role_title}{openItem.area === 'pos_venda' ? ' · Pós-venda' : ' · Comercial'}</div>
@@ -152,11 +156,18 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
                   <span style={{ ...muted, marginRight: 10 }}>{catalog.limit >= 100 ? 'Implementações liberadas' : `${catalog.used} de ${catalog.limit} implementações usadas`}</span>
                   <button type="button" aria-label="Fechar" style={btn} onClick={() => setCatalog(null)}><X size={14} /></button>
                 </div>
-                {catalog.items.length === 0 && <div style={muted}>Nenhum avatar do catálogo disponível no momento. Fale com a equipe do F5.</div>}
+                <div style={{ display: 'inline-flex', gap: 4, padding: 4, borderRadius: 12, border: '1px solid var(--adm-border)', alignSelf: 'flex-start' }}>
+                  {(['comercial', 'pos_venda'] as const).map(a => (
+                    <button key={a} type="button" onClick={() => setCatArea(a)} style={{ ...btn, border: 'none', background: catArea === a ? '#7C3AED' : 'transparent', color: catArea === a ? '#fff' : 'var(--adm-text-title)' }}>
+                      {a === 'comercial' ? 'Comercial' : 'Pós-venda'} ({catalog.items.filter(i => i.area === a).length})
+                    </button>
+                  ))}
+                </div>
+                {catalog.items.filter(i => i.area === catArea).length === 0 && <div style={muted}>Nenhum avatar de {catArea === 'comercial' ? 'Comercial' : 'Pós-venda'} no catálogo no momento. Fale com a equipe do F5.</div>}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
-                  {catalog.items.map(i => (
+                  {catalog.items.filter(i => i.area === catArea).map(i => (
                     <button key={i.id} type="button" onClick={() => setOpenItem(i)} style={{ ...card, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {i.photo_url ? <img src={i.photo_url} alt={i.name} style={{ width: 56, height: 56, borderRadius: 16, objectFit: 'cover' }} /> : <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--adm-border)', display: 'grid', placeItems: 'center' }}><Sparkles size={22} /></div>}
+                      {i.photo_url ? <img src={i.photo_url} alt={i.name} style={{ width: 56, height: 56, borderRadius: 16, objectFit: 'cover' }} /> : <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--adm-border)', display: 'grid', placeItems: 'center' }}><BrainCircuit size={22} /></div>}
                       <b style={{ color: 'var(--adm-text-title)' }}>{i.name}</b>
                       <span style={muted}>{i.role_title}</span>
                       {i.requested && <span style={{ ...muted, fontWeight: 800 }}>Já solicitado</span>}
@@ -177,8 +188,8 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
             </div>
             <div style={muted}>Avatares são como colaboradores com mente própria, que atuam dentro do F5. A nossa equipe monta e conecta cada um na sua conta.</div>
             <button type="button" style={{ ...btn, height: 'auto', padding: 14, justifyContent: 'flex-start', textAlign: 'left', gap: 12 }}
-              onClick={() => { setChooser(false); if (canRequestAvatar) setForm('avatar'); else askUpgrade('custom_avatars'); }}>
-              <Sparkles size={20} />
+              onClick={() => { setChooser(false); if (canRequestAvatar) setWizard(true); else askUpgrade('custom_avatars'); }}>
+              <BrainCircuit size={20} />
               <span><b style={{ display: 'block', fontSize: '0.86rem' }}>Avatar personalizado {left != null && left < 100 && canRequestAvatar ? `(restam ${left})` : ''}</b>
                 <span style={muted}>{canRequestAvatar ? 'Descreva o que você quer que ele faça. Nossa equipe monta para você.' : 'Não liberado no seu plano. Toque para ver como liberar.'}</span></span>
             </button>

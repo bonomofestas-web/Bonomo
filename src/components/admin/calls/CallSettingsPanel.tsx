@@ -19,6 +19,9 @@ const CallNumbers: React.FC = () => {
   // Só aparecem números realmente conectados: não faz sentido habilitar ligação em instância parada
   const lines = (sources || []).filter(s => s.type === 'whatsapp_api' && s.venueId && venueIds.has(s.venueId) && (s.configuration as any)?.connectionStatus === 'connected');
   const venueName = (id?: string) => (venues || []).find((v: any) => v.id === id)?.name || '';
+  const groups = [...lines.reduce((m, s) => m.set(s.venueId || '', [...(m.get(s.venueId || '') || []), s]), new Map<string, typeof lines>()).entries()]
+    .sort((x, y) => venueName(x[0]).localeCompare(venueName(y[0]), 'pt-BR'));
+  const enabledCount = lines.filter(s => s.callsEnabled).length;
 
   const apply = async (id: string, patch: { callsEnabled?: boolean; pool?: boolean }) => {
     const src = lines.find(s => s.id === id);
@@ -43,11 +46,19 @@ const CallNumbers: React.FC = () => {
 
   return (
     <div style={card}>
-      <div style={h}>Números para ligação</div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+        <div style={h}>Números para ligação</div>
+        <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>{lines.length} {lines.length === 1 ? 'número conectado' : 'números conectados'} · {enabledCount} com ligação habilitada</span>
+      </div>
       <div style={p}>Escolha quais números conectados fazem e recebem ligações. A ligação global usa o número como linha geral: quando o funil do lead não tem número habilitado, a chamada sai por ele (e já habilita a ligação).</div>
       {lines.length === 0 && <div style={{ ...p, padding: '14px 16px', borderRadius: 12, border: '1px dashed var(--adm-border)' }}>Nenhum número conectado no momento. Conecte um número de WhatsApp em Origens para habilitar ligações.</div>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
-        {lines.map(s => {
+      {groups.map(([vid, group]) => (
+        <div key={vid} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
+            {venueName(vid) || 'Negócio'} <span style={{ fontWeight: 600, color: 'var(--adm-text-muted)' }}>· {group.length} {group.length === 1 ? 'número' : 'números'}</span>
+          </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+        {group.map(s => {
           const cfg: any = s.configuration || {};
           const digits = String(cfg.connectedPhone || '').replace(/\D/g, '');
           const phone = digits.length >= 12 ? `+${digits.slice(0, 2)} (${digits.slice(2, 4)}) ${digits.slice(4, digits.length - 4)}-${digits.slice(-4)}` : digits ? `+${digits}` : 'Telefone não informado';
@@ -77,7 +88,9 @@ const CallNumbers: React.FC = () => {
             </div>
           );
         })}
-      </div>
+        </div>
+        </div>
+      ))}
     </div>
   );
 };
@@ -105,8 +118,9 @@ export const CallSettingsPanel: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: '24px 32px 60px', display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 760 }}>
+    <div style={{ padding: '24px 32px 60px', display: 'flex', flexDirection: 'column', gap: 16, width: '100%', boxSizing: 'border-box' }}>
       <CallNumbers />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
       <div style={card}>
         <div style={h}>Gravações das ligações</div>
         <div style={p}>Todas as ligações feitas e recebidas pelo F5 são gravadas (os dois lados) e ficam na conversa do lead, para quem pode ver esse lead.</div>
@@ -125,6 +139,7 @@ export const CallSettingsPanel: React.FC = () => {
         <div style={h}>Aviso de gravação ao contato</div>
         <div style={p}>Ligado, o contato ouve dois toques curtos quando a ligação é atendida. Desligado, a gravação é silenciosa. Confirme com o jurídico da sua empresa o que a lei de proteção de dados exige para o seu caso.</div>
         <div><button type="button" style={pill(beep)} onClick={() => setBeep(v => !v)} disabled={!cfg}>{beep ? 'AVISO LIGADO' : 'AVISO DESLIGADO'}</button></div>
+      </div>
       </div>
       <div><button type="button" className="btn-primary" onClick={save} disabled={saving || !cfg}>{saving ? 'Salvando...' : 'Salvar'}</button></div>
     </div>

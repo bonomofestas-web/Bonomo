@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-23-0',
+    version: 'v6.23.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Pedido de avatar em formulário guiado, ícones próprios e Ligações em tela cheia',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Pedir um avatar personalizado agora é um passo a passo: setor e negócio, nome e foto, o que deve fazer, tom de voz e horário, materiais e conferência. O catálogo separa Comercial e Pós-venda. Avatares ganham o símbolo de IA e agentes o de ferramenta. Ligações usa a tela toda, agrupada por negócio.',
+    features: [
+      { name: 'Formulário guiado de avatar', description: 'Seis passos com rascunho salvo no navegador; a equipe do F5 recebe o pedido completo e confirma o setor e o negócio ao montar.', status: 'new', area: 'Avatares' },
+      { name: 'Catálogo por setor', description: 'Abas Comercial e Pós-venda no catálogo de avatares do F5.', status: 'improved', area: 'Avatares' },
+      { name: 'Ícones distintos', description: 'Avatares com símbolo de IA, agentes com símbolo de ferramenta; colaboradores e Fiore mantêm os seus.', status: 'improved', area: 'Configurações' },
+      { name: 'Ligações em tela cheia', description: 'Números conectados em cartões, até três por linha, agrupados por negócio, com a contagem de habilitados no topo.', status: 'improved', area: 'Ligações' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-22-0',
     version: 'v6.22.0',
     date: '24 de Dezembro de 2026',

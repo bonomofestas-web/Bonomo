@@ -1,6 +1,6 @@
 // Foto e situação do agente (ativo no F5 e conectado à ferramenta externa). Usado em Equipe e em Configurações.
 import React from 'react';
-import { Bot } from 'lucide-react';
+import { BrainCircuit } from 'lucide-react';
 import type { AiAgent } from '../../../services/agentService';
 import { BOT_COLOR, BOT_TINT } from './AgentStatus';
 
@@ -21,7 +21,7 @@ export const AgentAvatar: React.FC<{ agent: AiAgent; size: number }> = ({ agent,
   <span style={{ position: 'relative', width: size, height: size, flexShrink: 0, display: 'inline-block' }}>
     {agent.avatar_url
       ? <img src={agent.avatar_url} alt="" style={{ width: size, height: size, borderRadius: 999, objectFit: 'cover', border: `2px solid ${BOT_COLOR}`, boxSizing: 'border-box' }} />
-      : <span style={{ width: size, height: size, borderRadius: 999, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}><Bot size={size / 2} /></span>}
+      : <span style={{ width: size, height: size, borderRadius: 999, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}><BrainCircuit size={size / 2} /></span>}
     {agent.active && agentConnection(agent).connected && <span style={{ position: 'absolute', right: 0, bottom: 0, width: size / 4, height: size / 4, borderRadius: 999, background: '#10B981', border: '2px solid var(--adm-bg-card)' }} />}
   </span>
 );

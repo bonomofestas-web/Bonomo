@@ -35,7 +35,9 @@ const rpc = async <T>(fn: string, args?: Record<string, unknown>): Promise<T> =>
 export const avatarService = {
   // Dono da conta
   overview: () => rpc<AvatarOverview>('my_avatar_overview'),
-  requestCustom: (name: string, photo: string, brief: string, files: Attachment[] = []) => rpc<string>('avatar_request_custom', { p_name: name, p_photo: photo, p_brief: brief, p_files: files }),
+  requestCustom: (name: string, photo: string, brief: string, files: Attachment[] = [], form?: Record<string, unknown>) => rpc<string>('avatar_request_custom', form
+    ? { p_name: name, p_photo: photo, p_brief: brief, p_files: files, p_form: form }
+    : { p_name: name, p_photo: photo, p_brief: brief, p_files: files }),
   catalog: () => rpc<AvatarCatalog>('avatar_catalog'),
   requestTemplate: (template: string) => rpc<string>('avatar_request_template', { p_template: template }),
   rename: (id: string, name: string) => rpc<void>('avatar_rename', { p_id: id, p_name: name }),
