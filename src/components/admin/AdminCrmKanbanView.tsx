@@ -13,6 +13,7 @@ import { viewFiltersOf, periodMatches, commitmentMatches, COMMITMENT_FILTER_OPTI
 import { DateRangeField, FunnelSummaryBar } from '../ui';
 import { AgentBulkActions, AgentFunnelFilter, agentVisualOf, isAgentLead, BOT_COLOR, FormFillingLine, formFillingOf, type AgentFilterValue } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
+import KanbanMoveAnimator, { markUserKanbanDrop } from './KanbanMoveAnimator';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { MobileStageBar, useStageSwipe } from './kanban/MobileStageBar';
 import { MobileSheet } from '../ui/MobileSheet';
@@ -1951,6 +1952,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
   const handleDrop = (e: React.DragEvent, targetStage: string) => {
     e.preventDefault();
+    markUserKanbanDrop();
     if (isReadOnlyForPosVenda) {
       toast.warning('A equipe de Pós-Venda opera em modo de visualização neste funil comercial. Para gerenciar etapas e interagir, selecione um Funil de Pós-Venda.');
       return;
@@ -3503,6 +3505,10 @@ return (
         )}
 
         {viewMode === 'kanban' && (
+          <KanbanMoveAnimator root={boardRef} version={leadsByColumn} agentOf={(id) => (agentStates.get(id)?.owner === 'bot' ? (agentSnap.agents[0]?.name || 'Avatar') : null)} />
+        )}
+
+        {viewMode === 'kanban' && (
           <div
             ref={boardRef}
             {...(isMobile ? stageSwipe : {})}
@@ -3820,6 +3826,8 @@ return (
                           <div
                             key={lead.id}
                             data-tour="lead-card"
+                            data-lead-id={lead.id}
+                            data-col-id={col.id}
                             draggable={!isReadOnlyForPosVenda && !isLeadSpectator(lead) && !isMultiSelectMode && formFillingOf(lead) !== 'live'}
                             onDragStart={(e) => handleDragStart(e, lead.id)}
                             onContextMenu={(e) => { if (isMultiSelectMode || formFillingOf(lead) === 'live') return; e.preventDefault(); setLeadCtxMenu({ leadId: lead.id, x: e.clientX, y: e.clientY }); }}

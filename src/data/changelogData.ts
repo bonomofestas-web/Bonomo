@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v6-11-0',
+    version: 'v6.11.0',
+    date: '23 de Dezembro de 2026',
+    title: 'Card do Kanban se move quando o avatar age e novo cliente com vínculo e dias grátis',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Quando o Avatar de IA muda um card de etapa, o card voa rapidamente pela tela com o nome do avatar. No cadastro de cliente, a Gestão confirma o vínculo com usuário ou CPF/CNPJ já existentes e vê os dias grátis do plano. A demonstração abre com as conversas mais recentes na frente e a Luana move cards no funil.',
+    features: [
+      { name: 'Animação do avatar movendo cards', description: 'Transição rápida e involuntária, só quando o avatar move o card; movimentos de pessoas não animam.', status: 'new', kind: 'new', area: 'Funil' },
+      { name: 'Vínculo de usuário e CPF/CNPJ no novo cliente', description: 'A Gestão vê se o e-mail ou o documento já existe, confere o dono e confirma o vínculo; quem já é convidado ganha o próprio espaço com o plano.', status: 'new', kind: 'new', area: 'Central de Gestão' },
+      { name: 'Dias grátis do plano à vista', description: 'Os cards de plano e o resumo do pedido mostram o período grátis e até quando vai.', status: 'improved', kind: 'improved', area: 'Central de Gestão' },
+      { name: 'Demonstração mais viva', description: 'Conversas mais recentes na frente e a Luana movendo cards quando o funil é aberto.', status: 'improved', kind: 'improved', area: 'Demonstração' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v6-10-0',
     version: 'v6.10.0',
     date: '23 de Dezembro de 2026',

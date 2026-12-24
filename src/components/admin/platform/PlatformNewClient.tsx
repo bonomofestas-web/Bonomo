@@ -1,9 +1,9 @@
 // Central de Gestão > Clientes: cadastro de cliente novo em uma tela só, em seções, com o que é obrigatório marcado.
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Loader2, Lock, Tag, X } from 'lucide-react';
+import { Check, Info, Loader2, Lock, Tag, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { platformService, type CouponQuote, type SaasCycle, type SaasPlan } from '../../../services/platformService';
+import { platformService, type ClientLookup, type CouponQuote, type SaasCycle, type SaasPlan } from '../../../services/platformService';
 import { maskPhoneInput } from '../../../utils/phoneFormatter';
 import { RED, card, field, iconBtn, label, maskDocument, money, muted, primary, secondary, todayBr, dayBr, validDocument } from './platformUi';
 
@@ -59,6 +59,32 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState('');
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }));
+  // Consulta o e-mail e o CPF/CNPJ no banco assim que ficam válidos: pessoa já cadastrada, plano atual e histórico do documento
+  const [lookup, setLookup] = useState<ClientLookup | null>(null);
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim());
+  const docDigits = f.document.replace(/\D/g, '');
+  const docOk = (docDigits.length === 11 || docDigits.length === 14) && validDocument(f.document);
+  useEffect(() => {
+    if (!emailOk && !docOk) { setLookup(null); return; }
+    let alive = true;
+    const t = window.setTimeout(() => {
+      platformService.lookupClient(emailOk ? f.email.trim() : '', docOk ? f.document : '').then(r => {
+        if (!alive) return;
+        setLookup(r);
+        // não sobrescreve o que a pessoa já digitou
+        if (r.person) setF(x => ({ ...x, name: x.name || r.person?.name || '', phone: x.phone || r.person?.phone || '' }));
+      }).catch(() => { if (alive) setLookup(null); });
+    }, 450);
+    return () => { alive = false; window.clearTimeout(t); };
+  }, [f.email, f.document]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Achou usuário ou documento já cadastrado: a Gestão confere e confirma o vínculo antes de finalizar (nada acontece no escuro)
+  const [confirmedKey, setConfirmedKey] = useState('');
+  const lookupKey = lookup ? `${f.email.trim().toLowerCase()}|${docDigits}` : '';
+  const needsConfirm = !!lookup && (!!lookup.person || lookup.documents.length > 0);
+  const confirmed = !needsConfirm || confirmedKey === lookupKey;
+  const own = lookup?.own_space || null;
+  const hasLivePlan = !!own?.has_plan && ['trial', 'active', 'overdue'].includes(String(own.status));
+  const isGuest = !!lookup?.person && !own;
   const plan = plans.find(p => p.id === f.plan);
   const days = trialOf(plan);
   const list = planPrice(plan, f.cycle);
@@ -104,6 +130,7 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
     setTried(true);
     const keys = Object.keys(errors);
     if (keys.length) { toast.error(errors[keys[0]]); return; }
+    if (!confirmed) { toast.error('Confirme o vínculo com o cadastro encontrado antes de finalizar.'); return; }
     setBusy(true);
     let id = '';
     try {
@@ -112,18 +139,22 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
         const q = await platformService.couponQuote(coupon.code, f.plan, f.cycle);
         if (!q.valid) { setCoupon(null); setCouponError(q.reason || 'Cupom inválido.'); throw new Error(q.reason || 'Cupom inválido.'); }
       }
-      id = await platformService.createClient({ email: f.email.trim(), name: f.name.trim(), company_name: f.name.trim(), plan_id: f.plan, niche: 'eventos' });
+      if (hasLivePlan) throw new Error('Esta pessoa já tem um espaço com plano ativo. Altere o plano na ficha do cliente.');
+      let invited = true;
+      if (own) { id = own.master_id; invited = false; } // já tem espaço próprio, só falta o plano
+      else if (isGuest) { id = (await platformService.createOwnSpace({ email: f.email.trim(), name: f.name.trim(), company_name: f.name.trim() })).master_id; invited = false; }
+      else id = await platformService.createClient({ email: f.email.trim(), name: f.name.trim(), company_name: f.name.trim(), plan_id: f.plan, niche: 'eventos' });
       await platformService.checkoutClient(id, {
         company_name: f.name.trim(), document: f.document, phone: f.phone, plan_id: f.plan, niche: 'eventos', cycle: f.cycle,
         status: days > 0 ? 'trial' : 'active', coupon_code: coupon?.code || '',
       });
       if (days > 0) await platformService.setTest(id, addDaysBr(todayBr(), days));
-      toast.success(`Conta criada. O convite foi enviado para ${f.email.trim()}.`);
+      toast.success(invited ? `Conta criada. O convite foi enviado para ${f.email.trim()}.` : `Plano registrado. ${f.email.trim()} agora tem o próprio espaço e continua com os acessos que já tinha.`);
       onCreated(id);
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Não foi possível criar a conta.';
       // a conta já existe: não repetir o convite, completar na ficha
-      if (id) { toast.error(`Conta criada, mas o checkout não foi concluído: ${message}. Complete na ficha.`); onCreated(id); return; }
+      if (id) { toast.error(`Espaço criado, mas o checkout não foi concluído: ${message}. Complete na ficha.`); onCreated(id); return; }
       toast.error(message);
       setBusy(false);
     }
@@ -160,6 +191,46 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
               <Lbl text="E-mail de acesso" error={err('email')}><input style={bad('email')} type="email" autoComplete="off" value={f.email} onChange={e => set('email', e.target.value)} placeholder="nome@email.com" /></Lbl>
             </div>
 
+            {lookup && (lookup.person || lookup.documents.length > 0) && (
+              <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8, borderColor: hasLivePlan ? RED : 'var(--adm-accent)' }}>
+                <div style={{ ...title, display: 'flex', alignItems: 'center', gap: 8 }}><Info size={16} color="var(--adm-accent)" /> {lookup.person ? 'Já existe um usuário com este e-mail' : 'Este CPF/CNPJ já está cadastrado'}</div>
+                {lookup.person && (
+                  <div style={{ ...muted, fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span><strong style={{ color: 'var(--adm-text-title)' }}>{lookup.person.name || 'Pessoa'}</strong> já tem acesso ao sistema com este e-mail.</span>
+                    {lookup.member_of.length > 0 && <span>Convidada em: {lookup.member_of.map(m => `${m.space_name} (${m.role}${m.active ? '' : ', inativo'})`).join(', ')}. Esses acessos continuam como estão.</span>}
+                    {own ? (
+                      own.has_plan
+                        ? <span>Espaço próprio: <strong>{own.name}</strong>, plano {own.plan_name || 'sem nome'} ({own.status}).{hasLivePlan ? ' Já está contratado: use a ficha do cliente para alterar.' : ' Plano encerrado: pode contratar de novo abaixo.'}</span>
+                        : <span>Espaço próprio: <strong>{own.name}</strong>, ainda <strong>sem plano</strong>. Escolha o pacote abaixo para cadastrar.</span>
+                    ) : <span>Ainda <strong>não tem espaço próprio nem plano</strong>. Ao finalizar, é criado um espaço novo para ela, ligado a este plano, sem convite por e-mail.</span>}
+                  </div>
+                )}
+                {lookup.documents.length > 0 && (
+                  <div style={{ ...muted, fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <strong style={{ color: 'var(--adm-text-title)' }}>Contas com este CPF/CNPJ</strong>
+                    {lookup.documents.map((d, i) => (
+                      <span key={i}>{d.company_name || 'Conta'} (dono: {d.owner_name || 'sem nome'}{d.owner_email ? `, ${d.owner_email}` : ''}{lookup.person || !emailOk ? '' : ''}) · {d.plan_name || 'sem plano'} · {d.status} · {d.cycle} · {money(Number(d.amount) || 0)} · desde {dayBr(String(d.created_at).slice(0, 10))}{d.next_due_date ? ` · próximo vencimento ${dayBr(d.next_due_date)}` : ''}</span>
+                    ))}
+                  </div>
+                )}
+                {needsConfirm && !hasLivePlan && (
+                  confirmed ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--adm-green, #10B981)', fontWeight: 800, fontSize: '0.8rem' }}><Check size={15} /> Vínculo confirmado</div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {emailOk && docOk && lookup.documents.length > 0 && !lookup.documents.some(d => d.same_email) && (
+                        <span style={{ color: RED, fontSize: '0.76rem', fontWeight: 700 }}>Atenção: este CPF/CNPJ pertence a outro e-mail. Confira antes de vincular.</span>
+                      )}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button type="button" style={primary} onClick={() => setConfirmedKey(lookupKey)}><Check size={14} /> É esta pessoa, vincular</button>
+                        <button type="button" style={secondary} onClick={() => { set('email', ''); }}>Não é, trocar o e-mail</button>
+                      </div>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+
             <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={title}>2. Pacote <span style={{ color: RED }}>*</span></div>
               {available.length === 0 ? <div style={muted}>Nenhum plano à venda. Crie um em Planos e volte aqui.</div> : (
@@ -168,7 +239,7 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
                     <button key={p.id} type="button" style={choice(f.plan === p.id)} onClick={() => set('plan', p.id)}>
                       <span style={{ ...title, display: 'flex', justifyContent: 'space-between', gap: 8 }}>{p.name}{f.plan === p.id && <Check size={16} color="var(--adm-accent)" />}</span>
                       <span style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{money(p.price_monthly)}<span style={muted}> /mês</span></span>
-                      {trialOf(p) > 0 && <span style={muted}>{trialOf(p)} dias de teste</span>}
+                      {trialOf(p) > 0 ? <span style={{ alignSelf: 'flex-start', background: 'rgba(16,185,129,.14)', color: 'var(--adm-green, #10B981)', fontWeight: 800, fontSize: '0.74rem', padding: '2px 9px', borderRadius: 999 }}>{trialOf(p)} dias grátis</span> : <span style={muted}>Sem período grátis</span>}
                     </button>
                   ))}
                 </div>
@@ -221,19 +292,20 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
                 </div>
                 <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={line}><span>Preço do plano</span><strong>{money(list)}</strong></div>
+                  {days > 0 && <div style={{ ...line, color: 'var(--adm-green, #10B981)', fontWeight: 800 }}><span>Período grátis</span><strong>{days} dias · até {dayBr(addDaysBr(todayBr(), days))}</strong></div>}
                   {discount > 0 && <div style={{ ...line, color: 'var(--adm-green, #10B981)' }}><span>Cupom {coupon?.code}</span><strong>- {money(discount)}</strong></div>}
                 </div>
                 <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                  <span style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>Total {days > 0 ? 'após o teste' : ''}</span>
+                  <span style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>{days > 0 ? 'Cobrado após o período grátis' : 'Total'}</span>
                   <span style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{total <= 0 ? 'Grátis' : money(total)}</span>
                 </div>
                 <div style={{ ...muted, fontSize: '0.78rem' }}>
-                  {days > 0 ? `Começa com ${days} dias de teste, como definido no plano (até ${dayBr(addDaysBr(todayBr(), days))}).` : 'Esse plano não tem teste: a conta começa ativa.'}
+                  {days > 0 ? `Este usuário fica ${days} dias grátis com o app, até ${dayBr(addDaysBr(todayBr(), days))}. A cobrança começa depois.` : 'Esse plano não tem teste: a conta começa ativa.'}
                 </div>
               </>
             ) : <div style={muted}>Escolha o pacote para ver o resumo e o total.</div>}
-            <button type="submit" style={{ ...primary, height: 46, justifyContent: 'center', fontSize: '0.9rem' }} disabled={busy}>
-              {busy ? <Loader2 size={16} className="animate-spin" /> : <Lock size={14} />} Criar conta e enviar convite
+            <button type="submit" style={{ ...primary, height: 46, justifyContent: 'center', fontSize: '0.9rem' }} disabled={busy || hasLivePlan || !confirmed}>
+              {busy ? <Loader2 size={16} className="animate-spin" /> : <Lock size={14} />} {own || isGuest ? 'Criar espaço e registrar plano' : 'Criar conta e enviar convite'}
             </button>
             <button type="button" style={secondary} disabled={busy} onClick={onClose}>Cancelar</button>
             <div style={{ ...muted, fontSize: '0.7rem', textAlign: 'center' }}>O preço e o cupom são conferidos no servidor ao finalizar.</div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Info } from 'lucide-react';
 import { useAdminState } from '../context/AdminStateContext';
+import { KANBAN_MOVER_EVENT } from '../components/admin/KanbanMoveAnimator';
 import { agentInfoOfDemo, agentStateOf, demoSetAgentState } from '../components/admin/aiAgents/agentStore';
 
 /**
@@ -37,6 +38,14 @@ const SCRIPTS: Record<string, Step[]> = {
     { from: 'avatar', text: 'Pode sim, Otávio! Quinta às 16h está reservado para você conhecer o espaço. Vou te enviar o comprovante.', after: 'schedule' },
   ],
 };
+/** Movimentos que o Avatar faz no funil enquanto a pessoa olha o Kanban (nome, etapa de origem, etapa de destino). */
+const BOARD_MOVES: Array<{ name: string; from: string; to: string; visit?: boolean }> = [
+  { name: 'Helena Vasconcelos', from: 'new_lead', to: 'in_negotiation' },
+  { name: 'Juliana Prado', from: 'new_lead', to: 'in_negotiation' },
+  { name: 'Marcela Tavares', from: 'in_negotiation', to: 'scheduled', visit: true },
+  { name: 'Amanda Rocha', from: 'new_lead', to: 'in_negotiation' },
+  { name: 'Otávio Brandão', from: 'in_negotiation', to: 'scheduled', visit: true },
+];
 const GENERIC_REPLIES = ['Ótimo, obrigado!', 'Pode me mandar mais detalhes?', 'Perfeito, vou conversar aqui com a família e te retorno.', 'Combinado, fico no aguardo!', 'Entendi! E vocês têm data para o fim do mês?'];
 
 const tail = (v: string) => String(v || '').replace(/\D/g, '').slice(-9);
@@ -54,6 +63,8 @@ const DemoSimulator: React.FC = () => {
   const gen = useRef<Record<string, number>>({});
   const openId = useRef<string | null>(null);
   const base = useRef<Record<string, any>>({});
+  const boardGen = useRef(0);
+  const boardBase = useRef<Record<string, { stage: string; visitCommitment: any }>>({});
 
   const push = (leadId: string, fromClient: boolean, text: string, opts: { agent?: boolean; quiet?: boolean } = {}) => {
     const lead = leadsRef.current.find(l => l.id === leadId);
@@ -163,10 +174,38 @@ const DemoSimulator: React.FC = () => {
       if (prev) onClose(prev);
       if (next) onOpen(next);
     };
+    // Funil (Kanban) aberto: o Avatar vai movendo os cards, um a um, e ao sair tudo volta ao lugar
+    const onBoard = (e: Event) => {
+      const open = !!(e as CustomEvent).detail?.open;
+      boardGen.current += 1;
+      const g = boardGen.current;
+      if (!open) {
+        Object.entries(boardBase.current).forEach(([id, b]) => updateRef.current(id, { stage: b.stage, visitCommitment: b.visitCommitment } as any));
+        boardBase.current = {};
+        return;
+      }
+      void (async () => {
+        const agent = agentInfoOfDemo()?.name || 'Luana';
+        await wait(4500);
+        for (const mv of BOARD_MOVES) {
+          if (boardGen.current !== g) return;
+          const lead = leadsRef.current.find(l => l.name === mv.name);
+          if (lead && lead.stage === mv.from) {
+            if (!boardBase.current[lead.id]) boardBase.current[lead.id] = { stage: lead.stage, visitCommitment: lead.visitCommitment };
+            window.dispatchEvent(new CustomEvent(KANBAN_MOVER_EVENT, { detail: { leadId: lead.id, name: agent } }));
+            const patch: any = { stage: mv.to };
+            if (mv.visit) { const d = new Date(); d.setDate(d.getDate() + 3); patch.visitCommitment = { scheduled: true, status: 'scheduled', date: d.toLocaleDateString('en-CA'), time: '15:00', createdAt: new Date().toISOString() }; }
+            updateRef.current(lead.id, patch);
+          }
+          await wait(5500);
+        }
+      })();
+    };
+    window.addEventListener('f5-demo-kanban', onBoard);
     window.addEventListener('f5-demo-chat-selected', onSelected);
     window.addEventListener('f5-demo-outgoing', onOutgoing);
     window.addEventListener('f5-demo-agent-released', onReleased);
-    return () => { window.removeEventListener('f5-demo-chat-selected', onSelected); window.removeEventListener('f5-demo-outgoing', onOutgoing); window.removeEventListener('f5-demo-agent-released', onReleased); };
+    return () => { window.removeEventListener('f5-demo-kanban', onBoard); window.removeEventListener('f5-demo-chat-selected', onSelected); window.removeEventListener('f5-demo-outgoing', onOutgoing); window.removeEventListener('f5-demo-agent-released', onReleased); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

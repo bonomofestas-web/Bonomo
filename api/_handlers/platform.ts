@@ -388,6 +388,33 @@ async function createClientAccount(req: VercelRequest, res: VercelResponse) {
   return send(res, 200, { master_id: id });
 }
 
+/** Pessoa que já tem acesso (convidada em outro espaço) e agora contrata o próprio: nasce um espaço novo dela, sem mexer nos acessos que ela já tem. */
+async function createOwnSpace(req: VercelRequest, res: VercelResponse) {
+  const body = await readJson(req);
+  const email = String(body.email || '').trim().toLowerCase();
+  const spaceName = String(body.company_name || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'Informe um e-mail válido.' });
+  if (!spaceName) return send(res, 400, { error: 'Informe o nome do espaço.' });
+  const db = service();
+  const { data: fichas } = await db.from('collaborators').select('id, name, role, master_id, avatar_url, phone, theme, created_at').ilike('email', email.replace(/[\\%_]/g, '\\$&')).order('created_at');
+  if (!fichas?.length) return send(res, 404, { error: 'Este e-mail ainda não tem cadastro: crie o cliente normalmente.' });
+  const ownId = fichas.find(f => String(f.role).toLowerCase() === 'master' && (f.master_id || f.id) === f.id)?.id;
+  if (ownId) return send(res, 200, { master_id: ownId, existing: true }); // já tem espaço próprio: só completar o plano
+  const base = fichas[0] as any;
+  const id = crypto.randomUUID();
+  const { error: collabError } = await db.from('collaborators').insert({
+    id, email, name: String(body.name || base.name || email.split('@')[0]), role: 'master', master_id: id, active: true, is_first_access: false,
+    avatar_url: base.avatar_url || null, phone: base.phone || null, theme: base.theme || null,
+  });
+  const { error: spaceError } = collabError ? { error: null } : await db.from('spaces').insert({ id, name: spaceName, kind: 'company' });
+  if (collabError || spaceError) {
+    await db.from('collaborators').delete().eq('id', id);
+    console.error('[api/platform] create-own-space', collabError?.message || spaceError?.message);
+    return send(res, 500, { error: 'Não foi possível criar o espaço.' });
+  }
+  return send(res, 200, { master_id: id, existing: false });
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     if (!SUPABASE_URL || !SERVICE_KEY) return notFound(res);
@@ -399,6 +426,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'create-client') {
       if (req.method !== 'POST') return notFound(res);
       return await createClientAccount(req, res);
+    }
+
+    if (action === 'create-own-space') {
+      if (req.method !== 'POST') return notFound(res);
+      return await createOwnSpace(req, res);
     }
 
     if (action === 'r2' || action === 'supabase' || action === 'vercel') {

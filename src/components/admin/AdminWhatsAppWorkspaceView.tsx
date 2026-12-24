@@ -140,6 +140,7 @@ import { buildVenueAccentMap } from '../../utils/venueColors';
 import type { Client, Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
 import { splitByContact, phoneTail, personByTail } from '../../utils/inboxContactRows';
 import { bySegment, isServices } from '../../utils/segment';
+import { isDemoAccount } from '../../demo/demoMode';
 const TAB_LABELS: Record<string, string> = { notes: 'Histórico', tasks: 'Tarefas', appointments: 'Agendamentos', upsell: 'Vendas & Upsell', documents: 'Documentos & Anexos', scale: 'Escala' };
 
 export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): string => {
@@ -1568,7 +1569,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       const saved = localStorage.getItem(`f5_wa_sort_${currentUser?.id || 'default'}`);
       if (saved) return saved;
     } catch { }
-    return 'waiting_time';
+    return isDemoAccount ? 'recent' : 'waiting_time';
   });
 
   const [duplicateModalLead, setDuplicateModalLead] = useState<Lead | null>(null);

@@ -172,6 +172,13 @@ export interface SaasCoupon {
   valid_from: string | null; valid_until: string | null; max_redemptions: number | null; redemptions_count: number; active: boolean; created_at: string;
 }
 /** Resposta do banco para um cupom no checkout (a conta é sempre feita lá). */
+export interface ClientLookup {
+  person: { name: string | null; phone: string | null } | null;
+  own_space: { master_id: string; name: string; client_code: string | null; plan_name: string | null; status: string | null; cycle: string | null; amount: number | null; has_account: boolean; has_plan: boolean } | null;
+  member_of: Array<{ space_name: string; role: string; active: boolean }>;
+  documents: Array<{ company_name: string; plan_name: string | null; status: string; cycle: string; amount: number; created_at: string; next_due_date: string | null; owner_name: string | null; owner_email: string | null; same_email: boolean }>;
+}
+
 export interface CouponQuote { valid: boolean; reason?: string; code?: string; description?: string | null; list_price: number; discount?: number; final_price?: number; discount_type?: CouponType; discount_value?: number }
 
 export type SaasChargeStatus = 'open' | 'paid' | 'canceled';
@@ -288,6 +295,24 @@ export const platformService = {
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.error || 'Não foi possível criar a conta.');
     return body.master_id as string;
+  },
+  /** Consulta o e-mail e o CPF/CNPJ antes de cadastrar: pessoa já existente, espaços onde é convidada, plano atual e histórico do documento. */
+  lookupClient: async (email: string, document: string): Promise<ClientLookup> => {
+    const { data, error } = await supabase.rpc('platform_lookup_client', { p_email: email, p_document: document });
+    if (error) throw new Error(error.message);
+    return data as ClientLookup;
+  },
+  /** Pessoa que já tem acesso como convidada: cria o espaço próprio dela (ou devolve o que já existe) para o plano ser contratado. */
+  async createOwnSpace(input: { email: string; name: string; company_name: string }): Promise<{ master_id: string; existing: boolean }> {
+    const { data } = await supabase.auth.getSession();
+    const r = await fetch('/api/platform?action=create-own-space', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token || ''}` },
+      body: JSON.stringify(input),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || 'Não foi possível criar o espaço.');
+    return body as { master_id: string; existing: boolean };
   },
   /** Colaboradores da minha conta com acesso à Central de Gestão; null = não tenho permissão para gerir isso. */
   async accessList(): Promise<string[] | null> {
