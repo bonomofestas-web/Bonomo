@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-24-0',
+    version: 'v6.24.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Suporte da Gestão com chamados e implementações, configuração do avatar na conta do cliente e treinamento pelas Mensagens',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Todo pedido do cliente cai no Suporte da Gestão: chamados (#TKT) e implementações (#IMP), numa caixa no estilo WhatsApp com Detalhes, Mensagens e Histórico. A equipe configura o avatar ali mesmo, na conta do cliente, e o cliente é avisado em cada etapa. O treinamento do avatar acontece pelas Mensagens.',
+    features: [
+      { name: 'Suporte unificado', description: 'Lista de chamados e implementações com etiquetas, situação e não lidos; ficha com detalhes, conversa com o cliente e histórico do que foi feito.', status: 'new', area: 'Central de Gestão' },
+      { name: 'Configurar avatar pela Gestão', description: 'Criar na conta, escolher negócio e funis, gerar a chave, salvar e testar o webhook ou cadastrar a chave de IA, e enviar para treinamento, tudo gravado na conta do cliente.', status: 'new', area: 'Avatares' },
+      { name: 'Avisos em cada etapa', description: 'Em configuração e em treinamento: e-mail, WhatsApp do Fiore e mensagem no Suporte, com o resultado registrado no histórico.', status: 'improved', area: 'Avatares' },
+      { name: 'Treinamento pelas Mensagens', description: 'O avatar em treinamento ganha a etiqueta Treinamento e o botão Treinar agora, que abre a conversa nas Mensagens; a aba Contato saiu.', status: 'improved', area: 'Avatares' },
+      { name: 'Chamados isolados por conta', description: 'Chamados sem negócio deixam de aparecer para outras contas.', status: 'improved', kind: 'security', area: 'Segurança' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-23-1',
     version: 'v6.23.1',
     date: '24 de Dezembro de 2026',

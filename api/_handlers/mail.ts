@@ -31,7 +31,16 @@ export const avatarReadyMail = (avatarName: string, ownerName: string, appUrl: s
   subject: `Seu avatar ${avatarName} está pronto`,
   html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a">
 <h2 style="margin:0 0 12px">Seu avatar ${esc(avatarName)} está pronto</h2>
-<p style="line-height:1.5">${esc(ownerName || 'Olá')}, a nossa equipe terminou de configurar ${esc(avatarName)}. Entre no F5, abra Equipe &gt; Avatares e mande um "oi" para começar a ativação: ${esc(avatarName)} faz algumas perguntas sobre a sua empresa e, quando estiver pronto, você libera para os atendimentos.</p>
+<p style="line-height:1.5">${esc(ownerName || 'Olá')}, a nossa equipe terminou de configurar ${esc(avatarName)}. Entre no F5: ele já mandou uma mensagem para você nas Mensagens para começar o treinamento: ${esc(avatarName)} faz algumas perguntas sobre a sua empresa e, quando estiver pronto, você libera para os atendimentos.</p>
+<p style="margin:24px 0"><a href="${esc(appUrl)}" style="background:#0ea5e9;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Abrir o F5</a></p></div>`,
+});
+
+/** Avatar em configuração: a equipe recebeu o pedido e começou a montar. */
+export const avatarConfiguringMail = (avatarName: string, ownerName: string, appUrl: string) => ({
+  subject: `Estamos configurando o seu avatar ${avatarName}`,
+  html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a">
+<h2 style="margin:0 0 12px">Recebemos as orientações do ${esc(avatarName)}</h2>
+<p style="line-height:1.5">${esc(ownerName || 'Olá')}, o nosso time já está configurando o ${esc(avatarName)} na sua conta. Em breve ele estará disponível e você recebe um novo aviso para começar o treinamento. Se precisarmos de alguma informação, falamos com você pelo Suporte do F5.</p>
 <p style="margin:24px 0"><a href="${esc(appUrl)}" style="background:#0ea5e9;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Abrir o F5</a></p></div>`,
 });
 

@@ -11,7 +11,6 @@ import {
   type DbHealth, type PlatformAccount, type PlatformDay, type PlatformErrorDay, type PlatformOnline, type PlatformOverview, type PlatformProfile as Profile,
   type PlatformUser, type R2Usage, type SupabaseUsage, type UsageSnapshot, type VercelUsage,
 } from '../../../services/platformService';
-import { AdminDevSupportView } from '../AdminDevSupportView';
 import { AdminDevAnnouncementsView } from '../AdminDevAnnouncementsView';
 import { AdminDevFeatureFlagsView } from '../AdminDevFeatureFlagsView';
 import {
@@ -23,6 +22,7 @@ import { PlatformInfra } from './PlatformInfra';
 import { PlatformMarketplace } from './PlatformMarketplace';
 import { PlatformComingSoon } from './PlatformComingSoon';
 import { PlatformRequests } from './PlatformRequests';
+import { PlatformSupportInbox } from './PlatformSupportInbox';
 import { PlatformProfile } from './PlatformProfile';
 import { PlatformClients } from './PlatformClients';
 import { PlatformPlans } from './PlatformPlans';
@@ -46,7 +46,6 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'announcements', label: 'Avisos', icon: <Megaphone size={16} /> },
   { id: 'flags', label: 'Feature flags', icon: <Sliders size={16} /> },
   { id: 'fiore', label: 'Fiore Assistente', icon: <Bot size={16} /> },
-  { id: 'requests', label: 'Solicitações', icon: <Headset size={16} /> },
   { id: 'marketplace', label: 'Marketplace', icon: <Package size={16} /> },
   { id: 'comingsoon', label: 'Em breve', icon: <Megaphone size={16} /> },
   { id: 'privacy', label: 'Privacidade', icon: <ShieldCheck size={16} /> },
@@ -485,7 +484,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           <PlatformInfra db={db} sb={sb} r2={r2} vercel={vercel} measuring={measuring} onMeasure={what => void measureNow(what)} accountName={accountName} />
         )}
 
-        {section === 'support' && <AdminDevSupportView embedded />}
+        {section === 'support' && <PlatformSupportInbox onOpenAccount={goAccount} />}
         {section === 'announcements' && <AdminDevAnnouncementsView embedded />}
         {section === 'flags' && <AdminDevFeatureFlagsView embedded />}
         {section === 'fiore' && <FioreAdminPanel />}

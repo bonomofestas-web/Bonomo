@@ -67,7 +67,16 @@ export interface AgentOperationData {
 
 export interface AgentAuditItem { tool: string; result_status: string; error: string | null; lead_id: string | null; created_at: string; lead_name?: string | null }
 
+/** Gestão: chamadas feitas dentro de asAccount(...) agem na conta do cliente (o servidor confere se é admin da plataforma). */
+let scopedMaster: string | null = null;
+export const asAccount = async <T>(masterId: string, fn: () => Promise<T>): Promise<T> => {
+  scopedMaster = masterId;
+  try { return await fn(); } finally { scopedMaster = null; }
+};
+
 async function call<T>(op: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const scope = scopedMaster;
+  if (scope) payload = { ...payload, asMaster: scope };
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('Sessão expirada. Entre novamente.');
@@ -93,6 +102,7 @@ export const SCOPE_LABELS: Record<string, string> = {
 
 export const agentService = {
   list: () => call<{ scopes: string[]; agents: AiAgent[] }>('list'),
+  accountStructure: () => call<{ venues: Array<{ id: string; name: string }>; funnels: Array<{ id: string; name: string; venue_id: string | null; is_post_sale: boolean | null }> }>('account_structure'),
   operation: (agentId: string) => call<AgentOperationData>('operation', { agentId }),
   updateKeyScopes: (keyId: string, scopes: string[]) => call<{ ok: true }>('update_key_scopes', { keyId, scopes }),
   create: (p: { name: string; area: AgentArea; funnelIds: string[]; instructions?: string; companyInfo?: string; maxMessagesPerHour?: number; mode?: 'external' | 'internal'; active?: boolean; avatarUrl?: string; wizardStep?: number; toolScopes?: string[] }) =>

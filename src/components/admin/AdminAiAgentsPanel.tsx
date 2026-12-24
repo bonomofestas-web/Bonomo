@@ -7,7 +7,9 @@ import { AgentGuide, SummarizerGuide } from './aiAgents/AgentGuide';
 import { AgentWizard } from './aiAgents/AgentWizard';
 import { AvatarRequests } from './aiAgents/AvatarRequests';
 import { AgentTeamAccess } from './aiAgents/AgentTeamAccess';
-import { AgentChatPane, useCanChatWithAgents } from './teamChat/AgentChatPane';
+import { useCanChatWithAgents } from './teamChat/AgentChatPane';
+import { agentChatStore } from '../../services/agentChatStore';
+import { avatarService } from '../../services/avatarService';
 import { AgentPipeline, actionPhrase } from './aiAgents/AgentPipeline';
 import { BOT_COLOR, BOT_TINT } from './aiAgents/AgentStatus';
 import { AgentAvatar, AgentStatusDots } from './aiAgents/agentPresence';
@@ -59,6 +61,12 @@ type OpenLead = (leadId: string, where: 'chat' | 'card') => void;
 
 export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avatar' | 'agent' }> = ({ onOpenLead, mode = 'avatar' }) => {
   const isAgentMode = mode === 'agent';
+  // Avatares em treinamento: configurados pela equipe do F5 e ainda não liberados pelo cliente
+  const [trainingIds, setTrainingIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (isAgentMode) return;
+    void avatarService.overview().then(o => setTrainingIds(new Set(o.items.filter(i => i.status === 'configurado' && !i.released_at && i.agent_id).map(i => i.agent_id as string)))).catch(() => undefined);
+  }, [isAgentMode]);
   const { funnels, venues, activeVenueId, currentUser } = useAdminState();
   // Ninguém cria avatar sozinho (nem Fundador): o pedido vai para a equipe do F5 (AvatarRequests).
   const canCreateCustom = false;
@@ -172,6 +180,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
                 onChanged={reload}
                 onKeyCreated={setRevealedKey}
                 onResume={() => setResuming(openAgent)}
+                training={trainingIds.has(openAgent.id)}
                 onWebhookSecret={setRevealedWebhookSecret}
                 onOpenLead={onOpenLead}
               />
@@ -191,6 +200,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
                     {a.agent_config.role === 'summarizer'
                       ? <span style={{ width: 68, height: 68, borderRadius: 999, display: 'grid', placeItems: 'center', background: SUMMARY_TINT, color: SUMMARY_COLOR }}><Wrench size={30} /></span>
                       : <AgentAvatar agent={a} size={68} />}
+                    {trainingIds.has(a.id) && <span style={{ ...pill, color: '#fff', background: '#7C3AED', borderColor: '#7C3AED' }}>Treinamento</span>}
                     <strong style={{ fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>{a.name}</strong>
                     {a.agent_config.role === 'summarizer' && <span style={{ ...pill, color: SUMMARY_COLOR, borderColor: SUMMARY_COLOR }}>Do sistema · Resumidor · {(Array.isArray((a.agent_config as any).sectors) && (a.agent_config as any).sectors.length > 1) ? 'Comercial e Pós-venda' : a.agent_config.sector === 'pos_venda' ? 'Pós-venda' : 'Comercial'}</span>}
                     {a.agent_config.role !== 'summarizer' && (<>
@@ -521,7 +531,7 @@ const SummarizerCard: React.FC<{
   );
 };
 
-type Tab = 'chat' | 'pipeline' | 'config' | 'activity';
+type Tab = 'pipeline' | 'config' | 'activity';
 
 const AgentCard: React.FC<{
   agent: AiAgent;
@@ -534,12 +544,13 @@ const AgentCard: React.FC<{
   onResume: () => void;
   onWebhookSecret: (secret: string) => void;
   onOpenLead?: OpenLead;
-}> = ({ agent, venueId, open, onToggle, funnelName, onChanged, onKeyCreated, onWebhookSecret, onResume, onOpenLead }) => {
+  training?: boolean;
+}> = ({ agent, venueId, open, onToggle, funnelName, onChanged, onKeyCreated, onWebhookSecret, onResume, onOpenLead, training }) => {
   const { funnels, venues, currentUser } = useAdminState();
   const isDirector = useCanChatWithAgents();
   // Cliente (dono): conversa, esteira, atividade e ajustes simples. Conexão, chaves, webhook, IA e orientações ficam só com a equipe do F5.
   const isDev = Boolean(currentUser?.isDev);
-  const [tab, setTab] = useState<Tab>(isDev ? 'pipeline' : 'chat');
+  const [tab, setTab] = useState<Tab>('pipeline');
   const [edit, setEdit] = useState({
     venueId: venueId || '', funnelIds: agent.agent_funnel_ids?.length ? agent.agent_funnel_ids : agent.agent_funnel_id ? [agent.agent_funnel_id] : [], max: agent.agent_config.max_messages_per_hour || 30,
     instructions: agent.agent_config.instructions || '', companyInfo: agent.agent_config.company_info || '',
@@ -594,6 +605,7 @@ const AgentCard: React.FC<{
           <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {agent.name}
             <span style={{ ...pill, color: BOT_COLOR, borderColor: BOT_COLOR }}>Avatar</span>
+            {training && <span style={{ ...pill, color: '#fff', background: '#7C3AED', borderColor: '#7C3AED' }}>Treinamento</span>}
             <span style={pill}><Building2 size={10} /> {venueName}</span>
             <span style={pill}>{AREA_LABEL[agent.role]}</span>
             <span style={pill}>{isInternal ? <><Server size={10} /> Via API · em desenvolvimento</> : <><PlugZap size={10} /> Via saída</>}</span>
@@ -601,6 +613,7 @@ const AgentCard: React.FC<{
           <div style={muted}>{savedFunnels.length > 1 ? 'Funis' : 'Funil'}: {savedFunnels.map(id => funnelName(id)).join(', ')}</div>
         </div>
         <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {training && <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => agentChatStore.dock(agent.id)}><MessagesSquare size={13} /> Treinar agora</button>}
           {agent.agent_config.setup_pending && !agent.active && <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={onResume}>Continuar configuração</button>}
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', fontWeight: 700, color: status.color }}>
             <span style={{ width: 7, height: 7, borderRadius: 999, background: status.color }} />{status.text}
@@ -613,15 +626,10 @@ const AgentCard: React.FC<{
       {open && (
         <div style={{ borderTop: '1px solid var(--adm-border)', padding: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface-subtle, rgba(127,127,127,0.06))', alignSelf: 'flex-start' }}>
-            {tabBtn('chat', 'Contato', <MessagesSquare size={13} />)}
             {tabBtn('pipeline', 'Esteira', <Workflow size={13} />)}
             {tabBtn('activity', 'Atividade', <Activity size={13} />)}
             {tabBtn('config', 'Configuração', <Settings2 size={13} />)}
           </div>
-
-          {tab === 'chat' && (
-            <div style={{ height: 'min(620px, 72vh)', minHeight: 360 }}><AgentChatPane agentId={agent.id} variant="full" /></div>
-          )}
 
           {tab === 'pipeline' && (
             <AgentPipeline

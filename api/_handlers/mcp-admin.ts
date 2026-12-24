@@ -56,6 +56,21 @@ async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: st
   return { id: me.id, name: me.name, masterId, isDev: me.is_dev === true };
 }
 
+/** Admin da plataforma (Gestão), conferido no banco com o token de quem chama. */
+async function resolvePlatformAdmin(req: VercelRequest): Promise<{ id: string; name: string } | null> {
+  const header = String(req.headers.authorization || '');
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+  if (!token || token.startsWith('f5_sk_') || !SUPABASE_URL || !anon) return null;
+  const asUser = createClient(SUPABASE_URL, anon, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { autoRefreshToken: false, persistSession: false } });
+  const { data: ok } = await asUser.rpc('f5_is_platform_admin');
+  if (ok !== true) return null;
+  const { data: auth } = await db().auth.getUser(token);
+  const email = (auth?.user?.email || '').trim().toLowerCase();
+  const { data: me } = await db().from('collaborators').select('id, name').eq('email', email).limit(1).maybeSingle();
+  return { id: String((me as any)?.id || auth?.user?.id || ''), name: String((me as any)?.name || 'Equipe F5') };
+}
+
 /** Qualquer pessoa ativa da equipe (não agente), com o Master dela. */
 async function resolveMember(req: VercelRequest): Promise<{ id: string; name: string; masterId: string } | null> {
   const header = String(req.headers.authorization || '');
@@ -199,7 +214,14 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
     const out = await requestLeadSummary(member.masterId, String(b.leadId), member.name);
     return send(res, out.sent ? 200 : 400, out);
   }
-  const caller = await resolveCaller(req);
+  let caller = await resolveCaller(req);
+  // Gestão configurando o avatar NA conta do cliente: só admin da plataforma; tudo é gravado com o master_id do cliente
+  if (b.asMaster !== undefined && b.asMaster !== null && b.asMaster !== '') {
+    if (!isUuid(String(b.asMaster))) return send(res, 400, { error: 'Conta inválida.' });
+    const admin = await resolvePlatformAdmin(req);
+    if (!admin) return send(res, 403, { error: 'Somente a Gestão configura avatares em contas de clientes.' });
+    caller = { id: admin.id, name: admin.name, masterId: String(b.asMaster), isDev: true };
+  }
   if (!caller) return send(res, 403, { error: 'Somente Gerência, Diretoria ou Master gerenciam Avatares de IA.' });
   const m = caller.masterId;
   if (String(b.op || '').startsWith('campaign_') || String(b.op || '').startsWith('agent_chat_')) {
@@ -214,6 +236,14 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         if (!(await loadFunnel(m, String(b.funnel_id)))) return send(res, 404, { error: 'Funil não encontrado.' });
         return send(res, 200, await publishFunnelRules(m, String(b.funnel_id)));
       }
+      case 'account_structure': {
+        const [{ data: venues }, { data: funnels }] = await Promise.all([
+          db().from('venues').select('id, name').eq('master_id', m).order('name'),
+          db().from('commercial_funnels').select('id, name, venue_id, is_post_sale').eq('master_id', m).order('name'),
+        ]);
+        return send(res, 200, { venues: venues || [], funnels: funnels || [] });
+      }
+
       case 'list': {
         await db().rpc('f5_ensure_summarizer', { p_master: m }); // conta nova também já tem o resumidor
         const { data: agents } = await db().from('collaborators')

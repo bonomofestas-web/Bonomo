@@ -195,7 +195,7 @@ export async function sendAccountWelcome(phone: string, name: string, opts: { be
 }
 
 /** Aviso por WhatsApp (pelo número do Fiore) de que o avatar da conta entrou em treinamento; o botão leva ao login. */
-export async function sendAvatarReady(phone: string, ownerName: string, avatarName: string, brief: string): Promise<boolean> {
+export async function sendAvatarReady(phone: string, ownerName: string, avatarName: string, brief: string, stage: 'em_configuracao' | 'configurado' = 'configurado'): Promise<boolean> {
   try {
     const number = normalizeNumber(phone);
     if (!number) return false;
@@ -205,7 +205,9 @@ export async function sendAvatarReady(phone: string, ownerName: string, avatarNa
     const link = `${base}/`;
     const first = String(ownerName || '').trim().split(/\s+/)[0];
     const what = String(brief || '').trim().slice(0, 300);
-    const text = `${first ? `${first}, o` : 'O'} seu avatar *${avatarName}* já está pronto para uso.${what ? `\n\nHabilidades pedidas: ${what}` : ''}\n\nAcesse o sistema e finalize o tutorial do avatar para colocá-lo para trabalhar.`;
+    const text = stage === 'em_configuracao'
+      ? `${first ? `${first}, r` : 'R'}ecebemos as orientações do seu avatar *${avatarName}*. O nosso time já está configurando e em breve ele estará disponível.`
+      : `${first ? `${first}, o` : 'O'} seu avatar *${avatarName}* está pronto para o treinamento.${what ? `\n\nO que ele vai fazer: ${what}` : ''}\n\nAcesse o F5: ele já mandou uma mensagem para você nas Mensagens. Finalize o treinamento para colocá-lo para trabalhar.`;
     const footer = 'Mensagem automática, não responda.';
     const track = { track_source: 'f5_avatar_ready', track_id: `avatar_${Date.now()}` };
     try {

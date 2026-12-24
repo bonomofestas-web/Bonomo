@@ -45,9 +45,9 @@ export const avatarService = {
   release: (id: string) => rpc<void>('avatar_release', { p_id: id }),
   setDue: (id: string, due: string) => rpc<void>('platform_avatar_set_due', { p_id: id, p_due: due }),
   /** Gestão: avisa o dono por e-mail que o avatar ficou pronto (só envia se o Resend estiver configurado no servidor). */
-  async notifyReady(id: string): Promise<boolean> {
+  async notifyReady(id: string, stage: 'em_configuracao' | 'configurado' = 'configurado'): Promise<boolean> {
     const { data: { session } } = await supabase.auth.getSession();
-    const r = await fetch('/api/avatar-ready', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` }, body: JSON.stringify({ avatarId: id }) });
+    const r = await fetch('/api/avatar-ready', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` }, body: JSON.stringify({ avatarId: id, stage }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Não foi possível avisar o dono.');
     return Boolean(j.emailed);
