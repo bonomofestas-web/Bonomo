@@ -104,8 +104,11 @@ export async function getPaymentPlan(ctx: AgentCtx, leadRef: string) {
   const rows = (data || []).map((r: any) => ({
     id: r.id, kind: r.kind, seq: r.seq, of: r.total_seq, due_date: r.due_date, amount: Number(r.amount), paid: Number(r.paid_amount), status: r.status,
     late: ['pendente', 'parcial'].includes(r.status) && r.due_date && String(r.due_date).slice(0, 10) < today,
+    // a_avaliar: venceu, mas o financeiro ainda não conferiu se foi paga (não cobre antes de confirmar)
+    to_review: r.status === 'a_avaliar',
+    upcoming: ['pendente', 'parcial'].includes(r.status) && (!r.due_date || String(r.due_date).slice(0, 10) >= today),
   }));
-  return { lead_id: lead.id, has_plan: rows.length > 0, installments: rows, late_count: rows.filter((r: any) => r.late).length, late_amount: rows.filter((r: any) => r.late).reduce((a: number, r: any) => a + (r.amount - r.paid), 0) };
+  return { lead_id: lead.id, has_plan: rows.length > 0, installments: rows, late_count: rows.filter((r: any) => r.late).length, to_review_count: rows.filter((r: any) => r.to_review).length, paid_all: rows.length > 0 && rows.every((r: any) => ['pago', 'cancelado', 'estornado', 'renegociado'].includes(r.status)), late_amount: rows.filter((r: any) => r.late).reduce((a: number, r: any) => a + (r.amount - r.paid), 0) };
 }
 
 const toCents = (v: number) => Math.round(v * 100);
@@ -124,7 +127,7 @@ export async function registerPayment(ctx: AgentCtx, leadRef: string, p: { insta
   let r = p.installment_id ? list.find(x => x.id === String(p.installment_id)) : undefined;
   if (!r && p.kind && p.seq) r = list.find(x => x.kind === String(p.kind) && Number(x.seq) === Number(p.seq));
   if (!r) throw new AgentError('Parcela não encontrada neste contrato. Use get_payment_plan para ver as parcelas (id, tipo e número).');
-  if (!['pendente', 'parcial'].includes(r.status)) throw new AgentError('Esta parcela não está em aberto.');
+  if (!['pendente', 'parcial', 'a_avaliar'].includes(r.status)) throw new AgentError('Esta parcela não está em aberto.');
   const open = toCents(r.amount) - toCents(r.paid_amount);
   const amountCents = p.amount === undefined || p.amount === null || p.amount === '' ? open : toCents(Number(p.amount));
   if (!(amountCents > 0)) throw new AgentError('Informe o valor pago, maior que zero.');
@@ -137,7 +140,7 @@ export async function registerPayment(ctx: AgentCtx, leadRef: string, p: { insta
   const txId = randomUUID();
   const { error: txErr } = await db().from('fin_transactions').insert({
     id: txId, master_id: ctx.masterId, venue_id: r.venue_id, direction: 'in', tx_date: date, kind: 'recebimento',
-    gross_amount: fromCents(amountCents), fee_amount: 0, method, receivable_id: r.id, contract_id: r.contract_id,
+    gross_amount: fromCents(amountCents), fee_amount: 0, method, receivable_id: r.id, contract_id: r.contract_id, created_by: ctx.agentId,
     description: p.notes ? String(p.notes).slice(0, 300) : `Baixa registrada pelo agente ${ctx.agentName}`,
   });
   if (txErr) throw new AgentError('Falha ao registrar o pagamento.');
@@ -149,4 +152,16 @@ export async function registerPayment(ctx: AgentCtx, leadRef: string, p: { insta
     before_data: { paid_amount: r.paid_amount, status: r.status }, after_data: { paid_amount: fromCents(newPaid), status, gross: fromCents(amountCents), via: 'ai_agent' }, by_id: null, by_name: `Agente ${ctx.agentName}` }).then(() => undefined, () => undefined);
   await insertActivity(ctx, lead.id, { type: 'note', title: `${ctx.agentName} (Pagamento)`, text: `Baixa registrada: ${r.kind} ${r.seq}/${r.total_seq}, R$ ${fromCents(amountCents).toFixed(2).replace('.', ',')} em ${date.split('-').reverse().join('/')} (${method}). Parcela ${status === 'pago' ? 'quitada' : 'paga em parte'}.`, metadata: { receivableId: r.id, postSale: true } });
   return { lead_id: lead.id, receivable_id: r.id, registered: true, paid_now: fromCents(amountCents), parcel_status: status, remaining: fromCents(toCents(r.amount) - newPaid) };
+}
+
+
+/** Parcela "a avaliar" conferida como NÃO paga: volta para pendente (entra no atraso e na cobrança). Mesmo efeito do botão "Não pago". */
+export async function markInstallmentUnpaid(ctx: AgentCtx, leadRef: string, installmentId: unknown) {
+  const { client } = await leadAndClient(ctx, leadRef);
+  if (!client.contract_id) throw new AgentError('O cliente não tem contrato vinculado.');
+  const { data } = await db().from('fin_receivables').update({ status: 'pendente' })
+    .eq('master_id', ctx.masterId).eq('contract_id', client.contract_id).eq('id', String(installmentId || '')).eq('status', 'a_avaliar').select('id');
+  if (!data || !data.length) throw new AgentError('Parcela não encontrada ou já avaliada. Use get_payment_plan para ver as parcelas a avaliar.');
+  await db().from('fin_audit_log').insert({ master_id: ctx.masterId, entity: 'receivable', entity_id: String(installmentId), action: 'avaliada_nao_paga', before_data: { status: 'a_avaliar' }, after_data: { status: 'pendente' }, by_name: 'Avatar de IA' });
+  return { ok: true, installment_id: String(installmentId), status: 'pendente' };
 }

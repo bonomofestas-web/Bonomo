@@ -23,6 +23,8 @@ interface Props {
   onClose: () => void;
   /** Chamado depois de aprovar ou reprovar (a fila recarrega) */
   onChanged: () => void;
+  /** 'edit': contrato já aprovado; salva o plano novo refazendo as parcelas sem pagamento. */
+  mode?: 'review' | 'edit';
 }
 
 const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
@@ -36,7 +38,7 @@ const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value
  * Ficha financeira do contrato (aprovacao do financeiro). Esquerda: dados e plano de pagamento editavel.
  * Direita: documentos abertos AQUI DENTRO (sem nova aba) e conversa de WhatsApp com o cliente.
  */
-export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChanged: _onChanged, embedded }) => {
+export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChanged: _onChanged, embedded, mode = 'review' }) => {
   const { currentUser, venues, sources } = useAdminState();
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const c = review.contract;
@@ -75,6 +77,17 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
 
   const approve = async () => {
     toast.warning('Esta área está em desenvolvimento e nenhuma ação pode ser feita no momento.', { duration: 4000 });
+  };
+
+  const [saving, setSaving] = useState(false);
+  const savePlan = async () => {
+    setSaving(true);
+    const res = await financeService.replacePlan({ masterId, contractId: c.id, plan, by: { id: currentUser?.id, name: currentUser?.name } });
+    setSaving(false);
+    if (!res.success) { toast.error(res.message || 'Não foi possível salvar o plano.'); return; }
+    toast.success(`Plano salvo. ${res.message || ''}`);
+    _onChanged();
+    onClose();
   };
 
   const reject = async () => {
@@ -191,8 +204,11 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
         {/* Rodape: acoes */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 20px', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)', flexShrink: 0 }}>
           <div style={{ fontSize: '0.74rem', color: validation && !validation.ok ? '#E11D48' : 'var(--adm-text-muted)' }}>
-            {validation && !valid.ok ? valid.errors[0] : 'Plano completo: ao aprovar, as parcelas são criadas.'}
+            {validation && !valid.ok ? valid.errors[0] : mode === 'edit' ? 'Ao salvar, as parcelas sem pagamento são refeitas pelo plano novo; as já pagas ficam como estão.' : 'Plano completo: ao aprovar, as parcelas são criadas.'}
           </div>
+          {mode === 'edit' ? (
+            <button type="button" onClick={() => void savePlan()} disabled={saving || !valid.ok} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: 9, border: 'none', background: '#059669', color: '#fff', cursor: valid.ok ? 'pointer' : 'not-allowed', fontWeight: 800, fontSize: '0.8rem', opacity: valid.ok ? 1 : 0.6 }}>{saving ? 'Salvando...' : 'Salvar plano de pagamento'}</button>
+          ) : (
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" onClick={saveDraft} disabled={busy} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 14px', borderRadius: 9, border: '1px solid var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}><Save size={14} /> Salvar rascunho</button>
             {!imported && (
@@ -200,6 +216,7 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
             )}
             <button type="button" onClick={approve} disabled={busy || !valid.ok} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: 9, border: 'none', background: '#059669', color: '#fff', cursor: valid.ok ? 'pointer' : 'not-allowed', fontSize: '0.8rem', fontWeight: 800, opacity: busy || !valid.ok ? 0.5 : 1 }}><CheckCircle2 size={15} /> Aprovar</button>
           </div>
+          )}
         </div>
       </div>
     </div>

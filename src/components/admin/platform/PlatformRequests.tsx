@@ -58,7 +58,7 @@ const TemplateWindow: React.FC<{ initial: AvatarTemplate; isNew: boolean; onClos
       footer={<><button type="button" style={secondary} onClick={onClose}>Cancelar</button><button type="button" style={primary} disabled={busy || !d.name.trim()} onClick={() => void save()}>Salvar</button></>}>
       <Field title="Nome"><input style={field} value={d.name} onChange={e => set({ name: e.target.value })} /></Field>
       <Field title="Função"><input style={field} value={d.role_title} onChange={e => set({ role_title: e.target.value })} /></Field>
-      <Field title="Descrição (vira a orientação inicial)"><textarea style={textarea} rows={4} maxLength={1000} value={d.description} onChange={e => set({ description: e.target.value })} /></Field>
+      <Field title="Descrição (vira a orientação inicial)"><textarea style={textarea} rows={4} maxLength={4000} value={d.description} onChange={e => set({ description: e.target.value })} /></Field>
       <Field title="Link da foto"><input style={field} value={d.photo_url || ''} onChange={e => set({ photo_url: e.target.value || null })} /></Field>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <Field title="Área"><Select value={d.area} onChange={e => set({ area: e.target.value as any })}><option value="comercial">Comercial</option><option value="pos_venda">Pós-venda</option></Select></Field>
@@ -68,8 +68,8 @@ const TemplateWindow: React.FC<{ initial: AvatarTemplate; isNew: boolean; onClos
   );
 };
 
-export const PlatformRequests: React.FC<{ onOpenAccount?: (id: string) => void }> = ({ onOpenAccount }) => {
-  const [tab, setTab] = useState<'queue' | 'templates'>('queue');
+export const PlatformRequests: React.FC<{ onOpenAccount?: (id: string) => void; templatesOnly?: boolean }> = ({ onOpenAccount, templatesOnly }) => {
+  const [tab, setTab] = useState<'queue' | 'templates'>(templatesOnly ? 'templates' : 'queue');
   const [filter, setFilter] = useState<'open' | 'all'>('open');
   const [reqs, setReqs] = useState<PlatformRequest[] | null>(null);
   const [tpls, setTpls] = useState<AvatarTemplate[] | null>(null);
@@ -87,7 +87,8 @@ export const PlatformRequests: React.FC<{ onOpenAccount?: (id: string) => void }
   const shown = filter === 'open' ? reqs.filter(r => r.status === 'aberto' || r.status === 'em_andamento') : reqs;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Tabs value={tab} onChange={id => setTab(id as 'queue' | 'templates')} tabs={[{ id: 'queue', label: `Fila (${openCount} em aberto)` }, { id: 'templates', label: 'Avatares padrão' }]} />
+      {!templatesOnly && <Tabs value={tab} onChange={id => setTab(id as 'queue' | 'templates')} tabs={[{ id: 'queue', label: `Fila (${openCount} em aberto)` }, { id: 'templates', label: 'Avatares padrão' }]} />}
+      {templatesOnly && <div style={muted}>Catálogo de avatares do F5: o que aparece para os clientes pedirem a implementação. Os pedidos chegam no Suporte (#IMP).</div>}
       {tab === 'queue' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <Tabs value={filter} onChange={id => setFilter(id as 'open' | 'all')} tabs={[{ id: 'open', label: 'Em aberto' }, { id: 'all', label: 'Todas' }]} />

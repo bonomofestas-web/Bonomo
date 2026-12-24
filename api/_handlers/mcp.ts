@@ -3,7 +3,7 @@ import mcpAdmin from './mcp-admin.js';
 import { tick } from './agent-queue.js';
 import { resolveSummarizerByKey, summaryMcp } from './agent-summary.js';
 import { tickFiore } from './fiore.js';
-import { getClient, bookPostSaleCommitment, registerUpsell, getPaymentPlan, registerPayment } from './agent-postsale.js';
+import { getClient, bookPostSaleCommitment, registerUpsell, getPaymentPlan, registerPayment, markInstallmentUnpaid } from './agent-postsale.js';
 import { bookAppointment, cancelAppointment, rescheduleAppointment, getAvailableSlots, getEventDates, sendAppointmentReceipt } from './agent-agenda.js';
 import {
   AgentError, agentRulesOf, audit, db, getFieldGuide, resolveAgentByKey, type AgentCtx,
@@ -139,9 +139,17 @@ const TOOLS: ToolDef[] = [
     run: (ctx, a) => registerPayment(ctx, a.lead, { installment_id: a.installment_id, kind: a.kind, seq: a.seq, amount: a.amount, date: a.date, method: a.method, notes: a.notes }),
   },
   {
+    name: 'mark_installment_unpaid',
+    modes: ['pos_venda'],
+    description: 'Parcela "a avaliar" (to_review no get_payment_plan) que você confirmou com o cliente que NÃO foi paga: volta para pendente e entra na cobrança. Se o cliente pagou, use register_payment.',
+    scope: 'leads:write',
+    inputSchema: obj({ lead: leadRef, installment_id: { type: 'string' } }, ['lead', 'installment_id']),
+    run: (ctx, a) => markInstallmentUnpaid(ctx, a.lead, a.installment_id),
+  },
+  {
     name: 'get_payment_plan',
     modes: ['pos_venda'],
-    description: 'Plano de pagamento aprovado do contrato do cliente: parcelas (com id), vencimentos, o que já foi pago e o que está atrasado. Somente leitura; para dar baixa use register_payment.',
+    description: 'Plano de pagamento aprovado do contrato do cliente: parcelas (com id), vencimentos, o que já foi pago, o que está atrasado (late), o que está a avaliar (to_review: venceu e o financeiro ainda não conferiu) e o que vem pela frente (upcoming). paid_all indica tudo pago. Somente leitura; para dar baixa use register_payment; para parcela a avaliar não paga use mark_installment_unpaid.',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => getPaymentPlan(ctx, a.lead),
   },

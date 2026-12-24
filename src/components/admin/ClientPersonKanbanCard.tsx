@@ -109,7 +109,9 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const botActive = agentVisualOf(useAgentSnapshot().states.get(client.id)) === 'acting';
+  const agentStates = useAgentSnapshot().states;
+  const agentLeadId = agentStates.has(client.id) ? client.id : ((client as any).commercialLeadId || client.id);
+  const botActive = agentVisualOf(agentStates.get(agentLeadId)) === 'acting';
 
   const menuItem: React.CSSProperties = {
     display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 5, border: 'none', background: 'transparent',
@@ -136,7 +138,7 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
         zIndex: menuOpen ? 150 : 1,
       }}
     >
-      <AgentCardBanner leadId={client.id} funnelId={(client as any).funnelId} />
+      <AgentCardBanner leadId={agentLeadId} funnelId={(client as any).funnelId} />
 
       {/* Faixa: sem contrato (nitidamente diferente do card de contrato) */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>

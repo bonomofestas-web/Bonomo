@@ -1,10 +1,10 @@
 // Avatares entregues pela equipe do F5: o que está sendo preparado, pedido de avatar personalizado e pedidos de configuração da conta.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bot, Clock, Loader2, MessageCircle, Paperclip, Rocket, Send, ShoppingBag, X } from 'lucide-react';
+import { Bot, Loader2, Paperclip, Rocket, Send, ShoppingBag, X } from 'lucide-react';
 import { askUpgrade } from '../../../utils/upgrade';
 import { AvatarRequestWizard } from './AvatarRequestWizard';
 import { toast } from 'sonner';
-import { AVATAR_STATUS, REQUEST_KIND, REQUEST_STATUS, avatarService, type Attachment, type AvatarCatalog, type AvatarOverview, type CatalogItem, type MyRequest } from '../../../services/avatarService';
+import { avatarService, type Attachment, type AvatarCatalog, type AvatarOverview, type CatalogItem } from '../../../services/avatarService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
 import { contactSupport } from '../../../services/billingService';
 import { ImageUploadField } from '../ImageUploadField';
@@ -14,7 +14,6 @@ import { AgentChatPane } from '../teamChat/AgentChatPane';
 import { AgentFunnelPicker } from './AgentFunnelPicker';
 
 const FIRST_MESSAGE = 'Oi, tudo bem? Me encaminha um oi para a gente começar a minha ativação.';
-const dueText = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null);
 
 /** Depois de liberar: pré-tela para ligar o avatar a funis. Os leads que já estão no funil ficam em Standby; o avatar só entra quando o cliente escrever. */
 export const FunnelAfterRelease: React.FC<{ agentId: string; name: string; onClose: () => void }> = ({ agentId, name, onClose }) => {
@@ -59,7 +58,6 @@ const btn: React.CSSProperties = { height: 32, padding: '0 12px', borderRadius: 
 
 export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) => {
   const [ov, setOv] = useState<AvatarOverview | null>(null);
-  const [reqs, setReqs] = useState<MyRequest[]>([]);
   const [form, setForm] = useState<null | 'avatar' | 'account'>(null);
   const [chooser, setChooser] = useState(false);
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -77,7 +75,7 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
   const [funnelFor, setFunnelFor] = useState<{ agentId: string; name: string } | null>(null);
 
   const load = useCallback(async () => {
-    try { const [o, r] = await Promise.all([avatarService.overview(), avatarService.myRequests()]); setOv(o); setReqs(r); } catch { /* sem a migração: não mostra */ }
+    try { const o = await avatarService.overview(); setOv(o); } catch { /* sem a migração: não mostra */ }
   }, []);
   useEffect(() => { void load(); }, [load]);
   // enquanto algum avatar espera o onboarding, confere de tempos em tempos se ele já avisou que está pronto
@@ -88,8 +86,6 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
 
   const left = ov.custom_limit == null ? null : Math.max(0, ov.custom_limit - ov.custom_used);
   const canRequestAvatar = canManage && (ov.custom_limit ?? 0) > 0 && (left ?? 1) > 0;
-  const preparing = ov.items.filter(i => i.status !== 'configurado');
-  const activating = ov.items.filter(i => i.status === 'configurado' && !i.released_at && i.agent_id);
   const reset = () => { setForm(null); setName(''); setPhoto(''); setText(''); setFiles([]); };
   const addFiles = async (list: FileList | null) => {
     if (!list || list.length === 0) return;
@@ -119,7 +115,7 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
     } catch (e: any) { toast.error(e.message || 'Não foi possível enviar.'); } finally { setBusy(false); }
   };
 
-  if (preparing.length === 0 && activating.length === 0 && reqs.length === 0 && !chooser && !form && !catalog && !wizard) return null;
+  if (!chooser && !form && !catalog && !wizard && !chatOf && !funnelFor) return null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {wizard && <AvatarRequestWizard left={left} onClose={() => setWizard(false)} onSent={() => void load()} />}
@@ -202,33 +198,7 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
         </div>
       )}
 
-      {preparing.map(a => (
-        <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', border: '1px solid var(--adm-border)', borderRadius: 10 }}>
-          {a.photo_url ? <img src={a.photo_url} alt={a.name} style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }} /> : <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--adm-border)' }} />}
-          <div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: '0.82rem', color: 'var(--adm-text-title)' }}>{a.name}</b><div style={muted}>{a.is_custom ? 'Personalizado' : (a.role_title || 'Avatar padrão')}</div></div>
-          <span style={{ ...muted, display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700 }}><Clock size={12} /> Solicitado: estamos preparando o seu avatar{dueText(a.due_at) ? `, previsão até ${dueText(a.due_at)}` : ''} ({AVATAR_STATUS[a.status]})</span>
-        </div>
-      ))}
-
-      {activating.map(a => {
-        const ready = Boolean(a.onboarding_done_at);
-        const started = Boolean(a.first_contact_at);
-        return (
-          <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid var(--adm-accent)', borderRadius: 10, flexWrap: 'wrap' }}>
-            {a.photo_url ? <img src={a.photo_url} alt={a.name} style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover' }} /> : <Rocket size={20} />}
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <b style={{ fontSize: '0.82rem', color: 'var(--adm-text-title)' }}>{a.name}</b>
-              <div style={muted}>{ready ? `${a.name} terminou o onboarding e está pronto para os atendimentos.` : started ? `Onboarding em andamento: continue a conversa com ${a.name}.` : `Pronto para a ativação. Converse com ${a.name} e mande: "${FIRST_MESSAGE}"`}</div>
-            </div>
-            {canManage && <button type="button" style={btn} onClick={() => { setChatOf({ id: a.id, agentId: a.agent_id!, name: a.name, first: !started }); if (!started) void avatarService.markContact(a.id).then(load).catch(() => undefined); }}><MessageCircle size={14} /> Conversar com {a.name}</button>}
-            {canManage && ready && <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} onClick={() => {
-              if (!window.confirm(`Liberar ${a.name} para os atendimentos?`)) return;
-              void avatarService.release(a.id).then(() => { toast.success(`${a.name} liberado.`); setFunnelFor({ agentId: a.agent_id!, name: a.name }); return load(); }).catch((e: any) => toast.error(e.message));
-            }}><Rocket size={14} /> Liberar {a.name}</button>}
-          </div>
-        );
-      })}
-
+      {/* Os pedidos aparecem como cartões cinza na grade (em construção) e o treinamento no próprio cartão do avatar */}
       {chatOf && (
         <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.45)', display: 'grid', placeItems: 'center', padding: 16 }}>
           <div style={{ ...card, width: 'min(820px, 100%)', height: 'min(720px, 92vh)', display: 'flex', flexDirection: 'column', gap: 8, padding: 12 }}>
@@ -271,17 +241,7 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
         </div>
       )}
 
-      {reqs.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ ...muted, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Meus pedidos</div>
-          {reqs.slice(0, 8).map(r => (
-            <div key={r.id} style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span><b>{r.title}</b> <span style={muted}>({REQUEST_KIND[r.kind]}) - {REQUEST_STATUS[r.status]}</span></span>
-              {r.response && <span style={muted}>Resposta da equipe: {r.response}</span>}
-            </div>
-          ))}
-        </div>
-      )}
+
     </div>
   );
 };

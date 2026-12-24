@@ -2123,7 +2123,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             {(() => {
               const fid = (client || effectiveClient)?.funnelId || (lead as any).funnelId;
               return (
-                <AgentResponsibleField leadId={lead.id} funnelId={fid} readOnly={readOnly}
+                <AgentResponsibleField leadId={(leads || []).some((l: any) => l.id === lead.id) ? lead.id : (((client || effectiveClient) as any)?.commercialLeadId || lead.id)} funnelId={fid} readOnly={readOnly}
                   rowStyle={{ ...cardRowStyle, marginTop: 6 }} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
               );
             })()}
@@ -3137,7 +3137,11 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
         {/* ════════════════════════════════════════════════════════════════════ */}
         {/* ABA 3: ORIGEM DO CLIENTE (WHATSAPP INBOX / MANUAL / VENDA NO CRM)  */}
         {/* ════════════════════════════════════════════════════════════════════ */}
-        {activeTab === 'resumo' && <LeadSummaryTab key={lead.id} leadId={lead.id} lastMessageAt={lead.lastMessageAt} canRequest={!readOnly} />}
+        {activeTab === 'resumo' && (() => {
+          // No pós-venda o cartão é do cliente: a conversa (e o resumo) fica no lead comercial ligado a ele
+          const sumLeadId = (leads || []).some((l: any) => l.id === lead.id) ? lead.id : ((client || effectiveClient) as any)?.commercialLeadId || lead.id;
+          return <LeadSummaryTab key={sumLeadId} leadId={sumLeadId} lastMessageAt={lead.lastMessageAt} canRequest={!readOnly} />;
+        })()}
         {activeTab === 'financeiro' && <ContractPaymentsModule contractId={linkedContract?.id || (client || effectiveClient)?.contractId} readOnly={readOnly} />}
 
         {activeTab === 'comercial' && (

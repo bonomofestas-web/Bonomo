@@ -43,6 +43,7 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'online', label: 'Online agora', icon: <Wifi size={16} /> },
   { id: 'infra', label: 'Infraestrutura', icon: <Server size={16} />, group: 'Operação' },
   { id: 'support', label: 'Suporte', icon: <Headset size={16} /> },
+  { id: 'requests', label: 'Avatares padrão', icon: <Bot size={16} /> },
   { id: 'announcements', label: 'Avisos', icon: <Megaphone size={16} /> },
   { id: 'flags', label: 'Feature flags', icon: <Sliders size={16} /> },
   { id: 'fiore', label: 'Fiore Assistente', icon: <Bot size={16} /> },
@@ -488,7 +489,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
         {section === 'announcements' && <AdminDevAnnouncementsView embedded />}
         {section === 'flags' && <AdminDevFeatureFlagsView embedded />}
         {section === 'fiore' && <FioreAdminPanel />}
-        {section === 'requests' && <PlatformRequests onOpenAccount={goAccount} />}
+        {section === 'requests' && <PlatformRequests onOpenAccount={goAccount} templatesOnly />}
         {section === 'marketplace' && <PlatformMarketplace />}
         {section === 'comingsoon' && <PlatformComingSoon />}
         {section === 'profile' && <PlatformProfile key={profile?.id || 'p'} profile={profile} onSaved={setProfile} />}

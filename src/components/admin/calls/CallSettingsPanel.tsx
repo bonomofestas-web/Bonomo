@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { uazapiService } from '../../../services/uazapiService';
 import { toast } from 'sonner';
 import { Phone, PhoneCall, Globe } from 'lucide-react';
 import { callApi, type CallSettings } from '../../../services/callService';
@@ -17,7 +18,32 @@ const CallNumbers: React.FC = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const venueIds = new Set((venues || []).map((v: any) => v.id));
   // Só aparecem números realmente conectados: não faz sentido habilitar ligação em instância parada
-  const lines = (sources || []).filter(s => s.type === 'whatsapp_api' && s.venueId && venueIds.has(s.venueId) && (s.configuration as any)?.connectionStatus === 'connected');
+  // Foto e situação ao vivo (a foto salva é um link do WhatsApp que expira): consulta uma vez ao abrir a tela
+  const [live, setLive] = useState<Record<string, { connected: boolean; avatar?: string }>>({});
+  const [broken, setBroken] = useState<Record<string, boolean>>({});
+  const lines = (sources || []).filter(s => s.type === 'whatsapp_api' && s.status === 'active' && s.venueId && venueIds.has(s.venueId)
+    && (s.configuration as any)?.connectionStatus === 'connected' && live[s.id]?.connected !== false);
+  useEffect(() => {
+    let on = true;
+    const cands = (sources || []).filter(s => s.type === 'whatsapp_api' && s.status === 'active' && (s.configuration as any)?.connectionStatus === 'connected');
+    void (async () => {
+      for (const src of cands) {
+        const cfg: any = src.configuration || {};
+        const token = String(src.whatsappInstanceId || cfg.instanceToken || cfg.token || '').trim();
+        if (!token) continue;
+        try {
+          const res: any = await uazapiService.getInstanceStatus(token);
+          const connected = res.connected === true || res.status === 'connected' || res.loggedIn === true;
+          const avatar = res.profilePictureUrl || cfg.connectedAvatar;
+          if (!on) return;
+          setLive(prev => ({ ...prev, [src.id]: { connected, avatar } }));
+          if (res.profilePictureUrl && res.profilePictureUrl !== cfg.connectedAvatar) void updateSource(src.id, { configuration: { ...cfg, connectedAvatar: res.profilePictureUrl } } as any).catch(() => undefined);
+        } catch { /* oscilação: fica com o que está salvo */ }
+      }
+    })();
+    return () => { on = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [(sources || []).length]);
   const venueName = (id?: string) => (venues || []).find((v: any) => v.id === id)?.name || '';
   const groups = [...lines.reduce((m, s) => m.set(s.venueId || '', [...(m.get(s.venueId || '') || []), s]), new Map<string, typeof lines>()).entries()]
     .sort((x, y) => venueName(x[0]).localeCompare(venueName(y[0]), 'pt-BR'));
@@ -67,8 +93,8 @@ const CallNumbers: React.FC = () => {
           return (
             <div key={s.id} style={{ border: `1px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}`, borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--adm-bg-card)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                {cfg.connectedAvatar
-                  ? <img src={cfg.connectedAvatar} alt="" style={{ width: 46, height: 46, borderRadius: '50%', objectFit: 'cover' }} />
+                {(live[s.id]?.avatar || cfg.connectedAvatar) && !broken[s.id]
+                  ? <img src={live[s.id]?.avatar || cfg.connectedAvatar} alt="" onError={() => setBroken(b => ({ ...b, [s.id]: true }))} style={{ width: 46, height: 46, borderRadius: '50%', objectFit: 'cover' }} />
                   : <span style={{ width: 46, height: 46, borderRadius: '50%', background: 'var(--adm-bg-input)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--adm-text-muted)' }}><Phone size={20} /></span>}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</div>

@@ -31,6 +31,40 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-29-0',
+    version: 'v6.29.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Editar plano de pagamento, parcela indefinida, avatar ativado pela etapa no pós-venda e avatares em construção',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O plano de pagamento ganha o botão Editar plano (refaz as parcelas sem pagamento e mantém as pagas), parcelas sem informação aparecem como Indefinido com baixa liberada, cada parcela pode ter valor, vencimento e data da baixa ajustados, e a baixa mostra quem a fez. No pós-venda, a etapa com ativação de avatar agora liga o avatar e deixa o card roxo, e o resumo funciona no cliente. Avatares pedidos aparecem cinza na grade até ficarem prontos, e Ligações mostra a foto atual de cada número ativo.',
+    features: [
+      { name: 'Editar plano de pagamento', description: 'Abre a tela do contrato com o editor do plano; ao salvar, refaz as parcelas sem pagamento e mantém as já pagas.', status: 'new', area: 'Financeiro' },
+      { name: 'Parcela indefinida', description: 'Parcela sem informação de pagamento aparece como Indefinido, com Dar baixa e Não pago.', status: 'improved', area: 'Financeiro' },
+      { name: 'Ajustar parcela e baixa', description: 'Botão de editar em cada parcela: valor, vencimento e data da baixa. A baixa mostra foto e nome de quem a fez.', status: 'new', area: 'Financeiro' },
+      { name: 'Avatar ativado pela etapa no pós-venda', description: 'Mover o cliente para a etapa com a automação liga o avatar no atendimento do cliente, junto do responsável humano, e o card fica roxo.', status: 'improved', kind: 'fix', area: 'Avatares' },
+      { name: 'Resumo no pós-venda', description: 'Pedir resumo na ficha do cliente encontra a conversa do cliente e usa o resumidor do pós-venda.', status: 'improved', kind: 'fix', area: 'Pós-venda' },
+      { name: 'Avatares em construção', description: 'Avatares pedidos aparecem cinza na grade até ficarem prontos; a lista do topo saiu.', status: 'improved', area: 'Avatares' },
+      { name: 'Fotos em Ligações', description: 'A tela de Ligações busca a foto atual de cada número ativo e esconde os inativos.', status: 'improved', kind: 'fix', area: 'Ligações' },
+    ],
+  },
+  {
+    id: 'deploy-2026-12-24-v6-28-0',
+    version: 'v6.28.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Parcelas a avaliar, avatar no financeiro, campos de dinheiro e link e menu de avatares padrão',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Parcela vencida de plano aprovado em lote fica "A avaliar" até a equipe marcar Pago ou Não pago, sem contar como atraso. Parcelas futuras aparecem como "Em breve". O avatar enxerga o plano (pago, atrasado, a avaliar, em breve) e pode dar baixa ou marcar como não paga. Campos variáveis ganham os tipos Dinheiro e Link, e a Central de Gestão tem o menu Avatares padrão.',
+    features: [
+      { name: 'Parcela a avaliar', description: 'Pago ou Não pago no plano de pagamento; não entra no atraso até ser conferida, mas segura o contrato fora de quitado.', status: 'new', area: 'Financeiro' },
+      { name: 'Em breve', description: 'Parcelas futuras aparecem como Em breve no plano de pagamento do cliente.', status: 'improved', area: 'Financeiro' },
+      { name: 'Avatar no financeiro', description: 'get_payment_plan mostra pago, atrasado, a avaliar e em breve; register_payment dá baixa (inclusive a avaliar) e mark_installment_unpaid marca como não paga.', status: 'new', area: 'Avatares' },
+      { name: 'Campos Dinheiro e Link', description: 'Novos tipos nas variáveis de funil: valor em reais formatado e link com botão para abrir.', status: 'new', area: 'Ficha' },
+      { name: 'Menu Avatares padrão', description: 'Na Central de Gestão, o catálogo de avatares tem menu próprio, com descrição de até 4.000 caracteres.', status: 'improved', area: 'Central de Gestão' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-27-0',
     version: 'v6.27.0',
     date: '24 de Dezembro de 2026',

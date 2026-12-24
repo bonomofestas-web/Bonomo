@@ -65,9 +65,12 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
   // done = o avatar já avisou que terminou o treinamento (falta o dono liberar)
   const [training, setTraining] = useState<Map<string, { avatarId: string; done: boolean; name: string }>>(new Map());
   const trainingIds = useMemo(() => new Set(training.keys()), [training]);
+  // Avatares pedidos e ainda em construção pela equipe do F5: aparecem cinza na grade até ficarem prontos
+  const [building, setBuilding] = useState<Array<{ id: string; name: string; photo_url: string | null; status: string; agent_id: string | null; role_title?: string | null; is_custom: boolean }>>([]);
+  const buildingAgentIds = useMemo(() => new Set(building.map(b => b.agent_id).filter(Boolean) as string[]), [building]);
   const loadTraining = useCallback(() => {
     if (isAgentMode) return;
-    void avatarService.overview().then(o => setTraining(new Map(o.items.filter(i => i.status === 'configurado' && !i.released_at && i.agent_id)
+    void avatarService.overview().then(o => { setBuilding(o.items.filter(i => !i.released_at && i.status !== 'configurado')); return o; }).then(o => setTraining(new Map(o.items.filter(i => i.status === 'configurado' && !i.released_at && i.agent_id)
       .map(i => [i.agent_id as string, { avatarId: i.id, done: Boolean(i.onboarding_done_at), name: i.name }])))).catch(() => undefined);
   }, [isAgentMode]);
   useEffect(() => { loadTraining(); }, [loadTraining]);
@@ -204,7 +207,23 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
               />
               )}
             </>
-          ) : groups.map(([venueId, list]) => (
+          ) : (<>
+            {!isAgentMode && building.filter(b => !b.agent_id).length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Em construção <span style={muted}>· a equipe do F5 está preparando</span></div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
+                  {building.filter(b => !b.agent_id).map(b => (
+                    <div key={b.id} style={{ ...card, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center', filter: 'grayscale(1)', opacity: 0.6 }}>
+                      {b.photo_url ? <img src={b.photo_url} alt="" style={{ width: 68, height: 68, borderRadius: 999, objectFit: 'cover' }} /> : <span style={{ width: 68, height: 68, borderRadius: 999, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}><Bot size={30} /></span>}
+                      <strong style={{ fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>{b.name}</strong>
+                      <span style={pill}>{b.status === 'pendente' ? 'Solicitado' : 'Em configuração'}</span>
+                      <span style={muted}>{b.is_custom ? 'Personalizado' : (b.role_title || 'Do catálogo')}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {groups.map(([venueId, list]) => (
             <div key={venueId} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                 <Building2 size={14} color="var(--adm-text-muted)" />
@@ -214,7 +233,8 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
               {/* cada agente como um colega: foto, função, onde trabalha e situação */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
                 {list.map(a => (
-                  <button key={a.id} type="button" onClick={() => setOpenId(a.id)} style={{ ...card, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center', fontFamily: 'inherit' }}>
+                  <button key={a.id} type="button" onClick={() => setOpenId(a.id)} style={{ ...card, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center', fontFamily: 'inherit', ...(buildingAgentIds.has(a.id) ? { filter: 'grayscale(1)', opacity: 0.6 } : {}) }}>
+                    {buildingAgentIds.has(a.id) && <span style={{ ...pill }}>Em construção pela equipe do F5</span>}
                     {a.agent_config.role === 'summarizer'
                       ? <span style={{ width: 68, height: 68, borderRadius: 999, display: 'grid', placeItems: 'center', background: SUMMARY_TINT, color: SUMMARY_COLOR }}><Wrench size={30} /></span>
                       : <AgentAvatar agent={a} size={68} />}
@@ -234,6 +254,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
               </div>
             </div>
           ))}
+          </>)}
           {hiddenByVenue > 0 && <p style={muted}>{hiddenByVenue} avatar(s) de outros negócios ocultos pelo negócio escolhido no topo.</p>}
         </>
       )}

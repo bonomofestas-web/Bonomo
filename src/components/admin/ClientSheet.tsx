@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { DateField, FieldHelp, Select } from '../ui';
+import { DateField, FieldHelp, LinkField, MoneyField, Select } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { CLIENT_CONTRACT_FIELD_BY_KEY, clientSheetBlocks } from '../../utils/clientFieldCatalog';
 import type { Client, Contract, FunnelCustomField } from '../../types/admin';
@@ -38,6 +38,10 @@ const FieldRow: React.FC<{ field: FunnelCustomField; value: any; linkedText?: st
         <DateField value={draft} disabled={readOnly} onChange={(e: any) => { const v = e?.target?.value || ''; setDraft(v); onCommit(v); }} />
       ) : field.type === 'todo' ? (
         <input type="checkbox" disabled={readOnly} checked={Boolean(value)} onChange={e => onCommit(e.target.checked)} style={{ alignSelf: 'flex-start' }} />
+      ) : field.type === 'link' ? (
+        <LinkField value={value} disabled={readOnly} aria-label={field.label} style={inputStyle} onCommit={v => onCommit(v)} />
+      ) : field.type === 'money' ? (
+        <MoneyField value={value} disabled={readOnly} aria-label={field.label} style={inputStyle} onCommit={v => onCommit(v ?? '')} />
       ) : field.type === 'select' ? (
         <Select disabled={readOnly} value={draft} aria-label={field.label} onChange={(e: any) => { setDraft(e.target.value); onCommit(e.target.value); }}>
           <option value="">Selecione</option>

@@ -56,7 +56,7 @@ export interface FinReview {
   reviewedAt?: string | null;
 }
 
-export type FinReceivableStatus = 'pendente' | 'parcial' | 'pago' | 'cancelado' | 'renegociado' | 'estornado';
+export type FinReceivableStatus = 'pendente' | 'parcial' | 'pago' | 'cancelado' | 'renegociado' | 'estornado' | 'a_avaliar';
 
 export interface FinReceivable {
   id: string;

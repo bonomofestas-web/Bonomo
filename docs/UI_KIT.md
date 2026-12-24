@@ -170,3 +170,10 @@ Seção recolhível que lembra (por aparelho, `localStorage`) se ficou aberta. U
 ```tsx
 <CollapsibleSection title="Informações principais" storageKey="client_main_info" actions={<button>Editar</button>}>...</CollapsibleSection>
 ```
+
+### `MoneyField` e `LinkField`
+Campos dos tipos "Dinheiro (R$)" e "Link" das variáveis de funil. `MoneyField` mostra formatado em reais e grava o número ao sair; `LinkField` grava o endereço e mostra o botão de abrir.
+```tsx
+<MoneyField value={v} onCommit={n => save(n)} />
+<LinkField value={v} onCommit={url => save(url)} />
+```

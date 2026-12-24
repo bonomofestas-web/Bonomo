@@ -414,11 +414,19 @@ export async function requestSummaries(masterId: string, summarizerId: string, p
 /** Botão "Pedir resumo" da ficha: avisa o resumidor da conta para resumir só este lead. */
 export async function requestLeadSummary(masterId: string, leadId: string, requestedBy: string): Promise<{ sent: boolean; error?: string }> {
   const no = (error: string) => ({ sent: false, error });
-  const { data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, venue_id').eq('id', leadId).eq('master_id', masterId).maybeSingle();
-  if (!lead) return no('Lead não encontrado.');
+  let { data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, venue_id').eq('id', leadId).eq('master_id', masterId).maybeSingle();
+  // Pós-venda: o pedido pode vir com o id do cliente; o resumo é da conversa, que fica no lead ligado a ele
+  let fromClient = false;
+  if (!lead) {
+    fromClient = true;
+    const { data: client } = await db().from('clients').select('commercial_lead_id').eq('id', leadId).eq('master_id', masterId).maybeSingle();
+    const linked = (client as any)?.commercial_lead_id;
+    if (linked) ({ data: lead } = await db().from('leads').select('id, code, name, stage, funnel_id, venue_id').eq('id', linked).eq('master_id', masterId).maybeSingle());
+  }
+  if (!lead) return no('Não encontrei a conversa deste cliente para resumir.');
   const { data: funnel } = await db().from('commercial_funnels').select('name, stages, is_post_sale').eq('id', lead.funnel_id).eq('master_id', masterId).maybeSingle();
   if (!funnel || funnel.name === PARTNER_FUNNEL) return no('Este funil não recebe resumo.');
-  const sector = funnel.is_post_sale ? 'pos_venda' : 'comercial';
+  const sector = funnel.is_post_sale || fromClient ? 'pos_venda' : 'comercial';
   const { data: agents } = await db().from('collaborators').select('id, name, agent_config')
     .eq('master_id', masterId).eq('is_agent', true).neq('active', false).eq('agent_config->>role', 'summarizer');
   const ofSector = (agents || []).filter((a: any) => summarySectors(a.agent_config || {}).includes(sector));

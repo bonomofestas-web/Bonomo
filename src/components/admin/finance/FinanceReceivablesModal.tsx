@@ -17,9 +17,9 @@ import { FIN_STAGE_LABEL, type FinContractSummary, type FinReceivable } from '..
 
 const brl = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
 const fmtDate = (d?: string | null) => { if (!d) return 'Sem data'; const [y, m, day] = d.split('T')[0].split('-'); return `${day}/${m}/${y}`; };
-const isOpenRow = (r: FinReceivable) => r.status === 'pendente' || r.status === 'parcial';
+const isOpenRow = (r: FinReceivable) => r.status === 'pendente' || r.status === 'parcial' || r.status === 'a_avaliar';
 const KIND_LABEL: Record<string, string> = { sinal: 'Sinal', entrada: 'Entrada', parcela: 'Parcela', saldo: 'Saldo', cartao: 'Cartão', pos_evento: 'Pós-evento' };
-const STATUS_COLOR: Record<string, string> = { pendente: '#B45309', parcial: '#0284C7', pago: '#059669', cancelado: '#64748B', renegociado: '#7C3AED', estornado: '#E11D48' };
+const STATUS_COLOR: Record<string, string> = { pendente: '#B45309', parcial: '#0284C7', pago: '#059669', cancelado: '#64748B', renegociado: '#7C3AED', estornado: '#E11D48', a_avaliar: '#7C3AED' };
 const STAGE_COLOR: Record<string, string> = { em_dia: '#10B981', inadimplente: '#EF4444', renegociacao: '#F59E0B', quitado: '#059669', cancelamento: '#64748B' };
 
 const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
@@ -77,7 +77,7 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
   const plan = useMemo(() => parsePlan(c?.payment_terms), [c]);
   const paymentLines = useMemo(() => paymentTextLines(c?.payment_summary), [c]);
   const paidTotal = rows.reduce((a, r) => a + Math.min(r.paidAmount, r.amount), 0);
-  const pendingTotal = rows.filter(r => ['pendente', 'parcial', 'renegociado'].includes(r.status)).reduce((a, r) => a + (r.amount - r.paidAmount), 0);
+  const pendingTotal = rows.filter(r => ['pendente', 'parcial', 'renegociado', 'a_avaliar'].includes(r.status)).reduce((a, r) => a + (r.amount - r.paidAmount), 0);
 
   const open = (r: FinReceivable) => {
     setPayId(r.id);
@@ -160,10 +160,10 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
                 {rows.filter(r => filter === 'all' || (filter === 'open' ? isOpenRow(r) : r.status === 'pago')).map((r, idx) => {
                   const isOpen = payId === r.id;
                   const todayIso = new Date().toLocaleDateString('en-CA');
-                  const late = Boolean(r.dueDate && r.dueDate < todayIso && isOpenRow(r));
+                  const late = Boolean(r.dueDate && r.dueDate < todayIso && isOpenRow(r) && r.status !== 'a_avaliar');
                   const days = r.dueDate ? Math.round((new Date(`${r.dueDate}T12:00:00`).getTime() - new Date(`${todayIso}T12:00:00`).getTime()) / 86400000) : null;
                   const color = late ? '#E11D48' : STATUS_COLOR[r.status] || '#64748B';
-                  const when = r.status === 'pago' ? `Pago${r.paidAmount ? '' : ''}` : days === null ? 'Sem data' : days < 0 ? `Atrasada há ${-days} ${-days === 1 ? 'dia' : 'dias'}` : days === 0 ? 'Vence hoje' : `Vence em ${days} ${days === 1 ? 'dia' : 'dias'}`;
+                  const when = r.status === 'pago' ? `Pago${r.paidAmount ? '' : ''}` : r.status === 'a_avaliar' ? 'A avaliar: confira se foi paga' : days === null ? 'Sem data' : days < 0 ? `Atrasada há ${-days} ${-days === 1 ? 'dia' : 'dias'}` : days === 0 ? 'Vence hoje' : `Vence em ${days} ${days === 1 ? 'dia' : 'dias'}`;
                   return (
                     <div key={r.id} style={{ borderTop: idx > 0 ? '1px solid var(--adm-border)' : 'none', background: isOpen ? 'rgba(2,132,199,0.05)' : 'transparent' }}>
                       <div style={{ display: 'grid', gridTemplateColumns: '10px minmax(0,1fr) auto auto', gap: 12, alignItems: 'center', padding: '11px 14px' }}>

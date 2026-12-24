@@ -3,7 +3,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { bySegment, isServices } from '../../utils/segment';
 import { LeadJourneyTimeline } from './LeadJourneyTimeline';
 import { isRealReferralLead, scheduledByNameOf } from '../../utils/leadUtils';
-import { DateField, Select, Checkbox, DropdownMenu, FieldHelp, OverflowTabs } from '../ui';
+import { DateField, Select, Checkbox, DropdownMenu, FieldHelp, OverflowTabs, MoneyField, LinkField } from '../ui';
 import { AgentResponsibleField, isAgentLead } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
@@ -2356,6 +2356,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 onFocus={(e) => { e.target.style.borderBottomColor = 'var(--adm-accent)'; }}
                 onBlurCapture={(e) => { e.target.style.borderBottomColor = 'transparent'; }}
               />
+            ) : field.type === 'link' ? (
+              <LinkField value={currentValue} aria-label={field.label} style={seamlessInputStyle}
+                onCommit={(v) => handleUpdate({ customFieldValues: { ...(lead.customFieldValues || {}), [field.id]: v } })} />
+            ) : field.type === 'money' ? (
+              <MoneyField value={currentValue} aria-label={field.label} style={seamlessInputStyle}
+                onCommit={(v) => handleUpdate({ customFieldValues: { ...(lead.customFieldValues || {}), [field.id]: v ?? '' } })} />
             ) : field.type === 'number' ? (
               <input
                 type="number"

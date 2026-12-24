@@ -60,7 +60,10 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
 }) => {
   const { leads = [] } = useAdminState();
   // Avatar atuando no cliente: card roxo, como no comercial
-  const agentState = useAgentSnapshot().states.get(client.id);
+  // o avatar atua no lead comercial do cliente (no pós-venda a conversa fica nele)
+  const agentStates = useAgentSnapshot().states;
+  const agentLeadId = agentStates.has(client.id) ? client.id : ((client as any).commercialLeadId || client.id);
+  const agentState = agentStates.get(agentLeadId);
   const botOwner = isAgentLead(agentState);
   const botActing = agentVisualOf(agentState) === 'acting';
   const [isCopied, setIsCopied] = useState(false);
@@ -365,7 +368,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
         }
       }}
     >
-      {botOwner && <AgentCardBanner leadId={client.id} funnelId={(client as any).funnelId} />}
+      {botOwner && <AgentCardBanner leadId={agentLeadId} funnelId={(client as any).funnelId} />}
       {isLooseLead && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '5px 8px', borderRadius: '8px', background: 'rgba(148, 163, 184, 0.14)', border: '1px solid rgba(148, 163, 184, 0.35)' }}>
           <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>Sem contrato</span>

@@ -536,6 +536,99 @@ export const financeService = {
    * Baixa de uma parcela: valor BRUTO pago, data, meio. No cartao, a taxa (%) gera o liquido e o calendario de liquidacao
    * (cada parcela do cartao cai liquida em seu mes). Atualiza o status da parcela (parcial ou pago).
    */
+  /**
+   * Edita o plano de um contrato já aprovado: parcelas com pagamento ficam como estão; as sem pagamento (pendente ou a avaliar)
+   * são refeitas a partir do plano novo. Vencida e sem pagamento entra como "a avaliar" (sem informação). Grava auditoria.
+   */
+  async replacePlan(params: { masterId: string; contractId: string; plan: PaymentPlan; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
+    const { masterId, contractId, plan } = params;
+    const { data: c } = await supabase.from('contracts').select('id, venue_id, total_amount, event_date, client_id, contact_id, payment_terms, commercial_fields_snapshot')
+      .eq('id', contractId).eq('master_id', masterId).maybeSingle();
+    if (!c) return { success: false, message: 'Contrato não encontrado.' };
+    const v = validatePlan(plan, num(c.total_amount), { requireDates: true, hasEventDate: Boolean(c.event_date), eventDate: c.event_date });
+    if (!v.ok) return { success: false, message: v.errors[0] };
+    const { data: current } = await supabase.from('fin_receivables').select('id, kind, seq, status, paid_amount').eq('master_id', masterId).eq('contract_id', contractId);
+    const rows = (current || []) as any[];
+    const kept = rows.filter(r => toCents(r.paid_amount) > 0 || !['pendente', 'a_avaliar'].includes(r.status));
+    const drop = rows.filter(r => !kept.includes(r));
+    const today = new Date().toLocaleDateString('en-CA');
+    const keptKey = new Set(kept.filter(r => ['pago', 'parcial'].includes(r.status)).map(r => `${r.kind}:${r.seq}`));
+    const fresh = expandPlan(plan, { eventDate: c.event_date, totalAmount: num(c.total_amount) })
+      .filter(r => !keptKey.has(`${r.kind}:${r.seq}`))
+      .map(r => ({
+        id: generateUuid(), master_id: masterId, venue_id: c.venue_id, contract_id: contractId, client_id: c.client_id, contact_id: c.contact_id,
+        kind: r.kind, seq: r.seq, total_seq: r.totalSeq, due_date: r.dueDate, due_rule: r.dueRule, amount: r.amount,
+        status: r.dueDate && r.dueDate < today ? 'a_avaliar' : 'pendente',
+        payment_method: r.paymentMethod || null, installments: r.installments || null, terminal_id: r.terminalId || null,
+        competence_date: c.event_date || null, source: isImportedContract(c.commercial_fields_snapshot) ? 'importacao' : 'plano_contrato',
+        import_key: `plano:${contractId}:${r.kind}:${r.seq}:${Date.now()}`,
+      }));
+    if (drop.length) {
+      const { error } = await supabase.from('fin_receivables').delete().eq('master_id', masterId).in('id', drop.map(r => r.id));
+      if (error) return { success: false, message: 'Não foi possível trocar as parcelas: ' + error.message };
+    }
+    if (fresh.length) {
+      const { error } = await supabase.from('fin_receivables').insert(fresh);
+      if (error) return { success: false, message: 'Não foi possível criar as parcelas: ' + error.message };
+    }
+    const finalPlan: PaymentPlan = { ...plan, source: 'financeiro' };
+    const exp = expandPlan(finalPlan, { eventDate: c.event_date, totalAmount: num(c.total_amount) });
+    const signalCents = exp.filter(r => r.kind === 'sinal').reduce((a, r) => a + toCents(r.amount), 0);
+    const entryCents = exp.filter(r => r.kind === 'entrada').reduce((a, r) => a + toCents(r.amount), 0);
+    await supabase.from('contracts').update({
+      payment_terms: finalPlan, signal_amount: fromCents(signalCents), entry_amount: fromCents(entryCents),
+      balance_amount: Math.max(0, num(c.total_amount) - fromCents(signalCents + entryCents)),
+      payment_summary: describePlan(finalPlan, num(c.total_amount)) || null, updated_at: new Date().toISOString(),
+    }).eq('id', contractId).eq('master_id', masterId);
+    await audit(masterId, 'contract_payment_plan', contractId, 'editado', parsePlan(c.payment_terms), finalPlan, params.by);
+    return { success: true, message: `${fresh.length} parcela(s) refeitas; ${kept.length} com pagamento mantida(s).` };
+  },
+
+  /** Baixas (recebimentos) das parcelas do contrato: quem deu a baixa e quando. */
+  async getReceivableTransactions(masterId: string, contractId: string): Promise<Array<{ id: string; receivableId: string; date: string; amount: number; createdBy: string | null }>> {
+    if (!isSupabaseConfigured || !masterId || !contractId) return [];
+    const { data } = await supabase.from('fin_transactions').select('id, receivable_id, tx_date, gross_amount, created_by')
+      .eq('master_id', masterId).eq('contract_id', contractId).eq('direction', 'in').order('tx_date', { ascending: true });
+    return (data || []).map((t: any) => ({ id: t.id, receivableId: t.receivable_id, date: t.tx_date, amount: Number(t.gross_amount || 0), createdBy: t.created_by || null }));
+  },
+
+  /** Ajusta valor e/ou vencimento de uma parcela (e a data da última baixa, quando foi paga em outra data). Grava auditoria. */
+  async updateReceivable(params: { masterId: string; receivableId: string; amount?: number; dueDate?: string | null; paymentDate?: string | null; transactionId?: string | null; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
+    const { data: r } = await supabase.from('fin_receivables').select('*').eq('id', params.receivableId).eq('master_id', params.masterId).maybeSingle();
+    if (!r) return { success: false, message: 'Parcela não encontrada.' };
+    const patch: Record<string, unknown> = {};
+    if (params.amount !== undefined) {
+      if (!(params.amount > 0)) return { success: false, message: 'Informe um valor maior que zero.' };
+      if (toCents(params.amount) < toCents(r.paid_amount)) return { success: false, message: 'O valor não pode ser menor do que já foi pago.' };
+      patch.amount = fromCents(toCents(params.amount));
+      if (toCents(r.paid_amount) > 0) patch.status = toCents(r.paid_amount) >= toCents(params.amount) ? 'pago' : 'parcial';
+    }
+    if (params.dueDate !== undefined) patch.due_date = params.dueDate || null;
+    if (Object.keys(patch).length) {
+      const { error } = await supabase.from('fin_receivables').update(patch).eq('id', r.id).eq('master_id', params.masterId);
+      if (error) return { success: false, message: error.message };
+    }
+    if (params.paymentDate && params.transactionId) {
+      const { error } = await supabase.from('fin_transactions').update({ tx_date: params.paymentDate }).eq('id', params.transactionId).eq('master_id', params.masterId);
+      if (error) return { success: false, message: error.message };
+    }
+    await audit(params.masterId, 'receivable', r.id, 'editada', { amount: r.amount, due_date: r.due_date }, { ...patch, payment_date: params.paymentDate || undefined }, params.by);
+    return { success: true };
+  },
+
+  /** Parcela "a avaliar" conferida como NÃO paga: volta para pendente (entra no atraso e na cobrança normal). */
+  async markReceivableUnpaid(params: { masterId: string; receivableId: string; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
+    const { data, error } = await supabase.from('fin_receivables').update({ status: 'pendente' })
+      .eq('id', params.receivableId).eq('master_id', params.masterId).eq('status', 'a_avaliar').select('id');
+    if (error) return { success: false, message: error.message };
+    if (!data || !data.length) return { success: false, message: 'Esta parcela já foi avaliada.' };
+    await audit(params.masterId, 'receivable', params.receivableId, 'avaliada_nao_paga', { status: 'a_avaliar' }, { status: 'pendente' }, params.by);
+    return { success: true };
+  },
+
   async registerPayment(params: {
     masterId: string; receivableId: string; amount: number; date: string; method?: string;
     feePct?: number; installments?: number; terminalId?: string; settlementDays?: number; proofUrl?: string; description?: string; by?: { id?: string; name?: string };
