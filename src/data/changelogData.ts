@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-30-1',
+    version: 'v6.30.1',
+    date: '24 de Dezembro de 2026',
+    title: 'Automação de ativar avatar funcionando no pós-venda',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'A automação "Ativar avatar" da etapa voltou a ativar o avatar quando o cliente entra na etapa, mesmo com o funil em ativação manual, e o Ativar da ficha passou a achar a conversa do cliente no funil. No pós-venda, o seletor de avatar mostra só os avatares do funil.',
+    features: [
+      { name: 'Automação ativa o avatar', description: 'Cliente que entra numa etapa com "Ativar avatar" fica com o avatar na hora, também nos subfunis.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Seletor só com avatares do funil', description: 'Na ficha do cliente não aparecem avatares de fora do pós-venda.', status: 'improved', area: 'Pós-venda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-30-0',
     version: 'v6.30.0',
     date: '24 de Dezembro de 2026',

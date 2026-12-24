@@ -2124,10 +2124,17 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               const cardClient = (client || effectiveClient) as any;
               // card aberto num subfunil: vale o funil da colocação
               const fid = placement?.funnelId || cardClient?.funnelId || (lead as any).funnelId;
-              const isLeadCard = (leads || []).some((l: any) => l.id === lead.id) && !cardClient?.commercialLeadId;
+              // cliente de verdade (cadastro ou contrato): o banco acha a conversa dele neste funil
+              const realClientId: string | undefined = (client as any)?.id || matchedClient?.id || linkedContract?.clientId || undefined;
               return (
-                <AgentResponsibleField leadId={(leads || []).some((l: any) => l.id === lead.id) ? lead.id : (cardClient?.commercialLeadId || lead.id)} funnelId={fid}
-                  clientId={!isLeadCard && cardClient?.id && cardClient?.commercialLeadId ? cardClient.id : undefined} readOnly={readOnly}
+                <AgentResponsibleField leadId={(() => {
+                    // conversa do cliente neste funil (ficha do contato do contrato), como o banco procura
+                    const contactId = (linkedContract as any)?.contactId;
+                    const inFunnel = contactId && fid ? (leads || []).find((l: any) => l.funnelId === fid && l.contactId === contactId && !l.isArchived) : null;
+                    if (inFunnel) return inFunnel.id;
+                    return (leads || []).some((l: any) => l.id === lead.id) ? lead.id : (cardClient?.commercialLeadId || lead.id);
+                  })()} funnelId={fid}
+                  clientId={realClientId} readOnly={readOnly}
                   rowStyle={{ ...cardRowStyle, marginTop: 6 }} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
               );
             })()}

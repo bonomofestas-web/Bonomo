@@ -370,7 +370,8 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
     }
     if (!agent) return null;
     // agentes da mesma conta que ainda não atendem este funil: aparecem para a pessoa saber onde liberar
-    const outside = agents.filter(a => a.active && a.masterId === scopedMasterId && a.id !== agent.id && !funnelAgents.some(f => f.id === a.id));
+    // no pós-venda só aparecem os avatares deste funil
+    const outside = clientMode ? [] : agents.filter(a => a.active && a.masterId === scopedMasterId && a.id !== agent.id && !funnelAgents.some(f => f.id === a.id));
     const choose = (id: string) => {
       const other = outside.find(a => a.id === id);
       if (other) { toast.info(`${other.name} ainda não atende este funil. Inclua o funil no cadastro do avatar, em Configurações, na área de Avatares.`); return; }
@@ -399,7 +400,7 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
             {!readOnly && canManage ? (
               <Select value={pendingAgent || agent.id} onChange={e => choose(e.target.value)} aria-label="Avatar deste lead"
                 style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', fontSize: '0.78rem', fontWeight: 700, opacity: active ? 1 : 0.55 }}>
-                {!funnelAgents.some(a => a.id === agent.id) && <option value={agent.id}>{agent.name}</option>}
+                {!clientMode && !funnelAgents.some(a => a.id === agent.id) && <option value={agent.id}>{agent.name}</option>}
                 {funnelAgents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                 {outside.map(a => <option key={a.id} value={a.id}>{a.name} (não atende este funil)</option>)}
               </Select>
