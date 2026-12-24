@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Circle, PartyPopper, X } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
-import { FIRST_STEP_EVENT, isFirstStepMarked } from '../../utils/firstSteps';
+import { FIRST_STEP_EVENT, isFirstStepMarked, markFirstStep } from '../../utils/firstSteps';
 import { isMobileDevice } from '../../utils/pwa';
 
 const KEY = 'f5_first_steps_dismissed';
@@ -22,11 +22,12 @@ export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo
   }, []);
 
   const connected = ((sources || []) as any[]).some(s => s?.configuration?.connectionStatus === 'connected');
-  const items: Array<{ done: boolean; label: string; hint: string; tab: string }> = [
+  const items: Array<{ done: boolean; label: string; hint: string; tab: string; tip?: string }> = [
     { done: connected, label: 'Conectar um número de WhatsApp', hint: isMobileDevice() ? 'Faça pelo computador, em Origens (precisa escanear o QR code).' : 'Em Origens, escaneie o QR code do número da empresa.', tab: 'sources' },
-    { done: isFirstStepMarked('pipeline'), label: 'Conhecer o seu funil de vendas', hint: 'Abra o CRM e veja as etapas por onde os leads passam.', tab: 'crm' },
     { done: ((leads || []) as any[]).some(l => l?.createdBy), label: 'Adicionar um lead manualmente', hint: 'No CRM, cadastre um contato para ver a ficha na prática.', tab: 'crm' },
-    { done: ((quickMessages || []) as any[]).length > 0, label: 'Cadastrar uma mensagem rápida', hint: 'Respostas prontas que você chama digitando / no chat.', tab: 'quick-messages' },
+    { done: ((quickMessages || []) as any[]).length > 0, label: 'Cadastrar uma mensagem rápida', hint: 'Depois de criar, digite / no chat para chamar a resposta pronta.', tab: 'quick-messages' },
+    { done: isFirstStepMarked('note'), label: 'Anotar sem enviar ao cliente', hint: 'No chat, comece a mensagem com // e ela vira uma nota interna: só a equipe vê.', tab: '', tip: 'note' },
+    { done: isFirstStepMarked('search'), label: 'Buscar qualquer coisa num toque', hint: 'Pressione Ctrl+K (ou Cmd+K no Mac) em qualquer tela para buscar leads, contatos e telas.', tab: '', tip: 'search' },
   ];
   const left = items.filter(i => !i.done).length;
   const complete = left === 0;
@@ -63,7 +64,16 @@ export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo
         <button type="button" aria-label="Dispensar" onClick={dismiss} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><X size={16} /></button>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column' }}>
-        {items.map(i => (
+        {items.map(i => i.tip ? (
+          <div key={i.label} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '9px 0' }}>
+            {i.done ? <CheckCircle2 size={18} color="#16A34A" /> : <Circle size={18} color="var(--adm-text-muted)" />}
+            <span style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+              <span style={{ fontSize: '0.88rem', fontWeight: 700, color: i.done ? 'var(--adm-text-muted)' : 'var(--adm-text-title)', textDecoration: i.done ? 'line-through' : 'none' }}>{i.label}</span>
+              {!i.done && <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{i.hint}</span>}
+            </span>
+            {!i.done && <button type="button" onClick={() => markFirstStep(i.tip!)} style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: 8, padding: '4px 10px', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)', cursor: 'pointer', fontFamily: 'inherit' }}>Entendi</button>}
+          </div>
+        ) : (
           <button key={i.label} type="button" disabled={i.done} onClick={() => onGo(i.tab)} style={{ display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', background: 'none', border: 'none', padding: '9px 0', cursor: i.done ? 'default' : 'pointer', fontFamily: 'inherit' }}>
             {i.done ? <CheckCircle2 size={18} color="#16A34A" /> : <Circle size={18} color="var(--adm-text-muted)" />}
             <span style={{ display: 'flex', flexDirection: 'column' }}>

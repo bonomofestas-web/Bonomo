@@ -31,6 +31,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-19-0',
+    version: 'v6.19.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Aviso de teste só na reta final, primeiros passos que ensinam atalhos e Fundador sem limites',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O aviso de período de teste deixa de aparecer logo no começo e passa a aparecer só na segunda metade do teste. Os primeiros passos agora ensinam atalhos que ninguém descobre sozinho. O plano Fundador ganha espaços de trabalho e avatares personalizados sem limite prático.',
+    features: [
+      { name: 'Aviso de teste na segunda metade', description: 'A faixa de dias restantes do teste só aparece quando passar da metade do período, e continua até o fim.', status: 'improved', area: 'Planos' },
+      { name: 'Primeiros passos que ensinam atalhos', description: 'Novas dicas: // no chat para anotar sem enviar ao cliente e Ctrl+K para buscar qualquer coisa. O passo de mensagem rápida ensina a chamar com /.', status: 'new', area: 'Início' },
+      { name: 'Fundador sem limite de espaços e avatares', description: 'Contas Fundador podem criar espaços de trabalho e pedir avatares personalizados sem se preocupar com limite.', status: 'improved', area: 'Planos' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-18-0',
     version: 'v6.18.0',
     date: '24 de Dezembro de 2026',

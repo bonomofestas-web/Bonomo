@@ -18,6 +18,14 @@ export const TestBadge: React.FC = () => {
     return () => { on = false; window.clearInterval(timer); window.removeEventListener(LOCK_EVENT, load); };
   }, []);
   if (!test) return null;
+  // O aviso só aparece na segunda metade do teste (ou depois que acabou). O tamanho do teste é o maior "dias restantes" já visto neste aparelho.
+  let total = test.days_left;
+  try {
+    const k = 'f5_trial_total';
+    total = Math.max(Number(localStorage.getItem(k)) || 0, test.days_left);
+    localStorage.setItem(k, String(total));
+  } catch { /* sem memória local */ }
+  if (!test.expired && test.days_left > Math.ceil(total / 2)) return null;
   const until = test.until.split('-').reverse().join('/');
   const expired = test.expired;
   return (

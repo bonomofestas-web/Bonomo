@@ -106,7 +106,7 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
             <button type="button" style={{ ...btn, height: 'auto', padding: 14, justifyContent: 'flex-start', textAlign: 'left', gap: 12 }}
               onClick={() => { setChooser(false); if (canRequestAvatar) setForm('avatar'); else askUpgrade('custom_avatars'); }}>
               <Sparkles size={20} />
-              <span><b style={{ display: 'block', fontSize: '0.86rem' }}>Avatar personalizado {left != null && canRequestAvatar ? `(restam ${left})` : ''}</b>
+              <span><b style={{ display: 'block', fontSize: '0.86rem' }}>Avatar personalizado {left != null && left < 100 && canRequestAvatar ? `(restam ${left})` : ''}</b>
                 <span style={muted}>{canRequestAvatar ? 'Descreva o que você quer que ele faça. Nossa equipe monta para você.' : 'Não liberado no seu plano. Toque para ver como liberar.'}</span></span>
             </button>
             <button type="button" style={{ ...btn, height: 'auto', padding: 14, justifyContent: 'flex-start', textAlign: 'left', gap: 12 }}

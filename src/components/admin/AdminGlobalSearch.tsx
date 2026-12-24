@@ -1,3 +1,4 @@
+import { markFirstStep } from '../../utils/firstSteps';
 import { Select } from '../ui';
 import { canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -190,6 +191,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        markFirstStep('search');
         setIsOpen(prev => {
           const next = !prev;
           if (next) setTimeout(() => inputRef.current?.focus(), 60);
