@@ -12,6 +12,7 @@ import { isMobileDevice, isStandalone } from '../../utils/pwa';
 import type { TourVariant } from './tourSteps';
 import { saveCollaboratorPhoto, saveOwnerAnswers } from './saveOnboarding';
 import { toast } from 'sonner';
+import { signalAccountReady } from '../auth/LoginSuccess';
 
 type Phase = 'welcome' | 'fading' | 'tour';
 const DONE_KEY = 'f5_tour_finished';
@@ -50,18 +51,21 @@ const FirstAccess: React.FC = () => {
   const owner = currentUser?.role === 'master';
 
   useEffect(() => {
-    if (!userId || !isInitialSyncComplete || dataLoadFailed || isPlatformAdmin || !isSupabaseConfigured) return;
-    if (!/^\/(admin.*)?$/.test(window.location.pathname)) return;
+    if (!userId || !isInitialSyncComplete) return;
+    // A tela de "login realizado" só sai quando já se sabe qual tela mostrar (sistema ou boas-vindas): sem piscar
+    if (dataLoadFailed || isPlatformAdmin || !isSupabaseConfigured || !/^\/(admin.*)?$/.test(window.location.pathname)) { signalAccountReady(); return; }
     let cancelled = false;
     void (async () => {
       let finished = false;
       try { finished = window.sessionStorage.getItem(DONE_KEY) === userId; } catch { /* sem armazenamento */ }
       const { data: pending, error } = await supabase.rpc('f5_tour_pending');
-      if (cancelled || error || !pending) return;
+      if (cancelled) return;
+      if (error || !pending) { signalAccountReady(); return; }
       if (finished) {
         try { window.sessionStorage.removeItem(DONE_KEY); } catch { /* sem armazenamento */ }
         await supabase.rpc('f5_tour_done');
         updateCurrentUserProfile({ isFirstAccess: false });
+        signalAccountReady();
         return;
       }
       // No celular: primeiro a recomendação do computador (QR Code); quem fica no celular instala o app e vê as boas-vindas, sem passeio.
@@ -71,12 +75,13 @@ const FirstAccess: React.FC = () => {
         const pwa = (st as { pwa_install?: string | null } | null)?.pwa_install || null;
         const dev = (st as { tour_device?: string | null } | null)?.tour_device || null;
         // Primeiro a recomendação do computador; só quem escolhe continuar no celular passa a instalar o app
-        if (dev === 'computer') { setGate('waiting'); return; }
-        if (!dev) { setGate('device'); return; }
+        if (dev === 'computer') { setGate('waiting'); signalAccountReady(); return; }
+        if (!dev) { setGate('device'); signalAccountReady(); return; }
         if (!pwa && isStandalone()) { void supabase.rpc('f5_pwa_install_set', { p_value: 'done' }); }
-        else if (!pwa) { setGate('install'); return; }
+        else if (!pwa) { setGate('install'); signalAccountReady(); return; }
       }
       setWelcome(true);
+      signalAccountReady();
     })();
     return () => { cancelled = true; };
   }, [userId, isInitialSyncComplete, dataLoadFailed, isPlatformAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -124,7 +129,7 @@ const FirstAccess: React.FC = () => {
 
   return (
     <div className="ob-overlay">
-      {saving && <div role="status" style={{ position: 'fixed', inset: 0, zIndex: 5, display: 'grid', placeItems: 'center', background: 'rgba(246,248,251,0.92)', color: '#0b1526', fontWeight: 800 }}>Salvando o seu cadastro...</div>}
+      {saving && <div role="status" style={{ position: 'fixed', inset: 0, zIndex: 5, display: 'grid', placeItems: 'center', background: 'rgba(7,11,19,0.85)', color: '#fff', fontWeight: 800 }}>Salvando o seu cadastro...</div>}
       {owner
         ? <OnboardingWizard
           initial={{ name: currentUser?.name || '', company: venue?.name || '', address: venue?.address || '', email: venue?.email || '', tagline: venue?.tagline || '', description: venue?.description || '' }}

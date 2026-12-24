@@ -2,8 +2,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
-import { ArrowLeft, Camera, Check, QrCode, RefreshCw, X } from 'lucide-react';
+import { Camera, Check, QrCode, RefreshCw, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { markLoginSuccess } from './LoginSuccess';
 
 const ID_RE = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
 const mmss = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
@@ -15,7 +16,7 @@ const post = async (action: string, body?: unknown) => {
 };
 
 /** Tela do computador: mostra o QR Code, o número de conferência e entra sozinha quando o celular autoriza. */
-export const QrLoginPanel: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const QrLoginPanel: React.FC = () => {
   const [qr, setQr] = useState('');
   const [code, setCode] = useState<number | null>(null);
   const [left, setLeft] = useState(0);
@@ -46,6 +47,7 @@ export const QrLoginPanel: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         if (status === 'approved') {
           done.current = true;
           const { token_hash } = await post('claim', s);
+          markLoginSuccess();
           const { error } = await supabase.auth.verifyOtp({ token_hash, type: 'magiclink' });
           if (error) throw new Error('Não foi possível entrar. Gere outro QR Code.');
           window.location.assign('/');
@@ -58,7 +60,7 @@ export const QrLoginPanel: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
   return (
     <div style={{ textAlign: 'center' }}>
-      <h2 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#0B1526', margin: '0 0 6px' }}>Entrar com QR Code</h2>
+      <h2 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#0B1526', margin: '0 0 6px' }}>Entre com o QR Code</h2>
       <p style={{ fontSize: '0.8rem', color: '#5B6B7F', margin: '0 0 14px', lineHeight: 1.5 }}>No celular onde você já entrou no F5, toque em <b>Escanear QR Code</b> e aponte para a imagem abaixo.</p>
       {qr ? (
         <>
@@ -73,13 +75,12 @@ export const QrLoginPanel: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           <button type="button" disabled={busy} onClick={() => void start()} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#14A9D7', color: '#fff', border: 'none', borderRadius: 10, padding: '11px 18px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}><RefreshCw size={14} /> Gerar novo QR Code</button>
         </div>
       )}
-      <button type="button" onClick={onBack} style={{ marginTop: 16, background: 'none', border: 'none', color: '#5B6B7F', textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit', display: 'inline-flex', gap: 6, alignItems: 'center' }}><ArrowLeft size={13} /> Voltar para o login com senha</button>
     </div>
   );
 };
 
 /** Celular logado: mostra de onde veio o pedido e pede para escolher o número da tela do computador. */
-export const QrApprove: React.FC<{ id: string; onClose: () => void }> = ({ id, onClose }) => {
+export const QrApprove: React.FC<{ id: string; onClose: () => void; final?: boolean }> = ({ id, onClose, final }) => {
   const [info, setInfo] = useState<{ agent: string; seconds_left: number; options: number[] } | null>(null);
   const [state, setState] = useState<'loading' | 'ask' | 'ok' | 'no' | 'error'>('loading');
   const [err, setErr] = useState('');
@@ -108,7 +109,8 @@ export const QrApprove: React.FC<{ id: string; onClose: () => void }> = ({ id, o
           <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', color: '#64748b', textDecoration: 'underline', minHeight: 44, fontFamily: 'inherit' }}>Cancelar</button>
         </>
       )}
-      {state === 'ok' && (<><Check size={36} color="#10B981" style={{ alignSelf: 'center' }} /><h2 style={{ margin: 0 }}>Pronto!</h2><p style={{ margin: 0, color: '#475569' }}>O computador já está entrando. Pode olhar para a tela dele.</p><button type="button" className="ob-btn" style={{ minHeight: 48, borderRadius: 12, border: 'none', background: '#14A9D7', color: '#fff', fontWeight: 800 }} onClick={onClose}>Fechar</button></>)}
+      {state === 'ok' && final && (<><Check size={44} color="#10B981" style={{ alignSelf: 'center' }} /><h2 style={{ margin: 0 }}>Login realizado com sucesso</h2><p style={{ margin: 0, color: '#475569', lineHeight: 1.6 }}>O seu login já foi realizado pelo computador. Faça com tranquilidade o seu tutorial por lá.</p></>)}
+      {state === 'ok' && !final && (<><Check size={36} color="#10B981" style={{ alignSelf: 'center' }} /><h2 style={{ margin: 0 }}>Pronto!</h2><p style={{ margin: 0, color: '#475569' }}>O computador já está entrando. Pode olhar para a tela dele.</p><button type="button" className="ob-btn" style={{ minHeight: 48, borderRadius: 12, border: 'none', background: '#14A9D7', color: '#fff', fontWeight: 800 }} onClick={onClose}>Fechar</button></>)}
       {state === 'no' && (<><X size={36} color="#DC2626" style={{ alignSelf: 'center' }} /><h2 style={{ margin: 0 }}>Número diferente</h2><p style={{ margin: 0, color: '#475569' }}>Por segurança, o pedido foi cancelado. Gere outro QR Code no computador.</p><button type="button" style={{ minHeight: 48, borderRadius: 12, border: 'none', background: '#14A9D7', color: '#fff', fontWeight: 800 }} onClick={onClose}>Fechar</button></>)}
       {state === 'error' && (<><X size={36} color="#DC2626" style={{ alignSelf: 'center' }} /><p style={{ margin: 0, color: '#475569' }}>{err}</p><button type="button" style={{ minHeight: 48, borderRadius: 12, border: 'none', background: '#14A9D7', color: '#fff', fontWeight: 800 }} onClick={onClose}>Fechar</button></>)}
     </div>
@@ -116,7 +118,7 @@ export const QrApprove: React.FC<{ id: string; onClose: () => void }> = ({ id, o
 };
 
 /** Câmera do celular lendo o QR Code do computador (sem enviar imagem a lugar nenhum: a leitura é no próprio aparelho). */
-export const QrScanner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+export const QrScanner: React.FC<{ onClose: () => void; final?: boolean }> = ({ onClose, final }) => {
   const video = useRef<HTMLVideoElement>(null);
   const [found, setFound] = useState('');
   const [err, setErr] = useState('');
@@ -144,7 +146,7 @@ export const QrScanner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       .catch(() => setErr('Não foi possível abrir a câmera. Libere o acesso à câmera nas configurações do navegador.'));
     return () => { stop = true; window.clearTimeout(raf); stream?.getTracks().forEach(t => t.stop()); };
   }, []);
-  if (found) return <QrApprove id={found} onClose={onClose} />;
+  if (found) return <QrApprove id={found} onClose={onClose} final={final} />;
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 100002, background: '#000', display: 'flex', flexDirection: 'column' }} role="dialog" aria-label="Escanear QR Code">
       <video ref={video} playsInline muted style={{ flex: 1, width: '100%', objectFit: 'cover' }} />
@@ -157,12 +159,12 @@ export const QrScanner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   );
 };
 
-export const ScanQrButton: React.FC<{ label?: string; style?: React.CSSProperties }> = ({ label = 'Escanear QR Code', style }) => {
+export const ScanQrButton: React.FC<{ label?: string; style?: React.CSSProperties; final?: boolean }> = ({ label = 'Escanear QR Code', style, final }) => {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 54, width: '100%', borderRadius: 12, border: 'none', background: '#14A9D7', color: '#fff', fontWeight: 800, fontSize: '1.02rem', cursor: 'pointer', fontFamily: 'inherit', ...style }}><Camera size={18} /> {label}</button>
-      {open && <QrScanner onClose={() => setOpen(false)} />}
+      {open && <QrScanner onClose={() => setOpen(false)} final={final} />}
     </>
   );
 };

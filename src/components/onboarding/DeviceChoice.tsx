@@ -17,14 +17,14 @@ export const DeviceChoice: React.FC<{ waiting: boolean; onPhone: () => void; onC
       <li>Aqui no celular, toque em <b>Escanear QR Code</b> e aponte a câmera para a tela do computador.</li>
       <li>Escolha o número que aparece no computador. Ele entra sozinho, já na sua conta.</li>
     </ol>
-    <ScanQrButton />
+    <ScanQrButton final />
     {!waiting && <button type="button" className="ob-btn ghost" onClick={onPhone}><Smartphone size={16} /> Continuar por aqui</button>}
     {waiting && (
       <div style={{ marginTop: 28, textAlign: 'center' }}>
-        <button type="button" onClick={onPhone} style={{ background: 'none', border: 'none', color: 'rgba(15,23,42,.4)', fontSize: '.74rem', textDecoration: 'underline', cursor: 'pointer', padding: 12, minHeight: 44, fontFamily: 'inherit' }}>Mudei de ideia e quero continuar por aqui</button>
+        <button type="button" onClick={onPhone} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.3)', fontSize: '.74rem', textDecoration: 'underline', cursor: 'pointer', padding: 12, minHeight: 44, fontFamily: 'inherit' }}>Mudei de ideia e quero continuar por aqui</button>
       </div>
     )}
-    {!waiting && <button type="button" onClick={onComputer} style={{ background: 'none', border: 'none', color: 'rgba(15,23,42,.4)', fontSize: '.74rem', textDecoration: 'underline', cursor: 'pointer', padding: 8, fontFamily: 'inherit' }}>Vou fazer pelo computador, só preciso aguardar</button>}
+    {!waiting && <button type="button" onClick={onComputer} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.3)', fontSize: '.74rem', textDecoration: 'underline', cursor: 'pointer', padding: 8, fontFamily: 'inherit' }}>Vou fazer pelo computador, só preciso aguardar</button>}
   </div>
 );
 export default DeviceChoice;

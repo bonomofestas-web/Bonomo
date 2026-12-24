@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-15-1',
+    version: 'v6.15.1',
+    date: '24 de Dezembro de 2026',
+    title: 'Login com abas E-mail e QR Code, tela de login realizado e primeiro acesso de volta ao tom escuro',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O login do computador tem as abas E-mail e QR Code. Depois de entrar, uma tela mostra "Login realizado com sucesso" por 3 segundos. No celular, quem autoriza o computador pelo QR Code no primeiro acesso vê uma tela final pedindo para fazer o tutorial pelo computador. O tutorial de primeiro acesso volta ao tom escuro; só o sistema fica claro.',
+    features: [
+      { name: 'Abas E-mail e QR Code no login', description: 'Troque entre entrar com senha e entrar pelo celular sem sair da tela.', status: 'improved', area: 'Acesso' },
+      { name: 'Login realizado com sucesso, sem piscar', description: 'Tela com contagem de 3 segundos depois de entrar por senha ou QR Code. Ela só sai quando a conta já sabe se abre o sistema ou as boas-vindas, então não aparece mais o sistema piscando antes do onboarding.', status: 'new', area: 'Acesso' },
+      { name: 'Tela final no celular', description: 'No primeiro acesso, ao autorizar o computador, o celular mostra que o login foi feito e que o tutorial é pelo computador.', status: 'new', area: 'Primeiro acesso' },
+      { name: 'Primeiro acesso escuro', description: 'O tutorial e as boas-vindas voltam ao tom escuro; contas novas continuam com o sistema claro.', status: 'improved', kind: 'fix', area: 'Primeiro acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-15-0',
     version: 'v6.15.0',
     date: '24 de Dezembro de 2026',

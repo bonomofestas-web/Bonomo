@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getCaptchaToken, prefetchCaptcha } from '../../utils/turnstile';
 import { 
-  Lock, Mail, ArrowRight, AlertCircle, ArrowLeft, 
+  Lock, Mail, QrCode, ArrowRight, AlertCircle, ArrowLeft, 
   KeyRound, RefreshCw, Eye, EyeOff, Check, Sparkles, Bot, CalendarCheck, Clock, Users, CheckCheck, TrendingUp 
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -11,6 +11,7 @@ import { LegalConsent } from './LegalConsent';
 import { DEMO_LOGIN } from '../../demo/demoMode';
 import { recordLegalAccept } from '../../utils/legalConsent';
 import { QrLoginPanel } from '../auth/QrLogin';
+import { clearLoginSuccess, markLoginSuccess } from '../auth/LoginSuccess';
 import { isMobileDevice } from '../../utils/pwa';
 
 interface AdminLoginViewProps {
@@ -231,9 +232,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
     setLoading(true);
 
     try {
+      markLoginSuccess();
       const success = await login(cleanEmail, cleanPassword);
 
       if (!success) {
+        clearLoginSuccess();
         throw new Error('E-mail ou senha incorreta.');
       }
 
@@ -243,6 +246,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         window.location.href = window.location.origin + '/';
       }
     } catch (err: any) {
+      clearLoginSuccess();
       setError(err?.message || 'E-mail ou senha incorreta.');
     } finally {
       setLoading(false);
@@ -544,9 +548,23 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
   // ── FORM RENDERER (SHARED BETWEEN DESKTOP AND MOBILE) ───────────────────────
   const renderAuthForm = () => {
+  // Abas do topo do login (computador): E-mail e senha ou QR Code
+  const loginTabs = !isMobileDevice() ? (
+    <div role="tablist" aria-label="Forma de entrar" style={{ display: 'flex', gap: 6, padding: 4, borderRadius: 12, background: '#EEF2F7', marginBottom: 20 }}>
+      {([['login', 'E-mail', <Mail size={15} key="m" />], ['qr', 'QR Code', <QrCode size={15} key="q" />]] as const).map(([m, text, icon]) => (
+        <button key={m} type="button" role="tab" aria-selected={authMode === m} onClick={() => { setError(null); setAuthMode(m as AuthMode); }}
+          style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, minHeight: 40, borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: '0.84rem',
+            background: authMode === m ? '#fff' : 'transparent', color: authMode === m ? '#0B1526' : '#5B6B7F', boxShadow: authMode === m ? '0 1px 4px rgba(15,23,42,.12)' : 'none' }}>
+          {icon}{text}
+        </button>
+      ))}
+    </div>
+  ) : null;
+
     if (authMode === 'login') {
       return (
         <div>
+          {loginTabs}
           {/* Header */}
           <div style={{ textAlign: 'center', marginBottom: '24px' }}>
             <h2 style={{ fontSize: '1.55rem', fontWeight: 800, color: '#0B1526', margin: '0 0 6px 0' }}>
@@ -707,16 +725,13 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               <span>{loading ? 'Entrando...' : 'Entrar'}</span>
               <ArrowRight size={16} />
             </button>
-            {!isMobileDevice() && (
-              <button type="button" onClick={() => { setError(null); setAuthMode('qr'); }} style={{ background: 'transparent', border: '1px solid rgba(20,169,215,.4)', color: '#14A9D7', borderRadius: 12, padding: 12, fontSize: '0.84rem', fontWeight: 700, cursor: 'pointer', fontFamily: "'Poppins', sans-serif" }}>Entrar com QR Code (pelo celular)</button>
-            )}
 
           </form>
         </div>
       );
     }
 
-    if (authMode === 'qr') return <QrLoginPanel onBack={() => setAuthMode('login')} />;
+    if (authMode === 'qr') return <div>{loginTabs}<QrLoginPanel /></div>;
 
     if (authMode === 'first_access_email') {
       return (

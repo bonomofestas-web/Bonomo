@@ -17,6 +17,7 @@ import { BillingBanner, BillingLock, CancelNotice, LimitBanner } from './Billing
 import { SpaceGate } from './spaces/SpaceGate';
 import { TestBadge } from './TestBadge';
 import { TrialEndGate } from './TrialEndGate';
+import { LoginSuccessOverlay } from '../auth/LoginSuccess';
 import { AccountDeletionLock } from './AdminPrivacyPanel';
 import { LegalGate } from './LegalGate';
 import { AdminUpgradeView } from './AdminUpgradeView';
@@ -1524,6 +1525,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {entitlements.deletion_scheduled_for && entitlements.billing?.state === 'closed' && <AccountDeletionLock scheduledFor={entitlements.deletion_scheduled_for} />}
       {!isPlatformAdmin && entitlements.billing?.state === 'blocked' && (entitlements.billing.reason === 'blocked' || entitlements.billing.reason === 'canceled') && <BillingLock billing={entitlements.billing} onLogout={logout} />}
       {currentUser?.email && <SpaceGate userEmail={currentUser.email} />}
+      <LoginSuccessOverlay />
       {!isPlatformAdmin && currentUser && <LegalGate onLogout={logout} />}
       {!isPlatformAdmin && currentUser && <TrialEndGate isOwner={String(currentUser.role).toLowerCase() === 'master'} onLogout={logout} />}
       <PlanLimitNotice />
