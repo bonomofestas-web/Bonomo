@@ -87,6 +87,7 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
   const isGuest = !!lookup?.person && !own;
   const plan = plans.find(p => p.id === f.plan);
   const days = trialOf(plan);
+  const [kind, setKind] = useState<'client' | 'beta'>('client');
   const list = planPrice(plan, f.cycle);
   const discount = coupon?.valid ? Number(coupon.discount || 0) : 0;
   const total = coupon?.valid ? Number(coupon.final_price ?? list) : list;
@@ -143,7 +144,7 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
       let invited = true;
       if (own) { id = own.master_id; invited = false; } // já tem espaço próprio, só falta o plano
       else if (isGuest) { id = (await platformService.createOwnSpace({ email: f.email.trim(), name: f.name.trim(), company_name: f.name.trim() })).master_id; invited = false; }
-      else id = await platformService.createClient({ email: f.email.trim(), name: f.name.trim(), company_name: f.name.trim(), plan_id: f.plan, niche: 'eventos' });
+      else id = await platformService.createClient({ email: f.email.trim(), name: f.name.trim(), company_name: f.name.trim(), plan_id: f.plan, niche: 'eventos', phone: f.phone, kind, trial_days: days });
       await platformService.checkoutClient(id, {
         company_name: f.name.trim(), document: f.document, phone: f.phone, plan_id: f.plan, niche: 'eventos', cycle: f.cycle,
         status: days > 0 ? 'trial' : 'active', coupon_code: coupon?.code || '',
@@ -183,6 +184,11 @@ export const NewClientWizard: React.FC<{ plans: SaasPlan[]; onClose: () => void;
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, gridColumn: 'span 1' }}>
             <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={title}>1. Dados do cliente</div>
+              <div role="group" aria-label="Tipo de acesso" style={{ display: 'flex', gap: 8 }}>
+                {([['client', 'Acesso de cliente'], ['beta', 'Beta tester']] as const).map(([k, text]) => (
+                  <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} style={{ flex: 1, minHeight: 40, borderRadius: 10, cursor: 'pointer', fontWeight: 800, fontFamily: 'inherit', fontSize: '0.84rem', border: `1px solid ${kind === k ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: kind === k ? 'var(--adm-accent)' : 'transparent', color: kind === k ? '#fff' : 'var(--adm-text-title)' }}>{text}</button>
+                ))}
+              </div>
               <Lbl text="Nome completo" error={err('name')}><input style={bad('name')} autoFocus autoComplete="off" value={f.name} onChange={e => set('name', e.target.value)} /></Lbl>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
                 <Lbl text="CPF ou CNPJ (opcional)" error={err('document')}><input style={bad('document')} inputMode="numeric" value={f.document} onChange={e => set('document', maskDocument(e.target.value))} /></Lbl>

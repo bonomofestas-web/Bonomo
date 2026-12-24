@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-13-0',
+    version: 'v6.13.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Aviso de conta liberada pelo WhatsApp, com foto e botão, e cadastro de beta tester',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Ao criar um cliente com telefone, o F5 envia pelo WhatsApp uma mensagem com a foto da F5 e o botão "Fazer meu acesso agora". O cadastro ganhou a escolha entre acesso de cliente e beta tester, com mensagem própria para o beta.',
+    features: [
+      { name: 'Boas-vindas pelo WhatsApp', description: 'Mensagem automática (não responda) com foto, texto e botão que leva ao primeiro acesso.', status: 'new', area: 'Central de Gestão' },
+      { name: 'Cliente ou beta tester', description: 'No cadastro, dois botões definem o tipo de acesso. O beta recebe o convite com o slogan, o aviso de que o app está em desenvolvimento e os dias grátis do plano escolhido.', status: 'new', area: 'Central de Gestão' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-12-2',
     version: 'v6.12.2',
     date: '24 de Dezembro de 2026',

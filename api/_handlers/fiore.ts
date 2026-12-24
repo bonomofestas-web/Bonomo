@@ -162,6 +162,38 @@ async function sendText(inst: { token_ciphertext: string }, phone: string, text:
   return uazapi(inst, '/send/text', { number, text, readchat: true, delay: Math.min(5000, 1200 + text.length * 30), track_source: 'f5_fiore', track_id: `fiore_${Date.now()}` });
 }
 
+/**
+ * Aviso automático de conta liberada: foto da F5, texto e botão "Fazer meu acesso agora" (UAZAPI /send/menu, type button, file + choices com URL).
+ * Sai pelo número do Fiore, só de ida (não é conversa). Se o botão falhar, manda o mesmo texto com o link. Nunca derruba quem chamou.
+ */
+export async function sendAccountWelcome(phone: string, name: string, opts: { beta?: boolean; days?: number } = {}): Promise<boolean> {
+  try {
+    const number = normalizeNumber(phone);
+    if (!number) return false;
+    const { data: inst } = await db().from('fiore_instances').select(INSTANCE_COLS).eq('status', 'connected').order('created_at').limit(1).maybeSingle();
+    if (!inst) return false;
+    const base = (process.env.PUBLIC_APP_URL || 'https://sistemaf5.com.br').trim().replace(/\/$/, '');
+    const link = `${base}/primeiro-acesso`;
+    const first = String(name || '').trim().split(/\s+/)[0];
+    const period = opts.days && opts.days > 0 ? `nos próximos ${opts.days} dias, que é o tempo de acesso gratuito que você ganhou` : 'nos próximos dias';
+    const text = opts.beta
+      ? `*O reset que seu comercial precisa.*\n\n${first ? `${first}, você` : 'Você'} foi selecionado para ser beta tester do F5 System.\n\nO nosso app está em desenvolvimento e contamos com a sua presença para nos ajudar a melhorá-lo ${period}.\n\nToque no botão abaixo para fazer o seu acesso.`
+      : `Parabéns${first ? `, ${first}` : ''}! A sua conta no F5 System foi liberada pelo nosso time.\n\nToque no botão abaixo para fazer o seu acesso.`;
+    const footer = 'Mensagem automática, não responda.';
+    const track = { track_source: 'f5_account_welcome', track_id: `welcome_${Date.now()}` };
+    try {
+      await uazapi(inst, '/send/menu', { number, type: 'button', text, footerText: footer, file: `${base}/og-f5.jpg`, mimetype: 'image', choices: [`Fazer meu acesso agora|${link}`], ...track });
+    } catch (e: any) {
+      console.error('[fiore] boas-vindas com botão falhou, enviando texto', e?.message);
+      await uazapi(inst, '/send/text', { number, text: `${text}\n${link}\n\n_${footer}_`, ...track });
+    }
+    return true;
+  } catch (e: any) {
+    console.error('[fiore] boas-vindas não enviada', e?.message);
+    return false;
+  }
+}
+
 const MEDIA_TYPES = ['image', 'video', 'audio', 'voice', 'document'];
 
 /* ───────────── Fila do Fiore ───────────── */

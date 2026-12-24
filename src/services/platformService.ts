@@ -285,7 +285,7 @@ export const platformService = {
   deletePayment: (id: string) => mutate('platform_delete_payment', { p_id: id }),
   payCharge: (id: string, payment: Record<string, unknown>) => mutate('platform_pay_charge', { p_charge_id: id, p: payment }),
   updateCharge: (id: string, charge: Record<string, unknown>) => mutate('platform_update_charge', { p_charge_id: id, p: charge }),
-  async createClient(input: { email: string; name: string; company_name: string; plan_id: string; niche: string }): Promise<string> {
+  async createClient(input: { email: string; name: string; company_name: string; plan_id: string; niche: string; phone?: string; kind?: 'client' | 'beta'; trial_days?: number }): Promise<string> {
     const { data } = await supabase.auth.getSession();
     const r = await fetch('/api/platform?action=create-client', {
       method: 'POST',

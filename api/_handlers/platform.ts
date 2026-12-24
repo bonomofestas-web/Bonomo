@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { sendAccountWelcome } from './fiore.js';
 import { S3Client, ListObjectsV2Command, type ListObjectsV2CommandOutput } from '@aws-sdk/client-s3';
 
 /**
@@ -385,7 +386,10 @@ async function createClientAccount(req: VercelRequest, res: VercelResponse) {
     console.error('[api/platform] create-client', collabError?.message || accountError?.message);
     return send(res, 500, { error: 'Não foi possível criar a conta.' });
   }
-  return send(res, 200, { master_id: id });
+  // Aviso de boas-vindas pelo WhatsApp do Fiore (só se o telefone foi informado; nunca impede a criação)
+  const phone = String(body.phone || '').replace(/\D/g, '');
+  const welcomed = phone.length >= 10 ? await sendAccountWelcome(phone, name, { beta: body.kind === 'beta', days: Math.max(0, Math.min(365, Number(body.trial_days) || 0)) }) : false;
+  return send(res, 200, { master_id: id, welcomed });
 }
 
 /** Pessoa que já tem acesso (convidada em outro espaço) e agora contrata o próprio: nasce um espaço novo dela, sem mexer nos acessos que ela já tem. */
