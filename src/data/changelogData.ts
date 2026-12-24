@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-12-2',
+    version: 'v6.12.2',
+    date: '24 de Dezembro de 2026',
+    title: 'Celular sem passeio guiado: só instalar o app e as boas-vindas',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'No celular, o passeio guiado deixa de aparecer: a pessoa instala o app, vê as boas-vindas e entra direto, com o tutorial já marcado como visto. O passeio fica só para o computador.',
+    features: [
+      { name: 'Sem passeio no celular', description: 'Depois das boas-vindas, quem entra pelo celular vai direto ao sistema e o passeio conta como visto. Os primeiros passos continuam na tela inicial.', status: 'improved', kind: 'fix', area: 'Primeiro acesso' },
+      { name: 'WhatsApp no computador', description: 'Em Primeiros passos, no celular, a conexão do WhatsApp avisa que precisa ser feita pelo computador.', status: 'improved', area: 'Primeiro acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-12-1',
     version: 'v6.12.1',
     date: '24 de Dezembro de 2026',

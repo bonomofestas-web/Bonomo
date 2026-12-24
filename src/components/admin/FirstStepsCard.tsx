@@ -24,7 +24,7 @@ export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo
   if (hidden || !s) return null;
 
   const items: Array<{ done: boolean; label: string; hint: string; tab: string }> = [
-    { done: s.whatsapp > 0, label: 'Conectar um número de WhatsApp', hint: 'Em Origens, escaneie o QR code do número da empresa.', tab: 'sources' },
+    { done: s.whatsapp > 0, label: 'Conectar um número de WhatsApp', hint: isMobileDevice() ? 'Faça pelo computador, em Origens (precisa escanear o QR code).' : 'Em Origens, escaneie o QR code do número da empresa.', tab: 'sources' },
     { done: s.funnels > 0, label: 'Ajustar seu funil de vendas', hint: 'Etapas e responsáveis no CRM.', tab: 'crm' },
     { done: s.team > 1, label: 'Convidar sua equipe', hint: 'Em Colaboradores, cada pessoa recebe o próprio acesso.', tab: 'collaborators' },
     { done: s.agents > 0, label: 'Pedir seu primeiro avatar de IA', hint: 'Em Agentes de IA, escolha um avatar e conte sua rotina.', tab: 'agentes-ia' },

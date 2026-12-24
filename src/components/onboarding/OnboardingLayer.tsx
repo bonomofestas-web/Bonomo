@@ -7,7 +7,6 @@ import OnboardingWizard from './OnboardingWizard';
 import CollaboratorWelcome from './CollaboratorWelcome';
 import ProductTour from './ProductTour';
 import InstallAppStep from './InstallAppStep';
-import DeviceChoice from './DeviceChoice';
 import { isMobileDevice, isStandalone } from '../../utils/pwa';
 import type { TourVariant } from './tourSteps';
 import { saveCollaboratorPhoto, saveOwnerAnswers } from './saveOnboarding';
@@ -45,7 +44,7 @@ const FirstAccess: React.FC = () => {
   const { currentUser, isInitialSyncComplete, dataLoadFailed, venues, funnels, leads, theme, isPlatformAdmin, updateVenue, updateCurrentUserProfile } = useAdminState();
   const userId = currentUser?.id;
   const [welcome, setWelcome] = useState(false);
-  const [gate, setGate] = useState<'install' | 'device' | 'waiting' | null>(null);
+  const [gate, setGate] = useState<'install' | null>(null);
   const [saving, setSaving] = useState(false);
   const owner = currentUser?.role === 'master';
 
@@ -64,40 +63,34 @@ const FirstAccess: React.FC = () => {
         updateCurrentUserProfile({ isFirstAccess: false });
         return;
       }
-      // No celular: primeiro instalar o app, depois a recomendação de fazer o tutorial no computador.
+      // No celular: primeiro instalar o app, depois as boas-vindas, sem passeio (o passeio é só do computador).
       if (isMobileDevice()) {
         const { data: st } = await supabase.rpc('f5_tour_state');
         if (cancelled) return;
         const pwa = (st as { pwa_install?: string | null } | null)?.pwa_install || null;
-        const dev = (st as { tour_device?: string | null } | null)?.tour_device || null;
         if (!pwa && isStandalone()) { void supabase.rpc('f5_pwa_install_set', { p_value: 'done' }); }
         else if (!pwa) { setGate('install'); return; }
-        if (dev === 'computer') { setGate('waiting'); return; }
-        if (!dev) { setGate('device'); return; }
       }
       setWelcome(true);
     })();
     return () => { cancelled = true; };
   }, [userId, isInitialSyncComplete, dataLoadFailed, isPlatformAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const afterInstall = (value: 'done' | 'skipped') => { void supabase.rpc('f5_pwa_install_set', { p_value: value }); setGate('device'); };
-  const pickDevice = (value: 'computer' | 'phone') => {
-    void supabase.rpc('f5_tour_device_set', { p_value: value });
-    if (value === 'computer') setGate('waiting'); else { setGate(null); setWelcome(true); }
-  };
+  const afterInstall = (value: 'done' | 'skipped') => { void supabase.rpc('f5_pwa_install_set', { p_value: value }); setGate(null); setWelcome(true); };
   if (gate && userId) {
-    return (
-      <div className="ob-overlay">
-        {gate === 'install'
-          ? <InstallAppStep onDone={() => afterInstall('done')} onSkip={() => afterInstall('skipped')} />
-          : <DeviceChoice waiting={gate === 'waiting'} onComputer={() => pickDevice('computer')} onPhone={() => pickDevice('phone')} />}
-      </div>
-    );
+    return <div className="ob-overlay"><InstallAppStep onDone={() => afterInstall('done')} onSkip={() => afterInstall('skipped')} /></div>;
   }
   if (!welcome || !userId) return null;
   const venue = venues[0];
 
   const goToTour = (name: string, company: string) => {
+    // No celular não há passeio (ele é só para o computador): a pessoa entra direto e o tutorial já conta como visto.
+    if (isMobileDevice()) {
+      void supabase.rpc('f5_tour_done');
+      updateCurrentUserProfile({ isFirstAccess: false });
+      setWelcome(false); setSaving(false);
+      return;
+    }
     try {
       window.sessionStorage.setItem(TOUR_CTX_KEY, JSON.stringify({ userId, name, company, role: currentUser?.role, theme }));
     } catch { setWelcome(false); return; } // sem armazenamento não há como voltar do passeio
