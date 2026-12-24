@@ -1,4 +1,4 @@
-import { openUpgrade } from '../../utils/upgrade';
+import { askUpgrade } from '../../utils/upgrade';
 import { bySegment, isServices } from '../../utils/segment';
 import { NEUTRAL_COVER } from '../../utils/neutralCover';
 import { toast } from 'sonner';
@@ -8,7 +8,7 @@ import {
   Building2, Calendar, Plus, MapPin, 
   Trash2, Video, ArrowLeft,
   Users, Target, Play, X, Eye, Phone, Mail, ChevronRight, Film, Loader2,
-  Navigation, Image as ImageIcon, Camera, Pencil, Upload, Check, Power, Lock } from 'lucide-react';
+  Navigation, Image as ImageIcon, Camera, Pencil, Upload, Check, Power } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { isEventsSegment } from '../../utils/entitlements';
 import { AdminVenueModal } from './AdminVenueModal';
@@ -307,7 +307,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
   const venueLimit = entitlements?.limits?.venues;
   const atVenueLimit = typeof venueLimit === 'number' && (venues || []).length > 0 && (venues || []).length >= venueLimit && !currentUser?.isDev;
   const handleOpenCreate = () => {
-    if (atVenueLimit) { openUpgrade(); return; }
+    if (atVenueLimit) { askUpgrade('venues'); return; }
     setVenueToEditModal(null);
     setIsVenueModalOpen(true);
   };
@@ -2310,9 +2310,8 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               <button
                 type="button"
                 onClick={handleOpenCreate}
-                className={atVenueLimit ? undefined : 'adm-btn-primary'}
+                className="adm-btn-primary"
                 style={{
-                  ...(atVenueLimit ? { background: 'rgba(245, 158, 11, 0.14)', border: '1px solid #F59E0B', color: '#F59E0B', cursor: 'pointer' } : {}),
                   height: '36px',
                   padding: '0 18px',
                   borderRadius: '10px',
@@ -2323,8 +2322,8 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   gap: '6px',
                 }}
               >
-                {atVenueLimit ? <Lock size={16} /> : <Plus size={16} />}
-                <span>{atVenueLimit ? 'Para adicionar uma nova unidade, faça o upgrade' : bySegment('Cadastrar Nova Casa', 'Nova unidade')}</span>
+                <Plus size={16} />
+                <span>{bySegment('Cadastrar Nova Casa', 'Novo negócio')}</span>
               </button>
             )}
           </div>

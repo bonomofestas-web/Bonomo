@@ -1,5 +1,5 @@
 import { limitReached, useLimitState } from '../../services/limitService';
-import { openUpgrade } from '../../utils/upgrade';
+import { askUpgrade } from '../../utils/upgrade';
 import { AdminPostSaleAppointmentModal } from './AdminPostSaleAppointmentModal';
 import { CallButton, LiveCallBadge, CallTimelineCard } from './calls/CallUI';
 import { LeadCallsPanel } from './calls/LeadCallsPanel';
@@ -16825,7 +16825,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           venueId={selectedLead.venueId}
                           isSpectator={isLeadSpectator}
                           lockedText={conversationsFull ? 'Você chegou ao limite de conversas do mês. Aguarde o próximo ciclo ou faça o upgrade.' : undefined}
-                          onLockedClick={conversationsFull ? openUpgrade : undefined}
+                          onLockedClick={conversationsFull ? () => askUpgrade('conversations') : undefined}
                           hasPendingAttachment={Boolean(pendingAttachment && (!pendingAttachment.leadId || pendingAttachment.leadId === selectedLead.id))}
                           hasStagedMedia={Boolean(stagedMedia)}
                           pendingAttachmentCaption={pendingAttachment?.caption}

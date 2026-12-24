@@ -2,10 +2,11 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RefreshCw } from 'lucide-react';
+import { isOnboardingActive } from '../../utils/onboardingState';
 
 declare const __BUILD_ID__: string;
 
-interface Release { id: string; version: string }
+interface Release { id: string; version: string; onboarding?: boolean }
 
 const CHECK_EVERY_MS = 3 * 60 * 1000;
 
@@ -17,6 +18,8 @@ const primary: React.CSSProperties = {
 export const AppUpdateNotice: React.FC = () => {
   const [release, setRelease] = useState<Release | null>(null);
   const [postponed, setPostponed] = useState('');
+  const [, setTick] = useState(0);
+  useEffect(() => { const bump = () => setTick(n => n + 1); window.addEventListener('f5-onboarding-state', bump); return () => window.removeEventListener('f5-onboarding-state', bump); }, []);
 
   useEffect(() => {
     if (import.meta.env.DEV) return;
@@ -42,6 +45,8 @@ export const AppUpdateNotice: React.FC = () => {
   }, []);
 
   if (!release) return null;
+  // No onboarding só avisa se a versão nova mexe no próprio onboarding; depois dele, o aviso aparece normalmente
+  if (isOnboardingActive() && !release.onboarding) return null;
   const update = () => window.location.reload();
 
   // Adiada: faixa fixa no topo, sem botao de fechar

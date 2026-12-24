@@ -55,7 +55,7 @@ export const MODULES: Array<{ id: string; label: string; hint: string; views: st
 
 export const LIMITS: Array<{ id: string; label: string; unit: string }> = [
   { id: 'users', label: 'Usuários', unit: 'pessoas ativas' },
-  { id: 'venues', label: 'Unidades', unit: 'lojas ou casas' },
+  { id: 'venues', label: 'Negócios', unit: 'negócios na conta' },
   { id: 'funnels', label: 'Funis', unit: 'funis criados' },
   { id: 'whatsapp', label: 'Números de WhatsApp', unit: 'instâncias' },
   { id: 'leads', label: 'Leads', unit: 'leads na conta' },

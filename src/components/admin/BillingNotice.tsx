@@ -41,7 +41,8 @@ export const CancelNotice: React.FC<{ scheduledFor: string; onUndo: () => void }
 export const LimitBanner: React.FC = () => {
   const state = useLimitState();
   const [held, setHeld] = React.useState<HeldLeads | null>(null);
-  const hit = ['leads', 'contacts'].filter(k => limitReached(state, k));
+  const hit = Object.keys(state || {}).filter(k => limitReached(state, k));
+  const volume = hit.filter(k => k === 'leads' || k === 'contacts');
   const hasHit = hit.length > 0;
   React.useEffect(() => { void heldLeadsService.get().then(setHeld); }, [hasHit, state]);
   const [busy, setBusy] = React.useState(false);
@@ -60,18 +61,20 @@ export const LimitBanner: React.FC = () => {
     );
   }
   if (!hasHit) return null;
-  const names = hit.map(k => LIMIT_NAMES[k]).join(' e ');
+  const names = hit.map(k => LIMIT_NAMES[k] || k).join(', ');
   const pct = Math.max(...hit.map(k => Math.round((state![k].used / state![k].limit) * 100)));
   const tol = held?.overage_pct ?? 10;
   const heldCount = held?.count || 0;
   return (
-    <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: '#B45309', color: '#fff', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
+    <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: '#FBBF24', color: '#451A03', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
       <AlertTriangle size={15} />
       <span>
-        Você está em {pct}% do limite de {names} do plano. Cadastros manuais já estão bloqueados; o que chega pelo WhatsApp ainda entra até {100 + tol}% e, depois disso, fica retido.
+        {volume.length > 0
+          ? <>Você está em {pct}% do limite de {names} do plano. Cadastros manuais já estão bloqueados; o que chega pelo WhatsApp ainda entra até {100 + tol}% e, depois disso, fica retido.</>
+          : <>Limite do plano atingido: {names}. Para continuar criando, faça o upgrade.</>}
         {heldCount > 0 ? ` ${heldCount} ${heldCount === 1 ? 'contato novo está retido' : 'contatos novos estão retidos'}: faça o upgrade para liberar.` : ''}
       </span>
-      <button type="button" onClick={openUpgrade} style={{ background: '#fff', color: '#B45309', border: 'none', borderRadius: 8, padding: '4px 12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Fazer upgrade</button>
+      <button type="button" onClick={() => openUpgrade()} style={{ background: '#451A03', color: '#fff', border: 'none', borderRadius: 8, padding: '4px 12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Fazer upgrade</button>
     </div>
   );
 };

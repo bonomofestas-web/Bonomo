@@ -1,5 +1,5 @@
 import { limitReached, useLimitState } from '../../services/limitService';
-import { openUpgrade } from '../../utils/upgrade';
+import { askUpgrade } from '../../utils/upgrade';
 import { Select, Switch } from '../ui';
 import { platformService } from '../../services/platformService';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
@@ -1490,8 +1490,8 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
               </button>
             )}
             <button
-              onClick={usersFull ? openUpgrade : handleOpenCreate}
-              className={usersFull ? undefined : 'adm-btn-primary'}
+              onClick={usersFull ? () => askUpgrade('users') : handleOpenCreate}
+              className="adm-btn-primary"
               style={{
                 height: '36px',
                 padding: '0 16px',
@@ -1501,11 +1501,10 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                ...(usersFull ? { background: 'rgba(245, 158, 11, 0.14)', border: '1px solid #F59E0B', color: '#F59E0B', cursor: 'pointer' } : {}),
               }}
             >
               <UserPlus size={15} />
-              <span>{usersFull ? 'Para adicionar um colaborador, faça o upgrade' : 'Novo Colaborador'}</span>
+              <span>Novo Colaborador</span>
             </button>
           </div>
           {headerSwitcher}

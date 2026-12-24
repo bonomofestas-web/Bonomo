@@ -1,5 +1,5 @@
 import { limitReached, useLimitState } from '../../services/limitService';
-import { openUpgrade } from '../../utils/upgrade';
+import { askUpgrade } from '../../utils/upgrade';
 import { useFunnelViews, applyFunnelView, viewForBoard } from './funnelViews/useFunnelViews';
 import { useCloseOnOutside } from '../../hooks/useCloseOnOutside';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -1515,7 +1515,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
             {canConfigurePostSale && (
               <button
                 type="button"
-                onClick={() => (funnelsFull ? openUpgrade() : setIsCreateModalOpen(true))}
+                onClick={() => (funnelsFull ? askUpgrade('funnels') : setIsCreateModalOpen(true))}
                 style={{
                   background: 'linear-gradient(135deg, #06B6D4 0%, #0891B2 100%)',
                   color: '#FFFFFF',
@@ -1532,7 +1532,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 }}
               >
                 <Plus size={15} />
-                <span>{funnelsFull ? 'Para adicionar um funil, faça o upgrade' : 'Criar Novo Funil Pós-Venda'}</span>
+                <span>Criar Novo Funil Pós-Venda</span>
               </button>
             )}
           </div>
@@ -1590,7 +1590,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                   {canConfigurePostSale && !group.isMultiVenue && group.venueId !== 'other' && (
                     <button
                       type="button"
-                      onClick={() => (funnelsFull ? openUpgrade() : setIsCreateModalOpen(true))}
+                      onClick={() => (funnelsFull ? askUpgrade('funnels') : setIsCreateModalOpen(true))}
                       style={{
                         background: 'transparent',
                         border: '1px solid var(--adm-border)',
@@ -1606,7 +1606,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                       }}
                     >
                       <Plus size={12} />
-                      <span>{funnelsFull ? 'Faça o upgrade para novo funil' : 'Novo Funil'}</span>
+                      <span>Novo Funil</span>
                     </button>
                   )}
                 </div>

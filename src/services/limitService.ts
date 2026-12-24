@@ -7,7 +7,7 @@ export const LIMITS_REFRESH_EVENT = 'f5:limits-refresh';
 export const refreshLimits = () => window.dispatchEvent(new Event(LIMITS_REFRESH_EVENT));
 
 export const LIMIT_NAMES: Record<string, string> = {
-  users: 'colaboradores', venues: 'unidades', funnels: 'funis', whatsapp: 'números de WhatsApp', agents: 'avatares', leads: 'leads', contacts: 'contatos',
+  users: 'colaboradores', venues: 'negócios', funnels: 'funis', whatsapp: 'números de WhatsApp', agents: 'avatares', leads: 'leads', contacts: 'contatos',
   conversations: 'conversas do mês', call_numbers: 'números para ligação', workspaces: 'espaços de trabalho',
 };
 

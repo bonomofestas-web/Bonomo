@@ -2,7 +2,7 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { existsSync, readFileSync } from 'node:fs';
-
+import { execSync } from 'node:child_process';
 /** SOMENTE DEV: Supabase Storage do staging (.env.local), bucket media, sob local_dev/. Substitui o R2 (descontinuado). */
 async function devStorage() {
   const env = loadEnv('development', process.cwd(), '');
@@ -494,10 +494,18 @@ function accountDevPlugin() {
 // Identificacao do build: vai dentro do app e em /version.json, para as telas abertas saberem que saiu versao nova
 const buildId = process.env.VERCEL_GIT_COMMIT_SHA || String(Date.now());
 const buildVersion = readFileSync('src/data/changelogData.ts', 'utf-8').match(/version: '(v[\d.]+)'/)?.[1] || '';
+// A versão mexeu no onboarding? Quem está nele só é avisado nesse caso (commit com [onboarding] ou arquivos do onboarding)
+const touchesOnboarding = (): boolean => {
+  try {
+    const msg = execSync('git log -1 --pretty=%B', { stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+    const files = execSync('git diff --name-only HEAD~1 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+    return /\[onboarding\]/i.test(msg) || /^src\/(components\/onboarding\/|demo\/tourSeed)/m.test(files);
+  } catch { return false; }
+};
 const versionFilePlugin = () => ({
   name: 'f5-version-file',
   generateBundle(this: any) {
-    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: buildId, version: buildVersion }) });
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: buildId, version: buildVersion, onboarding: touchesOnboarding() }) });
   },
 });
 

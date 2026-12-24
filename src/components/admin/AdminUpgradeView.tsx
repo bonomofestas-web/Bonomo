@@ -17,7 +17,7 @@ const goMarketplace = () => window.dispatchEvent(new CustomEvent('admin_switch_t
 
 const ADDON_ICON: Record<string, React.ComponentType<{ size?: number }>> = { whatsapp: MessageCircle, call_numbers: Phone, users: Users, workspaces: Briefcase };
 
-export const AdminUpgradeView: React.FC = () => {
+export const AdminUpgradeView: React.FC<{ reason?: string }> = ({ reason }) => {
   const { entitlements, isPlatformAdmin } = useAdminState();
   const founder = entitlements?.plan_code === 'fundador' || isPlatformAdmin;
   const [opts, setOpts] = useState<UpgradeOptions | null>(null);
@@ -42,9 +42,29 @@ export const AdminUpgradeView: React.FC = () => {
   const plans = [...opts.plans].sort((a, b) => a.price_monthly - b.price_monthly);
   const currentPlan = plans.find(p => p.id === opts.current_plan_id);
   const higher = plans.filter(p => p.id !== opts.current_plan_id && p.price_monthly >= (currentPlan?.price_monthly || 0));
-  const recommendedId = (higher[0] || plans.find(p => p.id !== opts.current_plan_id))?.id;
+  // Plano de destaque: o do meio quando há três (ordem por preço), senão o próximo acima do atual.
+  const recommendedId = plans.length === 3 ? plans[1].id : (higher[0] || plans.find(p => p.id !== opts.current_plan_id))?.id;
+  const rank = (id: string) => plans.findIndex(p => p.id === id);
+  const diffText = (p: typeof plans[number]) => {
+    if (!currentPlan || p.id === currentPlan.id) return [];
+    const ups: string[] = []; const downs: string[] = [];
+    LIMITS.forEach(l => {
+      if (!(l.id in p.limits) || !(l.id in currentPlan.limits)) return;
+      const a = p.limits[l.id]; const b = currentPlan.limits[l.id];
+      const av = a === null || a === undefined ? Infinity : a; const bv = b === null || b === undefined ? Infinity : b;
+      if (av > bv) ups.push(`${limitText(a)} ${l.label.toLowerCase()} (hoje ${limitText(b)})`);
+      else if (av < bv) downs.push(`${limitText(a)} ${l.label.toLowerCase()} (hoje ${limitText(b)})`);
+    });
+    return [...ups.slice(0, 4).map(t => ({ t, up: true })), ...downs.slice(0, 2).map(t => ({ t, up: false }))];
+  };
   const avatars = items.filter(i => i.kind === 'avatar');
   const addons = items.filter(i => i.kind === 'addon');
+
+  const reasonBox = reason ? (
+    <div role="status" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '14px 18px', borderRadius: 14, background: 'rgba(245,158,11,.14)', border: '1px solid #F59E0B', color: 'var(--adm-text-title)', fontSize: '0.92rem', fontWeight: 700, lineHeight: 1.5 }}>
+      <TrendingUp size={20} color="#D97706" style={{ flex: 'none' }} /> {reason}
+    </div>
+  ) : null;
 
   const hero = (
     <div style={{ borderRadius: 22, padding: '34px 32px', color: '#fff', position: 'relative', overflow: 'hidden',
@@ -88,6 +108,7 @@ export const AdminUpgradeView: React.FC = () => {
 
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 24px 60px', display: 'flex', flexDirection: 'column', gap: 26 }}>
+      {reasonBox}
       {hero}
 
       {tight.length > 0 && (
@@ -119,7 +140,7 @@ export const AdminUpgradeView: React.FC = () => {
         <section>
           <h2 style={h2}>Escolha o plano ideal</h2>
           <p style={{ ...muted, margin: '4px 0 14px' }}>Sem fidelidade escondida: você fala com a equipe e ativamos o plano na hora.</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: plans.length === 3 ? 'repeat(auto-fit, minmax(270px, 1fr))' : 'repeat(auto-fit, minmax(270px, 1fr))', gap: 20, alignItems: 'stretch' }}>
             {plans.map(p => {
               const current = p.id === opts.current_plan_id;
               const rec = p.id === recommendedId && !current;
@@ -127,7 +148,7 @@ export const AdminUpgradeView: React.FC = () => {
                 <div key={p.id} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 14, position: 'relative', padding: 24,
                   borderColor: rec ? PURPLE : current ? 'var(--adm-accent)' : 'var(--adm-border)', borderWidth: rec ? 2 : 1,
                   boxShadow: rec ? '0 18px 40px rgba(124,58,237,.18)' : 'var(--adm-shadow)' }}>
-                  {rec && <span style={{ position: 'absolute', top: -12, left: 22, background: PURPLE, color: '#fff', fontSize: '0.7rem', fontWeight: 800, padding: '4px 12px', borderRadius: 999, letterSpacing: '.04em' }}>RECOMENDADO</span>}
+                  {rec && <span style={{ position: 'absolute', top: -12, left: 22, background: PURPLE, color: '#fff', fontSize: '0.7rem', fontWeight: 800, padding: '4px 12px', borderRadius: 999, letterSpacing: '.04em' }}>MAIS POPULAR</span>}
                   {current && <span style={{ position: 'absolute', top: -12, left: 22, background: 'var(--adm-accent)', color: '#fff', fontSize: '0.7rem', fontWeight: 800, padding: '4px 12px', borderRadius: 999, letterSpacing: '.04em' }}>SEU PLANO</span>}
                   <div style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--adm-text-title)' }}>{p.name}</div>
                   <div>
@@ -143,6 +164,12 @@ export const AdminUpgradeView: React.FC = () => {
                       </div>
                     ))}
                   </div>
+                  {diffText(p).length > 0 && (
+                    <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ ...muted, fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.04em' }}>{rank(p.id) > rank(opts.current_plan_id || '') ? 'Em relação ao seu plano, você ganha' : 'Em relação ao seu plano'}</div>
+                      {diffText(p).map(x => <div key={x.t} style={{ fontSize: '0.8rem', color: x.up ? '#15803D' : '#B45309' }}>{x.up ? '+ ' : '- '}{x.t}</div>)}
+                    </div>
+                  )}
                   {!current && (
                     <button type="button" onClick={() => ask(`plano ${p.name}`)} style={{ ...cta, background: rec ? `linear-gradient(135deg, ${PURPLE}, #A855F7)` : 'var(--adm-accent)' }}>
                       Quero este plano <ArrowRight size={16} />
@@ -151,6 +178,34 @@ export const AdminUpgradeView: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {plans.length > 1 && (
+        <section>
+          <h2 style={h2}>Compare os planos lado a lado</h2>
+          <div style={{ ...card, padding: 0, overflowX: 'auto', marginTop: 12 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem', minWidth: 520 }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: 'left', padding: '12px 16px', color: 'var(--adm-text-muted)', fontWeight: 700 }}>Recurso</th>
+                  {plans.map(p => <th key={p.id} style={{ padding: '12px 16px', color: p.id === recommendedId ? PURPLE : 'var(--adm-text-title)', fontWeight: 800 }}>{p.name}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {LIMITS.filter(l => plans.some(p => l.id in p.limits)).map(l => (
+                  <tr key={l.id} style={{ borderTop: '1px solid var(--adm-border)' }}>
+                    <td style={{ padding: '10px 16px', color: 'var(--adm-text-title)' }}>{l.label}</td>
+                    {plans.map(p => <td key={p.id} style={{ padding: '10px 16px', textAlign: 'center', fontWeight: 700, color: 'var(--adm-text-title)', background: p.id === recommendedId ? 'color-mix(in srgb, #7C3AED 6%, transparent)' : undefined }}>{l.id in p.limits ? limitText(p.limits[l.id]) : '-'}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ marginTop: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="button" onClick={goMarketplace} style={{ ...cta, background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', border: '1px solid var(--adm-border)' }}><ShoppingBag size={16} /> Só preciso de um extra: ir ao Marketplace</button>
+            <span style={muted}>Compra pontual de avatares e extras, sem trocar de plano.</span>
           </div>
         </section>
       )}

@@ -13,6 +13,7 @@ import type { TourVariant } from './tourSteps';
 import { saveCollaboratorPhoto, saveOwnerAnswers } from './saveOnboarding';
 import { toast } from 'sonner';
 import { rememberOnboarding, signalAccountReady } from '../auth/LoginSuccess';
+import { setOnboardingActive } from '../../utils/onboardingState';
 
 type Phase = 'welcome' | 'fading' | 'tour';
 const DONE_KEY = 'f5_tour_finished';
@@ -27,6 +28,7 @@ const leaveSandbox = () => {
 const Sandbox: React.FC<{ variant: TourVariant; welcome: boolean }> = ({ variant, welcome }) => {
   const { currentUser, isInitialSyncComplete, venues, activeVenueId } = useAdminState();
   const [phase, setPhase] = useState<Phase>(welcome ? 'welcome' : 'tour');
+  useEffect(() => { setOnboardingActive(true); return () => setOnboardingActive(false); }, []);
   if (!currentUser?.id || !isInitialSyncComplete) return null;
   const finishWelcome = () => { setPhase('fading'); window.setTimeout(() => setPhase('tour'), 1100); };
   const unit = venues.find(v => v.id === activeVenueId) || venues[0];
@@ -43,12 +45,23 @@ const Sandbox: React.FC<{ variant: TourVariant; welcome: boolean }> = ({ variant
 
 /** Conta real, primeiro acesso: boas-vindas (grava o cadastro), passeio na sala de treino e, na volta, anota que já viu. */
 const FirstAccess: React.FC = () => {
-  const { currentUser, isInitialSyncComplete, dataLoadFailed, venues, funnels, leads, theme, isPlatformAdmin, updateVenue, updateCurrentUserProfile } = useAdminState();
+  const { currentUser, isInitialSyncComplete, dataLoadFailed, venues, funnels, leads, theme, isPlatformAdmin, updateVenue, updateCurrentUserProfile, addVenue } = useAdminState();
   const userId = currentUser?.id;
   const [welcome, setWelcome] = useState(false);
   const [gate, setGate] = useState<'device' | 'waiting' | 'install' | null>(null);
   const [saving, setSaving] = useState(false);
   const owner = currentUser?.role === 'master';
+
+  // Todo espaço de trabalho nasce com um negócio (unidade padrão), com o nome da empresa ou da pessoa; o onboarding só ajusta os dados dele.
+  useEffect(() => {
+    if (!userId || !isInitialSyncComplete || dataLoadFailed || isPlatformAdmin || !isSupabaseConfigured || !owner || venues.length > 0) return;
+    const key = `f5_default_venue_${userId}`;
+    try { if (window.sessionStorage.getItem(key)) return; window.sessionStorage.setItem(key, '1'); } catch { /* segue mesmo sem a trava de sessão */ }
+    addVenue({
+      name: (currentUser?.name || 'Meu negócio').trim(), tagline: '', description: '', address: '', ballroomImageUrl: '', experienceText: '', yearsInBusiness: 0, eventsCompleted: 0, guestsDelighted: 0,
+      googleMapsEmbedUrl: '', googleMapsLink: '', wazeLink: '', defaultDressCode: '', primaryColor: '#10a8dc', secondaryColor: '#57bcbb', accentColor: '#F59E0B', glowColor: 'rgba(16, 168, 220, 0.4)', fontFamily: "'Plus Jakarta Sans', sans-serif",
+    });
+  }, [userId, isInitialSyncComplete, dataLoadFailed, isPlatformAdmin, owner, venues.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!userId || !isInitialSyncComplete) return;
@@ -97,6 +110,7 @@ const FirstAccess: React.FC = () => {
       if (!pwa && !isStandalone()) setGate('install'); else { setGate(null); setWelcome(true); }
     });
   };
+  useEffect(() => { setOnboardingActive(welcome || !!gate); return () => setOnboardingActive(false); }, [welcome, gate]);
   if (gate && userId) {
     return (
       <div className="ob-overlay">

@@ -31,6 +31,34 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-17-0',
+    version: 'v6.17.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Limites do plano com aviso claro e nova tela de upgrade',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Os botões de criar não ficam mais desativados quando o limite do plano chega: ao clicar, um aviso explica o limite e leva ao upgrade. Uma faixa amarela fixa lembra o limite atingido, e a tela de upgrade virou uma página de planos com comparativo.',
+    features: [
+      { name: 'Aviso ao atingir o limite', description: 'Botões como Novo funil, Novo colaborador, Novo negócio e espaço de trabalho continuam clicáveis. Ao clicar sem poder, aparece o aviso com Realizar upgrade ou Continuar, fazer depois.', status: 'improved', area: 'Planos' },
+      { name: 'Faixa amarela de limite atingido', description: 'Fica no topo enquanto algum limite do plano estiver estourado e volta a cada recarga da página.', status: 'new', area: 'Planos' },
+      { name: 'Upgrade com o motivo', description: 'A tela de upgrade abre com a explicação do porquê, planos lado a lado com o mais popular em destaque, comparativo entre eles e atalho para o Marketplace.', status: 'improved', area: 'Planos' },
+    ],
+  },
+  {
+    id: 'deploy-2026-12-24-v6-16-0',
+    version: 'v6.16.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Negócio padrão em toda conta e avisos de atualização mais inteligentes',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Toda conta passa a ter um negócio (unidade padrão) criado automaticamente, com o nome da empresa ou da pessoa, que o onboarding apenas ajusta. A Central de Gestão agora é avisada de toda atualização, e quem está no onboarding só é avisado quando a atualização mexe no onboarding.',
+    features: [
+      { name: 'Negócio padrão em toda conta', description: 'O espaço de trabalho nunca fica sem um negócio: ele é criado com o nome da empresa ou da pessoa e o onboarding preenche os dados (nome, slogan, cores). Antes, o que se preenchia no onboarding não era salvo quando a conta não tinha nenhuma unidade.', status: 'new', area: 'Primeiro acesso' },
+      { name: 'Aviso de atualização na Central de Gestão', description: 'A conta de gestão recebe o aviso de nova versão também dentro da Central.', status: 'improved', area: 'Central de Gestão' },
+      { name: 'Sem interromper o onboarding', description: 'Durante o onboarding (boas-vindas, instalar o app, passeio) o aviso de atualização não aparece, a menos que a versão mexa no próprio onboarding.', status: 'improved', area: 'Primeiro acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-15-2',
     version: 'v6.15.2',
     date: '24 de Dezembro de 2026',

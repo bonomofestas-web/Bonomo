@@ -179,8 +179,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   }, []);
 
   // "Faça o upgrade": abre a página de upgrade
+  const [upgradeReason, setUpgradeReason] = useState('');
   useEffect(() => {
-    const h = () => setActiveTab('upgrade' as AdminTabType);
+    const h = (e: Event) => { setUpgradeReason(String((e as CustomEvent).detail || '')); setActiveTab('upgrade' as AdminTabType); };
     window.addEventListener(OPEN_UPGRADE_EVENT, h);
     return () => window.removeEventListener(OPEN_UPGRADE_EVENT, h);
   }, []);
@@ -883,6 +884,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   if (isPlatformAdmin && platformMode === 'console') {
     return (
       <div className={theme === 'light' ? 'admin-theme-light' : 'admin-theme-dark'}>
+        <AppUpdateNotice />
         <React.Suspense fallback={<ModuleSkeleton />}><PlatformConsole onEnterTests={() => setPlatformMode('tests')} /></React.Suspense>
       </div>
     );
@@ -981,7 +983,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'coming-soon':
         return <AdminComingSoonView />;
       case 'upgrade':
-        return <AdminUpgradeView />;
+        return <AdminUpgradeView reason={upgradeReason} />;
       case 'usage':
         return <AdminUsageView />;
       case 'marketing-ads':

@@ -17,7 +17,7 @@ import {
   Contact as ContactIcon, Repeat, FileCheck2, LogOut, MessageSquare, BarChart3,
   CalendarDays, LayoutGrid, Megaphone, ShoppingBag, ArrowLeftRight, Rocket, Plus, } from 'lucide-react';
 import { openSpacePicker } from './spaces/SpaceGate';
-import { openUpgrade } from '../../utils/upgrade';
+import { askUpgrade } from '../../utils/upgrade';
 import { spaceService, type MySpace } from '../../services/spaceService';
 import { purgeAllTenantStorage } from '../../context/AdminStateContext';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
@@ -1948,11 +1948,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     <button type="button" onClick={() => {
                       setIsVenueDropdownOpen(false);
                       // com vaga no plano: fluxo de criação (por ora feito pelo suporte); sem vaga ou sem plano: página de upgrade (provisório: suporte)
-                      if (canAddSpace) openSpacePicker(); else openUpgrade();
+                      if (canAddSpace) openSpacePicker(); else askUpgrade('workspaces');
                     }}
                       style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px dashed rgba(148,163,184,0.4)', color: '#94A3B8', fontSize: '0.74rem', fontWeight: 600, textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <Plus size={14} /><span style={{ flex: 1 }}>Adicionar novo espaço</span>
-                      {!canAddSpace && <span style={{ fontSize: '0.6rem', fontWeight: 800, color: '#F59E0B' }}>UPGRADE</span>}
                     </button>
                   )}
                 </div>

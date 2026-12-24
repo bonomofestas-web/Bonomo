@@ -4,7 +4,7 @@ import { Phone, PhoneCall, Globe } from 'lucide-react';
 import { callApi, type CallSettings } from '../../../services/callService';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { supabase } from '../../../lib/supabase';
-import { openUpgrade } from '../../../utils/upgrade';
+import { askUpgrade } from '../../../utils/upgrade';
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14, padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 10 };
 const h: React.CSSProperties = { fontSize: '0.92rem', fontWeight: 800, color: 'var(--adm-text-title)' };
@@ -29,7 +29,7 @@ const CallNumbers: React.FC = () => {
       const { error } = await supabase.from('sources').update({ calls_enabled: enabled, configuration: cfg, updated_at: new Date().toISOString() }).eq('id', id);
       if (error) {
         if (/limite de n/i.test(error.message || '')) {
-          toast.error('O plano atual atingiu o limite de números para ligação. Faça o upgrade para habilitar mais.', { action: { label: 'Ver planos', onClick: openUpgrade } });
+          askUpgrade('call_numbers');
         } else toast.error(error.message || 'Não foi possível salvar.');
         return;
       }
