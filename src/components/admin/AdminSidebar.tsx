@@ -1398,7 +1398,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         .f5-sidebar-mobile .f5-sidebar-footer [style*="font-size: 0.66rem"] { font-size: 0.82rem !important; }
         .f5-sidebar-mobile .admin-sidebar-scroll { padding: 0 12px 16px !important; gap: 14px !important; }
       `}</style>}
-      {/* 🔒 Topo Fixo: Brand Header & Seletor de Unidades (Sempre Visível) */}
+      {/* 🔒 Topo Fixo: Brand Header & Seletor de Negócios (Sempre Visível) */}
       <div className="f5-sidebar-top" style={{
         flexShrink: 0,
         padding: isMobileOverlay
@@ -1663,10 +1663,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       {/* Luxury Custom Venue Switcher Popover with Logos & Globo */}
       {!currentUser?.isFirstAccess && (allowedVenues.length > 0 || isPlatformAdmin || hasSpaceChoices) && (
         <div ref={venueDropdownRef} style={{ position: 'relative', marginBottom: '10px' }}>
-          {/* Se o colaborador possui apenas 1 casa, exibe a logo e nome da unidade com orgulho, SEM dropdown e com engrenagem integrada */}
+          {/* Se o colaborador possui apenas 1 casa, exibe a logo e nome do negócio com orgulho, SEM dropdown e com engrenagem integrada */}
           {((userRole as string) !== 'master' && allowedVenues.length === 1 && !hasSpaceChoices && !isPlatformAdmin) ? (
             <div
-              title={`Sua Unidade Oficial: ${allowedVenues[0].name}`}
+              title={`Seu Negócio Oficial: ${allowedVenues[0].name}`}
               style={{
                 width: '100%',
                 background: '#141118',
@@ -1686,7 +1686,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 {!isCollapsed && (
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: '#14A9D7', fontWeight: 800, letterSpacing: '0.5px' }}>
-                      Sua Unidade
+                      Seu Negócio
                     </div>
                     <div style={{
                       fontSize: '0.74rem',
@@ -1709,7 +1709,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     e.stopPropagation();
                     onSelectTab('system-settings');
                   }}
-                  title="Central de Unidades, Colaboradores e Avatares"
+                  title="Central de Negócios, Colaboradores e Avatares"
                   style={{
                     padding: '4px',
                     borderRadius: '6px',
@@ -1793,7 +1793,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 {renderVenueIconBadge(shownVenue, 24)}
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: '#14A9D7', fontWeight: 800, letterSpacing: '0.5px' }}>
-                    Unidade
+                    Negócio
                   </div>
                   <div style={{
                     fontSize: '0.72rem',
@@ -1816,7 +1816,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   e.stopPropagation();
                   onSelectTab('system-settings');
                 }}
-                title="Central de Unidades, Colaboradores e Avatares"
+                title="Central de Negócios, Colaboradores e Avatares"
                 style={{
                   padding: '4px',
                   borderRadius: '6px',
@@ -1888,7 +1888,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   }}
                 >
                   {renderVenueIconBadge(null, 24)}
-                  <span>{userRole === 'master' ? 'Todas as Unidades' : `Todas as Unidades (${allowedVenues.length})`}</span>
+                  <span>{userRole === 'master' ? 'Todos os Negócios' : `Todos os Negócios (${allowedVenues.length})`}</span>
                 </button>
               )}
 
@@ -1961,7 +1961,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         </div>
       )}
 
-      {/* Vendo com os Olhos de (Abaixo do dropdown de unidades) */}
+      {/* Vendo com os Olhos de (Abaixo do dropdown de negócios) */}
       {viewingAsCollaborator && (
         <div
           style={{
@@ -2071,7 +2071,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       </div>
 
       <style>{'.f5-menu-sec:empty{display:none!important}'}</style>
-      {/* Visualização do menu (presets): abaixo das unidades (no celular, abaixo da busca) */}
+      {/* Visualização do menu (presets): abaixo dos negócios (no celular, abaixo da busca) */}
       {!isCollapsed && !isMobileOverlay && menuPreset.canChoose && <MenuPresetBar preset={menuPreset} />}
 
 
@@ -2162,7 +2162,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   1ª Casa de Festas
                 </div>
                 <div style={{ fontSize: '0.68rem', color: '#D3E0EA', lineHeight: 1.35 }}>
-                  Cadastre sua primeira unidade para liberar o CRM e a equipe.
+                  Cadastre seu primeiro negócio para liberar o CRM e a equipe.
                 </div>
               </>
             )}
@@ -2171,7 +2171,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             {renderNavButton({
               id: 'venues',
-              label: 'Cadastrar Unidade',
+              label: 'Cadastrar Negócio',
               icon: <Building2 size={17} />,
             })}
           </div>

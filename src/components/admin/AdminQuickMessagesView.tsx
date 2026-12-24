@@ -17,7 +17,7 @@ export const AdminQuickMessagesView: React.FC = () => {
     currentUser && (currentUser.isDev || currentUser.role === 'master' || canManageCommercial(currentUser as any)
       || (m.ownerId && m.ownerId === currentUser.id)
       || (m.createdBy && m.createdBy === currentUser.name)));
-  const scopeLabel = (m: QuickMessage) => `${m.visibility === 'private' ? 'Só eu' : 'Time'} · ${venues.find(x => x.id === m.venueId)?.name || 'Sem unidade'}`;
+  const scopeLabel = (m: QuickMessage) => `${m.visibility === 'private' ? 'Só eu' : 'Time'} · ${venues.find(x => x.id === m.venueId)?.name || 'Sem negócio'}`;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');

@@ -43,7 +43,7 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
   const [applying, setApplying] = useState(false);
   const [changes, setChanges] = useState<VenueShareChange[]>([]);
 
-  const venueName = useCallback((id: string) => venues.find(v => v.id === id)?.name || 'Unidade', [venues]);
+  const venueName = useCallback((id: string) => venues.find(v => v.id === id)?.name || 'Negócio', [venues]);
 
   const groupOf = useCallback(
     (venueId: string, resource: ShareResource) =>
@@ -94,7 +94,7 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
     try {
       const preview = await venueSharingService.setSharing(venueId, resource, targetVenueId, true);
       if (preview.blocked_by) {
-        toast.warning(`Libere ${SHARE_RESOURCE_LABELS[preview.blocked_by].label} entre estas unidades primeiro.`);
+        toast.warning(`Libere ${SHARE_RESOURCE_LABELS[preview.blocked_by].label} entre estes negócios primeiro.`);
         return;
       }
       if (preview.noop) return;
@@ -112,9 +112,9 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
     try {
       const res = await venueSharingService.setSharing(pending.venueId, pending.resource, pending.targetVenueId, false);
       if (res.blocked_by) {
-        toast.warning(`Libere ${SHARE_RESOURCE_LABELS[res.blocked_by].label} entre estas unidades primeiro.`);
+        toast.warning(`Libere ${SHARE_RESOURCE_LABELS[res.blocked_by].label} entre estes negócios primeiro.`);
       } else {
-        toast.success(pending.targetVenueId ? 'Integração liberada.' : 'Unidade isolada.');
+        toast.success(pending.targetVenueId ? 'Integração liberada.' : 'Negócio isolada.');
       }
       setPending(null);
       await refreshVenueSharing();
@@ -146,7 +146,7 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
         {header}
         <div style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--adm-text-muted)' }}>
           <Lock size={18} />
-          <span>Somente o Master pode definir a integração entre unidades.</span>
+          <span>Somente o Master pode definir a integração entre negócios.</span>
         </div>
       </div>
     );
@@ -161,12 +161,12 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
       lines.push(`${venueName(p.venueId)} passa a integrar ${label} com: ${together.join(', ')}.`);
       if (p.resource === 'contacts') {
         if (r.merge) lines.push(`${r.merge} contato(s) com o mesmo telefone ou CPF serão unificados (os campos vazios são completados).`);
-        if (r.move) lines.push(`${r.move} contato(s) passam a ser vistos pelas unidades do grupo.`);
+        if (r.move) lines.push(`${r.move} contato(s) passam a ser vistos pelos negócios do grupo.`);
       }
     } else {
       lines.push(`${venueName(p.venueId)} deixa de integrar ${label}.`);
       if (p.resource === 'contacts' && r.split) {
-        lines.push(`${r.split} contato(s) usados por esta unidade serão separados. Quem já tinha o contato antes fica com a ficha completa; a outra unidade recebe só nome e telefone.`);
+        lines.push(`${r.split} contato(s) usados por este negócio serão separados. Quem já tinha o contato antes fica com a ficha completa; a outro negócio recebe só nome e telefone.`);
       }
       if (r.cascade && r.cascade.length > 0) {
         lines.push(`Também deixam de ser integrados (dependem de ${label}): ${r.cascade.map(c => SHARE_RESOURCE_LABELS[c].label).join(', ')}.`);
@@ -182,11 +182,11 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
       {!embedded && <div style={{ ...cardStyle, display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
         <ArrowLeftRight size={20} color="var(--adm-accent)" style={{ flexShrink: 0, marginTop: '2px' }} />
         <div>
-          <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '4px' }}>Integração entre unidades</div>
+          <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '4px' }}>Integração entre negócios</div>
           <div style={{ fontSize: '0.84rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>
-            Por padrão cada unidade é independente: contatos, clientes, fornecedores, contratos e conexões ficam só nela.
-            Libere aqui o que cada unidade integra com as outras. Alguns itens dependem de outros
-            (por exemplo, Conexões só podem ser integradas entre unidades que já integram Contatos).
+            Por padrão cada negócio é independente: contatos, clientes, fornecedores, contratos e conexões ficam só nela.
+            Libere aqui o que cada negócio integra com as outras. Alguns itens dependem de outros
+            (por exemplo, Conexões só podem ser integradas entre negócios que já integram Contatos).
             Toda mudança fica registrada no histórico abaixo.
           </div>
         </div>
@@ -248,7 +248,7 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
                   display: 'inline-flex', alignItems: 'center', gap: '5px',
                 }}>
                   {allLocked
-                    ? <><Lock size={11} /> {lockedDeps.length > 0 ? `Libere ${lockedDeps.map(d => SHARE_RESOURCE_LABELS[d].label).join(', ')} primeiro` : 'Precisa de 2 ou mais unidades'}</>
+                    ? <><Lock size={11} /> {lockedDeps.length > 0 ? `Libere ${lockedDeps.map(d => SHARE_RESOURCE_LABELS[d].label).join(', ')} primeiro` : 'Precisa de 2 ou mais negócios'}</>
                     : integratedGroups.length > 0
                       ? <><Link2 size={11} /> {integratedGroups.length === 1 ? '1 integração ativa' : `${integratedGroups.length} integrações ativas`}</>
                       : 'Todas isoladas'}
@@ -269,7 +269,7 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
                         </div>
                         {locked ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
-                            <Lock size={12} /> {missingAll.length > 0 ? `Libere ${missingAll.map(d => SHARE_RESOURCE_LABELS[d].label).join(', ')} primeiro` : 'Sem outra unidade disponível'}
+                            <Lock size={12} /> {missingAll.length > 0 ? `Libere ${missingAll.map(d => SHARE_RESOURCE_LABELS[d].label).join(', ')} primeiro` : 'Sem outro negócio disponível'}
                           </div>
                         ) : (
                           <Select
@@ -280,7 +280,7 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
                             style={{ width: '100%' }}
                             aria-label={`${SHARE_RESOURCE_LABELS[r].label} de ${v.name}`}
                           >
-                            <option value={ISOLATED}>Isolada (só esta unidade)</option>
+                            <option value={ISOLATED}>Isolada (só este negócio)</option>
                             {available.map(c => (
                               <option key={c.groupId} value={`group:${c.groupId}`}>{`Integrar com ${c.others.map(venueName).join(', ')}`}</option>
                             ))}

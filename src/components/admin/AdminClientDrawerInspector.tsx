@@ -189,7 +189,7 @@ const LinkedFunnelsProgress: React.FC<{ clientId?: string; contractId?: string; 
             <button
               type="button"
               onClick={() => setIsAdding(true)}
-              title="Vincular a outro funil de pós-venda da unidade"
+              title="Vincular a outro funil de pós-venda do negócio"
               style={{
                 width: '18px',
                 height: '18px',
@@ -609,7 +609,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
       (linkedContract as any)?.venue?.name || 
       venues?.find(v => v.id === (effectiveClient?.venueId || linkedContract?.venueId || lead.venueId))?.name || 
       (lead as any).venueName || 
-      'Unidade Física';
+      'Negócio';
   }, [effectiveClient, linkedContract, venues, lead]);
 
   const handleConvertToSupplier = async (category: string) => {
@@ -1575,7 +1575,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
           paddingBottom: '2px',
           position: 'relative',
         }}>
-          {/* Tag da Unidade (Interativa para Gerência e Master, Somente Leitura para Colaboradores) */}
+          {/* Tag do Negócio (Interativa para Gerência e Master, Somente Leitura para Colaboradores) */}
           <button
             type="button"
             disabled={!canChangeLeadVenue(currentUser)}
@@ -1602,7 +1602,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             title={
               canChangeLeadVenue(currentUser)
                 ? 'Clique para transferir o cliente para outra casa de festas'
-                : 'Unidade vinculada (alteração restrita à Gerência e Master)'
+                : 'Negócio vinculado (alteração restrita à Gerência e Master)'
             }
           >
             <Building2 size={11} color="#14A9D7" />
@@ -3447,7 +3447,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
         confirmText="Sim, remover"
       />
 
-      {/* Modal Inteligente de Transferência de Unidade */}
+      {/* Modal Inteligente de Transferência de Negócio */}
       <AdminTransferLeadVenueModal
         isOpen={isTransferVenueModalOpen}
         onClose={() => setIsTransferVenueModalOpen(false)}

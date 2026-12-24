@@ -77,7 +77,7 @@ interface TopicGroup {
   items: Array<{ q: SurveyQuestion; index: number }>;
 }
 
-/** Construtor moderno estilo Google Forms: Capa -> Sessões & Perguntas -> Tela de Obrigado, com painel lateral de Tema e Unidade. */
+/** Construtor moderno estilo Google Forms: Capa -> Sessões & Perguntas -> Tela de Obrigado, com painel lateral de Tema e Negócio. */
 export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, onBack, onOpenResults }) => {
   const { venues } = useAdminState();
   const [survey, setSurvey] = useState<Survey | null>(null);
@@ -639,7 +639,7 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
         </div>
       )}
 
-      {/* Workspace Tri-Colunar: Navegação | Canvas Estilo Google Forms | Aparência & Unidade */}
+      {/* Workspace Tri-Colunar: Navegação | Canvas Estilo Google Forms | Aparência & Negócio */}
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '230px 1fr 290px' }}>
         {/* Coluna Esquerda: Mapa do Formulário */}
         <aside style={{ borderRight: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -713,7 +713,7 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
         <main style={{ overflowY: 'auto', padding: '24px 28px', display: 'flex', justifyContent: 'center', background: survey.theme.backgroundColor ? `${survey.theme.backgroundColor}22` : 'var(--adm-bg-app)' }}>
           <div style={{ width: '100%', maxWidth: 740, display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 60 }}>
 
-            {/* Preview da Identidade da Unidade no Topo */}
+            {/* Preview da Identidade do Negócio no Topo */}
             {(selectedVenue || survey.theme.logoUrl) && (
               <div style={{
                 display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderRadius: 12,
@@ -728,7 +728,7 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
                 )}
                 <div>
                   <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-                    {selectedVenue?.name || 'Todas as unidades'}
+                    {selectedVenue?.name || 'Todos os negócios'}
                   </div>
                   <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
                     Exibido no cabeçalho durante todo o preenchimento
@@ -952,15 +952,15 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
           </div>
         </main>
 
-        {/* Coluna Direita: Painel Rápido de Tema, Cores & Unidade */}
+        {/* Coluna Direita: Painel Rápido de Tema, Cores & Negócio */}
         <aside style={{ borderLeft: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
             <Palette size={15} color={accentColor} />
-            <span>Unidade & Aparência</span>
+            <span>Negócio & Aparência</span>
           </div>
 
           <div>
-            <label style={label}>Unidade do Formulário</label>
+            <label style={label}>Negócio do Formulário</label>
             <Select
               value={survey.venueId || ''}
               onChange={e => {
@@ -974,7 +974,7 @@ export const AdminSurveyBuilderView: React.FC<Props> = ({ surveyId, masterId, on
               }}
               style={input}
             >
-              <option value="">Todas as unidades</option>
+              <option value="">Todos os negócios</option>
               {venues.filter(v => v.id && v.id !== 'all').map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
             </Select>
           </div>

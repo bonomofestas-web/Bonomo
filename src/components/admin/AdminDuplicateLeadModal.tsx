@@ -60,7 +60,7 @@ export const AdminDuplicateLeadModal: React.FC<AdminDuplicateLeadModalProps> = (
 
   const getVenueName = (venueId?: string, fallback?: string) => {
     const v = venues.find(item => item.id === venueId);
-    return v?.name || fallback || 'Unidade Principal';
+    return v?.name || fallback || 'Negócio Principal';
   };
 
   const getFunnelName = (funnelId?: string) => {

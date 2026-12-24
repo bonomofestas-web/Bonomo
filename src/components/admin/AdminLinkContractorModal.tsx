@@ -11,7 +11,7 @@ import type { Contract } from '../../types/admin';
 interface Props {
   /** Lead solto (sem contrato) que sera vinculado */
   leadId: string | null;
-  /** Unidade vinculada para filtro universal (sem vazamento de contratos) */
+  /** Negócio vinculado para filtro universal (sem vazamento de contratos) */
   venueId?: string | null;
   onClose: () => void;
   onLinked?: (contract: Contract, conversationLeadId?: string | null) => void;
@@ -49,7 +49,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
   const client = leadId ? (clients || []).find((c: any) => c.id === leadId || (c as any).leadId === leadId) : null;
   const effectiveMasterId = scopedMasterId || lead?.masterId || (lead as any)?.master_id || client?.masterId || currentUser?.masterId || currentUser?.id || 'a0000000-0000-0000-0000-000000000001';
 
-  // Unidade inicial do funil/lead para o Filtro Universal (sem vazamento de contratos)
+  // Negócio inicial do funil/lead para o Filtro Universal (sem vazamento de contratos)
   const initialVenueId = venueId || lead?.venueId || (lead as any)?.venue_id || client?.venueId || (activeVenueId !== 'all' ? activeVenueId : 'all');
   const [selectedVenueId, setSelectedVenueId] = useState<string>(initialVenueId || 'all');
 
@@ -333,7 +333,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
           <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--adm-text-muted)', padding: 4 }}><X size={18} /></button>
         </div>
 
-        {/* Informações do Cliente + Seletor de Unidade (Filtro Universal da Unidade) */}
+        {/* Informações do Cliente + Seletor de Negócio (Filtro Universal do Negócio) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--adm-bg-input)', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--adm-border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -343,7 +343,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
               {clientEmail && <span style={{ color: 'var(--adm-text-muted)' }}>• {clientEmail}</span>}
             </div>
 
-            {/* Controles do Topo: Relação da Cliente + Seletor de Unidade */}
+            {/* Controles do Topo: Relação da Cliente + Seletor de Negócio */}
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <span style={{ fontSize: '0.70rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Relação:</span>
@@ -366,7 +366,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
                 </Select>
               </div>
 
-              {/* Seletor Dinâmico de Unidade (Filtro Universal dentro do Master) */}
+              {/* Seletor Dinâmico de Negócio (Filtro Universal dentro do Master) */}
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <Building2 size={13} color="#0284C7" />
                 <Select
@@ -384,10 +384,10 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
                     cursor: 'pointer',
                   }}
                 >
-                  <option value="all">Todas as unidades da rede</option>
+                  <option value="all">Todos os negócios da rede</option>
                   {(venues || []).map((v: any) => (
                     <option key={v.id} value={v.id}>
-                      {v.name} {v.id === initialVenueId ? '(unidade do lead)' : ''}
+                      {v.name} {v.id === initialVenueId ? '(negócio do lead)' : ''}
                     </option>
                   ))}
                 </Select>
@@ -545,7 +545,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
                 {picked.contact?.name && <span>Contratante: <strong style={{ color: 'var(--adm-text-title)' }}>{picked.contact.name}</strong></span>}
                 {((picked.clientSnapshot as any)?.birthdayPersonName) && <span>Debutante: <strong style={{ color: 'var(--adm-text-title)' }}>{(picked.clientSnapshot as any).birthdayPersonName}</strong></span>}
                 {picked.eventDate && <span>Data: <strong style={{ color: 'var(--adm-text-title)' }}>{fmtDate(picked.eventDate)}</strong></span>}
-                {((picked as any).venue?.name || picked.venueName) && <span>Unidade: <strong style={{ color: 'var(--adm-text-title)' }}>{(picked as any).venue?.name || picked.venueName}</strong></span>}
+                {((picked as any).venue?.name || picked.venueName) && <span>Negócio: <strong style={{ color: 'var(--adm-text-title)' }}>{(picked as any).venue?.name || picked.venueName}</strong></span>}
               </div>
               <button
                 type="button"
@@ -607,7 +607,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
             )}
 
             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', lineHeight: 1.5, background: 'var(--adm-bg-input)', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--adm-border)' }}>
-              <strong>O que acontece ao vincular:</strong> {lead.name} entra como participante ({kinship}) do contrato de <strong>{picked.contact?.name || 'Contratante'}</strong> na unidade <strong>{(picked as any).venue?.name || picked.venueName || 'vinculada'}</strong>. As mensagens do WhatsApp serão reunidas no mesmo atendimento familiar e o contato passa a ter acesso unificado à esteira do evento.
+              <strong>O que acontece ao vincular:</strong> {lead.name} entra como participante ({kinship}) do contrato de <strong>{picked.contact?.name || 'Contratante'}</strong> no negócio <strong>{(picked as any).venue?.name || picked.venueName || 'vinculada'}</strong>. As mensagens do WhatsApp serão reunidas no mesmo atendimento familiar e o contato passa a ter acesso unificado à esteira do evento.
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>

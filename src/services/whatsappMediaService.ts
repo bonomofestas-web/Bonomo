@@ -351,7 +351,7 @@ export const whatsappMediaService = {
     contact: { phone?: string | null; name?: string | null },
     instanceToken: string,
     masterId: string,
-    /** Unidade da conversa: sem ela o contato não é criado (contato pertence à base da unidade). */
+    /** Negócio da conversa: sem ela o contato não é criado (contato pertence à base da unidade). */
     venueId?: string | null
   ): Promise<{ updated: boolean; avatarUrl: string | null }> {
     const { supabase } = await import('../lib/supabase');

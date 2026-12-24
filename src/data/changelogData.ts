@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-20-0',
+    version: 'v6.20.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Unidade agora é Negócio em todo o sistema',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Em todas as telas, mensagens e filtros, o que antes se chamava unidade passa a se chamar negócio, com a concordância ajustada.',
+    features: [
+      { name: 'Unidade vira Negócio', description: 'Menus, filtros, fichas, metas, agenda, avisos e configurações usam o termo negócio. Nada muda nos dados nem no funcionamento.', status: 'improved', area: 'Geral' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-19-0',
     version: 'v6.19.0',
     date: '24 de Dezembro de 2026',

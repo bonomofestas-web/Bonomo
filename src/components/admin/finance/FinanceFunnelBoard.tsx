@@ -139,7 +139,7 @@ export const FinanceFunnelBoard: React.FC<Props> = ({ summaries, onOpen }) => {
             style={{ width: '100%', boxSizing: 'border-box', height: 36, padding: '0 12px 0 32px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, #fff)', color: 'var(--adm-text-title)', fontSize: '0.8rem', outline: 'none' }} />
         </div>
         <Select className="adm-input" value={venueFilter} onChange={e => setVenueFilter(e.target.value)} style={{ width: 210 }}>
-          <option value="all">Todas as unidades</option>
+          <option value="all">Todos os negócios</option>
           {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
         </Select>
         <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>

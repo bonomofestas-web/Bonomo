@@ -508,7 +508,7 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
                 <span>Origem Nativa • Indicações no App (Aniversariantes & Debutantes)</span>
               </div>
               <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--adm-text-muted)', lineHeight: '1.45' }}>
-                Esta é uma origem padrão gerenciada automaticamente pelo sistema para a unidade selecionada.
+                Esta é uma origem padrão gerenciada automaticamente pelo sistema para o negócio selecionado.
                 O nome e tipo são protegidos. <strong>Configure abaixo apenas o Funil de Destino</strong> para onde os leads indicados serão enviados.
               </p>
             </div>
@@ -583,7 +583,7 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '6px' }}>
-                Casa de Festa (Unidade) <span style={{ color: '#EF4444' }}>*</span>
+                Casa de Festa (Negócio) <span style={{ color: '#EF4444' }}>*</span>
               </label>
               <Select
                 value={venueId}

@@ -131,10 +131,10 @@ const Result: React.FC<{ data: CommercialDashboardData; masterId: string; venueI
       </div>
       {data.venueRows.length > 1 && (
         <Panel>
-          <SectionTitle>Unidade por unidade</SectionTitle>
+          <SectionTitle>Negócio por negócio</SectionTitle>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead><tr>{['Unidade', 'Leads', 'Contratos', 'Faturamento', 'Variação', 'Conversão', 'Ticket médio'].map((h, i) => <th key={h} style={i ? th : { ...th, ...first }}>{h}</th>)}</tr></thead>
+              <thead><tr>{['Negócio', 'Leads', 'Contratos', 'Faturamento', 'Variação', 'Conversão', 'Ticket médio'].map((h, i) => <th key={h} style={i ? th : { ...th, ...first }}>{h}</th>)}</tr></thead>
               <tbody>
                 {data.venueRows.map(v => (
                   <tr key={v.id}>

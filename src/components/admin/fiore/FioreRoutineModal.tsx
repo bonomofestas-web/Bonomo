@@ -23,17 +23,17 @@ const PRESETS: Preset[] = [
 ];
 
 /** Instruções da rotina "Relatório rápido do dia" (uma por unidade). O Fiore busca os números em team_day_report e só redige a mensagem. */
-const reportInstructions = (unit: string) => `Envie o relatório rápido do dia COMERCIAL da unidade "${unit}", numa ÚNICA mensagem só desta unidade.
+const reportInstructions = (unit: string) => `Envie o relatório rápido do dia COMERCIAL do negócio "${unit}", numa ÚNICA mensagem só deste negócio.
 1) Chame team_day_report com unit="${unit}" e area="comercial" (sem date, vale hoje até agora). Use os números exatamente como vierem, nunca recalcule.
 2) Escreva compacto e bonito: uma linha por pessoa e uma linha por bloco; linha em branco só entre blocos; sem linhas vazias soltas; negrito do WhatsApp (*assim*) nos títulos; setas ↑↓ para a diferença contra ontem (vs_yesterday), omitindo o que não mudou; ✅ quando a pessoa agendou e ❌ quando não enviou mensagem ou não agendou.
-3) Ordem: cabeçalho (unidade, data e "até HHhMM"); *Resumo* em uma linha (mensagens, agendamentos, vendas, valor orçado, leads novos); *Equipe (enviadas pelo sistema)* com uma linha por pessoa: mensagens / leads alcançados / agendamentos / tarefas criadas e feitas; *Fora do sistema* (mensagens e leads); *Degustações hoje* (total, por status e hora com nome) e *No-show*; *Festa hoje*; *Vendas e orçamentos* (quantidade, valor e quem); *Funil* (leads novos, sem resposta, avançaram, perdidos e motivo principal); *Total* no fim.
+3) Ordem: cabeçalho (negócio, data e "até HHhMM"); *Resumo* em uma linha (mensagens, agendamentos, vendas, valor orçado, leads novos); *Equipe (enviadas pelo sistema)* com uma linha por pessoa: mensagens / leads alcançados / agendamentos / tarefas criadas e feitas; *Fora do sistema* (mensagens e leads); *Degustações hoje* (total, por status e hora com nome) e *No-show*; *Festa hoje*; *Vendas e orçamentos* (quantidade, valor e quem); *Funil* (leads novos, sem resposta, avançaram, perdidos e motivo principal); *Total* no fim.
 4) Bloco sem nada vira uma frase curta ("Festa hoje: nenhuma"). Se algo chamar atenção (ninguém agendou, no-show alto, leads sem resposta), diga em uma linha no fim.`;
 
 /** Instruções do relatório do dia de PÓS-VENDA (uma por unidade): só conversas de clientes e contratos nos funis de pós-venda. */
-const postSaleReportInstructions = (unit: string) => `Envie o relatório rápido do dia de PÓS-VENDA da unidade "${unit}", numa ÚNICA mensagem só desta unidade.
+const postSaleReportInstructions = (unit: string) => `Envie o relatório rápido do dia de PÓS-VENDA do negócio "${unit}", numa ÚNICA mensagem só deste negócio.
 1) Chame team_day_report com unit="${unit}" e area="pos_venda" (sem date, vale hoje até agora). Use os números exatamente como vierem, nunca recalcule.
 2) Escreva compacto e bonito: uma linha por pessoa e uma linha por bloco; linha em branco só entre blocos; sem linhas vazias soltas; negrito do WhatsApp (*assim*) nos títulos; setas ↑↓ para a diferença contra ontem (vs_yesterday), omitindo o que não mudou.
-3) Ordem: cabeçalho (*Pós-venda*, unidade, data e "até HHhMM"); *Resumo* em uma linha (mensagens, contratos novos, tarefas feitas, conversas aguardando resposta); *Equipe (enviadas pelo sistema)* com uma linha por pessoa: mensagens / clientes alcançados / tarefas criadas e feitas; *Fora do sistema* (mensagens e clientes); *Contratos no pós-venda* com uma linha por funil (em andamento, entraram hoje, concluídos hoje); *Aguardando resposta* (quantidade e quem está esperando há mais tempo); *Festa hoje* e *Festas dos próximos 7 dias* (data, tipo, convidados); *Total* no fim.
+3) Ordem: cabeçalho (*Pós-venda*, negócio, data e "até HHhMM"); *Resumo* em uma linha (mensagens, contratos novos, tarefas feitas, conversas aguardando resposta); *Equipe (enviadas pelo sistema)* com uma linha por pessoa: mensagens / clientes alcançados / tarefas criadas e feitas; *Fora do sistema* (mensagens e clientes); *Contratos no pós-venda* com uma linha por funil (em andamento, entraram hoje, concluídos hoje); *Aguardando resposta* (quantidade e quem está esperando há mais tempo); *Festa hoje* e *Festas dos próximos 7 dias* (data, tipo, convidados); *Total* no fim.
 4) Bloco sem nada vira uma frase curta ("Festa hoje: nenhuma"). Se algo chamar atenção (muitas conversas sem resposta, nenhum contrato andou, festa próxima sem movimento), diga em uma linha no fim.`;
 
 const DAY_PRESETS: Array<{ id: string; label: string; days: number[] }> = [
@@ -120,7 +120,7 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
             style={{ ...fx.card, padding: 16, textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, fontFamily: 'inherit', borderRadius: 16 }}>
             <span style={{ color: 'var(--adm-accent)' }}><ClipboardList size={20} /></span>
             <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)' }}>Relatório rápido do dia</span>
-            <span style={fx.hint}>O dia de cada unidade numa mensagem, separado em Comercial e Pós-venda, com comparação com ontem.</span>
+            <span style={fx.hint}>O dia de cada negócio numa mensagem, separado em Comercial e Pós-venda, com comparação com ontem.</span>
           </button>
           <button type="button" onClick={() => setKind('task')}
             style={{ ...fx.card, padding: 16, textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, fontFamily: 'inherit', borderRadius: 16, borderStyle: 'dashed', borderColor: 'var(--adm-accent)' }}>
@@ -142,7 +142,7 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
   return (
     <FioreModal
       title={kind === 'report' ? 'Relatório rápido do dia' : kind === 'task' ? 'Rotina personalizada' : preset?.label || 'Aviso'}
-      subtitle={kind === 'report' ? 'Uma mensagem por unidade, no horário escolhido.' : kind === 'task' ? 'O Fiore entrega no horário o que você descrever.' : preset?.description}
+      subtitle={kind === 'report' ? 'Uma mensagem por negócio, no horário escolhido.' : kind === 'task' ? 'O Fiore entrega no horário o que você descrever.' : preset?.description}
       icon={kind === 'report' ? <ClipboardList size={18} /> : kind === 'task' ? <Repeat size={18} /> : <Bell size={18} />} onClose={onClose}
       footer={<>
         <button type="button" style={{ ...fx.btnGhost, marginRight: 'auto' }} onClick={() => setKind('choose')}><ArrowLeft size={15} /> Voltar</button>
@@ -157,7 +157,7 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
       {kind === 'report' ? (
         <>
           {venues.length > 0 && (
-            <Field label="Unidades" hint={`Uma rotina e uma mensagem por unidade (${reportVenues.length} ${reportVenues.length === 1 ? 'rotina' : 'rotinas'}).`}>
+            <Field label="Negócios" hint={`Uma rotina e uma mensagem por negócio (${reportVenues.length} ${reportVenues.length === 1 ? 'rotina' : 'rotinas'}).`}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <Chip on={!units.length} onClick={() => setUnits([])}>Todas</Chip>
                 {venues.map(v => <Chip key={v.id} on={units.includes(v.id)} onClick={() => setUnits(u => toggle(u, v.id))}>{v.name}</Chip>)}
@@ -194,8 +194,8 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
       ) : kind === 'task' ? (
         <>
           <Field label="Título"><input style={fx.input} placeholder="Ex.: Métricas do dia" value={title} onChange={e => setTitle(e.target.value)} autoFocus /></Field>
-          <Field label="O que o Fiore deve entregar" hint="Seja específico: período, unidades, números que importam.">
-            <textarea style={{ ...fx.input, minHeight: 92, resize: 'vertical' }} placeholder="Ex.: Me mande o resumo de leads, agendamentos e vendas de hoje, por unidade." value={instructions} onChange={e => setInstructions(e.target.value)} />
+          <Field label="O que o Fiore deve entregar" hint="Seja específico: período, negócios, números que importam.">
+            <textarea style={{ ...fx.input, minHeight: 92, resize: 'vertical' }} placeholder="Ex.: Me mande o resumo de leads, agendamentos e vendas de hoje, por negócio." value={instructions} onChange={e => setInstructions(e.target.value)} />
           </Field>
           <Field label="Periodicidade">
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -215,7 +215,7 @@ export const FioreRoutineModal: React.FC<{ contacts: FioreContact[]; defaultCont
       ) : preset && (
         <>
           {preset.units && venues.length > 0 && (
-            <Field label="Unidades" hint={units.length ? `${units.length} selecionada(s)` : 'Todas as unidades que a pessoa enxerga'}>
+            <Field label="Negócios" hint={units.length ? `${units.length} selecionada(s)` : 'Todos os negócios que a pessoa enxerga'}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <Chip on={!units.length} onClick={() => setUnits([])}>Todas</Chip>
                 {venues.map(v => <Chip key={v.id} on={units.includes(v.id)} onClick={() => setUnits(u => toggle(u, v.id))}>{v.name}</Chip>)}

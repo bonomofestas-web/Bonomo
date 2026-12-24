@@ -105,7 +105,7 @@ export const AdminVenueBaselineCard: React.FC<Props> = ({ masterId, venueId, use
           <div>
             <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>Métricas base da casa</h3>
             <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
-              Valores iniciais de referência para quem ainda não tem histórico. Usados em Dashboard, Comparar com, Base da unidade
+              Valores iniciais de referência para quem ainda não tem histórico. Usados em Dashboard, Comparar com, Base do negócio
             </p>
           </div>
         </div>

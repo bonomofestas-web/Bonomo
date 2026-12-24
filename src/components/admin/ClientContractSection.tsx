@@ -233,7 +233,7 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
         </div>
 
         <div style={rowStyle}>
-          <span style={labelStyle}>Unidade</span>
+          <span style={labelStyle}>Negócio</span>
           <div style={valueStyle}><Building2 size={12} color="#D4AF37" /><strong style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)' }}>{venueName}</strong></div>
         </div>
 

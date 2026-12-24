@@ -164,7 +164,7 @@ export const LeadImportDialog: React.FC<{ funnel: CommercialFunnel; onClose: () 
           {step === 'assign' && (
             <>
               {funnelVenues.length > 1 && (
-                <div style={line}><span>Unidade dos leads</span>
+                <div style={line}><span>Negócio dos leads</span>
                   <Select value={venueId} onChange={e => setVenueId(e.target.value)}>{funnelVenues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</Select>
                 </div>
               )}

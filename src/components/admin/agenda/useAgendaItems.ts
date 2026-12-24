@@ -123,7 +123,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
         date: ev.eventDate, startTime: ev.startTime || undefined, endTime: ev.endTime || undefined,
         allDay: !ev.startTime, venueId: ev.venueId, ownerIds: [], calendarId: `venue:${ev.venueId}`,
         color: AGENDA_KIND_COLORS.party, done: ev.status === 'completed', statusLabel: EVENT_STATUS[ev.status],
-        details: compact([['Tipo da festa', tipo], ['Cliente', ev.clientName], ['Convidados', ev.guestCount], ['Unidade', venueNameOf(ev.venueId)], ['Observações', ev.notes]]),
+        details: compact([['Tipo da festa', tipo], ['Cliente', ev.clientName], ['Convidados', ev.guestCount], ['Negócio', venueNameOf(ev.venueId)], ['Observações', ev.notes]]),
         source: { type: 'event', id: ev.id },
       });
     }
@@ -141,7 +141,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     const allowedCollabs = new Set(viewable.map((c: any) => c.id).filter((id: string) => cal[`collab:${id}`]));
     return all.filter(it => {
       if (it.done && !prefs.showCompleted) return false;
-      // Unidade escolhida no topo: some tudo que é de outra unidade (inclusive tarefas dos colaboradores); sem unidade fica
+      // Negócio escolhida no topo: some tudo que é de outra unidade (inclusive tarefas dos colaboradores); sem unidade fica
       if (unitId && it.venueId && it.venueId !== unitId) return false;
       if (it.statusKey) {
         const legacyOff = prefs.showCanceled === false && ['cancelled', 'rescheduled', 'no_show'].includes(it.statusKey);

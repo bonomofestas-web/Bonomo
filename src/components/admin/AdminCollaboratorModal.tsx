@@ -233,7 +233,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
           </h2>
         </div>
         <p style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', marginBottom: '20px' }}>
-          Defina o perfil de acesso e a unidade vinculada para o funcionário.
+          Defina o perfil de acesso e o negócio vinculado para o funcionário.
         </p>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -386,7 +386,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px' }}>
               {[
                 { id: 'master', label: 'Diretor(a) Master', desc: 'Diretoria Geral • Acesso a todas as casas' },
-                { id: 'diretor', label: 'Diretor(a)', desc: 'Diretoria • Poder de master nas unidades autorizadas' },
+                { id: 'diretor', label: 'Diretor(a)', desc: 'Diretoria • Poder de master nos negócios autorizados' },
                 { id: 'pos_venda', label: 'Pós-Venda', desc: 'Sucesso do cliente, aniversariantes e anfitriãs' },
                 { id: 'comercial', label: 'Comercial', desc: 'Atendimento comercial, WhatsApp e vendas' },
               ].map(opt => (
@@ -413,7 +413,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
             </div>
           </div>
 
-          {/* Unidades / Casas de Festa Atribuídas (Multi-Seleção com Logo e Endereço) */}
+          {/* Negócios / Casas de Festa Atribuídas (Multi-Seleção com Logo e Endereço) */}
           {role !== 'master' && (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>

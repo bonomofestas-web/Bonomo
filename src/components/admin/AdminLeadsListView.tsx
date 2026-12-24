@@ -835,7 +835,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              <option value="all">{bySegment('Todas as Casas de Festa', 'Todas as unidades')}</option>
+              <option value="all">{bySegment('Todas as Casas de Festa', 'Todos os negócios')}</option>
               {venues.map(v => (
                 <option key={v.id} value={v.id}>{v.name}</option>
               ))}
@@ -1287,7 +1287,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 }}>
                   <th style={{ padding: '14px 16px' }}>Lead Excluído</th>
                   <th style={{ padding: '14px 16px' }}>Telefone</th>
-                  <th style={{ padding: '14px 16px' }}>{bySegment('Casa de Festas', 'Unidade')}</th>
+                  <th style={{ padding: '14px 16px' }}>{bySegment('Casa de Festas', 'Negócio')}</th>
                   <th style={{ padding: '14px 16px' }}>Data e Hora da Exclusão</th>
                   <th style={{ padding: '14px 16px' }}>Excluído Por</th>
                   <th style={{ padding: '14px 16px' }}>Motivo da Exclusão</th>
@@ -1388,7 +1388,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 </th>
                 <th style={{ padding: '14px 16px' }}>Lead & Código</th>
                 <th style={{ padding: '14px 16px' }}>Telefone</th>
-                <th style={{ padding: '14px 16px' }}>{bySegment('Casa de Festas', 'Unidade')}</th>
+                <th style={{ padding: '14px 16px' }}>{bySegment('Casa de Festas', 'Negócio')}</th>
                 <th style={{ padding: '14px 16px' }}>Origem</th>
                 <th style={{ padding: '14px 16px' }}>Responsáveis (SDR / Closer)</th>
                 <th style={{ padding: '14px 16px' }}>Funil / Etapa</th>
@@ -1408,7 +1408,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                       Nenhum lead encontrado com os filtros selecionados
                     </div>
                     <div style={{ fontSize: '0.78rem', marginTop: '4px' }}>
-                      Tente alterar os termos de busca ou filtros de funil/unidade.
+                      Tente alterar os termos de busca ou filtros de funil/negócio.
                     </div>
                   </td>
                 </tr>

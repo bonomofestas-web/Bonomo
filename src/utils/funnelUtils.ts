@@ -153,7 +153,7 @@ export function groupFunnelsByVenue<T extends Pick<CommercialFunnel, 'id' | 'ven
   funnels.forEach(f => {
     const key = f.venueId && f.venueId !== 'all' && order.has(f.venueId) ? f.venueId : 'all';
     if (!groups.has(key)) {
-      groups.set(key, { venueId: key, venueName: key === 'all' ? 'Todas as unidades' : (venues.find(v => v.id === key)?.name || 'Unidade'), funnels: [] });
+      groups.set(key, { venueId: key, venueName: key === 'all' ? 'Todos os negócios' : (venues.find(v => v.id === key)?.name || 'Negócio'), funnels: [] });
     }
     groups.get(key)!.funnels.push(f);
   });

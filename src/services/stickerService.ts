@@ -66,7 +66,7 @@ export const stickerService = {
     createdByName?: string;
   }): Promise<WhatsappSticker> {
     if (!isSupabaseConfigured) throw new Error('Banco de dados não configurado.');
-    if (!params.masterId || !params.venueId) throw new Error('Unidade não identificada para salvar a figurinha.');
+    if (!params.masterId || !params.venueId) throw new Error('Negócio não identificada para salvar a figurinha.');
 
     let finalUrl = '';
     if (params.file) {

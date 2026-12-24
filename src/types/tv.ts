@@ -26,7 +26,7 @@ export interface TvBlock {
     text?: string;
     imageUrl?: string;
     chart?: TvChart; // vazio = o padrao do tipo
-    venueIds?: string[]; // unidades deste bloco (subconjunto das da tela); vazio = todas as da tela
+    venueIds?: string[]; // negócios deste bloco (subconjunto das da tela); vazio = todas as da tela
   };
 }
 

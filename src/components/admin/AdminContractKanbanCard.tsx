@@ -72,7 +72,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
     setTimeout(() => setIsCopied(false), 2000);
   };
 
-  // 2. Unidade / Venue (ex: "Jardins", "Espaço Rio Lounge")
+  // 2. Negócio / Venue (ex: "Jardins", "Espaço Rio Lounge")
   const venueObj = venues.find(v => v.id === client.venueId);
   const venueTitle = (venueObj?.name || client.venueName || '').replace(/^Bonomo\s+/i, '');
 
@@ -747,7 +747,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
             minWidth: 0,
             overflow: 'hidden',
           }}
-          title={`Unidade: ${venueTitle}`}
+          title={`Negócio: ${venueTitle}`}
         >
           <Building2 size={12} color="#0284C7" style={{ flexShrink: 0 }} />
           <span style={{ fontWeight: 600, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

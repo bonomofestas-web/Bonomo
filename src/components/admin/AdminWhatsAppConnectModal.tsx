@@ -185,7 +185,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
           setDuplicateConflict({
             duplicateSource: duplicate,
             phone: ownerPhone,
-            duplicateVenueName: duplicateVenue?.name || 'Unidade Principal',
+            duplicateVenueName: duplicateVenue?.name || 'Negócio Principal',
           });
           return;
         }
@@ -279,7 +279,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
               setDuplicateConflict({
                 duplicateSource: duplicate,
                 phone: ownerPhone,
-                duplicateVenueName: duplicateVenue?.name || 'Unidade Principal',
+                duplicateVenueName: duplicateVenue?.name || 'Negócio Principal',
               });
               return;
             }
@@ -490,9 +490,9 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
                   {formatPhone(duplicateConflict.phone)}
                 </div>
                 <p style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', lineHeight: '1.5', margin: 0 }}>
-                  Este WhatsApp já está conectado à origem <strong>"{duplicateConflict.duplicateSource.name}"</strong> (Unidade: <strong>{duplicateConflict.duplicateVenueName}</strong>).
+                  Este WhatsApp já está conectado à origem <strong>"{duplicateConflict.duplicateSource.name}"</strong> (Negócio: <strong>{duplicateConflict.duplicateVenueName}</strong>).
                   <br /><br />
-                  A conexão recém-iniciada foi <strong>cancelada e desconectada automaticamente</strong> para evitar duplicidade de contatos. Caso queira alternar a unidade desta linha telefônica, edite diretamente a origem existente.
+                  A conexão recém-iniciada foi <strong>cancelada e desconectada automaticamente</strong> para evitar duplicidade de contatos. Caso queira alternar o negócio desta linha telefônica, edite diretamente a origem existente.
                 </p>
               </div>
 
@@ -507,7 +507,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
                 textAlign: 'left',
                 lineHeight: '1.4',
               }}>
-                <strong>Regra de Unidade:</strong> Se você alternar a unidade da origem existente, os leads que já entraram por ela permanecem na unidade antiga. Apenas os novos contatos passarão a fazer parte da nova unidade.
+                <strong>Regra de Negócio:</strong> Se você alternar o negócio da origem existente, os leads que já entraram por ela permanecem no negócio antiga. Apenas os novos contatos passarão a fazer parte do novo negócio.
               </div>
 
               <div style={{ display: 'flex', gap: '10px', width: '100%', marginTop: '6px' }}>

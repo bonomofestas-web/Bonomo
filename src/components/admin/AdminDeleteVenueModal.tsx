@@ -134,7 +134,7 @@ export const AdminDeleteVenueModal: React.FC<AdminDeleteVenueModalProps> = ({
               alignItems: 'center',
               gap: '6px',
             }}>
-              {isBlocked ? 'Ação Bloqueada pelo Sistema' : 'Exclusão de Unidade com Preservação'}
+              {isBlocked ? 'Ação Bloqueada pelo Sistema' : 'Exclusão de Negócio com Preservação'}
             </div>
             <h3 style={{
               fontSize: '1.25rem',
@@ -146,7 +146,7 @@ export const AdminDeleteVenueModal: React.FC<AdminDeleteVenueModalProps> = ({
               {venue.name}
             </h3>
             <div style={{ fontSize: '0.78rem', color: 'rgba(255, 255, 255, 0.6)' }}>
-              {venue.address || 'Unidade cadastrada'}
+              {venue.address || 'Negócio cadastrado'}
             </div>
           </div>
 
@@ -187,7 +187,7 @@ export const AdminDeleteVenueModal: React.FC<AdminDeleteVenueModalProps> = ({
                   <span>Não é possível excluir esta casa de festas</span>
                 </div>
                 <p style={{ fontSize: '0.82rem', color: '#E2E8F0', lineHeight: 1.55, margin: 0 }}>
-                  Existem <strong>{activeDebutantes.length} debutante(s) com jornada ativa</strong> vinculada(s) a esta unidade.
+                  Existem <strong>{activeDebutantes.length} debutante(s) com jornada ativa</strong> vinculada(s) a este negócio.
                   Excluir a casa apagaria as fotos, o logotipo, o link oficial de convites e o acesso dos convidados e das famílias.
                 </p>
               </div>
@@ -242,7 +242,7 @@ export const AdminDeleteVenueModal: React.FC<AdminDeleteVenueModalProps> = ({
                 gap: '8px',
               }}>
                 <AlertTriangle size={16} color="var(--adm-accent)" style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span><strong>Como resolver:</strong> Para excluir a unidade, o gestor deve acessar a aba <em>Debutantes</em>, desativar ou transferir as jornadas das aniversariantes acima.</span>
+                <span><strong>Como resolver:</strong> Para excluir o negócio, o gestor deve acessar a aba <em>Debutantes</em>, desativar ou transferir as jornadas das aniversariantes acima.</span>
               </div>
             </div>
           ) : (

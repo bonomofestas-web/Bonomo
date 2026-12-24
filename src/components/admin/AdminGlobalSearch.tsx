@@ -35,7 +35,7 @@ const FilterChip: React.FC<FilterChipProps> = ({ label, onRemove, isLight, onCon
   >
     {label}
     {onConfigure && (
-      <button type="button" onClick={onConfigure} title="Configurar o filtro (unidade, atendente, tag)"
+      <button type="button" onClick={onConfigure} title="Configurar o filtro (negócio, atendente, tag)"
         style={{ display: 'flex', alignItems: 'center', background: 'none', border: 'none', padding: '1px', cursor: 'pointer', color: '#14A9D7', lineHeight: 0 }}>
         <SlidersHorizontal size={12} />
       </button>
@@ -263,7 +263,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
     return () => clearTimeout(timer);
   }, [searchQuery, isOpen, scopedMasterId]);
 
-  // Filtragem local de Leads do CRM em tempo real com suporte a Unidade, Colaborador e Tag
+  // Filtragem local de Leads do CRM em tempo real com suporte a Negócio, Colaborador e Tag
   const filteredLeads = useMemo(() => {
     // lista fechada não precisa ser calculada
     if (!isOpen || (!settledQuery.trim() && selectedTagFilter === 'all' && selectedCollaboratorFilter === 'all' && selectedVenueFilter === 'all')) {
@@ -274,7 +274,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
     const qDigits = q.replace(/\D/g, '');
 
     return leads.filter(l => {
-      // Filtro de Unidade
+      // Filtro de Negócio
       if (selectedVenueFilter !== 'all' && l.venueId !== selectedVenueFilter) return false;
 
       // Filtro de Colaborador (SDR ou Closer atribuído)
@@ -411,7 +411,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
     const blocks = new Map<string, { key: string; name: string; contacts: Contact[]; postSale: Lead[]; commercial: Lead[]; contracts: Contract[]; placements: ContractFunnelPlacement[]; count: number }>();
     const get = (venueId?: string | null) => {
       const key = venueId && venues.some(v => v.id === venueId) ? venueId : 'none';
-      if (!blocks.has(key)) blocks.set(key, { key, name: key === 'none' ? 'Sem unidade' : (venues.find(v => v.id === key)?.name || 'Unidade'), contacts: [], postSale: [], commercial: [], contracts: [], placements: [], count: 0 });
+      if (!blocks.has(key)) blocks.set(key, { key, name: key === 'none' ? 'Sem negócio' : (venues.find(v => v.id === key)?.name || 'Negócio'), contacts: [], postSale: [], commercial: [], contracts: [], placements: [], count: 0 });
       const b = blocks.get(key)!; b.count += 1; return b;
     };
     displayContacts.forEach(c => get(c.ownerVenueId || c.venueIds?.[0]).contacts.push(c));
@@ -1140,8 +1140,8 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
         }}>
           <div style={{ fontSize: '0.74rem', fontWeight: 800, color: isLight ? '#0F172A' : '#FFFFFF' }}>Configurar filtro “{committed}”</div>
           <div style={{ fontSize: '0.68rem', color: isLight ? '#64748B' : '#94A3B8' }}>Vale para tudo o que você está vendo nesta tela.</div>
-          <Select value={selectedVenueFilter} onChange={e => setSelectedVenueFilter(e.target.value)} title="Unidade" style={{ height: 34, fontSize: '0.76rem' }}>
-            <option value="all">Todas as unidades</option>
+          <Select value={selectedVenueFilter} onChange={e => setSelectedVenueFilter(e.target.value)} title="Negócio" style={{ height: 34, fontSize: '0.76rem' }}>
+            <option value="all">Todos os negócios</option>
             {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </Select>
           <Select value={selectedCollaboratorFilter} onChange={e => setSelectedCollaboratorFilter(e.target.value)} title="Atendente" style={{ height: 34, fontSize: '0.76rem' }}>
@@ -1216,7 +1216,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
             </button>
           </div>
 
-          {/* Barra de Filtros Avançados: Categorias, Unidades, Colaboradores e Tags */}
+          {/* Barra de Filtros Avançados: Categorias, Negócios, Colaboradores e Tags */}
           <div style={{
             padding: '10px 18px',
             borderBottom: `1px solid ${isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.06)'}`,
@@ -1265,9 +1265,9 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
               })}
             </div>
 
-            {/* Filtros em Dropdowns (Unidade, Colaborador, Etiqueta) */}
+            {/* Filtros em Dropdowns (Negócio, Colaborador, Etiqueta) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              {/* 1. Unidade */}
+              {/* 1. Negócio */}
               {venues.length > 1 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <Building2 size={13} color={isLight ? '#64748B' : '#94A3B8'} />
@@ -1437,7 +1437,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
               <span>Pressione <strong>Esc</strong> para fechar</span>
-              <span>Filtros instantâneos por <strong>Unidade</strong>, <strong>Colaborador</strong> e <strong>Etiqueta</strong></span>
+              <span>Filtros instantâneos por <strong>Negócio</strong>, <strong>Colaborador</strong> e <strong>Etiqueta</strong></span>
             </div>
             <span style={{ color: '#14A9D7', fontWeight: 600 }}>F5 Command Palette</span>
           </div>

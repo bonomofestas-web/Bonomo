@@ -469,7 +469,7 @@ export async function applySyncPlan(params: {
         const first = chat.newMessages[0];
         // Isolamento: o lead nasce SEMPRE na unidade da própria origem, e a origem tem de ser do Master da sincronização
         const venue = source?.venueId || venueId;
-        if (!venue) throw new Error('Casa (unidade) de destino não definida para criar o lead.');
+        if (!venue) throw new Error('Casa (negócio) de destino não definida para criar o lead.');
         if (source?.masterId && source.masterId !== masterId) throw new Error('Origem de outra conta: sincronização bloqueada.');
         const leadId = await createLeadFromWhatsApp({
           venueId: venue,

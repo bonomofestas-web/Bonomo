@@ -183,7 +183,7 @@ export const CollaboratorProfile: React.FC<Props> = ({
           </Select>
           {venueInfo.list.length > 1 && (
             <Select className="adm-input" value={venueFilter} onChange={e => setVenueFilter(e.target.value)} style={{ width: 220 }}>
-              <option value="all">Todas as unidades</option>
+              <option value="all">Todos os negócios</option>
               {venueInfo.list.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
             </Select>
           )}
@@ -381,12 +381,12 @@ export const CollaboratorProfile: React.FC<Props> = ({
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginTop: 10 }}>O cargo define o papel nos funis (SDR, Especialista, Gerente).</div>
           </Section>
-          <Section title="Unidades">
+          <Section title="Negócios">
             {venueInfo.list.map(v => <Row key={v.id} title={v.name} />)}
           </Section>
           <Section title="Histórico de alterações" count={history?.length}>
             {history === null ? <Empty text="Carregando..." /> : history.length === 0 ? <Empty text="Nenhuma alteração registrada ainda." /> : history.map(h => (
-              <Row key={h.id} title={({ created: 'Cadastro', role_changed: 'Cargo', sectors_changed: 'Acesso', venues_changed: 'Unidades', deactivated: 'Desativada', reactivated: 'Reativada', updated: 'Atualização' } as Record<string, string>)[h.action] || 'Alteração'}
+              <Row key={h.id} title={({ created: 'Cadastro', role_changed: 'Cargo', sectors_changed: 'Acesso', venues_changed: 'Negócios', deactivated: 'Desativada', reactivated: 'Reativada', updated: 'Atualização' } as Record<string, string>)[h.action] || 'Alteração'}
                 meta={`${h.details}${h.details ? ' · ' : ''}por ${h.actorName}`} right={`${dateBR(h.createdAt)} ${new Date(h.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`} />
             ))}
           </Section>

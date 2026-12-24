@@ -31,7 +31,7 @@ interface AdminDashboardViewProps {
 type Tab = 'main' | 'analysis' | 'team' | 'pipeline';
 
 const PRESETS = [['today', 'Hoje'], ['7d', '7 dias'], ['30d', '30 dias'], ['this_month', 'Este mês'], ['this_year', 'Este ano'], ['custom', 'Personalizado']] as const;
-const COMPARE = [['auto', 'Contra o período anterior'], ['custom', 'Contra outro período'], ['baseline', 'Contra a base da unidade']] as const;
+const COMPARE = [['auto', 'Contra o período anterior'], ['custom', 'Contra outro período'], ['baseline', 'Contra a base do negócio']] as const;
 
 const filterStyle: React.CSSProperties = { height: '34px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, padding: '0 10px', minWidth: '170px' };
 const ghostButton: React.CSSProperties = { ...filterStyle, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)' };
@@ -195,8 +195,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
                 onChange={(x, z) => setPeriod({ ...period, compareStart: x, compareEnd: z })} aria-label="Período de comparação" />
             )}
             {!unitId && venues.length > 1 && (
-              <Select className="adm-input" value={venueFilter} onChange={e => setVenueScope(e.target.value)} aria-label="Unidade" style={filterStyle}>
-                <option value="all">Todas as unidades</option>
+              <Select className="adm-input" value={venueFilter} onChange={e => setVenueScope(e.target.value)} aria-label="Negócio" style={filterStyle}>
+                <option value="all">Todos os negócios</option>
                 {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
               </Select>
             )}

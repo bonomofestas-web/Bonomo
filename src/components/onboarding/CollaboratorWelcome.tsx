@@ -28,7 +28,7 @@ export const CollaboratorWelcome: React.FC<{ name: string; unitName: string; rol
           <div className="ob-q" key={step}>
             {step === 0 && (<>
               <h1 className="ob-title">Olá, {first}. Você agora faz parte da <em>{unitName}</em></h1>
-              <p className="ob-sub">Você foi convidado para trabalhar nesta unidade como <b style={{ color: '#fff' }}>{roleLabel}</b>. Vamos deixar o seu espaço pronto em um minuto.</p>
+              <p className="ob-sub">Você foi convidado para trabalhar neste negócio como <b style={{ color: '#fff' }}>{roleLabel}</b>. Vamos deixar o seu espaço pronto em um minuto.</p>
               <button type="button" className="ob-btn" onClick={next}>Vamos começar <ArrowRight size={18} /></button>
             </>)}
             {step === 1 && (<>
@@ -45,7 +45,7 @@ export const CollaboratorWelcome: React.FC<{ name: string; unitName: string; rol
               <h2 className="ob-title">O que você vai encontrar aqui</h2>
               <p className="ob-sub">Um passeio rápido pelas telas que você mais vai usar. Você pode pular quando quiser.</p>
               <div className="ob-opts">
-                {[['Seus leads e conversas', 'Os clientes da unidade em um pipeline, com o WhatsApp ao lado.'], ['Sua agenda e tarefas', 'O que fazer hoje e os compromissos com os clientes.'], ['Sua equipe', 'Quem está na unidade e o que cada um está fazendo.']].map(([t, d]) => (
+                {[['Seus leads e conversas', 'Os clientes do negócio em um pipeline, com o WhatsApp ao lado.'], ['Sua agenda e tarefas', 'O que fazer hoje e os compromissos com os clientes.'], ['Sua equipe', 'Quem está no negócio e o que cada um está fazendo.']].map(([t, d]) => (
                   <div key={t} className="ob-opt" style={{ cursor: 'default' }}><span className="ob-key"><Check size={14} /></span><span>{t}<small>{d}</small></span></div>
                 ))}
               </div>

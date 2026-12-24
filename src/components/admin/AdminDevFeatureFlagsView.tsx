@@ -25,14 +25,14 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
     {
       id: 'master_dashboard',
       name: 'Dashboard Executivo Master',
-      description: 'Visão consolidada multi-unidades, métricas globais e volume de vendas de toda a rede.',
+      description: 'Visão consolidada multinegócios, métricas globais e volume de vendas de toda a rede.',
       category: 'Administrativo',
       status: featureFlags.master_dashboard || 'active',
     },
     {
       id: 'commercial_dashboard',
       name: 'Dashboard Comercial',
-      description: 'Visão detalhada de conversão de funil, leads recebidos, agendamentos e ticket médio da unidade.',
+      description: 'Visão detalhada de conversão de funil, leads recebidos, agendamentos e ticket médio do negócio.',
       category: 'Comercial & CRM',
       status: featureFlags.commercial_dashboard || 'active',
     },
@@ -351,7 +351,7 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <input
                         type="text"
-                        placeholder="Ex: Estamos preparando novidades exclusivas para sua unidade..."
+                        placeholder="Ex: Estamos preparando novidades exclusivas para seu negócio..."
                         defaultValue={featureDescriptions[f.id] || ''}
                         id={`desc-input-${f.id}`}
                         style={{

@@ -271,7 +271,7 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
                     <Row label="Data da festa" value={fmtDate(c?.event_date)} />
                     <Row label="Convidados" value={c?.guest_count || 0} />
                     <Row label="Pacote" value={c?.package_name || '—'} />
-                    <Row label="Unidade" value={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Building2 size={12} />{venueName || '—'}</span>} />
+                    <Row label="Negócio" value={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Building2 size={12} />{venueName || '—'}</span>} />
                     {c?.closed_at && <Row label="Contrato fechado em" value={fmtDate(c.closed_at)} />}
                   </div>
                   <div>

@@ -35,7 +35,7 @@ export const ContactSuggestionsDropdown: React.FC<ContactSuggestionsDropdownProp
       }}
     >
       <div style={{ fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--adm-text-muted)', padding: '4px 8px 2px', letterSpacing: '0.4px' }}>
-        Contatos encontrados nesta unidade
+        Contatos encontrados neste negócio
       </div>
       {suggestions.map(contact => {
         const phone = formatPhone(contact.whatsappPhone || contact.primaryPhone || '');

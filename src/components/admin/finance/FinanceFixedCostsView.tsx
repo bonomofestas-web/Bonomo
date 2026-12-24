@@ -50,9 +50,9 @@ const Form: React.FC<{ initial: FixedCost | null; masterId: string; onClose: () 
           <label style={lab}>Começa em<DateField className="adm-input" required value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
           <label style={lab}>Termina em (opcional)<DateField className="adm-input" value={endDate} onChange={e => setEndDate(e.target.value)} /></label>
         </div>
-        <label style={lab}>Unidade
+        <label style={lab}>Negócio
           <Select className="adm-input" value={venueId} onChange={e => setVenueId(e.target.value)}>
-            <option value="">Geral (todas as unidades)</option>
+            <option value="">Geral (todos os negócios)</option>
             {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </Select>
         </label>
@@ -104,7 +104,7 @@ export const FinanceFixedCostsView: React.FC = () => {
               <div style={{ flex: 1, minWidth: 180 }}>
                 <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{c.description}</div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                  Todo dia {c.day} · {c.venueId ? venues.find(v => v.id === c.venueId)?.name || 'Unidade' : 'Geral'}{c.supplier ? ` · ${c.supplier}` : ''}{c.endDate ? ` · até ${c.endDate.split('-').reverse().join('/')}` : ''}
+                  Todo dia {c.day} · {c.venueId ? venues.find(v => v.id === c.venueId)?.name || 'Negócio' : 'Geral'}{c.supplier ? ` · ${c.supplier}` : ''}{c.endDate ? ` · até ${c.endDate.split('-').reverse().join('/')}` : ''}
                 </div>
               </div>
               <strong style={{ fontSize: '0.9rem', color: '#DC2626', fontVariantNumeric: 'tabular-nums' }}>{money2(c.amount)}</strong>

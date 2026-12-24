@@ -108,7 +108,7 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
 
   const save = async () => {
     if (!cfg) return;
-    if (!venueIds.length) { setError('Marque ao menos uma unidade.'); return; }
+    if (!venueIds.length) { setError('Marque ao menos um negócio.'); return; }
     for (const list of Object.values(cfg.weekly)) {
       if (list.some(w => w.from >= w.to)) { setError('Em alguma janela o horário final precisa ser depois do inicial.'); return; }
     }
@@ -168,12 +168,12 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
 
           <AgendaAuthorship itemKeys={[`specialist:${userId}:visit`, `specialist:${userId}:tasting`]} />
 
-          {/* Unidades */}
+          {/* Negócios */}
           <div style={{ border: '1px solid var(--adm-border)', borderRadius: 18, padding: '16px 18px', background: 'var(--adm-bg-input)' }}>
-            <h4 style={{ ...sectionTitle, marginBottom: 4 }}><Building2 size={15} color={ACCENT} /> Unidades em que atende</h4>
-            <p style={{ margin: '0 0 12px', fontSize: '0.76rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>A agenda é uma só para visita e degustação em todas as unidades marcadas: um horário ocupado em uma fecha nas outras.</p>
+            <h4 style={{ ...sectionTitle, marginBottom: 4 }}><Building2 size={15} color={ACCENT} /> Negócios em que atende</h4>
+            <p style={{ margin: '0 0 12px', fontSize: '0.76rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>A agenda é uma só para visita e degustação em todos os negócios marcadas: um horário ocupado em uma fecha nas outras.</p>
             {venueList.length > 8 ? (
-              <MultiSelect label="Unidades" allLabel="Nenhuma" options={venueList.map((v: any) => ({ id: v.id, label: v.name }))} value={venueIds} onChange={setVenueIds} />
+              <MultiSelect label="Negócios" allLabel="Nenhuma" options={venueList.map((v: any) => ({ id: v.id, label: v.name }))} value={venueIds} onChange={setVenueIds} />
             ) : (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {venueList.map((v: any) => {

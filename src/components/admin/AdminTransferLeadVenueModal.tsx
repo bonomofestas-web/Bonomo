@@ -224,7 +224,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
             Acesso Restrito
           </h3>
           <p style={{ fontSize: '0.85rem', color: 'var(--adm-text-muted, #94A3B8)', lineHeight: 1.5, marginBottom: '20px' }}>
-            Somente usuários com nível de <strong>Gerência</strong> ou <strong>Master</strong> possuem autorização para alterar a unidade de um lead.
+            Somente usuários com nível de <strong>Gerência</strong> ou <strong>Master</strong> possuem autorização para alterar o negócio de um lead.
           </p>
           <button
             type="button"
@@ -249,18 +249,18 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
 
   const handleConfirmTransfer = async () => {
     if (!selectedVenueId || selectedVenueId === lead.venueId) {
-      showSystemAlert('Selecione uma unidade diferente da atual para transferir o lead.', 'Atenção', 'warning');
+      showSystemAlert('Selecione um negócio diferente da atual para transferir o lead.', 'Atenção', 'warning');
       return;
     }
 
     if (!targetVenue) {
-      showSystemAlert('Unidade de destino não encontrada.', 'Erro', 'error');
+      showSystemAlert('Negócio de destino não encontrada.', 'Erro', 'error');
       return;
     }
 
     if (eligibleFunnelsForTargetVenue.length === 0) {
       showSystemAlert(
-        `Não é possível transferir este lead no momento porque não há nenhum funil comercial vinculado ou cadastrado para a unidade "${targetVenue.name}".`,
+        `Não é possível transferir este lead no momento porque não há nenhum funil comercial vinculado ou cadastrado para o negócio "${targetVenue.name}".`,
         'Transferência Indisponível',
         'warning'
       );
@@ -269,7 +269,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
 
     if (!destinationFunnel) {
       showSystemAlert(
-        'Não é possível transferir este lead no momento porque não há nenhum funil atrelado à unidade de transferência com caixa de entrada disponível.',
+        'Não é possível transferir este lead no momento porque não há nenhum funil atrelado ao negócio de transferência com caixa de entrada disponível.',
         'Transferência Indisponível',
         'warning'
       );
@@ -285,7 +285,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
     setReasonError(null);
 
     try {
-      const currentVenueName = currentVenue?.name || lead.venueName || 'Unidade Anterior';
+      const currentVenueName = currentVenue?.name || lead.venueName || 'Negócio Anterior';
       const authorName = currentUser?.name || 'Gestão';
       const existingTags = (lead.tags || []).filter(t => t.toLowerCase() !== 'transferência');
       const updatedTags = [...existingTags, 'Transferência'];
@@ -296,7 +296,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
       const unassignedDueToAccess = assigneeAccessStatus === 'lacks_access';
 
       const auditLines: string[] = [
-        `Transferência de unidade realizada por ${authorName}.`,
+        `Transferência de negócio realizada por ${authorName}.`,
         `De: "${currentVenueName}" ➔ Para: "${targetVenue.name}".`,
         isFunnelChanging 
           ? `Funil: "${destinationFunnel.name}" (Etapa de entrada: ${destinationFunnel.stages?.[0]?.name || 'Novo Lead'}).`
@@ -314,7 +314,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
         leadId: lead.id,
         timestamp: new Date().toISOString(),
         type: 'note' as const,
-        title: 'Transferência de Unidade & Funil',
+        title: 'Transferência de Negócio & Funil',
         text: auditLines.join('\n'),
         authorName,
         authorId: currentUser?.id,
@@ -334,7 +334,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
           name: lead.name, phone: lead.phone, email: lead.email,
           venueId: targetVenue.id, funnelId: destinationFunnel.id, stage: initialStageId as any,
           source: lead.source,
-          sourceName: `Transferência da unidade ${currentVenueName}`,
+          sourceName: `Transferência do negócio ${currentVenueName}`,
           subSource: origin,
           eventType: lead.eventType, eventDate: lead.eventDate, estimatedGuests: lead.estimatedGuests,
           estimatedBudget: lead.estimatedBudget, temperature: lead.temperature,
@@ -353,14 +353,14 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
         updateLeadData(newId, {
           // a lista de conversas mostra o motivo da chegada em vez de uma linha vazia
           lastMessageText: `Lead transferido de ${currentVenueName}`, lastMessageAt: new Date().toISOString(),
-          activities: [{ ...auditActivity, id: generateUuid(), leadId: newId, title: 'Cópia recebida de outra unidade', metadata: card('in'),
-            text: `Cópia recebida da unidade "${currentVenueName}" por ${authorName}.\nOrigem original: ${origin}.\nMotivo: "${transferReason.trim()}"` }],
+          activities: [{ ...auditActivity, id: generateUuid(), leadId: newId, title: 'Cópia recebida de outro negócio', metadata: card('in'),
+            text: `Cópia recebida do negócio "${currentVenueName}" por ${authorName}.\nOrigem original: ${origin}.\nMotivo: "${transferReason.trim()}"` }],
         });
         updateLeadData(lead.id, {
-          activities: [...(lead.activities || []), { ...auditActivity, title: 'Cópia enviada para outra unidade', metadata: card('out'),
-            text: `Cópia enviada para "${targetVenue.name}" (funil "${destinationFunnel.name}") por ${authorName}. Este lead continua nesta unidade.\nMotivo: "${transferReason.trim()}"` }],
+          activities: [...(lead.activities || []), { ...auditActivity, title: 'Cópia enviada para outro negócio', metadata: card('out'),
+            text: `Cópia enviada para "${targetVenue.name}" (funil "${destinationFunnel.name}") por ${authorName}. Este lead continua neste negócio.\nMotivo: "${transferReason.trim()}"` }],
         });
-        showSystemAlert(`Cópia de "${lead.name}" criada na unidade "${targetVenue.name}". O lead original continua aqui.`, 'Cópia Concluída', 'success');
+        showSystemAlert(`Cópia de "${lead.name}" criada no negócio "${targetVenue.name}". O lead original continua aqui.`, 'Cópia Concluída', 'success');
         onClose();
         return;
       }
@@ -397,10 +397,10 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
         onSuccess(updatedLead);
       }
 
-      showSystemAlert(`Lead "${lead.name}" transferido com sucesso para a unidade "${targetVenue.name}".`, 'Transferência Concluída', 'success');
+      showSystemAlert(`Lead "${lead.name}" transferido com sucesso para o negócio "${targetVenue.name}".`, 'Transferência Concluída', 'success');
       onClose();
     } catch (err: any) {
-      console.error('Erro ao transferir lead de unidade:', err);
+      console.error('Erro ao transferir lead de negócio:', err);
       const msg = err?.message || 'Ocorreu um erro ao comunicar com o servidor. A justificativa e opções foram preservadas. Tente novamente.';
       setReasonError(msg);
       showSystemAlert(`Falha ao transferir lead: ${msg}`, 'Erro na Transferência', 'error');
@@ -474,7 +474,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 color: 'var(--adm-text-muted, #94A3B8)',
                 margin: '2px 0 0 0',
               }}>
-                Alterar a unidade física vinculada e esteira comercial do lead
+                Alterar o negócio física vinculada e esteira comercial do lead
               </p>
             </div>
           </div>
@@ -538,7 +538,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 display: 'inline-block',
                 marginBottom: '3px',
               }}>
-                {currentVenue?.name || lead.venueName || 'Sem Unidade'}
+                {currentVenue?.name || lead.venueName || 'Sem Negócio'}
               </div>
               <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted, #94A3B8)' }}>
                 Funil atual: <strong>{currentLeadFunnel?.name || 'Comercial'}</strong>
@@ -549,7 +549,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
           {/* 0. Tipo de transferência */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
             {([
-              { id: 'move', title: 'Transferir', desc: 'O lead sai desta unidade e vai para a outra.' },
+              { id: 'move', title: 'Transferir', desc: 'O lead sai deste negócio e vai para a outra.' },
               { id: 'copy', title: 'Enviar cópia', desc: 'Fica aqui e também vai para a outra, com a origem registrada.' },
             ] as const).map(o => (
               <button key={o.id} type="button" onClick={() => setMode(o.id)} style={{
@@ -734,10 +734,10 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 <AlertCircle size={20} color="#EF4444" style={{ flexShrink: 0, marginTop: '2px' }} />
                 <div>
                   <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#EF4444', marginBottom: '2px' }}>
-                    Unidade sem Funil Comercial Cadastrado
+                    Negócio sem Funil Comercial Cadastrado
                   </div>
                   <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-title, #fff)', lineHeight: 1.45 }}>
-                    A unidade selecionada (<strong>"{targetVenue?.name}"</strong>) não possui nenhum funil de vendas ativo ou compartilhado. Não é possível transferir leads para uma unidade sem funis.
+                    O negócio selecionado (<strong>"{targetVenue?.name}"</strong>) não possui nenhum funil de vendas ativo ou compartilhado. Não é possível transferir leads para um negócio sem funis.
                   </div>
                 </div>
               </div>
@@ -790,7 +790,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                     </div>
                   </label>
 
-                  {/* Opção 2: Mover para outro funil da nova unidade */}
+                  {/* Opção 2: Mover para outro funil do novo negócio */}
                   <label
                     style={{
                       display: 'flex',
@@ -849,7 +849,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                   <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-title, #fff)', lineHeight: 1.45 }}>
                     O funil atual <strong>"{currentLeadFunnel?.name || 'Origem'}"</strong> não possui vínculo com <strong>{targetVenue?.name}</strong>.
                     <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted, #94A3B8)', marginTop: '2px' }}>
-                      O lead deve ser encaminhado para um funil da nova unidade (o funil com esteira de entrada <strong>"{defaultEntryFunnelForTarget?.name}"</strong> foi selecionado automaticamente).
+                      O lead deve ser encaminhado para um funil do novo negócio (o funil com esteira de entrada <strong>"{defaultEntryFunnelForTarget?.name}"</strong> foi selecionado automaticamente).
                     </div>
                   </div>
                 </div>
@@ -870,7 +870,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
                   <AlertCircle size={18} color="#EF4444" style={{ flexShrink: 0, marginTop: '2px' }} />
                   <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-title, #fff)', lineHeight: 1.45 }}>
-                    A unidade <strong>"{targetVenue?.name}"</strong> não possui nenhum funil com <strong>esteira de entrada (caixa de entrada)</strong> ativa disponível.
+                    O negócio <strong>"{targetVenue?.name}"</strong> não possui nenhum funil com <strong>esteira de entrada (caixa de entrada)</strong> ativa disponível.
                     <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted, #94A3B8)', marginTop: '2px' }}>
                       Como o funil atual não tem vínculo com a nova casa, selecione manualmente abaixo um dos outros funis disponíveis para direcionar o lead.
                     </div>
@@ -882,7 +882,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
             )}
           </div>
 
-          {/* 3. Análise de Responsável & Acesso na Nova Unidade */}
+          {/* 3. Análise de Responsável & Acesso no Novo Negócio */}
           <div style={{
             borderRadius: '12px',
             padding: '12px 14px',
@@ -922,7 +922,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                   {assigneeAccessStatus === 'lacks_access'
                     ? 'Atenção: Quebra de Vínculo de Atendimento'
                     : assigneeAccessStatus === 'has_access'
-                    ? 'Vínculo Preservado na Nova Unidade'
+                    ? 'Vínculo Preservado no Novo Negócio'
                     : 'Lead Sem Responsável Vinculado'}
                 </div>
 
@@ -934,7 +934,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 }}>
                   {assigneeAccessStatus === 'lacks_access' ? (
                     <>
-                      O colaborador <strong>"{assignedDisplayName}"</strong> não possui acesso à unidade <strong>"{targetVenue?.name}"</strong>.
+                      O colaborador <strong>"{assignedDisplayName}"</strong> não possui acesso ao negócio <strong>"{targetVenue?.name}"</strong>.
                       Ao transferir, o lead será desvinculado e passará para <strong>"Em Aberto"</strong> para a equipe da nova casa assumir.
                     </>
                   ) : assigneeAccessStatus === 'has_access' ? (
@@ -943,7 +943,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                     </>
                   ) : (
                     <>
-                      O lead entrará na unidade <strong>"{targetVenue?.name}"</strong> com status <strong>"Em Aberto"</strong> na esteira de entrada.
+                      O lead entrará no negócio <strong>"{targetVenue?.name}"</strong> com status <strong>"Em Aberto"</strong> na esteira de entrada.
                     </>
                   )}
                 </p>
@@ -972,7 +972,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 setTransferReason(e.target.value);
                 if (reasonError) setReasonError(null);
               }}
-              placeholder="Descreva o motivo da transferência para a equipe de destino (ex: cliente solicitou alteração de unidade para facilitar a logística dos convidados, reagendamento de visita...)"
+              placeholder="Descreva o motivo da transferência para a equipe de destino (ex: cliente solicitou alteração de negócio para facilitar a logística dos convidados, reagendamento de visita...)"
               style={{
                 width: '100%',
                 background: 'var(--adm-bg-input, rgba(255, 255, 255, 0.04))',

@@ -59,7 +59,7 @@ export const PostSaleAddModal: React.FC<Props> = ({ funnel, postSaleFunnels, onP
     if (!kind || saving) return;
     if (!name.trim() || tail(phone).length < 8) { toast.warning('Informe o nome e o telefone com DDD.'); return; }
     const dest = target(kind);
-    if (!dest?.stage || !venueId) { toast.error('Abra um funil de pós-venda da unidade para adicionar.'); return; }
+    if (!dest?.stage || !venueId) { toast.error('Abra um funil de pós-venda do negócio para adicionar.'); return; }
     setSaving(true);
     try {
       const { contact } = await contactService.findOrCreateContact({ masterId, name: name.trim(), primaryPhone: phone, venueId });

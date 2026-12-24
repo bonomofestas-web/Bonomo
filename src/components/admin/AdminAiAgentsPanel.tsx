@@ -88,7 +88,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
   }, []);
   useEffect(() => { void reload(); }, [reload]);
 
-  // Unidade do agente = unidade do funil dele
+  // Negócio do agente = unidade do funil dele
   const venueOfAgent = useCallback((a: AiAgent) => funnels.find(f => f.id === a.agent_funnel_id)?.venueId || null, [funnels]);
   const venueName = useCallback((id?: string | null) => venues.find(v => v.id === id)?.name || '', [venues]);
   const funnelName = useCallback((id?: string | null) => funnels.find(x => x.id === id)?.name || 'Funil indisponível', [funnels]);
@@ -178,7 +178,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
             <div key={venueId} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                 <Building2 size={14} color="var(--adm-text-muted)" />
-                {venueId === 'default' ? 'Avatares padrões' : venueId === 'none' ? 'Sem unidade (funil sem unidade definida)' : venueName(venueId) || 'Unidade'}
+                {venueId === 'default' ? 'Avatares padrões' : venueId === 'none' ? 'Sem negócio (funil sem negócio definido)' : venueName(venueId) || 'Negócio'}
                 <span style={muted}>· {list.length} avatar(s)</span>
               </div>
               {/* cada agente como um colega: foto, função, onde trabalha e situação */}
@@ -203,7 +203,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
               </div>
             </div>
           ))}
-          {hiddenByVenue > 0 && <p style={muted}>{hiddenByVenue} avatar(s) de outras unidades ocultos pela unidade escolhida no topo.</p>}
+          {hiddenByVenue > 0 && <p style={muted}>{hiddenByVenue} avatar(s) de outros negócios ocultos pelo negócio escolhido no topo.</p>}
         </>
       )}
 
@@ -272,10 +272,10 @@ const SummarizerCard: React.FC<{
     if (!next.length) { toast.error('Deixe ao menos um setor marcado.'); return; }
     void run(() => agentService.update({ agentId: agent.id, sectors: next }), 'Setores atualizados.');
   };
-  const toggleVenue = (id: string) => run(() => agentService.update({ agentId: agent.id, summaryVenueIds: chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id] }), 'Unidades atualizadas.');
+  const toggleVenue = (id: string) => run(() => agentService.update({ agentId: agent.id, summaryVenueIds: chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id] }), 'Negócios atualizadas.');
 
   const pending: string[] = [];
-  if (!chosen.length) pending.push('marque ao menos uma unidade');
+  if (!chosen.length) pending.push('marque ao menos um negócio');
   if (activeKeys.length === 0) pending.push('gere a chave do F5');
   if (!agent.webhook?.enabled) pending.push('cadastre e ative o webhook');
 
@@ -368,11 +368,11 @@ const SummarizerCard: React.FC<{
                 <span style={muted}>Escolha um setor ou os dois para resumir comercial e pós-venda com o mesmo avatar.</span>
               </div>
               <div style={section}>
-                <div style={sectionTitle}><Building2 size={14} /> Unidades</div>
+                <div style={sectionTitle}><Building2 size={14} /> Negócios</div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {venues.map(v => <Chip key={v.id} on={chosen.includes(v.id)} disabled={busy} onClick={() => toggleVenue(v.id)}>{v.name}</Chip>)}
                 </div>
-                <span style={muted}>Resume só conversas encerradas depois de liberar a unidade. Nada do passado entra. Sem unidade marcada, ele não faz nada.</span>
+                <span style={muted}>Resume só conversas encerradas depois de liberar o negócio. Nada do passado entra. Sem negócio marcada, ele não faz nada.</span>
               </div>
             </div>
 
@@ -548,7 +548,7 @@ const AgentCard: React.FC<{
   const activeKeys = useMemo(() => agent.keys.filter(k => !k.revoked_at), [agent.keys]);
   // "Via saída" (ferramenta do cliente) só configura a SAÍDA; "Via API" (o F5 roda) guarda as ENTRADAS
   const isInternal = agent.agent_config.mode === 'internal';
-  const venueName = venues.find(v => v.id === venueId)?.name || 'Sem unidade';
+  const venueName = venues.find(v => v.id === venueId)?.name || 'Sem negócio';
   const unitFunnels = funnels.filter(f => Boolean(f.isPostSale) === (agent.role === 'pos_venda') && (!edit.venueId || f.venueId === edit.venueId));
   const savedFunnels = agent.agent_funnel_ids?.length ? agent.agent_funnel_ids : agent.agent_funnel_id ? [agent.agent_funnel_id] : [];
   const generalDirty = [...edit.funnelIds].sort().join() !== [...savedFunnels].sort().join() || edit.max !== (agent.agent_config.max_messages_per_hour || 30);
@@ -629,11 +629,11 @@ const AgentCard: React.FC<{
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                   <div>
-                    <span style={label}>Unidade</span>
+                    <span style={label}>Negócio</span>
                     <Select value={edit.venueId} style={input} disabled={agent.active} onChange={e => setEdit(s => ({ ...s, venueId: e.target.value, funnelIds: [] }))}>
                       {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </Select>
-                    {agent.active && <p style={{ ...muted, margin: '4px 0 0' }}>Desative o avatar para trocar de unidade.</p>}
+                    {agent.active && <p style={{ ...muted, margin: '4px 0 0' }}>Desative o avatar para trocar de negócio.</p>}
                   </div>
                   <div>
                     <span style={label}>Funis ({AREA_LABEL[agent.role]})</span>

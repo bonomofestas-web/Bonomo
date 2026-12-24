@@ -102,7 +102,7 @@ export const AdminGoalsNetworkPanel: React.FC<{ onSaved?: () => void }> = ({ onS
     setSavingId(id);
     const ok = await saveVenue(id);
     setSavingId(null);
-    if (ok) { toast.success('Meta da unidade salva.'); onSaved?.(); } else toast.error('Erro ao salvar a meta da unidade.');
+    if (ok) { toast.success('Meta do negócio salva.'); onSaved?.(); } else toast.error('Erro ao salvar a meta do negócio.');
   };
 
   const handleSaveAll = async () => {
@@ -112,8 +112,8 @@ export const AdminGoalsNetworkPanel: React.FC<{ onSaved?: () => void }> = ({ onS
     let failed = 0;
     for (const v of dirty) { if (!(await saveVenue(v.id))) failed += 1; }
     setSavingId(null);
-    if (failed) toast.error(`${failed} unidade(s) não foram salvas.`);
-    else toast.success('Metas das unidades salvas.');
+    if (failed) toast.error(`${failed} negócio(s) não foram salvas.`);
+    else toast.success('Metas dos negócios salvas.');
     onSaved?.();
   };
 
@@ -167,10 +167,10 @@ export const AdminGoalsNetworkPanel: React.FC<{ onSaved?: () => void }> = ({ onS
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
         <div>
           <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 900, color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Building2 size={18} /> Metas por unidade e meta total
+            <Building2 size={18} /> Metas por negócio e meta total
           </h3>
           <p style={{ margin: '3px 0 0', fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>
-            {now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })} · a meta total é a soma das metas das unidades
+            {now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })} · a meta total é a soma das metas dos negócios
           </p>
         </div>
         <button
@@ -219,7 +219,7 @@ export const AdminGoalsNetworkPanel: React.FC<{ onSaved?: () => void }> = ({ onS
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '860px' }}>
             <thead>
               <tr>
-                <th style={{ ...th, textAlign: 'left' }}>Unidade</th>
+                <th style={{ ...th, textAlign: 'left' }}>Negócio</th>
                 {COLUMNS.map(c => <th key={c.key} style={th}>{c.label}</th>)}
                 <th style={th}>Realizado</th>
                 <th style={th} />

@@ -457,7 +457,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
         {/* Footer info */}
         <div style={{ textAlign: 'center', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '16px' }}>
           <span style={{ fontSize: '0.70rem', color: 'rgba(255, 255, 255, 0.35)' }}>
-            F5 System • Plataforma de Gestão Multi-Unidades
+            F5 System • Plataforma de Gestão Multi-Negócios
           </span>
         </div>
       </div>

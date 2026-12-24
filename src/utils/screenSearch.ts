@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 export interface ScreenSearchState {
   /** Texto efetivo (tag confirmada + o que esta sendo digitado) */
   query: string;
-  /** Unidade escolhida na configuracao da tag ('all' = todas) */
+  /** Negócio escolhida na configuracao da tag ('all' = todas) */
   venueId: string;
   collaboratorId: string;
   tag: string;

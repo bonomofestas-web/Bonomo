@@ -238,7 +238,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
     setFormCategory(config.defaultCategory);
     setFormDate(preselectedDate || getTodayLocalStr());
     setFormTime('14:00');
-    setFormLocation(venues.find(v => v.id === formVenueId)?.name || 'Unidade Principal');
+    setFormLocation(venues.find(v => v.id === formVenueId)?.name || 'Negócio Principal');
     setFormStatus('scheduled');
     setFormNotes('');
     setFormTargetType(config.allowedTargetTypes[0] || 'lead');
@@ -479,7 +479,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
             </div>
           )}
 
-          {/* Seletor de Unidade */}
+          {/* Seletor de Negócio */}
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -1436,7 +1436,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div>
                   <label style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
-                    Unidade:
+                    Negócio:
                   </label>
                   <Select
                     value={formVenueId || ''}

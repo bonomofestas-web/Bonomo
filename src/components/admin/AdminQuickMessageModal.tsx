@@ -86,7 +86,7 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
     }
 
     if (!venueId || !allowedVenues.some(v => v.id === venueId)) {
-      setError('Escolha a unidade da mensagem rápida.');
+      setError('Escolha o negócio da mensagem rápida.');
       return;
     }
 
@@ -284,10 +284,10 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
             </div>
           </div>
 
-          {/* Unidade e quem pode usar */}
+          {/* Negócio e quem pode usar */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
             <label style={{ flex: '1 1 200px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--adm-text-title, #f8fafc)' }}>
-              Unidade
+              Negócio
               <Select className="adm-input" value={venueId} onChange={e => setVenueId(e.target.value)} style={{ width: '100%', marginTop: '6px' }}>
                 {allowedVenues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
               </Select>

@@ -206,7 +206,7 @@ export const contractService = {
       query = applyContractFilters(query, { responsibleId: filters.responsibleId, eventType: filters.eventType, eventFrom: filters.eventFrom, eventTo: filters.eventTo });
       if (filters.ownApprovedFor) query = query.or(ownApproved(filters.ownApprovedFor));
 
-      // Filtro de Unidades (Multi-Venues: cada contrato pertence a uma única unidade)
+      // Filtro de Negócios (Multi-Venues: cada contrato pertence a uma única unidade)
       if (venueIds && venueIds.length > 0) {
         query = query.in('venue_id', venueIds);
       }
@@ -2085,7 +2085,7 @@ export const contractService = {
             masterId: updated.master_id || undefined,
             venueId: updated.venue_id,
             clientId: updated.client_id || null,
-            title: (updated.contract_title || updated.title || 'Evento da Unidade').replace(/\?{2,}/g, ' - ').replace(/\?/g, '').trim(),
+            title: (updated.contract_title || updated.title || 'Evento do Negócio').replace(/\?{2,}/g, ' - ').replace(/\?/g, '').trim(),
             eventType: updated.event_type || '15 Anos',
             eventDate: String(updated.event_date).split('T')[0],
             startTime: updated.event_time || '',
@@ -2128,7 +2128,7 @@ export const contractService = {
                 const stage = stages.find(st => st?.id === targetStageId)?.id || stages[0]?.id;
                 await supabase.from('clients').update({ funnel_id: fn.id, ...(stage ? { stage } : {}), updated_at: new Date().toISOString() }).eq('id', cli.id).eq('master_id', params.masterId);
               } else {
-                console.warn('[approveContract] Destino do pós-venda ausente ou de outra unidade; o cliente fica sem funil.');
+                console.warn('[approveContract] Destino do pós-venda ausente ou de outro negócio; o cliente fica sem funil.');
               }
             }
           }

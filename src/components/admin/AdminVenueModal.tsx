@@ -93,7 +93,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setErrorMsg(bySegment('Por favor, informe ao menos o nome da Casa de Festas.', 'Informe ao menos o nome da unidade.'));
+      setErrorMsg(bySegment('Por favor, informe ao menos o nome da Casa de Festas.', 'Informe ao menos o nome do negócio.'));
       return;
     }
 
@@ -160,7 +160,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
       onClose();
     } catch (err: any) {
       console.error('Erro ao salvar casa de festas:', err);
-      setErrorMsg(err.message || 'Falha ao salvar os dados da unidade. Tente novamente.');
+      setErrorMsg(err.message || 'Falha ao salvar os dados do negócio. Tente novamente.');
     } finally {
       setIsSubmitting(false);
     }
@@ -262,12 +262,12 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
             </div>
             <div>
               <h2 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--adm-text-title, #fff)', letterSpacing: '-0.3px' }}>
-                {venueToEdit ? bySegment('Editar Casa de Festas', 'Editar unidade') : bySegment('Nova Casa de Festas', 'Nova unidade')}
+                {venueToEdit ? bySegment('Editar Casa de Festas', 'Editar negócio') : bySegment('Nova Casa de Festas', 'Nova negócio')}
               </h2>
               <p style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted, #94a3b8)', margin: '2px 0 0 0' }}>
                 {venueToEdit 
                   ? `Atualize a identidade, fotos e canais de ${venueToEdit.name}` 
-                  : 'Cadastre uma nova unidade física no ecossistema F5 System'}
+                  : 'Cadastre um novo negócio física no ecossistema F5 System'}
               </p>
             </div>
           </div>
@@ -316,12 +316,12 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
           <div>
             <div style={sectionHeaderStyle}>
               <Sparkles size={15} />
-              <span>{bySegment('1. Identidade & Apresentação da Casa', '1. Identidade da unidade')}</span>
+              <span>{bySegment('1. Identidade & Apresentação da Casa', '1. Identidade do negócio')}</span>
             </div>
 
 
             <div style={{ marginBottom: '14px' }}>
-              <label style={labelStyle}>{bySegment('Cor da unidade (usada em todo o sistema: funis, conversas, contatos, tarefas, festas, contratos e calendários)', 'Cor da unidade (usada em todo o sistema: funis, conversas, contatos, tarefas, contratos e calendários)')}</label>
+              <label style={labelStyle}>{bySegment('Cor do negócio (usada em todo o sistema: funis, conversas, contatos, tarefas, festas, contratos e calendários)', 'Cor do negócio (usada em todo o sistema: funis, conversas, contatos, tarefas, contratos e calendários)')}</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 {VENUE_CALENDAR_PALETTE.map(c => (
                   <button
@@ -340,19 +340,19 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 )}
               </div>
               <p style={{ fontSize: '0.70rem', color: 'var(--adm-text-muted, #94a3b8)', margin: '6px 0 0 0' }}>
-                {bySegment('Funis, selos das conversas, eventos, tarefas, compromissos e agendamentos desta casa aparecem com esta cor.', 'Funis, selos das conversas, tarefas e agendamentos desta unidade aparecem com esta cor.')}
+                {bySegment('Funis, selos das conversas, eventos, tarefas, compromissos e agendamentos desta casa aparecem com esta cor.', 'Funis, selos das conversas, tarefas e agendamentos deste negócio aparecem com esta cor.')}
               </p>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px', marginBottom: '14px' }}>
               <div>
                 <label style={labelStyle}>
-                  {bySegment('Nome Oficial da Casa', 'Nome da unidade')} <span style={{ color: '#ef4444' }}>*</span>
+                  {bySegment('Nome Oficial da Casa', 'Nome do negócio')} <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: nome da unidade"
+                  placeholder="Ex: nome do negócio"
                   value={name}
                   onChange={e => setName(e.target.value)}
                   style={inputStyle}
@@ -365,7 +365,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
                 </label>
                 <input
                   type="text"
-                  placeholder="Uma frase curta sobre a unidade"
+                  placeholder="Uma frase curta sobre o negócio"
                   value={tagline}
                   onChange={e => setTagline(e.target.value)}
                   style={inputStyle}
@@ -379,7 +379,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
               </label>
               <textarea
                 rows={3}
-                placeholder={bySegment('Conte a história, diferenciais gastronômicos, arquitetura e proposta única da unidade...', 'O que a unidade faz e para quem...')}
+                placeholder={bySegment('Conte a história, diferenciais gastronômicos, arquitetura e proposta única do negócio...', 'O que o negócio faz e para quem...')}
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 style={{
@@ -417,7 +417,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
               <ImageUploadField
                 value={bannerImageUrl}
                 onChange={setBannerImageUrl}
-                label="Foto Panorâmica do Banner (ERP - Unidade)"
+                label="Foto Panorâmica do Banner (ERP - Negócio)"
                 aspectRatio="16:9"
                 folder="venues"
               />
@@ -548,7 +548,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
           <div style={{ borderTop: '1px solid var(--adm-border, rgba(255,255,255,0.08))', paddingTop: '20px' }}>
             <div style={sectionHeaderStyle}>
               <Award size={15} />
-              <span>5. Números de Autoridade da Unidade</span>
+              <span>5. Números de Autoridade do Negócio</span>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px' }}>
@@ -643,7 +643,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
             ) : (
               <>
                 <Save size={16} />
-                <span>{venueToEdit ? 'Salvar Alterações' : bySegment('Criar Casa de Festas', 'Criar unidade')}</span>
+                <span>{venueToEdit ? 'Salvar Alterações' : bySegment('Criar Casa de Festas', 'Criar negócio')}</span>
               </>
             )}
           </button>

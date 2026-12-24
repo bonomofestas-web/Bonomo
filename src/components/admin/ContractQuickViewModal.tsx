@@ -124,7 +124,7 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
           {(snap as any).birthdayPersonName && <Row label="Homenageado" value={(snap as any).birthdayPersonName} />}
           <Row label="Convidados" value={contract.guestCount || 0} />
           <Row label="Pacote" value={contract.packageName || '—'} />
-          <Row label="Unidade" value={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Building2 size={12} />{contract.venueName || '—'}</span>} />
+          <Row label="Negócio" value={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Building2 size={12} />{contract.venueName || '—'}</span>} />
         </div>
 
         <div>

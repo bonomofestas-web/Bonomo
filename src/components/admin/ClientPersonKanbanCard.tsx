@@ -224,7 +224,7 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: '0.7rem', color: 'var(--adm-text-muted)', borderTop: '1px dashed #CBD5E1', paddingTop: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
           {venueName && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0, overflow: 'hidden' }} title={`Unidade: ${venueName}`}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0, overflow: 'hidden' }} title={`Negócio: ${venueName}`}>
               <Building2 size={12} style={{ flexShrink: 0 }} />
               <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{venueName}</span>
             </span>

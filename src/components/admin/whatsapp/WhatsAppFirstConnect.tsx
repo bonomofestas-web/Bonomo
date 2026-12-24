@@ -49,7 +49,7 @@ export const WhatsAppFirstConnect: React.FC<{ children: React.ReactNode }> = ({ 
 
   const action = canConnect
     ? <button type="button" style={primary} onClick={openForm}><QrCode size={17} /> Fazer a primeira conexão</button>
-    : <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Peça ao gestor da unidade para conectar o número.</span>;
+    : <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Peça ao gestor do negócio para conectar o número.</span>;
 
   return (
     <>
@@ -85,7 +85,7 @@ export const WhatsAppFirstConnect: React.FC<{ children: React.ReactNode }> = ({ 
               <input style={field} autoFocus value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
             </label>
             {scopedVenues.length > 1 && (
-              <label style={label}>Unidade
+              <label style={label}>Negócio
                 <Select value={form.venueId} onChange={e => setForm({ ...form, venueId: e.target.value, funnelId: funnelsOf(e.target.value)[0]?.id || '' })}>
                   {scopedVenues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </Select>

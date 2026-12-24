@@ -49,7 +49,7 @@ export const level = (p: number) => (p >= 85 ? { color: RED, text: 'Atenção' }
 const VIEW_NAMES: Record<string, string> = {
   home: 'Início', tasks: 'Tarefas', whatsapp: 'WhatsApp', crm: 'Pipeline', 'post-sale-crm': 'Pós-venda', contacts: 'Contatos',
   leads: 'Leads', contracts: 'Contratos', dashboard: 'Dashboard', 'master-dashboard': 'Painel do Master', team: 'Equipe', settings: 'Configurações',
-  sources: 'Origens', venues: 'Unidades', debutantes: 'Debutantes', followups: 'Follow-ups', 'quick-messages': 'Mensagens rápidas', opentask: 'Projetos',
+  sources: 'Origens', venues: 'Negócios', debutantes: 'Debutantes', followups: 'Follow-ups', 'quick-messages': 'Mensagens rápidas', opentask: 'Projetos',
   'vip-journey': 'Jornada VIP', finance: 'Financeiro', collaborators: 'Colaboradores',
 };
 export const viewName = (v: string | null | undefined) => (v ? VIEW_NAMES[v] || v : '—');

@@ -465,7 +465,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
         leadName: cleanLeadName || 'Cliente',
         leadPhone: task.customProperties?.leadPhone,
         leadEmail: task.customProperties?.leadEmail,
-        venueName: vObj?.name || task.customProperties?.venueName || 'Unidade F5 System',
+        venueName: vObj?.name || task.customProperties?.venueName || 'Negócio F5 System',
         venueAddress: vObj?.address || task.customProperties?.venueAddress,
         venueLogoUrl: vObj?.logoUrl || (vObj as any)?.logo_url,
         dateStr: task.dueDate || new Date().toISOString().split('T')[0],
@@ -680,7 +680,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
               ],
             }] : []),
             ...(allowedVenues.length > 1 ? [{
-              key: 'venue', label: 'Unidade', value: venueFilter, onChange: setVenueFilter,
+              key: 'venue', label: 'Negócio', value: venueFilter, onChange: setVenueFilter,
               options: [{ value: 'all', label: 'Todas' }, ...allowedVenues.map(v => ({ value: v.id, label: v.name }))],
             }] : []),
           ]}
@@ -1042,10 +1042,10 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                 </Select>
               </div>
 
-              {/* 3. Unidade (Exibido para Agendamentos ou Geral) */}
+              {/* 3. Negócio (Exibido para Agendamentos ou Geral) */}
               <div>
                 <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted, #64748B)', display: 'block', marginBottom: '4px' }}>
-                  Unidade
+                  Negócio
                 </label>
                 <Select
                   value={venueFilter}
@@ -1061,14 +1061,14 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                     outline: 'none',
                   }}
                 >
-                  <option value="all">Todas as unidades</option>
+                  <option value="all">Todos os negócios</option>
                   {venues.map(v => (
                     <option key={v.id} value={v.id}>{v.name}</option>
                   ))}
                 </Select>
               </div>
 
-              {/* Banco / Unidade e Setor (Ocultos em Visitas & Degustações conforme Audio 4) */}
+              {/* Banco / Negócio e Setor (Ocultos em Visitas & Degustações conforme Audio 4) */}
               {workspaceContext !== 'visits_tastings' && (
                 <>
                   <div>
@@ -1264,7 +1264,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
             letterSpacing: '0.5px',
           }}>
             <Building2 size={13} color="var(--adm-accent, #0284C7)" />
-            Filtrar Unidade:
+            Filtrar Negócio:
           </span>
 
           {/* Opção TODAS AS UNIDADES */}
@@ -1288,7 +1288,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
               boxShadow: (activeVenueId === 'all' || !activeVenueId) ? '0 2px 6px rgba(2, 132, 199, 0.15)' : 'none',
             }}
           >
-            <span>Todas as Unidades</span>
+            <span>Todos os Negócios</span>
             <span style={{
               background: (activeVenueId === 'all' || !activeVenueId) ? 'var(--adm-accent, #0284C7)' : 'var(--adm-bg-input, #F1F5F9)',
               color: (activeVenueId === 'all' || !activeVenueId) ? '#FFFFFF' : 'var(--adm-text-muted, #64748B)',
@@ -1301,7 +1301,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
             </span>
           </button>
 
-          {/* Cada Unidade que o Colaborador tem acesso */}
+          {/* Cada Negócio que o Colaborador tem acesso */}
           {allowedVenues.map(venue => {
             const isSelected = activeVenueId === venue.id;
             return (

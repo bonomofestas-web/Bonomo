@@ -6,7 +6,7 @@ import { scrollLock, useIdleHint } from './hooks';
 
 const INTEGRATIONS: [React.ElementType, string][] = [
   [MessageSquare, 'WhatsApp'], [Megaphone, 'Anúncios e origem'], [Globe, 'Formulários públicos'], [Link2, 'Links rastreáveis'],
-  [CalendarDays, 'Agenda da equipe'], [FileText, 'Contratos'], [Users, 'Equipe e unidades'], [Bell, 'Avisos no celular'],
+  [CalendarDays, 'Agenda da equipe'], [FileText, 'Contratos'], [Users, 'Equipe e negócios'], [Bell, 'Avisos no celular'],
 ];
 
 export const Marquee: React.FC = () => (

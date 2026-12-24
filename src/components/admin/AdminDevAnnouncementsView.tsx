@@ -13,7 +13,7 @@ import type { SystemAnnouncement, AdminRole } from '../../types/admin';
 
 const AVAILABLE_ROLES: { id: AdminRole; label: string; description: string }[] = [
   { id: 'master', label: 'Master (Diretoria & Franqueados)', description: 'Acesso executivo geral e obrigatório' },
-  { id: 'admin', label: 'Gerente da Unidade', description: 'Gestão operacional de espaços' },
+  { id: 'admin', label: 'Gerente do Negócio', description: 'Gestão operacional de espaços' },
   { id: 'sdr', label: 'SDR (Pré-Vendas)', description: 'Qualificação inicial e triagem de leads' },
   { id: 'closer', label: 'Closer (Vendas & Fechamentos)', description: 'Apresentações e contratos' },
   { id: 'crm', label: 'Operador de CRM', description: 'Atendimento e rotinas de pipeline' },

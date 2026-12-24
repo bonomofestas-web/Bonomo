@@ -121,11 +121,11 @@ const ROLE_FALLBACK: Record<string, string> = {
 export const roleLabelOf = (c: Collaborator, titleOf?: (c: Collaborator) => string | undefined): string =>
   (titleOf?.(c) || '').trim() || ROLE_FALLBACK[String(c.role || '').toLowerCase()] || 'Colaborador';
 
-/** Unidades da pessoa: "Todas as unidades" quando está em todas (ou é Master), senão a lista */
+/** Negócios da pessoa: "Todas as unidades" quando está em todas (ou é Master), senão a lista */
 export const venueTagsOf = (c: Collaborator, venues: Venue[]): string[] => {
   const ids = new Set<string>(c.venueIds || []);
   if (c.venueId && c.venueId !== 'all') ids.add(c.venueId);
-  if (String(c.role) === 'master' || (venues.length > 1 && venues.every(v => ids.has(v.id)))) return ['Todas as unidades'];
+  if (String(c.role) === 'master' || (venues.length > 1 && venues.every(v => ids.has(v.id)))) return ['Todos os negócios'];
   return venues.filter(v => ids.has(v.id)).map(v => v.name);
 };
 

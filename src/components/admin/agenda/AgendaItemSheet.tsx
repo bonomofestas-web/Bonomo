@@ -48,7 +48,7 @@ export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, owne
   const rows = [
     { label: 'Data', value: when },
     { label: 'Horário', value: time },
-    ...(venueName && !have.has('Unidade') ? [{ label: 'Unidade', value: venueName }] : []),
+    ...(venueName && !have.has('Negócio') ? [{ label: 'Negócio', value: venueName }] : []),
     ...(ownerNames.length && !have.has('Responsável') ? [{ label: 'Responsável', value: ownerNames.join(', ') }] : []),
     ...(item.statusLabel ? [{ label: 'Status', value: item.statusLabel }] : item.done ? [{ label: 'Status', value: 'Concluído' }] : []),
     ...(item.details || []),

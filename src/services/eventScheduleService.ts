@@ -205,7 +205,7 @@ export const eventScheduleService = {
     if (!params.masterId || !params.venueId || !params.contractId || !params.contactId || !params.eventDate || !params.title) {
       return {
         success: false,
-        message: 'Campos obrigatórios ausentes: Unidade, Contrato, Contato, Data e Título do evento são mandatórios.',
+        message: 'Campos obrigatórios ausentes: Negócio, Contrato, Contato, Data e Título do evento são mandatórios.',
       };
     }
 

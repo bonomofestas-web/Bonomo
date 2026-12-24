@@ -12,7 +12,7 @@ const formatFromDb = (row: any): VenueEvent => ({
   venueName: row.venue_name || undefined,
   clientId: row.client_id || null,
   clientName: row.client_name || undefined,
-  title: row.title || 'Evento da Unidade',
+  title: row.title || 'Evento do Negócio',
   eventType: row.event_type || '15 Anos',
   eventDate: row.event_date ? String(row.event_date).split('T')[0] : '',
   startTime: row.start_time || '',
@@ -81,7 +81,7 @@ export const venueEventService = {
               continue;
             }
 
-            const cleanTitle = (c.contract_title || c.title || 'Evento da Unidade')
+            const cleanTitle = (c.contract_title || c.title || 'Evento do Negócio')
               .replace(/\?{2,}/g, ' - ')
               .replace(/\?/g, '')
               .trim();

@@ -4,7 +4,7 @@ import { Check } from 'lucide-react';
 /** Funis que o agente atende (um ou vários da mesma unidade e área). */
 export const AgentFunnelPicker: React.FC<{ options: Array<{ id: string; name: string }>; value: string[]; onChange: (ids: string[]) => void }> = ({ options, value, onChange }) => (
   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-    {options.length === 0 && <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Nenhum funil desta área na unidade escolhida.</span>}
+    {options.length === 0 && <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Nenhum funil desta área no negócio escolhido.</span>}
     {options.map(f => {
       const on = value.includes(f.id);
       return (

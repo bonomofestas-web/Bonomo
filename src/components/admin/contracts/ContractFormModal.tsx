@@ -156,7 +156,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
 
   const validate = () => {
     const e: Record<string, string> = {};
-    if (!venueId) e.venueId = 'Escolha a unidade.';
+    if (!venueId) e.venueId = 'Escolha o negócio.';
     if (!payerName.trim()) e.payerName = 'Informe o nome do contratante.';
     if (phone.replace(/\D/g, '').length < 10) e.phone = 'Informe o telefone com DDD.';
     if (!proposalMode && !honoreeName.trim()) e.honoreeName = 'Informe o nome.';
@@ -325,9 +325,9 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
         <div style={{ flex: 1, overflowY: 'auto', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 22 }}>
           <Section icon={<Building2 size={15} />} title="Venda">
             <div style={grid2}>
-              <Field label="Unidade" required error={errors.venueId}>
+              <Field label="Negócio" required error={errors.venueId}>
                 <Select value={venueId} disabled={isEdit} onChange={e => setVenueId(e.target.value)} style={inputStyle}>
-                  <option value="">Selecione a unidade</option>
+                  <option value="">Selecione o negócio</option>
                   {allowedVenues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </Select>
               </Field>

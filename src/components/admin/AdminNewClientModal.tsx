@@ -36,7 +36,7 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
 }) => {
   const { venues, funnels, activeVenueId, currentUser, addClient } = useAdminState();
 
-  // Unidades do FUNIL (vinculo manual do funil): 1 unidade = fixa e travada; so escolhe se o funil tiver mais de uma.
+  // Negócios do FUNIL (vinculo manual do funil): 1 unidade = fixa e travada; so escolhe se o funil tiver mais de uma.
   const funnelVenues = (() => {
     const f = funnels.find(x => x.id === defaultFunnelId) as unknown as { venueId?: string; sharedVenueIds?: string[]; venueIds?: string[]; disabledVenueIds?: string[] } | undefined;
     if (!f) return [] as typeof venues;
@@ -325,13 +325,13 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
           <div style={{ position: 'relative' }} ref={venueRef}>
             <label style={fieldLabelStyle}>
               <Building2 size={13} color="#3B82F6" />
-              <span>Casa de Festas (Unidade) *</span>
+              <span>Casa de Festas (Negócio) *</span>
             </label>
 
             <button
               type="button"
               onClick={() => { if (!isVenueLocked) setIsVenueDropdownOpen(!isVenueDropdownOpen); }}
-              title={isVenueLocked ? 'Unidade definida pelo funil' : undefined}
+              title={isVenueLocked ? 'Negócio definida pelo funil' : undefined}
               style={{
                 ...fieldInputStyle,
                 display: 'flex',
@@ -409,7 +409,7 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
             )}
           </div>
 
-          {/* ── MODO SIMPLIFICADO: Apenas Nome (com busca na unidade) e WhatsApp ── */}
+          {/* ── MODO SIMPLIFICADO: Apenas Nome (com busca no negócio) e WhatsApp ── */}
           {true ? (
             <>
               <div style={{ position: 'relative' }}>
@@ -474,7 +474,7 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
                   }}>
                     <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
                     <span>
-                      Contato já salvo nesta unidade ({(selectedLookupContact || sameUnitPhoneMatch)?.name}). Este cliente será vinculado a ele automaticamente.
+                      Contato já salvo neste negócio ({(selectedLookupContact || sameUnitPhoneMatch)?.name}). Este cliente será vinculado a ele automaticamente.
                     </span>
                   </div>
                 )}

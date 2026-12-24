@@ -18,7 +18,7 @@ const AdminTvView: React.FC = () => {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<TvScreen | null>(null);
 
-  const [creating, setCreating] = useState<string[] | null>(null); // unidades marcadas para a TV nova
+  const [creating, setCreating] = useState<string[] | null>(null); // negócios marcadas para a TV nova
 
   const fail = (err: unknown) => setError(err instanceof Error ? err.message : 'Não foi possível concluir.');
   const replace = (s: TvScreen) => setScreens(list => list.map(x => (x.id === s.id ? s : x)));
@@ -93,8 +93,8 @@ const AdminTvView: React.FC = () => {
 
       {creating && (
         <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <strong style={{ color: 'var(--adm-text-title)' }}>De qual unidade é a TV?</strong>
-          <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Marque uma unidade. Para uma TV unificada, marque as duas (ou mais) que ela vai somar.</span>
+          <strong style={{ color: 'var(--adm-text-title)' }}>De qual negócio é a TV?</strong>
+          <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Marque um negócio. Para uma TV unificada, marque as duas (ou mais) que ela vai somar.</span>
           {venues.map(v => (
             <Checkbox
               key={v.id}
@@ -128,7 +128,7 @@ const AdminTvView: React.FC = () => {
               {s.venueIds.length > 1 && <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#0284a8', border: '1px solid #0284a8', borderRadius: 999, padding: '1px 7px' }}>Unificada</span>}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
-              {venues.filter(v => s.venueIds.includes(v.id)).map(v => v.name).join(', ') || 'Sem unidade'}
+              {venues.filter(v => s.venueIds.includes(v.id)).map(v => v.name).join(', ') || 'Sem negócio'}
               {' · '}{s.slides.length} {s.slides.length === 1 ? 'slide' : 'slides'}
             </div>
             <Switch checked={s.linkEnabled} onChange={e => void setLink(s, { enabled: e.target.checked })} label={s.linkEnabled ? 'Link ativo' : 'Link desligado'} />

@@ -345,7 +345,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                           </div>
 
                           <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)', display: 'flex', alignItems: 'center', gap: '14px', marginTop: '6px', flexWrap: 'wrap' }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><MapPin size={12} /> <strong>{venue?.name || 'Unidade'}</strong></span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><MapPin size={12} /> <strong>{venue?.name || 'Negócio'}</strong></span>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Calendar size={12} /> Festa: <strong>{new Date(selectedDebutante.partyDate + 'T12:00:00').toLocaleDateString('pt-BR')}</strong></span>
                             {selectedDebutante.phone && <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Phone size={12} /> {formatPhone(selectedDebutante.phone)}</span>}
                           </div>
@@ -799,7 +799,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                 color: 'var(--adm-text-muted)',
                 fontSize: '0.86rem',
               }}>
-                Nenhuma debutante com Jornada VIP ativa encontrada para a unidade selecionada.
+                Nenhuma debutante com Jornada VIP ativa encontrada para o negócio selecionado.
               </div>
             ) : (
               <div style={{
@@ -865,7 +865,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                               {deb.name}
                             </h3>
                             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-                              {venue?.name || 'Unidade'} • {new Date(deb.partyDate + 'T12:00:00').toLocaleDateString('pt-BR')}
+                              {venue?.name || 'Negócio'} • {new Date(deb.partyDate + 'T12:00:00').toLocaleDateString('pt-BR')}
                             </div>
                           </div>
                         </div>

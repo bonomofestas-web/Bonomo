@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useAdminState } from '../context/AdminStateContext';
 
 /**
- * Unidade escolhida no topo. Toda tela que lista, filtra ou soma por unidade usa `unitVenues`
+ * Negócio escolhida no topo. Toda tela que lista, filtra ou soma por unidade usa `unitVenues`
  * no lugar de `venues`: com uma unidade escolhida, só ela existe na tela.
  */
 export const useUnitScope = () => {

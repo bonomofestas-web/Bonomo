@@ -38,7 +38,7 @@ const Sandbox: React.FC<{ variant: TourVariant; welcome: boolean }> = ({ variant
     <div className={`ob-overlay ${phase === 'fading' ? 'fading' : ''}`}>
       {variant === 'owner'
         ? <OnboardingWizard onFinish={finishWelcome} initial={{ name: currentUser.name || '' }} />
-        : <CollaboratorWelcome name={currentUser.name || ''} unitName={unit?.name || 'sua unidade'} roleLabel="Colaborador" onFinish={finishWelcome} />}
+        : <CollaboratorWelcome name={currentUser.name || ''} unitName={unit?.name || 'seu negócio'} roleLabel="Colaborador" onFinish={finishWelcome} />}
     </div>
   );
 };
@@ -154,7 +154,7 @@ const FirstAccess: React.FC = () => {
             userId, venue, updateVenue,
             emptyFunnel: funnels.find(f => !f.isPostSale && !f.parentFunnelId && (!f.venueId || f.venueId === 'all' || f.venueId === venue?.id) && !leads.some(l => l.funnelId === f.id)),
           }), r.name, r.company)} />
-        : <CollaboratorWelcome name={currentUser?.name || ''} unitName={venue?.name || 'sua unidade'} roleLabel={ROLE_LABEL[String(currentUser?.role)] || 'Colaborador'}
+        : <CollaboratorWelcome name={currentUser?.name || ''} unitName={venue?.name || 'seu negócio'} roleLabel={ROLE_LABEL[String(currentUser?.role)] || 'Colaborador'}
           onFinish={photo => void finish(() => saveCollaboratorPhoto(userId, photo || ''), currentUser?.name || '', venue?.name || '')} />}
     </div>
   );

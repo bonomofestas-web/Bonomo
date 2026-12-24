@@ -350,14 +350,14 @@ export const AdminRegisterView: React.FC<AdminRegisterViewProps> = ({
                 <option value="sdr">SDR (Pré-Vendas)</option>
                 <option value="closer">Closer (Vendas / Fechamento)</option>
                 <option value="crm">Gestor de CRM</option>
-                <option value="admin">Gerente de Unidade</option>
+                <option value="admin">Gerente de Negócio</option>
                 <option value="master">Master / Administrador</option>
               </Select>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '0.72rem', color: '#D4AF37', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '5px', fontFamily: "'Cinzel', serif" }}>
-                Unidade Principal *
+                Negócio Principal *
               </label>
               <Select
                 value={venueId}
@@ -374,7 +374,7 @@ export const AdminRegisterView: React.FC<AdminRegisterViewProps> = ({
                   boxSizing: 'border-box',
                 }}
               >
-                <option value="all">Todas as Unidades</option>
+                <option value="all">Todos os Negócios</option>
                 {venues.map(v => (
                   <option key={v.id} value={v.id}>{v.name}</option>
                 ))}

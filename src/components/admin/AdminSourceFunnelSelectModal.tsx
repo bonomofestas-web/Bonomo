@@ -207,10 +207,10 @@ export const AdminSourceFunnelSelectModal: React.FC<AdminSourceFunnelSelectModal
             }}>
               <ShieldAlert size={32} color="var(--adm-text-muted)" />
               <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.90rem' }}>
-                Nenhum Funil Vinculado a Esta Unidade
+                Nenhum Funil Vinculado a Este Negócio
               </div>
               <div style={{ fontSize: '0.75rem', color: 'var(--adm-text-muted)', maxWidth: '420px', lineHeight: '1.4' }}>
-                Para atrelar esta origem a um funil, acesse a configuração dos funis e vincule esta unidade manualmente. Funis exclusivos de outras unidades ficam estritamente ocultos.
+                Para atrelar esta origem a um funil, acesse a configuração dos funis e vincule este negócio manualmente. Funis exclusivos de outros negócios ficam estritamente ocultos.
               </div>
             </div>
           )}

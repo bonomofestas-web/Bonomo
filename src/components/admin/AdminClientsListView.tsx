@@ -158,7 +158,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
   // Filtragem completa
   const filteredClients = useMemo(() => {
     return allPostSaleClients.filter(client => {
-      // 1. Filtro de Casa / Unidade
+      // 1. Filtro de Casa / Negócio
       if (selectedVenueFilter !== 'all' && client.venueId !== selectedVenueFilter) {
         return false;
       }
@@ -481,7 +481,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
         </div>
       </div>
 
-      {/* ── Filters Bar: Busca e Seletores de Unidade, Funil e Responsável ── */}
+      {/* ── Filters Bar: Busca e Seletores de Negócio, Funil e Responsável ── */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -513,7 +513,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
           />
         </div>
 
-        {/* Seletor de Casa / Unidade */}
+        {/* Seletor de Casa / Negócio */}
         <Select
           value={selectedVenueFilter}
           onChange={(e) => {

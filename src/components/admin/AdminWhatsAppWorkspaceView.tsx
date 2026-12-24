@@ -681,7 +681,7 @@ ${d.text}` : d.text);
     if (!isSlashActive) return [];
     const q = slashQuery.toLowerCase();
     const filtered = (quickMessages || []).filter(qm =>
-      qm.isActive && qm.keyword.toLowerCase().startsWith(q) && (!qm.venueId || !venueId || qm.venueId === venueId) // da unidade do lead
+      qm.isActive && qm.keyword.toLowerCase().startsWith(q) && (!qm.venueId || !venueId || qm.venueId === venueId) // do negócio do lead
     );
     return filtered.slice(0, 6);
   }, [quickMessages, isSlashActive, slashQuery, venueId]);
@@ -1329,7 +1329,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       <button
         type="button"
         onClick={() => handleSelectFunnel(filterId, true)}
-        title={`Todos os funis da unidade ${name}`}
+        title={`Todos os funis do negócio ${name}`}
         style={{
           display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px 3px', marginTop: '2px', border: 'none', borderRadius: '6px',
           background: isSel ? (group === 'post_sale' ? 'rgba(6, 182, 212, 0.12)' : 'var(--adm-accent-bg)') : 'transparent', cursor: 'pointer', textAlign: 'left',
@@ -1814,7 +1814,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const audioChunksRef = useRef<Blob[]>([]);
   const audioStreamRef = useRef<MediaStream | null>(null);
 
-  // Popups: Anexos, Emojis e Figurinhas (Stickers por Unidade)
+  // Popups: Anexos, Emojis e Figurinhas (Stickers por Negócio)
   const [isAttachmentMenuOpen, setIsAttachmentMenuOpen] = useState(false);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   // Encaminhar / salvar no histórico (menu da seta em cada mensagem)
@@ -1857,7 +1857,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       ? selectedLead.venueId
       : (activeVenueId && activeVenueId !== 'all' ? activeVenueId : undefined);
     if (!scopedMasterId || !targetVenueId) {
-      toast.error('Não foi possível identificar a unidade deste atendimento.');
+      toast.error('Não foi possível identificar o negócio deste atendimento.');
       return;
     }
     setSavingStickerId(actId);
@@ -1870,7 +1870,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       });
       setUnitStickers(prev => [saved, ...prev.filter(st => st.id !== saved.id)]);
       setActiveStickerMenuId(null);
-      const vName = venues.find(v => v.id === targetVenueId)?.name || 'unidade';
+      const vName = venues.find(v => v.id === targetVenueId)?.name || 'negócio';
       toast.success(`Figurinha salva na base da ${vName}!`);
     } catch (err: any) {
       toast.error(err?.message || 'Não foi possível salvar a figurinha.');
@@ -5114,7 +5114,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     const targetPhone = selectedRecipientPhone || selectedLead.phone;
     if (!retryToken || !targetPhone) {
-      toast.warning(!retryToken ? 'Nenhum canal de WhatsApp conectado para esta unidade.' : 'Telefone do destinatário não encontrado.');
+      toast.warning(!retryToken ? 'Nenhum canal de WhatsApp conectado para este negócio.' : 'Telefone do destinatário não encontrado.');
       return;
     }
 
@@ -5311,7 +5311,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         title: 'Visita Técnica Oficial',
         date: selectedLead.visitCommitment.date,
         time: selectedLead.visitCommitment.time,
-        venueName: (selectedLead.visitCommitment as any).venueName || selectedLead.venueName || 'Unidade Bonomo',
+        venueName: (selectedLead.visitCommitment as any).venueName || selectedLead.venueName || 'Negócio',
         status: selectedLead.visitCommitment.status || 'confirmed',
         pax: selectedLead.visitCommitment.pax,
         closerName: (selectedLead.visitCommitment as any).closerName || selectedLead.closerName,
@@ -5326,7 +5326,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         title: 'Degustação Gastronômica',
         date: selectedLead.tastingCommitment.date,
         time: selectedLead.tastingCommitment.time,
-        venueName: (selectedLead.tastingCommitment as any).venueName || selectedLead.venueName || 'Unidade Bonomo',
+        venueName: (selectedLead.tastingCommitment as any).venueName || selectedLead.venueName || 'Negócio',
         status: selectedLead.tastingCommitment.status || 'confirmed',
         pax: selectedLead.tastingCommitment.pax,
         closerName: (selectedLead.tastingCommitment as any).closerName || selectedLead.closerName,
@@ -5359,7 +5359,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           title: t.title || t.description || 'Compromisso Operacional',
           date: t.dueDate || '',
           time: t.dueTime || '',
-          venueName: (t as any).venueName || selectedLead.venueName || 'Unidade Bonomo',
+          venueName: (t as any).venueName || selectedLead.venueName || 'Negócio',
           status: t.status === 'completed' ? 'completed' : 'scheduled',
           pax: (t as any).customProperties?.pax,
           closerName: (t as any).assignedToName,
@@ -6094,7 +6094,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       ? selectedLead.venueId
       : (activeVenueId && activeVenueId !== 'all' ? activeVenueId : undefined);
     if (!scopedMasterId || !targetVenueId) {
-      toast.error('Selecione uma unidade para salvar a figurinha.');
+      toast.error('Selecione um negócio para salvar a figurinha.');
       return;
     }
     try {
@@ -6105,7 +6105,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         createdByName: currentUser?.name,
       });
       setUnitStickers(prev => [saved, ...prev.filter(st => st.id !== saved.id)]);
-      const vName = venues.find(v => v.id === targetVenueId)?.name || 'unidade';
+      const vName = venues.find(v => v.id === targetVenueId)?.name || 'negócio';
       toast.success(`Figurinha adicionada à ${vName}!`);
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao enviar figurinha.');
@@ -7043,7 +7043,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return [
       field('venue', <Building2 size={12} />, 'Casa de Festa', (
         <Select value={filterVenueId} onChange={(e) => setFilterVenueId(e.target.value)} style={base} title="Casa de Festa">
-          <option value="all">{bySegment('Todas as Casas de Festa', 'Todas as unidades')}</option>
+          <option value="all">{bySegment('Todas as Casas de Festa', 'Todos os negócios')}</option>
           {venues.map(v => (<option key={v.id} value={v.id}>{v.name}</option>))}
         </Select>
       ), 1.1),
@@ -7364,7 +7364,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             : selectedFunnelId === 'all_post_sale'
                               ? 'Todos os Funis de Pós-Venda'
                               : venueFilter
-                                ? `${venueFilter.group === 'post_sale' ? 'Pós-Venda' : 'Comercial'} · ${venues.find(v => v.id === venueFilter.venueId)?.name || 'Unidade'}`
+                                ? `${venueFilter.group === 'post_sale' ? 'Pós-Venda' : 'Comercial'} · ${venues.find(v => v.id === venueFilter.venueId)?.name || 'Negócio'}`
                               : (activeFunnel?.name || (isPostSaleFunnel ? 'Pós-Venda' : 'Funil Comercial'))}
                   </span>
                 </div>
@@ -8876,7 +8876,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       ) : null}
                     </div>
 
-                    {/* 3. Linha Inferior: Funil na Frente (com Logo) + Unidade com Ícone (Mesma Altura Uniforme) */}
+                    {/* 3. Linha Inferior: Funil na Frente (com Logo) + Negócio com Ícone (Mesma Altura Uniforme) */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginTop: '2px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'nowrap', overflow: 'hidden', flex: 1, minWidth: 0 }}>
                         {/* 1º Badge: Funil (com Logo ou Ícone na Frente) */}
@@ -8927,7 +8927,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           );
                         })()}
 
-                        {/* 2º Badge: Se Fornecedor/Colaborador -> Tag de Tipo + Origem; senão -> Unidade */}
+                        {/* 2º Badge: Se Fornecedor/Colaborador -> Tag de Tipo + Origem; senão -> Negócio */}
                         {(() => {
                           const lPhones = [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))];
                           const lTagsLow = Array.isArray(lead.tags) ? lead.tags.map(t => String(t).toLowerCase()) : [];
@@ -8969,7 +8969,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           const venueColor = venueAccentMap.get(venue.id)?.color || '#3B82F6';
                           return (
                           <span 
-                            title={`Unidade: ${venue.name}`}
+                            title={`Negócio: ${venue.name}`}
                             style={{
                               height: '20px',
                               boxSizing: 'border-box',
@@ -10609,7 +10609,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             {renderDateDivider()}
                             <div id={`msg-${act.id}`} data-testid="transfer-card" style={{ alignSelf: 'center', width: 320, maxWidth: '90%', boxSizing: 'border-box', margin: '12px 0', padding: '10px 12px', borderRadius: 10, borderLeft: '3px solid var(--adm-accent)', background: isDarkMode ? '#202c33' : '#ffffff', boxShadow: '0 2px 6px rgba(0,0,0,0.12)', color: isDarkMode ? '#e9edef' : '#111b21', display: 'flex', flexDirection: 'column', gap: 4 }}>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--adm-accent)' }}>
-                                <ArrowRightLeft size={12} /> {transfer.direction === 'out' ? 'Lead enviado para outra unidade' : 'Lead transferido'}
+                                <ArrowRightLeft size={12} /> {transfer.direction === 'out' ? 'Lead enviado para outro negócio' : 'Lead transferido'}
                               </span>
                               <span style={{ fontSize: '0.82rem', fontWeight: 800 }}>{transfer.fromVenueName} para {transfer.toVenueName}</span>
                               {transfer.reason && <span style={{ fontSize: '0.78rem', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{transfer.reason}</span>}
@@ -10703,7 +10703,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   <div
                                     style={{ cursor: 'pointer', display: 'inline-block' }}
                                     onClick={() => setActiveStickerMenuId(prev => prev === act.id ? null : act.id)}
-                                    title="Clique para salvar figurinha na unidade"
+                                    title="Clique para salvar figurinha no negócio"
                                   >
                                     <img
                                       src={effectiveMediaUrl}
@@ -10735,7 +10735,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         }}
                                       >
                                         {savingStickerId === act.id ? <Loader2 size={12} className="animate-spin" /> : alreadySaved ? <Check size={12} /> : <BookmarkPlus size={12} />}
-                                        <span>{alreadySaved ? 'Salva na unidade' : 'Salvar figurinha na unidade'}</span>
+                                        <span>{alreadySaved ? 'Salva no negócio' : 'Salvar figurinha no negócio'}</span>
                                       </button>
                                     );
                                   })()}
@@ -11368,7 +11368,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 <div
                                   style={{ cursor: 'pointer', display: 'inline-block' }}
                                   onClick={() => setActiveStickerMenuId(prev => prev === act.id ? null : act.id)}
-                                  title="Clique para salvar figurinha na unidade"
+                                  title="Clique para salvar figurinha no negócio"
                                 >
                                   <img
                                     src={act.mediaUrl}
@@ -11399,7 +11399,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       }}
                                     >
                                       {savingStickerId === act.id ? <Loader2 size={12} className="animate-spin" /> : alreadySaved ? <Check size={12} /> : <BookmarkPlus size={12} />}
-                                      <span>{alreadySaved ? 'Salva na unidade' : 'Salvar figurinha na unidade'}</span>
+                                      <span>{alreadySaved ? 'Salva no negócio' : 'Salvar figurinha no negócio'}</span>
                                     </button>
                                   );
                                 })()}
@@ -13293,7 +13293,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <Building2 size={12} color="var(--adm-text-muted)" />
-                                <span>{app.venueName || 'Unidade Bonomo'}</span>
+                                <span>{app.venueName || 'Negócio'}</span>
                               </div>
 
                               {app.closerName && (
@@ -14483,7 +14483,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       <span>Escala</span>
                     </button>
                   )}
-                  {/* Abas escondidas: seta que mostra as que a unidade escondeu */}
+                  {/* Abas escondidas: seta que mostra as que o negócio escondeu */}
                   {hiddenTabs.length > 0 && (
                     <div style={{ position: 'relative', flexShrink: 0 }}>
                       <button type="button" title="Abas escondidas" onClick={() => setShowHiddenTabs(v => !v)}
@@ -16289,7 +16289,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               {getConversationStickers().length === 0 ? (
                                 <div style={{ textAlign: 'center', padding: '28px 12px', color: isDarkMode ? '#8696a0' : '#64748b' }}>
                                   <div style={{ fontSize: '0.80rem', fontWeight: 700, marginBottom: '4px', color: isDarkMode ? '#e2e8f0' : '#1e293b' }}>
-                                    Nenhuma figurinha salva nesta unidade
+                                    Nenhuma figurinha salva neste negócio
                                   </div>
                                   <div style={{ fontSize: '0.72rem', lineHeight: 1.4 }}>
                                     Clique em qualquer figurinha recebida no chat para salvá-la ou clique em <strong>"+ Nova Figurinha"</strong>.

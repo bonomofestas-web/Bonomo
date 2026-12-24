@@ -58,7 +58,7 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
     const existing = (funnels || []).find(f => f.isPostSale && !f.parentFunnelId
       && targetVenues.some(id => f.venueId === id || f.venueId === 'all' || (f.sharedVenueIds || []).includes(id)));
     if (existing) {
-      toast.warning(`Já existe o funil de pós-venda "${existing.name}" nesta unidade. Crie um subfunil dentro dele em vez de um segundo funil.`);
+      toast.warning(`Já existe o funil de pós-venda "${existing.name}" neste negócio. Crie um subfunil dentro dele em vez de um segundo funil.`);
       return;
     }
 
@@ -249,9 +249,9 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
             </div>
           </div>
 
-          {/* A cor do funil segue a cor da unidade (Configuracoes > Unidades) */}
+          {/* A cor do funil segue a cor do negócio (Configuracoes > Negócios) */}
           <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted, #94A3B8)' }}>
-            A cor deste funil e a da unidade, definida na configuracao da unidade.
+            A cor deste funil e a do negócio, definida na configuracao do negócio.
           </div>
 
           {/* Descrição */}
@@ -292,16 +292,16 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Building2 size={16} color={selectedColor} />
                 <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title, #FFFFFF)', textTransform: 'uppercase' }}>
-                  {bySegment('Casas de Festas Atendidas (Multi-Casas)', 'Unidades atendidas')}
+                  {bySegment('Casas de Festas Atendidas (Multi-Casas)', 'Negócios atendidas')}
                 </span>
               </div>
               <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted, #94A3B8)', fontWeight: 700 }}>
-                {isAllVenues ? bySegment('Todas as Casas', 'Todas as unidades') : `${selectedVenueIds.length} selecionada(s)`}
+                {isAllVenues ? bySegment('Todas as Casas', 'Todos os negócios') : `${selectedVenueIds.length} selecionada(s)`}
               </span>
             </div>
 
             <p style={{ fontSize: '0.70rem', color: 'var(--adm-text-muted, #94A3B8)', margin: 0, lineHeight: 1.4 }}>
-              {bySegment('Selecione quais casas de festas este funil atende. Clientes cadastrados nessas unidades físicas serão exibidos neste pipeline.', 'Selecione quais unidades este funil atende. Clientes dessas unidades aparecem neste funil.')}
+              {bySegment('Selecione quais casas de festas este funil atende. Clientes cadastrados nessas negócios físicas serão exibidos neste pipeline.', 'Selecione quais negócios este funil atende. Clientes desses negócios aparecem neste funil.')}
             </p>
 
             {/* Opção Geral: Todas as Casas */}
@@ -326,7 +326,7 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Building2 size={14} />
-                <span>{bySegment('Todas as Casas da Rede (Geral)', 'Todas as unidades')}</span>
+                <span>{bySegment('Todas as Casas da Rede (Geral)', 'Todos os negócios')}</span>
               </div>
               {isAllVenues && <Check size={14} />}
             </button>

@@ -53,7 +53,7 @@ export const PlatformAccountDetail: React.FC<{ accountId: string; summary?: Plat
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
-            <Stat title="Unidades" icon={<Building2 size={12} />} value={num(data?.venues.length)} />
+            <Stat title="Negócios" icon={<Building2 size={12} />} value={num(data?.venues.length)} />
             <Stat title="Usuários" icon={<Users size={12} />} value={num(people.length)} sub={`${people.filter(u => u.active).length} ativos`} />
             <Stat title="Avatares de IA" icon={<Bot size={12} />} value={num(users.length - people.length)} sub={`${users.filter(u => u.is_agent && u.active).length} ligados`} />
             <Stat title="Online" icon={<Wifi size={12} />} value={num(onlineNow)} tone={onlineNow ? GREEN : undefined} />
@@ -63,9 +63,9 @@ export const PlatformAccountDetail: React.FC<{ accountId: string; summary?: Plat
           </div>
 
           <div style={card}>
-            <div style={{ ...label, marginBottom: 10 }}>Unidades</div>
+            <div style={{ ...label, marginBottom: 10 }}>Negócios</div>
             <Table
-              head={['Unidade', 'Equipe', 'Contatos', 'Leads', 'Clientes', 'Contratos', 'Msgs 30d', 'WhatsApp', 'Criada em']}
+              head={['Negócio', 'Equipe', 'Contatos', 'Leads', 'Clientes', 'Contratos', 'Msgs 30d', 'WhatsApp', 'Criada em']}
               align={['left', 'right', 'right', 'right', 'right', 'right', 'right', 'left', 'left']}
               rows={(data?.venues || []).map(v => [
                 <strong style={{ color: 'var(--adm-text-title)' }}>{v.name}</strong>,

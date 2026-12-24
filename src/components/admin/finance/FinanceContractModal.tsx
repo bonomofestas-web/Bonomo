@@ -118,7 +118,7 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
               <Row label="Data da festa" value={fmtDate(c.event_date)} />
               <Row label="Convidados" value={c.guest_count || 0} />
               <Row label="Valor total" value={brl(Number(c.total_amount || 0))} />
-              <Row label="Unidade" value={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Building2 size={12} />{venueName || '—'}</span>} />
+              <Row label="Negócio" value={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Building2 size={12} />{venueName || '—'}</span>} />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 4 }}><Users size={14} color="#8B5CF6" /> Contratante</div>

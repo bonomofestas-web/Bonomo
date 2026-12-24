@@ -49,7 +49,7 @@ export const FioreSettingsPanel: React.FC = () => {
         <div style={{ flex: 1, minWidth: 240 }}>
           <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>Pessoas com acesso ao Fiore</div>
           <p style={fx.hint}>
-            Cadastre quem pode conversar com o Fiore pelo WhatsApp. Diretor ou gerente vinculado ganha a central do Assistente no Workspace e vê só as unidades dele. Sem vínculo, o número enxerga a conta toda. Os resumos das conversas ficam guardados aqui.
+            Cadastre quem pode conversar com o Fiore pelo WhatsApp. Diretor ou gerente vinculado ganha a central do Assistente no Workspace e vê só os negócios dele. Sem vínculo, o número enxerga a conta toda. Os resumos das conversas ficam guardados aqui.
             {!enabled && ' O Fiore ainda não foi ativado pela plataforma: os cadastros ficam salvos e passam a valer quando ele for ligado.'}
           </p>
         </div>

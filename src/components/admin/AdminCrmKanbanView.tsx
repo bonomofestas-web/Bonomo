@@ -464,7 +464,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     const disabledSet = new Set<string>(targetFunnel.disabledVenueIds || []);
     const venueIdSet = new Set<string>();
 
-    // 1. Unidade Proprietária do Funil
+    // 1. Negócio Proprietária do Funil
     if (targetFunnel.venueId && targetFunnel.venueId !== 'all') {
       if (!disabledSet.has(targetFunnel.venueId)) {
         venueIdSet.add(targetFunnel.venueId);
@@ -1230,7 +1230,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         if (!funnel.allowedCollaboratorIds.includes(effectiveUser.id)) return false;
       }
 
-      // 2. Filtro estrito de Unidade Selecionada no Topo (activeVenueId)
+      // 2. Filtro estrito de Negócio Selecionada no Topo (activeVenueId)
       if (activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi') {
         if (funnel.disabledVenueIds && funnel.disabledVenueIds.includes(activeVenueId)) {
           return false;
@@ -1327,7 +1327,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
 
       return {
         ...funnel,
-        venueName: funnel.venueId === 'all' ? bySegment('Todas as Casas', 'Todas as unidades') : (venue?.name || 'Geral'),
+        venueName: funnel.venueId === 'all' ? bySegment('Todas as Casas', 'Todos os negócios') : (venue?.name || 'Geral'),
         venueLogo: venue?.logoUrl,
         venueBallroom: venue?.ballroomImageUrl,
         venueAddress: venue?.address,
@@ -2210,7 +2210,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       const linked = linkedOf.get(f.id) || [];
       if (!(f.venueId === 'all' || linked.length > 1)) return;
       if (isAllVenues(f)) {
-        const b = sharedBuckets.get('all') || { label: venues.length > 1 ? 'Rede geral (todas as unidades)' : 'Todas as unidades', funnels: [] as typeof displayedFunnels };
+        const b = sharedBuckets.get('all') || { label: venues.length > 1 ? 'Rede geral (todos os negócios)' : 'Todos os negócios', funnels: [] as typeof displayedFunnels };
         b.funnels.push(f); sharedBuckets.set('all', b);
         return;
       }
@@ -2226,7 +2226,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     const groupedIds = new Set(groups.flatMap(g => g.funnels.map(f => f.id)));
     const remaining = displayedFunnels.filter(f => !groupedIds.has(f.id));
     if (remaining.length > 0) {
-      groups.push({ venueName: 'Sem unidade definida', venueId: 'other', isMultiVenue: true, funnels: remaining });
+      groups.push({ venueName: 'Sem negócio definido', venueId: 'other', isMultiVenue: true, funnels: remaining });
     }
 
     return groups;
@@ -2341,8 +2341,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
           <Building2 size={19} />
         </div>
         <div>
-          <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>Unidades Atendidas</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{venues.length} {bySegment('Casas', venues.length === 1 ? 'unidade' : 'unidades')}</div>
+          <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>Negócios Atendidas</div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{venues.length} {bySegment('Casas', venues.length === 1 ? 'negócio' : 'negócios')}</div>
         </div>
       </div>
     </div>
@@ -2351,14 +2351,14 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
       <div style={{ position: 'relative', flex: 1, minWidth: '240px', maxWidth: '440px' }}>
         <Search size={16} color="var(--adm-accent)" style={{ position: 'absolute', left: '14px', top: '12px' }} />
-        <input type="text" placeholder="Buscar funil por nome, categoria ou unidade..." value={funnelSearch} onChange={(e) => setFunnelSearch(e.target.value)} style={{ width: '100%', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '10px 14px 10px 42px', color: 'var(--adm-text-title)', fontSize: '0.84rem', outline: 'none', boxSizing: 'border-box' }} />
+        <input type="text" placeholder="Buscar funil por nome, categoria ou negócio..." value={funnelSearch} onChange={(e) => setFunnelSearch(e.target.value)} style={{ width: '100%', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '10px 14px 10px 42px', color: 'var(--adm-text-title)', fontSize: '0.84rem', outline: 'none', boxSizing: 'border-box' }} />
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', background: 'var(--adm-bg-input)', padding: '3px', borderRadius: '10px', border: '1px solid var(--adm-border)' }}>
         <button
           type="button"
           onClick={() => setFunnelViewMode('list')}
-          title="Visualização em Lista (Por Unidades)"
+          title="Visualização em Lista (Por Negócios)"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -2440,7 +2440,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
           {funnelsByVenueGroup.map(group => (
             <div key={group.venueId} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {/* Cabeçalho da Unidade / Rede - Limpo, sem retângulo envolvente */}
+              {/* Cabeçalho do Negócio / Rede - Limpo, sem retângulo envolvente */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   {group.logoUrl ? (
@@ -2580,7 +2580,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                                 PADRÃO
                               </span>
                             )}
-                            {/* Badges de Unidades Vinculadas em Funis Multi-Unidades */}
+                            {/* Badges de Negócios Vinculados em Funis Multi-Negócios */}
                             {group.isMultiVenue && linkedVenues.length > 0 && (
                               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                 {linkedVenues.map(lv => (
@@ -2953,7 +2953,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                         gap: '3px',
                       }}>
                         <Building2 size={9} />
-                        <span>{funnel.venueName || bySegment('Todas as Casas', 'Todas as unidades')}</span>
+                        <span>{funnel.venueName || bySegment('Todas as Casas', 'Todos os negócios')}</span>
                       </span>
                     )}
 
@@ -3277,11 +3277,11 @@ return (
 
                 {venues.length > 1 && (
                   <div>
-                    <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontWeight: 700, marginBottom: '3px' }}>Unidade:</div>
+                    <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontWeight: 700, marginBottom: '3px' }}>Negócio:</div>
                     <AdminFilterDropdown
                       value={filterState.venueId}
                       options={[
-                        { id: 'all', label: bySegment('Todas as Casas', 'Todas as unidades') },
+                        { id: 'all', label: bySegment('Todas as Casas', 'Todos os negócios') },
                         ...venues.map(v => ({ id: v.id, label: v.name }))
                       ]}
                       onChange={(val) => setFilterState(prev => ({ ...prev, venueId: val }))}
@@ -4198,7 +4198,7 @@ return (
                                 });
                               }
 
-                              // D) Sistema de ICP (Perfil de Cliente Ideal - Exclusivo por Unidade)
+                              // D) Sistema de ICP (Perfil de Cliente Ideal - Exclusivo por Negócio)
                               if (hasIcpConfigured(lead)) {
                                 // Sem resposta = Indefinido (o banco guarda 0 por padrao, isso nao conta)
                                 const hasCpAnswers = hasMqlAnswers(lead.mqlAnswers);

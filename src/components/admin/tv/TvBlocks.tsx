@@ -68,7 +68,7 @@ const Goal: React.FC<{ block: TvBlock; data: TvData }> = ({ block, data }) => {
   const revenue = block.config.metric === 'revenue';
   const closings = data.goal.closings;
   const pct = revenue ? data.goal.revenue?.pct : closings.target ? Math.round((closings.actual / closings.target) * 100) : undefined;
-  if (pct === undefined) return <Empty text="Nenhuma meta ativa para as unidades desta tela." />;
+  if (pct === undefined) return <Empty text="Nenhuma meta ativa para os negócios desta tela." />;
   const values = data.goal.revenue;
   return (
     <>

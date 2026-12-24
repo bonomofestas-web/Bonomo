@@ -288,7 +288,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
               {totalVenuesCount}
             </div>
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-              Unidades operando no app
+              Negócios operando no app
             </div>
           </div>
         </div>

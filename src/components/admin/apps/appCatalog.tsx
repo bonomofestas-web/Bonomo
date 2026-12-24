@@ -30,7 +30,7 @@ export const APP_CATALOG: AppDefinition[] = [
   {
     id: 'aniversariante',
     name: 'App da Aniversariante',
-    description: 'App da debutante com convidados, jornada e benefícios. Configure o vídeo de indicação de cada unidade.',
+    description: 'App da debutante com convidados, jornada e benefícios. Configure o vídeo de indicação de cada negócio.',
     category: 'Experiência do cliente',
     icon: <Cake size={20} />,
     color: '#EC4899',
@@ -39,13 +39,13 @@ export const APP_CATALOG: AppDefinition[] = [
   {
     id: 'meta_ads',
     name: 'Meta Ads',
-    description: 'Campanhas do Facebook e do Instagram com custo por lead e retorno por unidade.',
+    description: 'Campanhas do Facebook e do Instagram com custo por lead e retorno por negócio.',
     category: 'Anúncios',
     icon: <MetaLogo size={28} />,
     brand: true,
     color: '#2563EB',
     status: 'soon',
-    details: 'Conecte a conta de anúncios da Meta para acompanhar investimento, custo por lead e origem das oportunidades em cada unidade.',
+    details: 'Conecte a conta de anúncios da Meta para acompanhar investimento, custo por lead e origem das oportunidades em cada negócio.',
   },
   {
     id: 'google_ads',
@@ -56,7 +56,7 @@ export const APP_CATALOG: AppDefinition[] = [
     brand: true,
     color: '#F59E0B',
     status: 'soon',
-    details: 'Conecte a conta do Google Ads para cruzar cliques e conversões com os leads e contratos de cada unidade.',
+    details: 'Conecte a conta do Google Ads para cruzar cliques e conversões com os leads e contratos de cada negócio.',
   },
   {
     id: 'instagram',
@@ -67,7 +67,7 @@ export const APP_CATALOG: AppDefinition[] = [
     brand: true,
     color: '#D946EF',
     status: 'soon',
-    details: 'Cada DM recebida no perfil da unidade vira uma oportunidade no funil comercial, com a conversa registrada no lead.',
+    details: 'Cada DM recebida no perfil do negócio vira uma oportunidade no funil comercial, com a conversa registrada no lead.',
   },
   {
     id: 'facebook',
@@ -78,7 +78,7 @@ export const APP_CATALOG: AppDefinition[] = [
     brand: true,
     color: '#0EA5E9',
     status: 'soon',
-    details: 'Cada mensagem recebida na página da unidade vira uma oportunidade no funil comercial, com a conversa registrada no lead.',
+    details: 'Cada mensagem recebida na página do negócio vira uma oportunidade no funil comercial, com a conversa registrada no lead.',
   },
 ];
 

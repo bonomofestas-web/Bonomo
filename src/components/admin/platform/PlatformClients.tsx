@@ -248,7 +248,7 @@ const ClientDetail: React.FC<{ client: SaasClient; plans: SaasPlan[]; onBack: ()
       <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12, ...show('plan') }}>
         <div>
           <span style={h2}>Venda e pós-venda</span>
-          <div style={muted}>O que acontece quando um lead vira venda neste espaço. Vale para as vendas novas, em todas as unidades.</div>
+          <div style={muted}>O que acontece quando um lead vira venda neste espaço. Vale para as vendas novas, em todos os negócios.</div>
         </div>
         {saleMode ? <PostSaleModePicker value={saleMode} onChange={m => { if (window.confirm('Trocar o formato de venda desta conta? Vale só para as vendas novas.')) void run(() => postSaleModeService.setOfAccount(client.master_id, m).then(() => setSaleMode(m)), 'Formato atualizado.', async () => undefined, setBusy); }} disabled={busy} /> : <Loader2 size={16} className="animate-spin" />}
       </div>

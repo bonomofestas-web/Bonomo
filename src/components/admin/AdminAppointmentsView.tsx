@@ -163,7 +163,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
       const targetVenue = venues.find(v => v.id === a.venueId);
       list.push({
         ...a,
-        location: a.location || targetVenue?.name || 'Unidade Geral',
+        location: a.location || targetVenue?.name || 'Negócio Geral',
       });
     });
 
@@ -198,7 +198,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
             category: 'visit',
             date: l.visitCommitment.date,
             time: l.visitCommitment.time || '10:00',
-            location: venue?.name || 'Unidade Comercial',
+            location: venue?.name || 'Negócio Comercial',
             status: (l.visitCommitment.status as any) || 'scheduled',
             notes: l.visitCommitment.notes,
             responsibleCollaboratorId: l.visitCommitment.responsibleId,
@@ -246,7 +246,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
   // ── 2. FILTRAGEM MULTICRITÉRIO ─────────────────────────────────────────────
   const displayedAppointments = useMemo(() => {
     return allAppointments.filter(app => {
-      // Unidade / Casa
+      // Negócio / Casa
       const targetVenue = selectedVenueFilter !== 'all' ? selectedVenueFilter : activeVenueId;
       if (targetVenue && targetVenue !== 'all' && app.venueId && app.venueId !== targetVenue) {
         return false;
@@ -668,7 +668,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
               })}
             </div>
 
-            {/* Seletores de Unidade e Status */}
+            {/* Seletores de Negócio e Status */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               {/* Seletor de Casa */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -687,7 +687,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                     outline: 'none',
                   }}
                 >
-                  <option value="all">Todas as Unidades</option>
+                  <option value="all">Todos os Negócios</option>
                   {venues.map(v => (
                     <option key={v.id} value={v.id}>{v.name}</option>
                   ))}
@@ -999,7 +999,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                             <span>{statusCfg.label}</span>
                           </div>
 
-                          {/* Unidade */}
+                          {/* Negócio */}
                           <span style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -1373,7 +1373,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                   </div>
                 </div>
 
-                {/* Closer Responsável e Unidade */}
+                {/* Closer Responsável e Negócio */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#64748B', marginBottom: '4px' }}>

@@ -108,7 +108,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                 cursor: 'pointer',
               }}
             >
-              <option value="all">{bySegment('Todas as Casas de Festas', 'Todas as unidades')}</option>
+              <option value="all">{bySegment('Todas as Casas de Festas', 'Todos os negócios')}</option>
               {venues.map(v => (
                 <option key={v.id} value={v.id}>{v.name}</option>
               ))}
@@ -138,7 +138,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
           // Quem está em todas as unidades da conta (ou é Master) aparece com uma etiqueta só
           const hasAllVenues = collab.role === 'master'
             || (venues.length > 1 && venues.every(v => (collab.venueIds || []).includes(v.id)));
-          const venueTags = hasAllVenues ? ['Todas as unidades'] : assignedVenues;
+          const venueTags = hasAllVenues ? ['Todos os negócios'] : assignedVenues;
 
           return (
             <div
@@ -281,7 +281,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                 </div>
               </div>
 
-              {/* Unidades: uma etiqueta por linha (rola se passar do card) */}
+              {/* Negócios: uma etiqueta por linha (rola se passar do card) */}
               <div style={{
                 display: 'flex',
                 flexDirection: 'column',

@@ -75,7 +75,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
   // Vendedor: nos aprovados só os contratos em que está marcado; no fechamento a tela abre filtrada nele
   const ownOnly = !canViewContractDocument(me);
   const canViewDocs = !ownOnly;
-  // Unidades que a pessoa acessa (null = Master, todas da conta). Sem nenhuma, não mostra nada
+  // Negócios que a pessoa acessa (null = Master, todas da conta). Sem nenhuma, não mostra nada
   const allowedVenueIds = me?.role === 'master' && !viewingAsCollaborator ? null : scopedVenueIdsFor('contracts');
   const venueScope = (selected: string): string[] | undefined => {
     const none = ['00000000-0000-0000-0000-000000000000'];
@@ -705,7 +705,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                     outline: 'none',
                   }}
                 >
-                  <option value="all">Todas as unidades</option>
+                  <option value="all">Todos os negócios</option>
                   {venues.map(v => (
                     <option key={v.id} value={v.id}>{v.name}</option>
                   ))}
@@ -898,7 +898,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                   const clientName = ctr.clientSnapshot?.name || ctr.contact?.name || 'Cliente';
                   const totalAmount = ctr.totalAmount || ctr.contractValue || 0;
                   const venueObj = venues.find(v => v.id === ctr.venueId);
-                  const venueTitle = ctr.venueName || venueObj?.name || 'Unidade';
+                  const venueTitle = ctr.venueName || venueObj?.name || 'Negócio';
                   const venueColor = (ctr.venueId && venueAccentMap.get(ctr.venueId)?.color) || colors.textMuted;
 
                   return (
@@ -1186,7 +1186,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 const lines = paymentTextLines(c.paymentSummary);
                 const facts: Array<[string, string]> = [
                   ['Tipo do evento', tipo], ['Data da festa', fmt(c.eventDate)], ['Convidados', String(c.guestCount || 0)],
-                  ['Pacote', c.packageName || '—'], ['Unidade', c.venueName || '—'], ['Contrato fechado em', fmt(c.closedAt || c.createdAt)],
+                  ['Pacote', c.packageName || '—'], ['Negócio', c.venueName || '—'], ['Contrato fechado em', fmt(c.closedAt || c.createdAt)],
                   ['SDR', c.sdrName || '—'], ['Closer', c.closerName || '—'],
                   ['Aprovado por', c.approvedByName ? `${c.approvedByName}${c.approvedAt ? ` em ${fmt(c.approvedAt)}` : ''}` : '—'],
                 ];
@@ -1198,8 +1198,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                     </div>
                     <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.5, color: colors.textBody }}>
                       {isServices()
-                        ? <>{c.packageName || 'Venda'} na unidade <strong>{c.venueName || '—'}</strong>, no valor total de <strong>{money(c.totalAmount)}</strong>.</>
-                        : <>{tipo} para <strong>{c.guestCount || 0} convidados</strong> em <strong>{fmt(c.eventDate)}</strong>, na unidade <strong>{c.venueName || '—'}</strong>, no valor total de <strong>{money(c.totalAmount)}</strong>.</>}
+                        ? <>{c.packageName || 'Venda'} no negócio <strong>{c.venueName || '—'}</strong>, no valor total de <strong>{money(c.totalAmount)}</strong>.</>
+                        : <>{tipo} para <strong>{c.guestCount || 0} convidados</strong> em <strong>{fmt(c.eventDate)}</strong>, no negócio <strong>{c.venueName || '—'}</strong>, no valor total de <strong>{money(c.totalAmount)}</strong>.</>}
                       {(c.signalAmount || 0) > 0 || (c.entryAmount || 0) > 0 ? <> O cliente pagou ou combinou {(c.signalAmount || 0) > 0 ? <>sinal de <strong>{money(c.signalAmount)}</strong></> : null}{(c.signalAmount || 0) > 0 && (c.entryAmount || 0) > 0 ? ' e ' : ''}{(c.entryAmount || 0) > 0 ? <>entrada de <strong>{money(c.entryAmount)}</strong></> : null}; o restante é de <strong>{money(saldo)}</strong>.</> : <> O restante a pagar é de <strong>{money(saldo)}</strong>.</>}
                     </p>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
@@ -1771,7 +1771,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
 
               {availablePostSaleFunnels.length === 0 ? (
                 <span style={{ fontSize: '0.76rem', color: colors.warning }}>
-                  Nenhum funil de pós-venda configurado para esta unidade física.
+                  Nenhum funil de pós-venda configurado para este negócio física.
                 </span>
               ) : (
                 availablePostSaleFunnels.map(fn => {
@@ -1827,7 +1827,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                   />
                   <div style={{ fontSize: '0.78rem' }}>
                     <strong style={{ color: colors.textTitle, display: 'block' }}>
-                      Bloquear Data na Agenda Oficial da Unidade
+                      Bloquear Data na Agenda Oficial do Negócio
                     </strong>
                     <span style={{ color: colors.textMuted, fontSize: '0.70rem' }}>
                       Bloqueia o dia {new Date(selectedContract.eventDate + 'T12:00:00').toLocaleDateString('pt-BR')} no {selectedContract.venueName} para novas festas.

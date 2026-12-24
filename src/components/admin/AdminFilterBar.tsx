@@ -350,7 +350,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
           {/* 2. CASA DE FESTAS BUTTON (MULTI-SELECT OU UNIDADE FIXA) */}
           {userAllowedVenues.length === 1 && currentUser?.role !== 'master' ? (
             <div
-              title={`Sua Unidade Oficial: ${userAllowedVenues[0].name}`}
+              title={`Seu Negócio Oficial: ${userAllowedVenues[0].name}`}
               style={{
                 display: 'flex',
                 alignItems: 'center',

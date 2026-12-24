@@ -140,7 +140,7 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
               style={{ width: '100%', boxSizing: 'border-box', height: '38px', borderRadius: '10px', paddingLeft: '34px' }} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {filtered.length === 0 && <span style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Nenhum SDR ou Closer encontrado nesta unidade.</span>}
+            {filtered.length === 0 && <span style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Nenhum SDR ou Closer encontrado neste negócio.</span>}
             {filtered.map(c => {
               const has = goals.filter(g => g.collaboratorId === c.id && g.periodId === period.id).length;
               return (
@@ -162,7 +162,7 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
       ) : (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Taxa sem meta própria usa a da unidade. Taxa individual pode ser menor (ex.: quem está começando); a régua da unidade é a média da equipe.</span>
+            <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Taxa sem meta própria usa a do negócio. Taxa individual pode ser menor (ex.: quem está começando); a régua do negócio é a média da equipe.</span>
             <button type="button" onClick={() => setRows(prev => Object.fromEntries(GOAL_METRICS.map(m => [m.key, { ...prev[m.key], checked: !allChecked }])) as Record<GoalMetricKey, Row>)} style={{
               display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer',
               border: '1px solid var(--adm-accent)', background: allChecked ? 'var(--adm-accent)' : 'var(--adm-accent-bg)', color: allChecked ? '#0B111A' : 'var(--adm-text-title)',
@@ -205,15 +205,15 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
                     <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{m.label}</div>
                     <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>
                       {blocked
-                        ? 'Defina antes a meta da unidade para esta métrica'
+                        ? 'Defina antes a meta do negócio para esta métrica'
                         : cap !== null
-                          ? `Disponível na unidade: ${formatMetricValue(m.key, cap)}`
+                          ? `Disponível no negócio: ${formatMetricValue(m.key, cap)}`
                           : unitTarget > 0
-                            ? `Meta da unidade: ${formatMetricValue(m.key, unitTarget)}`
-                            : !m.additive ? 'Sem meta da unidade: ela passa a ser a média da equipe'
-                              : 'Sem meta da unidade: ela passa a ser a soma das individuais'}
-                      {!m.additive && unitTarget > 0 && !row.checked && <span style={{ display: 'block' }}>Usando a da unidade: {formatMetricValue(m.key, unitTarget)}</span>}
-                      {exceeds && <span style={{ display: 'block', color: '#F59E0B', fontWeight: 700 }}>Passa do saldo: ao salvar, você decide se aumenta a meta da unidade.</span>}
+                            ? `Meta do negócio: ${formatMetricValue(m.key, unitTarget)}`
+                            : !m.additive ? 'Sem meta do negócio: ela passa a ser a média da equipe'
+                              : 'Sem meta do negócio: ela passa a ser a soma das individuais'}
+                      {!m.additive && unitTarget > 0 && !row.checked && <span style={{ display: 'block' }}>Usando a do negócio: {formatMetricValue(m.key, unitTarget)}</span>}
+                      {exceeds && <span style={{ display: 'block', color: '#F59E0B', fontWeight: 700 }}>Passa do saldo: ao salvar, você decide se aumenta a meta do negócio.</span>}
                     </div>
                   </div>
                   {row.checked && (
@@ -231,7 +231,7 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
             ))}
           </div>
 
-          {/* Viabilidade: o faturamento individual pode exigir taxa maior que a da unidade (só informativo) */}
+          {/* Viabilidade: o faturamento individual pode exigir taxa maior que a do negócio (só informativo) */}
           {history && (() => {
             const revenueTarget = rows.revenue.checked ? Number(rows.revenue.value) || 0 : 0;
             const apptTarget = rows.appointments.checked ? Number(rows.appointments.value) || 0 : 0;
@@ -244,11 +244,11 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
               const needRate = attendances > 0 ? (contracts / attendances) * 100 : null;
               lines.push(<span key="rev">Para {formatMetricValue('revenue', revenueTarget)}: ≈ <strong>{contracts} contratos</strong> no ticket médio de {formatMetricValue('revenue', history.avgTicket)}.</span>);
               if (needRate !== null) lines.push(
-                <span key="rate">Com ~{Math.round(attendances)} comparecimentos/mês{history.attendancesPerMonth ? ' (média dele)' : ' (média da unidade)'}, a taxa de fechamento necessária é ~<strong>{Math.round(needRate)}%</strong>
-                  {unitClosing > 0 && needRate > unitClosing ? <span style={{ color: '#F59E0B', fontWeight: 700 }}> · acima da taxa da unidade ({unitClosing}%)</span> : null}.
+                <span key="rate">Com ~{Math.round(attendances)} comparecimentos/mês{history.attendancesPerMonth ? ' (média dele)' : ' (média do negócio)'}, a taxa de fechamento necessária é ~<strong>{Math.round(needRate)}%</strong>
+                  {unitClosing > 0 && needRate > unitClosing ? <span style={{ color: '#F59E0B', fontWeight: 700 }}> · acima da taxa do negócio ({unitClosing}%)</span> : null}.
                 </span>);
             }
-            if (apptTarget > 0 && unitAttendance > 0) lines.push(<span key="appt">{apptTarget} agendamentos na taxa de comparecimento da unidade ({unitAttendance}%) ≈ <strong>{Math.round(apptTarget * unitAttendance / 100)} comparecimentos</strong>.</span>);
+            if (apptTarget > 0 && unitAttendance > 0) lines.push(<span key="appt">{apptTarget} agendamentos na taxa de comparecimento do negócio ({unitAttendance}%) ≈ <strong>{Math.round(apptTarget * unitAttendance / 100)} comparecimentos</strong>.</span>);
             return lines.length ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 12px', borderRadius: 12, background: 'var(--adm-accent-bg)', fontSize: '0.74rem', color: 'var(--adm-text-body)', lineHeight: 1.5 }}>
                 <span style={eyebrow}>O que essa meta exige</span>
@@ -257,11 +257,11 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
             ) : null;
           })()}
 
-          {/* Taxas herdadas da unidade (mesma régua para todo SDR/Closer) */}
+          {/* Taxas herdadas do negócio (mesma régua para todo SDR/Closer) */}
           {inheritedRates.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                <span style={eyebrow}>Usando a taxa da unidade</span>
+                <span style={eyebrow}>Usando a taxa do negócio</span>
                 <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>Marque a taxa acima para dar uma meta própria a {collab.name.split(' ')[0]}</span>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>

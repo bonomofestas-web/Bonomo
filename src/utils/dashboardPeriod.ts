@@ -139,7 +139,7 @@ export const resolvePeriod = (sel: PeriodSelection, now: Date = new Date()): Res
     elapsedFraction: totalGoalDays > 0 ? elapsedDays / totalGoalDays : 1,
     currentLabel: sel.preset === 'this_month' ? fmtMonth(current.start) : labelOf(current),
     comparedLabel: sel.compareMode === 'baseline'
-      ? 'base da unidade'
+      ? 'base do negócio'
       : sel.compareMode === 'custom' || sel.preset !== 'this_month' ? labelOf(compared) : fmtMonth(compared.start),
   };
 };

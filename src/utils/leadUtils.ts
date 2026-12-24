@@ -95,7 +95,7 @@ export const buildHandoverActivity = (
     `• Código do Cliente: ${clientCode}`,
     `• Cliente / Debutante: ${lead.name}`,
     `• Responsável Pagante: ${payer} (${payerPhone})`,
-    `• Casa de Festa: ${lead.venueName || 'Unidade'}`,
+    `• Casa de Festa: ${lead.venueName || 'Negócio'}`,
     `• Data do Evento: ${eventDateFormatted} | Convidados: ${lead.estimatedGuests || (lead as any).guestCount || 150}`,
     `• Pacote Fechado: ${lead.packageSold || 'Pacote Padrão'} | Valor: ${dealValFormatted}`,
     lead.closerName ? `• Closer / Vendedor: ${lead.closerName}` : (lead.assignedTo ? `• Responsável Comercial: ${lead.assignedTo}` : null),

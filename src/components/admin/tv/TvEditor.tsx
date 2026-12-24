@@ -222,7 +222,7 @@ export const TvEditor: React.FC<{
   };
 
   const save = async () => {
-    if (!draft.venueIds.length) { setError('Escolha ao menos uma unidade.'); return; }
+    if (!draft.venueIds.length) { setError('Escolha ao menos um negócio.'); return; }
     setBusy('save');
     setError('');
     try {
@@ -331,15 +331,15 @@ export const TvEditor: React.FC<{
             <>
               <button style={{ ...tvPrimary, alignSelf: 'flex-start' }} onClick={() => setPicker(selected.id)}><Repeat size={15} /> Trocar o que aparece</button>
               {draft.venueIds.length > 1 && !['image', 'clock', 'text', 'waiting'].includes(selected.type) && (
-                <div style={label}>Unidades deste bloco
+                <div style={label}>Negócios deste bloco
                   <MultiSelect
-                    label="Unidades"
+                    label="Negócios"
                     allLabel="Todas da tela"
-                    options={draft.venueIds.map(id => ({ id, label: venues.find(v => v.id === id)?.name || 'Unidade' }))}
+                    options={draft.venueIds.map(id => ({ id, label: venues.find(v => v.id === id)?.name || 'Negócio' }))}
                     value={(selected.config.venueIds || []).filter(id => draft.venueIds.includes(id))}
                     onChange={ids => setConfig({ venueIds: ids.length === draft.venueIds.length ? undefined : ids })}
                   />
-                  <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Deixe em "Todas da tela" para somar tudo, ou escolha uma unidade para este bloco mostrar só ela.</span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Deixe em "Todas da tela" para somar tudo, ou escolha um negócio para este bloco mostrar só ela.</span>
                 </div>
               )}
               {selected.type !== 'image' && selected.type !== 'clock' && (
@@ -381,7 +381,7 @@ export const TvEditor: React.FC<{
                 </label>
               )}
               {selected.type === 'tastingDates' && (
-                <label style={label}>Vagas por data (vazio usa a agenda da unidade)
+                <label style={label}>Vagas por data (vazio usa a agenda do negócio)
                   <input style={input} type="number" min={1} value={selected.config.capacity || ''} onChange={e => setConfig({ capacity: Number(e.target.value) || undefined })} />
                 </label>
               )}
@@ -421,7 +421,7 @@ export const TvEditor: React.FC<{
 
         <div style={card}>
           <strong style={{ color: 'var(--adm-text-title)' }}>Tela</strong>
-          <div style={label}>Unidade desta tela (marque mais de uma para uma TV unificada)
+          <div style={label}>Negócio desta tela (marque mais de uma para uma TV unificada)
             {venues.map(v => (
               <Checkbox
                 key={v.id}
@@ -543,7 +543,7 @@ export const TvEditor: React.FC<{
                         ))}
                       </div>
                     )}
-                    {!preview.fills.length && <span style={{ color: '#f59e0b' }}>Nenhuma data com horários definidos na agenda de degustação destas unidades.</span>}
+                    {!preview.fills.length && <span style={{ color: '#f59e0b' }}>Nenhuma data com horários definidos na agenda de degustação destes negócios.</span>}
                   </>
                 )}
               </div>

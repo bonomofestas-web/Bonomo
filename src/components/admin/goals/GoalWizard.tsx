@@ -25,7 +25,7 @@ export interface WizardResult {
 
 interface Props {
   venues: Venue[];
-  /** Unidade ja escolhida na tela de Metas: o assistente nao pergunta de novo (fica presa). Sem ela, mostra o overview para escolher. */
+  /** Negócio ja escolhida na tela de Metas: o assistente nao pergunta de novo (fica presa). Sem ela, mostra o overview para escolher. */
   lockedVenueId?: string;
   /** Edicao: unidade e periodo ficam fixos; so as metas e a recorrencia mudam. */
   editing?: GoalPeriod;
@@ -123,7 +123,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
 
   const goNext = () => {
     if (step === 1) {
-      if (!venueId) { toast.warning('Escolha a unidade para continuar.'); return; }
+      if (!venueId) { toast.warning('Escolha o negócio para continuar.'); return; }
       if (period.endsOn < period.startsOn) { toast.warning('Confira as datas: o fim não pode ser antes do início.'); return; }
       setStep(2);
       return;
@@ -155,7 +155,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
       if (!Number.isFinite(v) || v <= 0) { toast.warning(`${m.label}: informe um valor maior que zero.`); return; }
       if (m.unit === 'percent' && v > 100) { toast.warning(`${m.label}: a taxa não pode passar de 100%.`); return; }
       if (m.additive && v < (distributed[m.key] || 0)) {
-        toast.error(`${m.label}: a meta da unidade não pode ficar abaixo do que já foi distribuído (${formatMetricValue(m.key, distributed[m.key] || 0)}).`);
+        toast.error(`${m.label}: a meta do negócio não pode ficar abaixo do que já foi distribuído (${formatMetricValue(m.key, distributed[m.key] || 0)}).`);
         return;
       }
       targets[m.key] = v;
@@ -165,11 +165,11 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
     setSaving(false);
   };
 
-  const steps = isEdit ? [{ n: 2, label: 'Metas' }, { n: 3, label: 'Valores' }] : [{ n: 1, label: isLocked ? 'Período' : 'Unidade e período' }, { n: 2, label: 'Quais metas' }, { n: 3, label: 'Valores' }];
+  const steps = isEdit ? [{ n: 2, label: 'Metas' }, { n: 3, label: 'Valores' }] : [{ n: 1, label: isLocked ? 'Período' : 'Negócio e período' }, { n: 2, label: 'Quais metas' }, { n: 3, label: 'Valores' }];
 
   const header = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <UnitBadge venue={venue} subtitle={step > 1 || isEdit ? describePeriod(period.kind, period.startsOn, period.endsOn) : 'Defina a unidade e o período'} />
+      <UnitBadge venue={venue} subtitle={step > 1 || isEdit ? describePeriod(period.kind, period.startsOn, period.endsOn) : 'Defina o negócio e o período'} />
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
         {steps.map((s, i) => {
           const done = s.n < step;
@@ -196,7 +196,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
 
   return (
     <Modal
-      title={isEdit ? 'Editar metas da unidade' : 'Nova meta da unidade'}
+      title={isEdit ? 'Editar metas do negócio' : 'Nova meta do negócio'}
       header={header}
       onClose={onClose}
       width={640}
@@ -222,10 +222,10 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
         <>
           {!isLocked && (
             <div>
-              <span style={eyebrow}>Unidade</span>
+              <span style={eyebrow}>Negócio</span>
               {venueId ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginTop: '8px', padding: '10px 12px', borderRadius: '12px', border: '1.5px solid var(--adm-accent)', background: 'var(--adm-accent-bg)' }}>
-                  <UnitBadge venue={venue} subtitle="Unidade escolhida" />
+                  <UnitBadge venue={venue} subtitle="Negócio escolhida" />
                   <button type="button" onClick={() => setVenueId('')} style={{ background: 'transparent', border: 'none', color: 'var(--adm-accent)', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>Trocar</button>
                 </div>
               ) : (
@@ -313,7 +313,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
           </div>
 
           {selectedDefs.length === 0 ? (
-            <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhuma meta selecionada: as metas atuais da unidade serão zeradas.</div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhuma meta selecionada: as metas atuais do negócio serão zeradas.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {GOAL_GROUPS.map(g => {

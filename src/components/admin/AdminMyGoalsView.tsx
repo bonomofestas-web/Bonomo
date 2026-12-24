@@ -124,7 +124,7 @@ export const AdminMyGoalsView: React.FC = () => {
                 <div key={g.id} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10, borderColor: met ? 'rgba(16,185,129,0.5)' : 'var(--adm-border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ flex: 1, fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.9rem' }}>{GOAL_METRIC_LABEL[g.metric] || g.metric}</span>
-                    {(g as any).inherited && <span style={{ fontSize: '0.6rem', fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: 'var(--adm-bg-input)', color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>meta da unidade</span>}
+                    {(g as any).inherited && <span style={{ fontSize: '0.6rem', fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: 'var(--adm-bg-input)', color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>meta do negócio</span>}
                     {met && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', fontWeight: 800, color: '#10B981' }}><CheckCircle2 size={13} /> Batida</span>}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
@@ -164,7 +164,7 @@ export const AdminMyGoalsView: React.FC = () => {
             <tbody>
               {[...earningActuals.byVenue.entries()].map(([vid, r]) => (
                 <tr key={vid} style={{ borderBottom: '1px solid var(--adm-border)' }}>
-                  <td style={{ padding: 8, fontWeight: 700, color: 'var(--adm-text-title)' }}>{venues.find(v => v.id === vid)?.name || 'Unidade'}</td>
+                  <td style={{ padding: 8, fontWeight: 700, color: 'var(--adm-text-title)' }}>{venues.find(v => v.id === vid)?.name || 'Negócio'}</td>
                   <td style={{ padding: 8, textAlign: 'right' }}>{brl(r.revenue)}</td>
                   <td style={{ padding: 8, textAlign: 'right' }}>{brl(r.entries)}</td>
                   <td style={{ padding: 8, textAlign: 'right' }}>{r.closings}</td>

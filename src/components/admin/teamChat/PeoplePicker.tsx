@@ -46,7 +46,7 @@ export const PeoplePicker: React.FC<Props> = ({ people, venues, selected, onTogg
         </div>
         {venueOptions.length > 1 && (
           <Select className="adm-input" value={venueId} onChange={e => setVenueId(e.target.value)} style={{ width: 170 }}>
-            <option value="all">Todas as unidades</option>
+            <option value="all">Todos os negócios</option>
             {venueOptions.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </Select>
         )}

@@ -60,7 +60,7 @@ export const ProposalDetailModal: React.FC<Props> = ({ proposal, masterId, canEd
         </header>
 
         <div style={{ padding: '14px 18px', overflowY: 'auto' }}>
-          <Row label="Unidade" value={venue} />
+          <Row label="Negócio" value={venue} />
           <Row label="Contratante" value={snap.payerName || snap.name} />
           <Row label="Telefone" value={snap.phone} />
           <Row label="Tipo de evento" value={formatEventType(proposal.eventType)} />

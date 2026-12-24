@@ -1615,7 +1615,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
               if (venues.length === 0 && isInitialSyncComplete && activeTab !== 'dev-features' && activeTab !== 'dev-users' && activeTab !== 'settings') {
                 category = 'Inicialização';
-                title = isEventsSegment(entitlements) ? 'Registrar Primeira Casa de Festas' : 'Registrar primeira unidade';
+                title = isEventsSegment(entitlements) ? 'Registrar Primeira Casa de Festas' : 'Registrar primeiro negócio';
               } else if (!isViewEnabled(entitlements, activeTab)) { category = 'Workspace'; title = 'Início'; }
               else if (activeTab === 'home') { category = 'Workspace'; title = 'Início'; }
               else if (activeTab === 'agenda') { category = 'Workspace'; title = 'Agenda'; }
@@ -1640,7 +1640,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'marketing-ads') { category = 'Marketing'; title = 'Anúncios'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }
               else if (activeTab === 'agentes-ia') { category = 'Configurações'; title = 'Avatares'; }
-              else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Unidades, Colaboradores e Avatares'; }
+              else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Negócios, Colaboradores e Avatares'; }
               else if (activeTab === 'collaborators') { category = 'Configurações'; title = 'Colaboradores'; }
               else if (activeTab === 'venues') { category = 'Configurações'; title = 'Negócios'; }
               else if (activeTab === 'venue-goals') { category = 'Gerência'; title = 'Metas'; }

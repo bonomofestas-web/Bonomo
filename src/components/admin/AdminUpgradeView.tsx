@@ -97,7 +97,7 @@ export const AdminUpgradeView: React.FC<{ reason?: string }> = ({ reason }) => {
         <div style={card}>
           <h2 style={h2}>O que o seu plano inclui</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10, marginTop: 14 }}>
-            {['Usuários, unidades e funis sem limite', 'Números de WhatsApp e de ligação sem limite', 'Leads e contatos sem limite', 'Espaços de trabalho sem limite', 'Avatares de IA liberados', 'Novidades do F5 em primeira mão'].map(t => (
+            {['Usuários, negócios e funis sem limite', 'Números de WhatsApp e de ligação sem limite', 'Leads e contatos sem limite', 'Espaços de trabalho sem limite', 'Avatares de IA liberados', 'Novidades do F5 em primeira mão'].map(t => (
               <div key={t} style={{ display: 'flex', gap: 9, alignItems: 'center', fontSize: '0.88rem', color: 'var(--adm-text-title)' }}><Check size={16} color="#16A34A" style={{ flex: 'none' }} /> {t}</div>
             ))}
           </div>

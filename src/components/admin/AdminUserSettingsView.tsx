@@ -81,7 +81,7 @@ const WorkspacesPanel: React.FC = () => {
   };
   const changeMode = async (mode: PostSaleMode) => {
     if (!selected) return;
-    if (!window.confirm('Trocar o formato de venda? Vale só para as vendas novas, em todas as unidades deste workspace. As vendas e contratos que já existem não mudam.')) return;
+    if (!window.confirm('Trocar o formato de venda? Vale só para as vendas novas, em todos os negócios deste workspace. As vendas e contratos que já existem não mudam.')) return;
     setBusy(true);
     try {
       const saved = await postSaleModeService.setOfSpace(selected.spaceId, mode);
@@ -103,7 +103,7 @@ const WorkspacesPanel: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div>
         <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--adm-text-title)' }}>Workspaces</h2>
-        <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--adm-text-muted)' }}>Cada workspace é uma empresa sua, com as próprias unidades, equipe e formato de venda. Escolha um para ver e editar.</p>
+        <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--adm-text-muted)' }}>Cada workspace é uma empresa sua, com os próprios negócios, equipe e formato de venda. Escolha um para ver e editar.</p>
       </div>
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
         <div style={{ flex: '1 1 240px', maxWidth: 320, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -134,18 +134,18 @@ const WorkspacesPanel: React.FC = () => {
             </div>
             {isOwner && (
               <div>
-                <span style={label}>Unidades deste workspace</span>
+                <span style={label}>Negócios deste workspace</span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {(units[selected.spaceId] || []).map(u => (
                     <span key={u.id} style={{ padding: '6px 12px', borderRadius: 999, fontSize: '0.8rem', fontWeight: 700, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)' }}>{u.name}</span>
                   ))}
-                  {!(units[selected.spaceId] || []).length && <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhuma unidade cadastrada.</span>}
+                  {!(units[selected.spaceId] || []).length && <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhum negócio cadastrado.</span>}
                 </div>
               </div>
             )}
             <div>
               <span style={label}>Venda e pós-venda</span>
-              <p style={{ margin: '0 0 10px', fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>Define o que acontece quando um lead vira venda neste workspace. Vale para todas as unidades dele.</p>
+              <p style={{ margin: '0 0 10px', fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>Define o que acontece quando um lead vira venda neste workspace. Vale para todos os negócios dele.</p>
               {mode ? <PostSaleModePicker value={mode} onChange={m => void changeMode(m)} disabled={busy || !isOwner} /> : <span style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>Carregando formato...</span>}
             </div>
           </div>
@@ -350,7 +350,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
     { id: 'security', label: 'Segurança', icon: <Lock size={16} /> },
     { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />, hidden: isPlatformAdmin },
     { id: 'notifications', label: 'Notificações', icon: <Bell size={16} /> },
-    { id: 'integration', label: 'Integração entre unidades', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
+    { id: 'integration', label: 'Integração entre negócios', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
     { id: 'billing', label: 'Assinatura', icon: <CreditCard size={16} />, hidden: !isMaster },
     { id: 'privacy', label: 'Privacidade e dados', icon: <ShieldCheck size={16} /> },
     { id: 'support', label: 'Suporte', icon: <LifeBuoy size={16} /> },
@@ -558,10 +558,10 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
               <div style={card}>
                 {sectionHeader(
                   'Resumo da conta',
-                  venues.length === 1 ? 'Você tem acesso a 1 unidade.' : `Você tem acesso a ${venues.length} unidades.`
+                  venues.length === 1 ? 'Você tem acesso a 1 negócio.' : `Você tem acesso a ${venues.length} negócios.`
                 )}
                 {venues.length === 0 ? (
-                  <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhuma unidade vinculada.</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhum negócio vinculado.</div>
                 ) : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '12px' }}>
                     {venues.map(v => (
@@ -575,7 +575,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                           <div style={{ fontSize: '0.84rem', fontWeight: 800, ...ellipsis }} title={v.name}>{v.name}</div>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>
                             <Building2 size={11} />
-                            <span>Unidade</span>
+                            <span>Negócio</span>
                           </div>
                         </div>
                       </div>
@@ -591,7 +591,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
               {sectionHeader('Uso da conta', 'Tudo o que esta conta tem registrado hoje. Base para planos e limites no futuro.')}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px' }}>
                 {[
-                  { label: 'Unidades', value: venues.length, icon: <Building2 size={16} /> },
+                  { label: 'Negócios', value: venues.length, icon: <Building2 size={16} /> },
                   { label: 'Colaboradores', value: (collaborators || []).filter((c: any) => c.active !== false).length, icon: <Users size={16} /> },
                   { label: 'Contatos', value: usage?.contacts, icon: <ContactIcon size={16} /> },
                   { label: 'Leads', value: usage?.leads, icon: <Target size={16} /> },
@@ -837,8 +837,8 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
           {section === 'integration' && isMaster && (
             <div style={card}>
               {sectionHeader(
-                'Integração entre unidades',
-                'Por padrão cada unidade é independente. Defina aqui o que cada uma integra com as outras: contatos, clientes, fornecedores, contratos e conexões. Itens com cadeado dependem de outro ser liberado antes. Só o Master vê esta seção.'
+                'Integração entre negócios',
+                'Por padrão cada negócio é independente. Defina aqui o que cada um integra com os outros: contatos, clientes, fornecedores, contratos e conexões. Itens com cadeado dependem de outro ser liberado antes. Só o Master vê esta seção.'
               )}
               <AdminVenueSharingView embedded />
             </div>

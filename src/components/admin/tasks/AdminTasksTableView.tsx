@@ -1258,7 +1258,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                             <th style={{ padding: '8px 14px', width: '76px', textAlign: 'center' }}>
                               <span className="sr-only">Status</span>
                             </th>
-                            <th style={{ padding: '8px 10px', width: '60px', textAlign: 'center' }} title="Unidade da Casa de Festas">UNIDADE</th>
+                            <th style={{ padding: '8px 10px', width: '60px', textAlign: 'center' }} title="Negócio da Casa de Festas">UNIDADE</th>
                             <th style={{ padding: '8px 16px', minWidth: '130px' }}>HORÁRIO / PRAZO</th>
                             <th style={{ padding: '8px 16px', minWidth: '160px' }}>RESPONSÁVEIS</th>
                             <th style={{ padding: '8px 16px', minWidth: '220px' }}>FAMÍLIA & EVENTO</th>
@@ -1430,11 +1430,11 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                           </div>
                         </td>
 
-                        {/* Coluna da Unidade (Logo ou Iniciais com Tooltip) */}
+                        {/* Coluna do Negócio (Logo ou Iniciais com Tooltip) */}
                         {isVisitsContext && (() => {
                           const vId = task.venueId || task.customProperties?.venueId || (task.leadId ? leads.find(l => l.id === task.leadId)?.venueId : null);
                           const venue = adminState?.venues?.find(v => v.id === vId);
-                          const venueName = venue?.name || 'Unidade';
+                          const venueName = venue?.name || 'Negócio';
                           const venueLogo = venue?.logoUrl || (venue as any)?.logo_url;
                           const initials = venueName.split(' ').map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'UN';
                           const venueColor = vId ? venueAccentMap.get(vId)?.color : undefined;

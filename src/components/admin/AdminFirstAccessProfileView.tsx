@@ -203,7 +203,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
       case 'pos_venda': return 'Pós-Venda & Fidelização';
       case 'sdr': return 'SDR • Pré-Vendas';
       case 'closer': return 'Closer • Fechamento';
-      case 'admin': return 'Gerência de Unidade';
+      case 'admin': return 'Gerência de Negócio';
       case 'crm': return 'Gestão Comercial / CRM';
       case 'master': return 'Diretor(a) Master';
       case 'diretor':

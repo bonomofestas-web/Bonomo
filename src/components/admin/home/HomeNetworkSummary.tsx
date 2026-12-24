@@ -21,9 +21,9 @@ export const HomeNetworkSummary: React.FC<{ venueIds: string[]; finance: HomeFin
     }));
   }, [venues, leads, clients, venueEvents, finance, venueIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const head = ['Unidade', 'Festas 7 dias', 'Leads hoje', 'Contratos no mês', ...(showFinance ? ['A receber 7 dias'] : [])];
+  const head = ['Negócio', 'Festas 7 dias', 'Leads hoje', 'Contratos no mês', ...(showFinance ? ['A receber 7 dias'] : [])];
   return (
-    <HomeCard title="Resumo da rede" icon={<Building2 size={15} />} subtitle={`${rows.length} unidade(s)`}>
+    <HomeCard title="Resumo da rede" icon={<Building2 size={15} />} subtitle={`${rows.length} negócio(s)`}>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
           <thead>

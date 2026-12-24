@@ -113,7 +113,7 @@ export const AdminAgendaUnavailableModal: React.FC<AdminAgendaUnavailableModalPr
             color: '#64748B',
             marginBottom: '12px',
           }}>
-            Unidade: <strong>{venueName}</strong>
+            Negócio: <strong>{venueName}</strong>
           </div>
         )}
 

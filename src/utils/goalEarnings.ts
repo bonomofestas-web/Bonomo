@@ -214,7 +214,7 @@ export const REWARD_TEMPLATES: Array<{ id: string; title: string; hint: string; 
   { id: 'trigger_entries', title: 'Bônus por gatilho', hint: 'Bônus fixo ao passar de cada valor', make: () => ({ name: 'Bônus de entradas', kind: 'trigger_bonus', metric: 'entries', venueId: null, active: true, config: { triggers: [{ at: 40000, bonus: 500 }, { at: 70000, bonus: 500 }, { at: 120000, bonus: 1000 }] } }) },
   { id: 'goal_bonus', title: 'Bônus ao bater a meta', hint: 'Valor fixo ao atingir o alvo', make: () => ({ name: 'Bônus da meta', kind: 'goal_bonus', metric: 'closings', venueId: null, active: true, config: { target: 5, bonus: 500 } }) },
   { id: 'upsell', title: 'Upsell (pós-venda)', hint: 'Percentual sobre o valor de upsell', make: () => ({ name: 'Comissão de upsell', kind: 'percent_tiers', metric: 'upsell_revenue', venueId: null, active: true, config: { tiers: [{ from: 0, to: null, rate: 0.05 }] } }) },
-  { id: 'team', title: 'Resultado do grupo (gerente)', hint: '% sobre o faturamento das unidades que ele gerencia', make: () => ({ name: 'Resultado do grupo', kind: 'percent_tiers', metric: 'team_revenue', venueId: null, active: true, config: { tiers: [{ from: 0, to: null, rate: 0.002 }] } }) },
+  { id: 'team', title: 'Resultado do grupo (gerente)', hint: '% sobre o faturamento dos negócios que ele gerencia', make: () => ({ name: 'Resultado do grupo', kind: 'percent_tiers', metric: 'team_revenue', venueId: null, active: true, config: { tiers: [{ from: 0, to: null, rate: 0.002 }] } }) },
 ];
 
 /** Sugestão de modelos por cargo. */

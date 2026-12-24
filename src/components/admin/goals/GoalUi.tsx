@@ -104,7 +104,7 @@ export const UnitBadge: React.FC<{ venue?: Venue; subtitle?: string }> = ({ venu
     </span>
     <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <span style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-        {venue?.name || 'Unidade'}
+        {venue?.name || 'Negócio'}
       </span>
       {subtitle && <span style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>{subtitle}</span>}
     </span>

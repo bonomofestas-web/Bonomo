@@ -660,7 +660,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         const lead: any = a.leadId ? leads.find(l => l.id === a.leadId) : null;
         return a.responsibleCollaboratorId === uid || a.sdrId === uid || a.scheduledById === uid || lead?.sdrId === uid || lead?.closerId === uid;
       })
-      .map(a => ({ ...a, title: a.title || a.category || 'Agendamento', debutanteName: a.leadName || '', debutanteSlug: '', venueName: venues.find(v => v.id === a.venueId)?.name || 'Unidade' }))
+      .map(a => ({ ...a, title: a.title || a.category || 'Agendamento', debutanteName: a.leadName || '', debutanteSlug: '', venueName: venues.find(v => v.id === a.venueId)?.name || 'Negócio' }))
       .sort((x: any, y: any) => String(x.time || '00:00').localeCompare(String(y.time || '00:00')));
   };
   const dayAppointments = useMemo(() => myDayAppointmentsOf(selectedCalendarDate) as any[], [allAppointments, leads, venues, homeVenueIds, effectiveUser?.id, selectedCalendarDate]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -957,7 +957,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
         </div>
       </div>
 
-      {/* Parte de cima: agenda da semana (domingo a sábado) com festas, agendamentos e visitas dela; só as unidades da pessoa e o filtro global */}
+      {/* Parte de cima: agenda da semana (domingo a sábado) com festas, agendamentos e visitas dela; só os negócios da pessoa e o filtro global */}
       <HomeWeekOverview venueIds={homeVenueIds} userId={effectiveUser?.id} showParties={isParty} onNavigateTab={onNavigateTab} />
 
       <div className="admin-home-section-title" style={{ display: 'flex', alignItems: 'center' }}>

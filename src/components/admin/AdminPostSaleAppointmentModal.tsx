@@ -86,7 +86,7 @@ export const AdminPostSaleAppointmentModal: React.FC<Props> = ({ clientId, clien
         <label style={label}>Horário<input type="time" value={time} onChange={e => setTime(e.target.value)} style={field} /></label>
         <div style={label}>Equipe envolvida
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-            {team.length === 0 && <span style={{ fontWeight: 500 }}>Nenhum colaborador na unidade.</span>}
+            {team.length === 0 && <span style={{ fontWeight: 500 }}>Nenhum colaborador no negócio.</span>}
             {team.map(c => {
               const on = people.includes(c.id);
               return (

@@ -221,8 +221,8 @@ export const TeamDirectory: React.FC<Props> = ({ collaborators, data, actions, p
           <input className="adm-input" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar por nome, e-mail, cargo ou telefone"
             style={{ width: '100%', height: '38px', borderRadius: '10px', paddingLeft: '34px', fontSize: '0.8rem' }} />
         </div>
-        <Select className="adm-input" value={venueFilter} onChange={e => setVenueFilter(e.target.value)} aria-label="Filtrar por unidade" style={{ height: '38px', borderRadius: '10px', minWidth: '190px' }}>
-          <option value="all">Todas as unidades</option>
+        <Select className="adm-input" value={venueFilter} onChange={e => setVenueFilter(e.target.value)} aria-label="Filtrar por negócio" style={{ height: '38px', borderRadius: '10px', minWidth: '190px' }}>
+          <option value="all">Todos os negócios</option>
           {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
         </Select>
         <Select className="adm-input" value={status} onChange={e => setStatus(e.target.value as typeof status)} aria-label="Filtrar por status" style={{ height: '38px', borderRadius: '10px', minWidth: '170px' }}>
@@ -259,7 +259,7 @@ export const TeamDirectory: React.FC<Props> = ({ collaborators, data, actions, p
           {viewMode === 'list' ? (
             <div style={{ ...card, overflow: 'hidden' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 2.2fr) minmax(150px, 1.4fr) minmax(110px, 0.9fr) minmax(170px, 1.4fr) 140px 40px', gap: '16px', padding: '10px 18px', background: 'var(--adm-bg-input)', borderBottom: '1px solid var(--adm-border)' }}>
-                {['Pessoa', 'Cargo', 'Unidades', 'Em aberto', 'Status', ''].map(h => <span key={h} style={eyebrow}>{h}</span>)}
+                {['Pessoa', 'Cargo', 'Negócios', 'Em aberto', 'Status', ''].map(h => <span key={h} style={eyebrow}>{h}</span>)}
               </div>
               {g.people.map((c, i) => renderPerson(c, i))}
             </div>
@@ -282,7 +282,7 @@ export const TeamDirectory: React.FC<Props> = ({ collaborators, data, actions, p
           {viewMode === 'list' ? (
             <div style={{ ...card, overflow: 'hidden' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 2.2fr) minmax(150px, 1.4fr) minmax(110px, 0.9fr) minmax(170px, 1.4fr) 140px 40px', gap: '16px', padding: '10px 18px', background: 'var(--adm-bg-input)', borderBottom: '1px solid var(--adm-border)' }}>
-                {['Pessoa', 'Cargo', 'Unidades', 'Em aberto', 'Status', ''].map(h => <span key={h} style={eyebrow}>{h}</span>)}
+                {['Pessoa', 'Cargo', 'Negócios', 'Em aberto', 'Status', ''].map(h => <span key={h} style={eyebrow}>{h}</span>)}
               </div>
               {groups.inactivePeople.map((c, i) => renderPerson(c, i))}
             </div>

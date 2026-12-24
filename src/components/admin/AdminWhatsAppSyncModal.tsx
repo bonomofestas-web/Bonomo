@@ -187,7 +187,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
   const handleStart = async () => {
     if (!instanceToken) { setErrorMsg('Instância do WhatsApp não configurada nesta origem.'); setPhase('error'); return; }
     if (!scopedMasterId) { setErrorMsg('Não foi possível identificar a conta Master do usuário.'); setPhase('error'); return; }
-    if (sourceIsForeign) { setErrorMsg('Esta origem não pertence a uma unidade da conta aberta. A sincronização foi bloqueada por segurança.'); setPhase('error'); return; }
+    if (sourceIsForeign) { setErrorMsg('Esta origem não pertence a um negócio da conta aberta. A sincronização foi bloqueada por segurança.'); setPhase('error'); return; }
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -322,7 +322,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
   // ───────── FASES 5-6: gravar e recuperar mídias ─────────
   const handleApply = async () => {
     if (!plan) return;
-    if (sourceIsForeign || !targetVenueId) { setErrorMsg('Esta origem não pertence a uma unidade da conta aberta. A sincronização foi bloqueada por segurança.'); setPhase('error'); return; }
+    if (sourceIsForeign || !targetVenueId) { setErrorMsg('Esta origem não pertence a um negócio da conta aberta. A sincronização foi bloqueada por segurança.'); setPhase('error'); return; }
     const chosen = plan.chats.filter(c => selected.has(c.key));
     if (chosen.length === 0) return;
 

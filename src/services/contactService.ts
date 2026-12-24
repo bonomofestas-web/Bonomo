@@ -26,7 +26,7 @@ export interface GetContactsParams {
   /** Cadastro entre (YYYY-MM-DD) */
   createdFrom?: string;
   createdTo?: string;
-  /** Unidades cujos fornecedores/colaboradores o usuário pode ver (compartilhamento `suppliers`). */
+  /** Negócios cujos fornecedores/colaboradores o usuário pode ver (compartilhamento `suppliers`). */
   supplierVenueIds?: string[];
 }
 
@@ -487,7 +487,7 @@ export const contactService = {
     try {
       // Todo contato pertence a uma unidade (base de contatos). Sem unidade o banco recusa.
       if (!data.venueId || !isUuid(data.venueId)) {
-        throw new Error('Escolha a unidade do contato: todo contato pertence a uma unidade.');
+        throw new Error('Escolha o negócio do contato: todo contato pertence a um negócio.');
       }
       const dup = await this.findExisting(data.masterId, { phones: [data.primaryPhone, data.secondaryPhone], cpf: data.cpf, venueId: data.venueId });
       if (dup) throw new ContactDuplicateError(dup);

@@ -99,8 +99,8 @@ export const NewConversationModal: React.FC<Props> = ({ initialMode, people, ven
             />
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
               {canMixUnits
-                ? 'Você pode reunir pessoas de qualquer unidade e setor da conta.'
-                : 'Aparecem só as pessoas das unidades em que você trabalha.'}
+                ? 'Você pode reunir pessoas de qualquer negócio e setor da conta.'
+                : 'Aparecem só as pessoas dos negócios em que você trabalha.'}
               {selected.size > 0 && <strong style={{ color: 'var(--adm-accent)' }}> {selected.size} selecionada(s).</strong>}
             </div>
           </>

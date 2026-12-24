@@ -277,7 +277,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 12 }}>
-              <Stat title="Contas" icon={<Building2 size={12} />} value={num(overview?.masters_active)} sub={`${num(overview?.masters_inactive)} inativa(s) · ${num(overview?.venues)} unidades`} onClick={() => setSection('accounts')} />
+              <Stat title="Contas" icon={<Building2 size={12} />} value={num(overview?.masters_active)} sub={`${num(overview?.masters_inactive)} inativa(s) · ${num(overview?.venues)} negócios`} onClick={() => setSection('accounts')} />
               <Stat title="Usuários" icon={<Users size={12} />} value={num(users.length ? users.filter(u => !u.is_agent && u.active).length : overview?.collaborators)} sub={`${num(db?.mau)} ativos no mês`} onClick={() => setSection('users')} />
               <Stat title="Ativos agora" icon={<Wifi size={12} />} value={num(activeNow)} tone={activeNow ? GREEN : undefined} sub={`${num(awayNow)} com aba aberta`} onClick={() => setSection('online')} />
               <Stat title="Logins hoje" icon={<UserPlus size={12} />} value={num(today?.logins)} sub={`${num(overview?.logins_7d)} em 7 dias`} />
@@ -396,7 +396,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, ...card, padding: '8px 12px', maxWidth: 360 }}>
               <Search size={14} color="var(--adm-text-muted)" />
-              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar conta ou unidade..." style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontFamily: 'inherit' }} />
+              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar conta ou negócio..." style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontFamily: 'inherit' }} />
             </div>
             {ACCOUNT_KINDS.map(kind => {
               const group = filteredAccounts.filter(a => accountKind(a) === kind.id);
@@ -422,7 +422,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
                             {a.online_now > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', fontWeight: 800, color: GREEN }}><StatusDot state="active" size={8} />{a.online_now}</span>}
                           </div>
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                            {[['Usuários', a.users], ['Avatares', a.agents], ['Unidades', a.venues], ['Leads', a.leads], ['Contratos', a.contracts], ['Msgs 30d', a.messages_30d]].map(([k, v]) => (
+                            {[['Usuários', a.users], ['Avatares', a.agents], ['Negócios', a.venues], ['Leads', a.leads], ['Contratos', a.contracts], ['Msgs 30d', a.messages_30d]].map(([k, v]) => (
                               <div key={String(k)}><div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}>{k}</div><div style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.92rem' }}>{compact(v as number)}</div></div>
                             ))}
                           </div>
@@ -432,7 +432,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
                             </div>
                             <span style={{ marginLeft: 'auto', ...muted, fontSize: '0.72rem' }}>{formatBytes(a.db_bytes_approx)}{r2acc ? ` · R2 ${formatBytes(r2acc.bytes)}` : ''}</span>
                           </div>
-                          <div style={{ ...muted, fontSize: '0.7rem' }}>{(a.venue_names || []).join(' · ') || 'Sem unidades'} · último acesso {ago(a.last_login_at)}</div>
+                          <div style={{ ...muted, fontSize: '0.7rem' }}>{(a.venue_names || []).join(' · ') || 'Sem negócios'} · último acesso {ago(a.last_login_at)}</div>
                         </button>
                       );
                     })}

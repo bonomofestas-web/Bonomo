@@ -385,7 +385,7 @@ export interface AdminContextType {
   scopedMasterId: string | null;
   /** Compartilhamento entre unidades definido pelo Master (por recurso). */
   venueShareMembership: VenueShareMembership[];
-  /** Unidades do usuário + unidades que compartilham `resource` com elas. */
+  /** Negócios do usuário + unidades que compartilham `resource` com elas. */
   scopedVenueIdsFor: (resource: ShareResource) => string[];
   /** Recarrega o compartilhamento (após o Master alterar). */
   refreshVenueSharing: () => Promise<void>;
@@ -748,7 +748,7 @@ export interface AdminContextType {
   recordCommitmentResult: (leadId: string, type: string, result: 'completed' | 'no_show', note?: string) => Promise<boolean>;
   cancelCommercialCommitment: (leadId: string, type: string, reason?: string, statusOverride?: 'cancelled' | 'no_show') => Promise<boolean>;
 
-  // Agenda de Eventos da Unidade (Trava de Data Compartilhada)
+  // Agenda de Eventos da Negócio (Trava de Data Compartilhada)
   venueEvents: VenueEvent[];
   addVenueEvent: (eventData: Omit<VenueEvent, 'id' | 'masterId' | 'createdAt' | 'updatedAt'>) => Promise<VenueEvent | null>;
   updateVenueEvent: (eventId: string, updates: Partial<VenueEvent>) => Promise<boolean>;
@@ -3528,7 +3528,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ? new Set(effectiveUser.venueIds)
       : (!isMasterNative && (effectiveUser as any).venueId && (effectiveUser as any).venueId !== 'all' ? new Set([(effectiveUser as any).venueId]) : null);
 
-    // Unidade ativa efetiva para o usuário atual (caso activeVenueId ainda esteja apontando para uma casa que ele não tem acesso)
+    // Negócio ativa efetiva para o usuário atual (caso activeVenueId ainda esteja apontando para uma casa que ele não tem acesso)
     const effectiveActiveVenue = (userAllowedVenueIds && activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' && !userAllowedVenueIds.has(activeVenueId))
       ? (Array.from(userAllowedVenueIds)[0] || null)
       : activeVenueId;
@@ -3660,7 +3660,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [deletedLeadsHistory, scopedMasterId]);
 
   // Mapa de casas conectadas dinamicamente a cada funil através das origens ativas E leads existentes E casas compartilhadas
-  // Unidades de cada funil: SÓ a configuração do funil (unidade dona + compartilhadas).
+  // Negócios de cada funil: SÓ a configuração do funil (unidade dona + compartilhadas).
   // Nunca inferir por leads, clientes ou origens dentro dele: um cliente de outra casa num funil
   // de pós-venda fazia o funil aparecer para quem só tem acesso àquela outra casa.
   const funnelConnectedVenueIds = useMemo(() => {
@@ -3767,7 +3767,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Clientes de Pós-Venda do Tenant Ativo
   const scopedClients = useMemo(() => {
     if (!currentUser || !scopedMasterId) return [];
-    // Unidades do usuário + as que compartilham Clientes com elas (definido pelo Master)
+    // Negócios do usuário + as que compartilham Clientes com elas (definido pelo Master)
     const allowedVenueIds = new Set(scopedVenueIdsFor('clients'));
     const isNetworkViewer = Boolean(currentUser.isDev || (currentUser.role === 'master' && !viewingAsCollaborator));
     if (activeVenueId && activeVenueId !== 'all') {
@@ -3911,7 +3911,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   }, [appointments, scopedVenues, scopedMasterId, leads, activeVenueId, currentUser]);
 
-  // Agenda de Eventos da Unidade (Vazamento zero: isolamento estrito por master_id e unidades vinculadas)
+  // Agenda de Eventos da Negócio (Vazamento zero: isolamento estrito por master_id e unidades vinculadas)
   const scopedVenueEvents = useMemo(() => {
     if (!currentUser || !scopedMasterId) return [];
     const masterVenueIds = new Set(scopedVenues.map(v => v.id));
@@ -6033,7 +6033,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const destVenueIds = funnelVenueIds(destFunnel);
     const leadVenueId = targetLead.venueId && targetLead.venueId !== 'all' ? targetLead.venueId : undefined;
     if (leadVenueId && destVenueIds.length > 0 && !destVenueIds.includes(leadVenueId)) {
-      toast.warning('Esse funil é de outra unidade. Para mudar de unidade, use Transferir unidade na ficha do lead.');
+      toast.warning('Esse funil é de outro negócio. Para mudar de negócio, use Transferir negócio na ficha do lead.');
       return false;
     }
     // funil compartilhado não troca a unidade do lead
@@ -6420,7 +6420,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       eventTime: clientData.eventTime || '',
       guestCount: Number(clientData.guestCount) || 0,
       venueId: targetVenueId,
-      venueName: venueObj?.name || 'Unidade Principal',
+      venueName: venueObj?.name || 'Negócio Principal',
       packageSold: clientData.packageSold || '',
       dealValue: clientData.dealValue || 0,
       contractDate: clientData.contractDate || new Date().toISOString().split('T')[0],
@@ -7339,7 +7339,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               funnelId: targetPostSaleFunnelId,
               stage: (targetPostSaleStageId || 'onboarding') as any,
               venueId: targetVenueId,
-              venueName: venueObj?.name || 'Unidade Principal',
+              venueName: venueObj?.name || 'Negócio Principal',
               eventType: targetLead.eventType || '',
               eventDate: pDate,
               partyDate: pDate,
@@ -7872,7 +7872,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     let targetSdrIds: string[] = [];
     let isRoundRobinActive = false;
 
-    // 1. Prioridade: Configuração específica da Casa de Festa (Unidade)
+    // 1. Prioridade: Configuração específica da Casa de Festa (Negócio)
     if (venueId && funnel.venueDistributionConfig && funnel.venueDistributionConfig[venueId]) {
       const venueCfg = funnel.venueDistributionConfig[venueId];
       if (venueCfg.distributionMode === 'round_robin' && venueCfg.assignedSdrIds && venueCfg.assignedSdrIds.length > 0) {
@@ -8096,7 +8096,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       );
       const foreignVenue = Boolean(data.venueId) && data.venueId !== 'all' && !scopedIds.has(data.venueId);
       if (!scopedMasterId || foreignSource || foreignVenue) {
-        console.warn(`[Multi-Tenant Guard] Lead NÃO criado: origem/unidade fora da conta aberta (origem ${data.sourceId || '-'}, unidade ${data.venueId || '-'}).`);
+        console.warn(`[Multi-Tenant Guard] Lead NÃO criado: origem/negócio fora da conta aberta (origem ${data.sourceId || '-'}, negócio ${data.venueId || '-'}).`);
         return '';
       }
     }
@@ -8113,7 +8113,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const incomingVenueId = data.venueId || waSource?.venueId;
     const incomingFunnelId = data.initialFunnelId || waSource?.funnelId;
 
-    // Regra F5 Multi-Unidades de Deduplicação WhatsApp:
+    // Regra F5 Multi-Negócios de Deduplicação WhatsApp:
     // 1. Mensagens para a mesma unidade sempre se vinculam ao mesmo lead existente (sem duplicar).
     // 2. Se o lead entrar em contato com outra unidade:
     //    - Se for o MESMO funil compartilhado entre as casas: vincula ao card existente.
@@ -8576,7 +8576,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return;
     }
 
-    // Unidades do usuário + as que compartilham Conexões com elas (definido pelo Master)
+    // Negócios do usuário + as que compartilham Conexões com elas (definido pelo Master)
     const scopedVenueIdSet = new Set(scopedVenueIdsFor('connections'));
     const activeWaSources = sources.filter(s => {
       if (s.type !== 'whatsapp_api' || s.status !== 'active') return false;
@@ -9748,7 +9748,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       leadName: targetLead.name,
       leadPhone: targetLead.phone,
       venueId: targetLead.venueId,
-      venueName: venueObj?.name || targetLead.venueName || 'Unidade Geral',
+      venueName: venueObj?.name || targetLead.venueName || 'Negócio Geral',
       masterId: scopedMasterId || undefined,
       deletedAt: new Date().toISOString(),
       deletedBy: currentUser?.name || 'Administrador',
@@ -9923,7 +9923,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           leadName: targetLead.name,
           leadPhone: targetLead.phone,
           venueId: targetLead.venueId,
-          venueName: venueObj?.name || targetLead.venueName || 'Unidade Geral',
+          venueName: venueObj?.name || targetLead.venueName || 'Negócio Geral',
           masterId: scopedMasterId || undefined,
           deletedAt: new Date().toISOString(),
           deletedBy: currentUser?.name || 'Administrador',
@@ -10585,7 +10585,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         `Tipo do Evento: ${eventTypeLabel}`,
         `Data Prevista do Evento: ${formattedPartyDate}`,
         `Número de Convidados (Pax): ${gCount ? `${gCount} pessoas` : 'não informado'}`,
-        `Unidade / Casa: ${venueName}`,
+        `Negócio / Casa: ${venueName}`,
         `Pacote Contratado: ${packageSold}`,
         ``,
         `RELATÓRIO DO CLOSER:`,
@@ -12300,14 +12300,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return assigned;
   };
 
-  // Agenda de Eventos da Unidade (Pós-Venda administra, Comercial visualiza; trava data da casa)
+  // Agenda de Eventos da Negócio (Pós-Venda administra, Comercial visualiza; trava data da casa)
   const addVenueEvent = async (
     eventData: Omit<VenueEvent, 'id' | 'masterId' | 'createdAt' | 'updatedAt'>
   ): Promise<VenueEvent | null> => {
     if (!currentUser || !scopedMasterId) return null;
     const targetVenue = scopedVenues.find(v => v.id === eventData.venueId);
     if (!targetVenue) {
-      console.warn('[VenueEvents] Bloqueado: unidade fora do escopo do Master atual.');
+      console.warn('[VenueEvents] Bloqueado: negócio fora do escopo do Master atual.');
       return null;
     }
 
@@ -12346,7 +12346,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           const act: ClientActivity = {
             id: generateUuid(),
             type: 'note',
-            description: `Evento "${newEvent.title}" registrado na Agenda da Unidade (${targetVenue.name}) para ${formattedDate}${newEvent.blocksVenueDay ? ' [Dia Travado]' : ''}.`,
+            description: `Evento "${newEvent.title}" registrado na Agenda do Negócio (${targetVenue.name}) para ${formattedDate}${newEvent.blocksVenueDay ? ' [Dia Travado]' : ''}.`,
             createdAt: now,
             createdBy: currentUser.name,
           };
@@ -12412,7 +12412,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           const act: ClientActivity = {
             id: generateUuid(),
             type: 'note',
-            description: `Evento "${updatedEvent.title}" vinculado ao cliente na Agenda da Unidade (${targetVenue.name}) para ${formattedDate}.`,
+            description: `Evento "${updatedEvent.title}" vinculado ao cliente na Agenda do Negócio (${targetVenue.name}) para ${formattedDate}.`,
             createdAt: now,
             createdBy: currentUser.name,
           };

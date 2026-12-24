@@ -940,7 +940,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
             paddingBottom: '8px',
             borderBottom: '1px solid var(--adm-border)',
           }}>
-            {/* Unidade Física Fixa */}
+            {/* Negócio Física Fixa */}
             <span
               style={{
                 fontSize: '0.68rem',
@@ -955,10 +955,10 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                 gap: '5px',
                 flexShrink: 0,
               }}
-              title="Casa de festas / Unidade física"
+              title="Casa de festas / Negócio física"
             >
               <Building2 size={11} color="#14A9D7" />
-              <span>{client.venueName || 'Unidade Física'}</span>
+              <span>{client.venueName || 'Negócio'}</span>
             </span>
 
             {/* Tags Ativas */}
@@ -1422,7 +1422,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
             />
 
             <div style={cardRowStyle}>
-              <span style={cardLabelStyle}>{bySegment('Casa de Festas', 'Unidade')}</span>
+              <span style={cardLabelStyle}>{bySegment('Casa de Festas', 'Negócio')}</span>
               <div style={cardValueStyle}>
                 <Select
                   value={client.venueId || ''}
@@ -2184,7 +2184,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
             </>
           )}
 
-          {/* Seção 6: Agenda de Eventos da Unidade */}
+          {/* Seção 6: Agenda de Eventos do Negócio */}
           <ClientVenueEventsCard
             client={client}
             fallbackVenueId={client.venueId}
@@ -3062,7 +3062,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                       {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(totalRentabilidade)}
                     </strong>
                     <div style={{ fontSize: '0.66rem', color: '#B8860B', fontWeight: 600, marginTop: '2px' }}>
-                      Receita total acumulada da unidade
+                      Receita total acumulada do negócio
                     </div>
                   </div>
                 </div>

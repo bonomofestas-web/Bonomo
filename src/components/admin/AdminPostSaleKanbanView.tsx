@@ -536,7 +536,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     const disabledSet = new Set<string>(targetFunnel.disabledVenueIds || []);
     const venueIdSet = new Set<string>();
 
-    // 1. Unidades explicitamente associadas (sharedVenueIds ou targetFunnel.venueId)
+    // 1. Negócios explicitamente associadas (sharedVenueIds ou targetFunnel.venueId)
     if (targetFunnel.venueId && targetFunnel.venueId !== 'all') {
       if (!disabledSet.has(targetFunnel.venueId)) {
         venueIdSet.add(targetFunnel.venueId);
@@ -640,7 +640,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     return count ? <SubFunnelToggle count={count} open={openSubFunnels.has(id)} onToggle={() => toggleSubFunnels(id)} /> : null;
   };
 
-  // Agrupamento estruturado por Unidades e Multi-Unidades (sem duplicar funis)
+  // Agrupamento estruturado por Negócios e Multi-Negócios (sem duplicar funis)
   const funnelsByVenueGroup = useMemo(() => {
     const groups: { 
       venueName: string; 
@@ -670,7 +670,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       const linked = linkedOf.get(f.id) || [];
       if (!(f.venueId === 'all' || linked.length > 1)) return;
       if (f.venueId === 'all' || linked.length >= venues.length) {
-        const b = sharedBuckets.get('all') || { label: venues.length > 1 ? 'Rede geral (todas as unidades)' : 'Todas as unidades', funnels: [] as typeof displayedFunnels };
+        const b = sharedBuckets.get('all') || { label: venues.length > 1 ? 'Rede geral (todos os negócios)' : 'Todos os negócios', funnels: [] as typeof displayedFunnels };
         b.funnels.push(f); sharedBuckets.set('all', b);
         return;
       }
@@ -683,7 +683,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     const groupedIds = new Set(groups.flatMap(g => g.funnels.map(f => f.id)));
     const remaining = displayedFunnels.filter(f => !groupedIds.has(f.id));
     if (remaining.length > 0) {
-      groups.push({ venueName: 'Sem unidade definida', venueId: 'other', isMultiVenue: true, funnels: remaining });
+      groups.push({ venueName: 'Sem negócio definido', venueId: 'other', isMultiVenue: true, funnels: remaining });
     }
 
     return groups;
@@ -1031,7 +1031,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
         if (contractCardAlreadyOnBoard) return false;
       }
 
-      // 0. Funil Vinculado e Unidades (Isolamento Estrito de Funis de Pós-Venda)
+      // 0. Funil Vinculado e Negócios (Isolamento Estrito de Funis de Pós-Venda)
       if (currentFunnel) {
         if (!matchesFunnelStrict((client as any).funnelId, currentFunnel, true)) {
           return false;
@@ -1461,7 +1461,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
             <button
               type="button"
               onClick={() => setFunnelViewMode('list')}
-              title="Visualização em Lista (Por Unidades)"
+              title="Visualização em Lista (Por Negócios)"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1540,7 +1540,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
             {funnelsByVenueGroup.map(group => (
               <div key={group.venueId} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {/* Cabeçalho da Unidade / Rede - Limpo, sem retângulo envolvente */}
+                {/* Cabeçalho do Negócio / Rede - Limpo, sem retângulo envolvente */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     {group.logoUrl ? (
@@ -1678,7 +1678,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                               >
                                 ID: {funnel.id.slice(0, 8)}
                               </span>
-                              {/* Badges de Unidades Vinculadas em Funis Multi-Unidades */}
+                              {/* Badges de Negócios Vinculados em Funis Multi-Negócios */}
                               {group.isMultiVenue && linkedVenues.length > 0 && (
                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                   {linkedVenues.map(lv => (
@@ -2219,7 +2219,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
                   {venues.length > 1 && (
                     <div>
-                      <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontWeight: 700, marginBottom: '3px' }}>Unidade:</div>
+                      <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontWeight: 700, marginBottom: '3px' }}>Negócio:</div>
                       <AdminFilterDropdown
                         value={filterState.venueId}
                         options={[
@@ -2796,7 +2796,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                   <th style={{ padding: '12px 16px' }}>{bySegment('Aniversariante (Nome Principal)', 'Cliente')}</th>
                   <th style={{ padding: '12px 16px' }}>{bySegment('Decisor / Pagante', 'Responsável')}</th>
                   {!isServices() && <th style={{ padding: '12px 16px' }}>Data da Festa</th>}
-                  <th style={{ padding: '12px 16px' }}>{bySegment('Casa de Festas', 'Unidade')}</th>
+                  <th style={{ padding: '12px 16px' }}>{bySegment('Casa de Festas', 'Negócio')}</th>
                   <th style={{ padding: '12px 16px' }}>{bySegment('Pacote / Valor', 'Produto / Valor')}</th>
                   <th style={{ padding: '12px 16px' }}>Etapa do Pós-Venda</th>
                   {!isServices() && <th style={{ padding: '12px 16px' }}>App de Convidados</th>}

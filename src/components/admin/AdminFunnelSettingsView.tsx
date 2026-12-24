@@ -391,7 +391,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const [isSavingFunnel, setIsSavingFunnel] = useState(false);
   const [saveSuccessMessage, setSaveSuccessMessage] = useState(false);
 
-  // Estados de Adição de Vendedor no Split de Unidade
+  // Estados de Adição de Vendedor no Split de Negócio
 
   // Horizontal Pan / Drag-to-Scroll
   const pipelineScrollRef = useRef<HTMLDivElement>(null);
@@ -1308,10 +1308,10 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               }}
             />
 
-            {/* A cor do funil e a da unidade (definida em Configuracoes > Unidades): nao e mais personalizavel por funil */}
-            <div title="A cor do funil segue a cor da unidade. Para mudar, edite a unidade." style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '6px', fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
+            {/* A cor do funil e a do negócio (definida em Configuracoes > Negócios): nao e mais personalizavel por funil */}
+            <div title="A cor do funil segue a cor do negócio. Para mudar, edite o negócio." style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '6px', fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
               <span style={{ width: '14px', height: '14px', borderRadius: '50%', background: funnelBadgeColor || '#3B82F6', flexShrink: 0 }} />
-              Cor da unidade
+              Cor do negócio
             </div>
           </div>
 
@@ -1450,13 +1450,13 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         }}>
           
           <SettingsSection
-            title="Unidades do funil"
+            title="Negócios do funil"
             icon={<Building2 size={16} />}
             summary={sharedVenueIds.length === 0 ? 'Nenhuma: só o Master vê' : venues.filter(v => sharedVenueIds.includes(v.id)).map(v => v.name).join(', ')}
             open={openSection === 'units'}
             onToggle={() => toggleSection('units')}
           >
-            {/* Seletor Manual de Unidades */}
+            {/* Seletor Manual de Negócios */}
             <div style={{
               background: 'var(--adm-bg-input)',
               border: '1px solid var(--adm-border)',
@@ -1468,10 +1468,10 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               marginBottom: '4px',
             }}>
               <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', lineHeight: '1.3' }}>
-                Selecione manualmente quais unidades físicas operam com este funil. Caso nenhuma unidade seja selecionada, o funil ficará visível exclusivamente para usuários Master.
+                Selecione manualmente quais negócios físicas operam com este funil. Caso nenhum negócio seja selecionada, o funil ficará visível exclusivamente para usuários Master.
               </span>
 
-              {/* Botão Sem Unidade Específica (Apenas Master) */}
+              {/* Botão Sem Negócio Específica (Apenas Master) */}
               <button
                 type="button"
                 onClick={() => {
@@ -1496,12 +1496,12 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
                   <Building2 size={12} />
-                  <span>Sem Unidade Específica (Exclusivo para Master)</span>
+                  <span>Sem Negócio Específica (Exclusivo para Master)</span>
                 </div>
                 {sharedVenueIds.length === 0 && <Check size={12} />}
               </button>
 
-              {/* Lista Selecionável de Unidades Físicas */}
+              {/* Lista Selecionável de Negócios Físicas */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {venues.filter(v => v.active !== false).map(v => {
                   const isSelected = sharedVenueIds.includes(v.id);
@@ -1558,7 +1558,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           <SettingsSection
             title="Equipe do funil"
             icon={<Users size={16} />}
-            summary={new Set([...teamMemberIds, ...funnelCloserIds]).size === 0 ? `${isPostSale ? 'Nenhuma pessoa definida' : 'Equipe comercial da unidade'}${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}` : `${new Set([...teamMemberIds, ...funnelCloserIds]).size} pessoa(s)${isPostSale ? '' : ` · ${teamMemberIds.length} SDR · ${funnelCloserIds.length} especialista(s)`}${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}`}
+            summary={new Set([...teamMemberIds, ...funnelCloserIds]).size === 0 ? `${isPostSale ? 'Nenhuma pessoa definida' : 'Equipe comercial do negócio'}${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}` : `${new Set([...teamMemberIds, ...funnelCloserIds]).size} pessoa(s)${isPostSale ? '' : ` · ${teamMemberIds.length} SDR · ${funnelCloserIds.length} especialista(s)`}${funnelAgents.length ? ` · ${funnelAgents.length} agente(s) de IA` : ''}`}
             open={openSection === 'team'}
             onToggle={() => toggleSection('team')}
           >
@@ -1584,7 +1584,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
                     {isPostSale
                       ? 'Define quem cuida dos clientes deste funil. Cada subfunil tem a sua própria equipe.'
-                      : 'Define quem atua nas vendas deste funil e com qual papel (SDR, Especialista ou ambos). Se vazio, usa a equipe comercial da unidade.'}
+                      : 'Define quem atua nas vendas deste funil e com qual papel (SDR, Especialista ou ambos). Se vazio, usa a equipe comercial do negócio.'}
                   </div>
                 </div>
                 <button
@@ -1736,14 +1736,14 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           </SettingsSection>
 
           <SettingsSection
-            title="Atendimento por unidade"
+            title="Atendimento por negócio"
             icon={<Sliders size={16} />}
-            summary={(() => { const list = venues.filter(v => v.active !== false && (sharedVenueIds.length === 0 || sharedVenueIds.includes(v.id))); const wheel = list.filter(v => venueDistributionConfig[v.id]?.distributionMode === 'round_robin').length; return `${list.length} unidade(s) · ${wheel} em rodízio`; })()}
+            summary={(() => { const list = venues.filter(v => v.active !== false && (sharedVenueIds.length === 0 || sharedVenueIds.includes(v.id))); const wheel = list.filter(v => venueDistributionConfig[v.id]?.distributionMode === 'round_robin').length; return `${list.length} negócio(s) · ${wheel} em rodízio`; })()}
             open={openSection === 'service'}
             onToggle={() => toggleSection('service')}
           >
               {(() => {
-                // Unidades alvo configuráveis (sem depender de leads ou etapa de entrada)
+                // Negócios alvo configuráveis (sem depender de leads ou etapa de entrada)
                 const targetVenues = sharedVenueIds.length > 0
                   ? venues.filter(v => v.active !== false && sharedVenueIds.includes(v.id))
                   : venues.filter(v => v.active !== false);
@@ -1881,14 +1881,14 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                               color: 'var(--adm-text-muted)',
                               lineHeight: '1.4',
                             }}>
-                              <strong style={{ color: '#EF4444' }}>Unidade Desativada:</strong> Os colaboradores desta unidade não visualizam este funil no CRM, mesmo que ainda existam leads históricos.
+                              <strong style={{ color: '#EF4444' }}>Negócio Desativado:</strong> Os colaboradores deste negócio não visualizam este funil no CRM, mesmo que ainda existam leads históricos.
                             </div>
                               <button
                                 type="button"
                                 onClick={() => handleToggleVenueDisabled(venue.id)}
                                 style={{ alignSelf: 'flex-start', padding: '5px 10px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer', background: 'transparent', border: `1px solid ${isDisabled ? '#10B981' : 'rgba(239, 68, 68, 0.4)'}`, color: isDisabled ? '#10B981' : '#EF4444' }}
                               >
-                                {isDisabled ? 'Ativar unidade neste funil' : 'Desativar unidade neste funil'}
+                                {isDisabled ? 'Ativar negócio neste funil' : 'Desativar negócio neste funil'}
                               </button>
                             </>
                           ) : (
@@ -1929,7 +1929,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                   </div>
                                 ) : (
                                   <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', fontStyle: 'italic' }}>
-                                    Nenhuma origem conectada diretamente a este funil nesta unidade.
+                                    Nenhuma origem conectada diretamente a este funil neste negócio.
                                   </div>
                                 )}
 
@@ -1980,7 +1980,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                 })()}
                               </div>
 
-                          {/* WhatsApp da Unidade */}
+                          {/* WhatsApp do Negócio */}
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                               <span style={{ fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
@@ -2080,7 +2080,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                               </div>
                             ) : (
                               <div style={{ fontSize: '0.65rem', color: 'var(--adm-text-muted)' }}>
-                                Nenhum WhatsApp atende este funil nesta unidade. Em Origens, escolha este funil como origem ou como funil de envio.
+                                Nenhum WhatsApp atende este funil neste negócio. Em Origens, escolha este funil como origem ou como funil de envio.
                               </div>
                             )}
                           </div>
@@ -2089,7 +2089,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                 onClick={() => handleToggleVenueDisabled(venue.id)}
                                 style={{ alignSelf: 'flex-start', padding: '5px 10px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer', background: 'transparent', border: `1px solid ${isDisabled ? '#10B981' : 'rgba(239, 68, 68, 0.4)'}`, color: isDisabled ? '#10B981' : '#EF4444' }}
                               >
-                                {isDisabled ? 'Ativar unidade neste funil' : 'Desativar unidade neste funil'}
+                                {isDisabled ? 'Ativar negócio neste funil' : 'Desativar negócio neste funil'}
                               </button>
                               </SettingsSection>
 
@@ -2300,7 +2300,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               <div style={{ background: 'var(--adm-bg-input)', border: '1px dashed var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Avatar na fila do rodízio</span>
                 <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
-                  Em "Atendimento por unidade", se o avatar entrar na fila de quem recebe os leads, ele passa a ser a prioridade de atendimento naquele lead. O avatar nunca entra na fila sem o SDR dele (bolinha com + ao lado do avatar). O SDR responsável por ele aparece como secundário: o lead continua em Meus leads, marcado com "agente é a prioridade", e a pessoa pode assumir pelo botão Assumir (fica registrado no histórico). Esta regra vale mesmo com a ativação automática desligada.
+                  Em "Atendimento por negócio", se o avatar entrar na fila de quem recebe os leads, ele passa a ser a prioridade de atendimento naquele lead. O avatar nunca entra na fila sem o SDR dele (bolinha com + ao lado do avatar). O SDR responsável por ele aparece como secundário: o lead continua em Meus leads, marcado com "agente é a prioridade", e a pessoa pode assumir pelo botão Assumir (fica registrado no histórico). Esta regra vale mesmo com a ativação automática desligada.
                 </p>
               </div>
             </SettingsSection>
@@ -2475,7 +2475,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
-                    Perfil ICP por Unidade
+                    Perfil ICP por Negócio
                   </span>
                   <span style={{
                     fontSize: '0.62rem',
@@ -3709,7 +3709,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#FFFFFF', marginBottom: '4px' }}>
-                  Casa de Festas (Unidade) *
+                  Casa de Festas (Negócio) *
                 </label>
                 <Select
                   value={questionVenueIdInput}
@@ -3717,7 +3717,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   className="adm-input"
                   style={{ width: '100%', height: '38px', borderRadius: '8px', fontSize: '0.80rem', cursor: 'pointer' }}
                 >
-                  <option value="all">Todas as Casas / Unidades</option>
+                  <option value="all">Todas as Casas / Negócios</option>
                   {venues.filter(v => v.active !== false).map(v => (
                     <option key={v.id} value={v.id}>
                       {v.name}

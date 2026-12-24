@@ -260,7 +260,7 @@ const R2Tab: React.FC<Props> = ({ r2, measuring, onMeasure, accountName }) => {
               <BarList format={formatBytes} rows={Object.entries(d.by_folder || {}).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 15).map(([k, v]) => ({ key: k, label: k, value: v.bytes, sub: `${num(v.files)} arq.` }))} />
             </div>
             <div style={card}>
-              <SectionHeader icon={<Users size={15} />} title="Por conta" sub="Quando o caminho do arquivo identifica a unidade/conta." />
+              <SectionHeader icon={<Users size={15} />} title="Por conta" sub="Quando o caminho do arquivo identifica o negócio/conta." />
               <BarList format={formatBytes} color="#7C3AED" rows={Object.entries(d.by_account || {}).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 15).map(([k, v]) => ({ key: k, label: k === 'sem_conta' ? 'Não identificado' : accountName.get(k) || k, value: v.bytes, sub: `${num(v.files)} arq.` }))} />
             </div>
             <div style={card}>

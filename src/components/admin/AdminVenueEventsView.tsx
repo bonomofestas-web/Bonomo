@@ -487,7 +487,7 @@ export const AdminVenueEventsView: React.FC = () => {
     e.preventDefault();
     if (!canManageEvents) return;
     if (!formVenueId) {
-      setFormError('Selecione a casa de festas / unidade.');
+      setFormError('Selecione a casa de festas / negócio.');
       return;
     }
     if (!formTitle.trim()) {
@@ -547,7 +547,7 @@ export const AdminVenueEventsView: React.FC = () => {
       if (msg.startsWith(`${VENUE_DAY_TAKEN}:`)) {
         setFormError(venueDayTakenMessage(msg.slice(VENUE_DAY_TAKEN.length + 1)));
       } else {
-        console.error('Erro ao salvar evento da unidade:', err);
+        console.error('Erro ao salvar evento do negócio:', err);
         setFormError('Não foi possível salvar o evento. Tente novamente.');
       }
     } finally {
@@ -566,7 +566,7 @@ export const AdminVenueEventsView: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
             <div>
               <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Agenda de Eventos</h1>
-              <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Calendário de festas, disponibilidade e reservas por unidade.</p>
+              <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Calendário de festas, disponibilidade e reservas por negócio.</p>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || canManageEvents || canManageCommercial(currentUser)) && (
@@ -608,7 +608,7 @@ export const AdminVenueEventsView: React.FC = () => {
         >
           <Lock size={15} color="#2563EB" />
           <span>
-            Agenda administrada pela equipe de Pós-Venda. Uma festa por dia por unidade. O time Comercial consulta as datas; visitas e degustações continuam liberadas em dias com festa, com aviso na hora de agendar.
+            Agenda administrada pela equipe de Pós-Venda. Uma festa por dia por negócio. O time Comercial consulta as datas; visitas e degustações continuam liberadas em dias com festa, com aviso na hora de agendar.
           </span>
         </div>
       )}
@@ -632,7 +632,7 @@ export const AdminVenueEventsView: React.FC = () => {
           onChange={(e) => setVenueFilter(e.target.value)}
           style={{ ...filterControlStyle, width: '190px' }}
         >
-          <option value="all">Todas as Unidades</option>
+          <option value="all">Todos os Negócios</option>
           {scopedVenues.map(v => (<option key={v.id} value={v.id}>{v.name}</option>))}
         </Select>
         <Select value={linkFilter} onChange={(e) => setLinkFilter(e.target.value as 'all' | 'linked' | 'unlinked')} style={{ ...filterControlStyle, width: '190px' }}>
@@ -791,7 +791,7 @@ export const AdminVenueEventsView: React.FC = () => {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     {selectedDayEvents.map(ev => {
                       const meta = STATUS_META[ev.status] || STATUS_META.scheduled;
-                      const venueName = scopedVenues.find(v => v.id === ev.venueId)?.name || ev.venueName || 'Unidade';
+                      const venueName = scopedVenues.find(v => v.id === ev.venueId)?.name || ev.venueName || 'Negócio';
                       const isLocked = ev.blocksVenueDay !== false && ev.status !== 'cancelled';
 
                       return (
@@ -971,7 +971,7 @@ export const AdminVenueEventsView: React.FC = () => {
           ) : (
             filteredEvents.map(ev => {
               const meta = STATUS_META[ev.status] || STATUS_META.scheduled;
-              const venueName = scopedVenues.find(v => v.id === ev.venueId)?.name || ev.venueName || 'Unidade';
+              const venueName = scopedVenues.find(v => v.id === ev.venueId)?.name || ev.venueName || 'Negócio';
               const isLocked = ev.blocksVenueDay !== false && ev.status !== 'cancelled';
 
               return (
@@ -1027,7 +1027,7 @@ export const AdminVenueEventsView: React.FC = () => {
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '0.75rem', color: 'var(--adm-text-muted, #475569)' }}>
                       <span><strong>Data:</strong> {formatDateBr(ev.eventDate)}</span>
-                      <span><strong>Unidade:</strong> {venueName}</span>
+                      <span><strong>Negócio:</strong> {venueName}</span>
                       {(ev.startTime || ev.endTime) && (
                         <span><strong>Horário:</strong> {ev.startTime || '--:--'} - {ev.endTime || '--:--'}</span>
                       )}
@@ -1116,7 +1116,7 @@ export const AdminVenueEventsView: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <CalendarCheck2 size={20} color="#2563EB" />
                 <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
-                  {editingEvent ? 'Editar Evento na Agenda da Unidade' : 'Nova Festa / Evento na Unidade'}
+                  {editingEvent ? 'Editar Evento na Agenda do Negócio' : 'Nova Festa / Evento no Negócio'}
                 </h3>
               </div>
               <button
@@ -1150,7 +1150,7 @@ export const AdminVenueEventsView: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, marginBottom: '5px', color: 'var(--adm-text-muted, #475569)' }}>
-                  Unidade / Casa *
+                  Negócio / Casa *
                 </label>
                 <Select
                   value={formVenueId}
@@ -1166,7 +1166,7 @@ export const AdminVenueEventsView: React.FC = () => {
                     fontSize: '0.80rem',
                   }}
                 >
-                  <option value="">Selecione a unidade...</option>
+                  <option value="">Selecione o negócio...</option>
                   {scopedVenues.map(v => (
                     <option key={v.id} value={v.id}>
                       {v.name}
@@ -1385,12 +1385,12 @@ export const AdminVenueEventsView: React.FC = () => {
               </Select>
             </div>
 
-            {/* Regra de negocio: uma festa por dia por unidade; visitas e degustacoes seguem liberadas */}
+            {/* Regra de negocio: uma festa por dia por negócio; visitas e degustacoes seguem liberadas */}
             <div style={{
               padding: '10px 12px', borderRadius: '10px', fontSize: '0.74rem', lineHeight: 1.45,
               border: '1px solid var(--adm-border, #E2E8F0)', background: 'var(--adm-bg-muted, #F8FAFC)', color: 'var(--adm-text-muted, #64748B)',
             }}>
-              Uma festa por dia por unidade. Visitas e degustações continuam liberadas nesta data; quem agenda recebe um aviso de que há festa no dia.
+              Uma festa por dia por negócio. Visitas e degustações continuam liberadas nesta data; quem agenda recebe um aviso de que há festa no dia.
             </div>
 
             <div>
@@ -1486,10 +1486,10 @@ export const AdminVenueEventsView: React.FC = () => {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#DC2626' }}>
               <XCircle size={20} />
-              <h4 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800 }}>Excluir Evento da Unidade?</h4>
+              <h4 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800 }}>Excluir Evento do Negócio?</h4>
             </div>
             <p style={{ margin: 0, fontSize: '0.80rem', color: 'var(--adm-text-muted, #475569)' }}>
-              Tem certeza que deseja remover <strong>{deletingEvent.title}</strong> ({formatDateBr(deletingEvent.eventDate)})? O dia voltará a ficar livre para uma nova festa nesta unidade.
+              Tem certeza que deseja remover <strong>{deletingEvent.title}</strong> ({formatDateBr(deletingEvent.eventDate)})? O dia voltará a ficar livre para uma nova festa neste negócio.
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
               <button

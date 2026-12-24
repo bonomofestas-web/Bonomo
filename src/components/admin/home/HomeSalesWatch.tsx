@@ -61,7 +61,7 @@ export const HomeWeekOverview: React.FC<Props> = ({ venueIds, userId, showPartie
   };
   const dayName = (i: number) => WEEK_NAMES[i];
   return (
-    <HomeCard title="Agenda da semana da unidade" icon={<CalendarDays size={15} />} subtitle="Domingo a sábado" action={{ label: 'Abrir agenda', onClick: () => onNavigateTab('agenda') }}>
+    <HomeCard title="Agenda da semana do negócio" icon={<CalendarDays size={15} />} subtitle="Domingo a sábado" action={{ label: 'Abrir agenda', onClick: () => onNavigateTab('agenda') }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 16, alignItems: 'start' }}>
         {days.map((d, i) => {
           const x = byDay[d];

@@ -255,7 +255,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
   const isCloserFixed = Boolean(existingFixedCloserId);
 
-  // Split Automático de Closers por Unidade usando Lista de Ordem Atômica (caso não seja fixo)
+  // Split Automático de Closers por Negócio usando Lista de Ordem Atômica (caso não seja fixo)
   const autoSplitCloserId = useMemo(() => {
     if (isCloserFixed) return existingFixedCloserId;
     if (venueConfig?.closerDistributionMode === 'round_robin') {
@@ -701,7 +701,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
       // Cria a tarefa no mural de agendamentos (db_visits_tastings)
       const titlePrefix = type === 'visit' || type === 'tasting' ? getAppointmentTheme(type).fullLabel : typeName;
-      const taskTitle = `${titlePrefix}: ${currentLead.name} (${targetVenue?.name || 'Unidade'})`;
+      const taskTitle = `${titlePrefix}: ${currentLead.name} (${targetVenue?.name || 'Negócio'})`;
 
       await addTask({
         title: taskTitle,
@@ -745,7 +745,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         const c1Date = computeConfirm1DateStr(confirm1Days);
         await addTask({
           title: `Confirmação 1 (${confirm1Days}d antes): ${typeName} • ${currentLead.name}`,
-          description: `Primeira confirmação (${confirm1Days} dia(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Unidade'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Confirmar presença e lembrar endereço da unidade.'}`,
+          description: `Primeira confirmação (${confirm1Days} dia(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Negócio'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Confirmar presença e lembrar endereço do negócio.'}`,
           dueDate: c1Date,
           dueTime: confirm1Time,
           venueId: targetVenueId,
@@ -777,7 +777,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         const c2 = computeConfirm2DateTime(confirm2Hours);
         await addTask({
           title: `Confirmação 2 (${confirm2Hours}h antes): ${typeName} • ${currentLead.name}`,
-          description: `Reforço final (${confirm2Hours} hora(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Unidade'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Enviar mensagem de confirmação e localização.'}`,
+          description: `Reforço final (${confirm2Hours} hora(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Negócio'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Enviar mensagem de confirmação e localização.'}`,
           dueDate: c2.date,
           dueTime: c2.time,
           venueId: targetVenueId,
@@ -822,7 +822,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         leadPhone: currentLead.phone,
         leadEmail: currentLead.email,
         venueId: targetVenue?.id || targetVenueId,
-        venueName: targetVenue?.name || 'Unidade F5 System',
+        venueName: targetVenue?.name || 'Negócio F5 System',
         venueAddress: targetVenue?.address || '',
         venueLogoUrl: targetVenue?.logoUrl || (targetVenue as any)?.logo_url,
         dateStr: selectedDate,
@@ -923,7 +923,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                     type="button"
                     disabled={!opt.ok}
                     onClick={() => opt.ok && setType(opt.kind)}
-                    title={!opt.ok ? `${t.fullLabel} não configurada para a unidade "${targetVenue?.name || ''}"` : undefined}
+                    title={!opt.ok ? `${t.fullLabel} não configurada para o negócio "${targetVenue?.name || ''}"` : undefined}
                     style={{
                       display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left',
                       border: `1.5px solid ${selected ? t.color : '#E2E8F0'}`,
@@ -974,7 +974,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
             <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Resumo</div>
             {[
               { label: 'Lead', value: currentLead?.name },
-              { label: 'Unidade', value: currentLead ? targetVenue?.name : undefined },
+              { label: 'Negócio', value: currentLead ? targetVenue?.name : undefined },
               { label: 'Data', value: selectedDate && selectedTime ? `${selectedDate.split('-').reverse().join('/')} às ${selectedTime}` : undefined },
               { label: 'Pessoas', value: activeStepKey === 'pax_closer' || activeStepKey === 'confirmations' ? `${pax}` : undefined },
               { label: bySegment('Especialista', 'Closer'), value: commercialCollaborators.find(c => c.id === responsibleId)?.name },
@@ -1245,7 +1245,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                               <div>
                                 <span style={{ fontWeight: 800, fontSize: '0.85rem', color: '#0F172A' }}>{l.name}</span>
                                 <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '2px' }}>
-                                  {l.phone} • Unidade: <strong>{vName}</strong>
+                                  {l.phone} • Negócio: <strong>{vName}</strong>
                                 </div>
                               </div>
                               <span style={{ fontSize: '0.70rem', color: themeColor, fontWeight: 700 }}>
@@ -1346,13 +1346,13 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                   </div>
                   {targetVenue?.name && (
                     <div style={{ fontSize: '0.76rem', color: '#7F1D1D', marginTop: '2px' }}>
-                      Unidade: <strong>{targetVenue.name}</strong>
+                      Negócio: <strong>{targetVenue.name}</strong>
                     </div>
                   )}
                 </div>
               ) : (
                 <>
-                  {/* Resumo compacto da unidade */}
+                  {/* Resumo compacto do negócio */}
                   <div style={{
                     padding: '12px 16px',
                     borderRadius: '12px',
@@ -1382,10 +1382,10 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ fontSize: '0.68rem', fontWeight: 800, color: themeColor, textTransform: 'uppercase' }}>
-                        Unidade do Agendamento
+                        Negócio do Agendamento
                       </div>
                       <div style={{ fontSize: '0.90rem', fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {targetVenue?.name || 'Unidade não identificada'} {currentLead?.name ? `• ${currentLead.name}` : ''}
+                        {targetVenue?.name || 'Negócio não identificada'} {currentLead?.name ? `• ${currentLead.name}` : ''}
                       </div>
                     </div>
                   </div>
@@ -1491,7 +1491,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                     </div>
                   )}
 
-                  {/* Aviso (nao bloqueia): ha festa marcada na unidade neste dia */}
+                  {/* Aviso (nao bloqueia): ha festa marcada no negócio neste dia */}
                   {selectedDayEvents.length > 0 && (
                     <div style={{
                       padding: '10px 14px', borderRadius: '10px', background: '#FDF2F8', border: '1.5px solid #EC4899',
@@ -1724,7 +1724,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                     Data & Horário Definidos
                   </div>
                   <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0F172A' }}>
-                    {selectedDate ? selectedDate.split('-').reverse().join('/') : '--/--/----'} às {selectedTime || '--:--'} • {targetVenue?.name || 'Unidade'}
+                    {selectedDate ? selectedDate.split('-').reverse().join('/') : '--/--/----'} às {selectedTime || '--:--'} • {targetVenue?.name || 'Negócio'}
                   </div>
                 </div>
                 <button
@@ -1856,7 +1856,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                     <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>
                       {isCloserFixed
                         ? `${bySegment('Especialista', 'Closer')} do lead: ${collaborators.find(c => c.id === existingFixedCloserId)?.name || bySegment('Especialista', 'Closer')}`
-                        : `${bySegment('Especialista', 'Closer')} definido automaticamente pela distribuição da unidade`}
+                        : `${bySegment('Especialista', 'Closer')} definido automaticamente pela distribuição do negócio`}
                     </div>
                     <div style={{ fontSize: '0.72rem', color: '#64748B' }}>
                       {isCloserFixed
@@ -1872,7 +1872,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                       SELECIONE O ESPECIALISTA RESPONSÁVEL *
                     </label>
                     <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
-                      {sp('Mostra só os especialistas configurados para esta unidade e funil')}
+                      {sp('Mostra só os especialistas configurados para este negócio e funil')}
                     </span>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px' }}>

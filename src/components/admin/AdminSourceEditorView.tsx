@@ -548,7 +548,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
               </span>
             </div>
             <p style={{ margin: '4px 0 0 0', fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>
-              Configure a porta de entrada de leads, destinação para os funis comerciais e vinculação da unidade.
+              Configure a porta de entrada de leads, destinação para os funis comerciais e vinculação do negócio.
             </p>
           </div>
         </div>
@@ -983,7 +983,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
             )}
 
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: '5px' }}>
-              Define a unidade responsável pelos leads que entrarem por este canal.
+              Define o negócio responsável pelos leads que entrarem por este canal.
             </div>
           </div>
 

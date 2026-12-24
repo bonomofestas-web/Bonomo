@@ -329,7 +329,7 @@ export const TeamChatView: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        {/* Linha 3: unidades da pessoa em etiquetas */}
+                        {/* Linha 3: negócios da pessoa em etiquetas */}
                         {other && venueTagsOf(other, venues).length > 0 && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, overflow: 'hidden', flexWrap: 'nowrap' }}>
                             {venueTagsOf(other, venues).slice(0, 3).map(t => (

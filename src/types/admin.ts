@@ -175,13 +175,13 @@ export interface Collaborator {
 
 export interface Venue {
   id: string;
-  masterId?: string; // ID do Master proprietário desta unidade
+  masterId?: string; // ID do Master proprietário deste negócio
   /** Abas do rodapé da conversa escondidas pela unidade ('!scale' = Escala mostrada de propósito fora de festas). */
   hiddenChatTabs?: string[];
   name: string;
   tagline: string;
   logoUrl?: string;
-  bannerImageUrl?: string; // Foto panorâmica cover do banner da unidade (ERP)
+  bannerImageUrl?: string; // Foto panorâmica cover do banner do negócio (ERP)
   ballroomImageUrl: string; // Foto oficial da casa usada na seção de convites das debutantes
   description: string;
   experienceText: string;
@@ -205,7 +205,7 @@ export interface Venue {
   welcomeVideoName?: string;
   /** Cor da casa nos calendarios (agenda de eventos, tarefas, compromissos, agendamentos) */
   calendarColor?: string;
-  active?: boolean; // Status da unidade (ativa ou desativada/pausada)
+  active?: boolean; // Status do negócio (ativa ou desativada/pausada)
   createdAt: string;
   // Lead distribution config for this venue
   leadDistributionMode?: 'queue' | 'round_robin'; // 'queue' = SDRs puxam, 'round_robin' = automático
@@ -529,7 +529,7 @@ export interface FunnelStageTrigger {
   whatsappTemplate?: string;
   /** create_post_sale_client: cadastra contrato (padrão, ausente = sim) ou cria só o cliente ativo, sem contrato. */
   createContract?: boolean;
-  scheduleType?: string; // 'any' ou a chave do tipo de agendamento (visit, tasting ou criado pela unidade); // Tipo de agendamento automático ao entrar na etapa (Visita Comercial ou Degustação)
+  scheduleType?: string; // 'any' ou a chave do tipo de agendamento (visit, tasting ou criado pelo negócio); // Tipo de agendamento automático ao entrar na etapa (Visita Comercial ou Degustação)
 }
 
 export interface FunnelStageConfig {
@@ -945,7 +945,7 @@ export interface AgendaDateOverride {
 export interface VenueAgendaConfig {
   id?: string;
   venueId: string;              // ID da Casa de Festa ou 'all'
-  isFreeMode?: boolean;         // Modo Livre geral para a unidade
+  isFreeMode?: boolean;         // Modo Livre geral para o negócio
   visitsRule: AgendaRecurringRule;
   tastingsRule: AgendaRecurringRule;
   /** Grades dos tipos criados pela unidade (chave -> regra); vem de appointment_types. */
@@ -1140,9 +1140,9 @@ export interface CommercialFunnel {
   name: string;
   category: string;
   description?: string;
-  venueId: string; // ID específico da casa/unidade
-  sharedVenueIds?: string[]; // IDs de unidades adicionais que compartilham este funil
-  disabledVenueIds?: string[]; // IDs de unidades desativadas manualmente de visualizar este funil
+  venueId: string; // ID específico da casa/negócio
+  sharedVenueIds?: string[]; // IDs de negócios adicionais que compartilham este funil
+  disabledVenueIds?: string[]; // IDs de negócios desativados manualmente de visualizar este funil
   allowedCollaboratorIds?: string[]; // IDs dos colaboradores permitidos (vazio = todos)
   allowedRoles?: AdminRole[]; // Cargos que podem interagir neste funil
   isPostSale?: boolean; // Se é um funil com objetivo de Pós-Venda
@@ -1192,7 +1192,7 @@ export interface CommercialFunnel {
   sendDisabledSourceIds?: string[]; // Instancias WhatsApp desabilitadas para ENVIO neste funil (continuam recebendo)
   roundRobinNextIndex?: number; // Índice do próximo SDR na roleta
   defaultWhatsAppSourceId?: string; // ID da origem WhatsApp padrão legada
-  priorityWhatsappPerVenue?: Record<string, string>; // Mapeamento: venueId -> sourceId de WhatsApp prioritário por unidade
+  priorityWhatsappPerVenue?: Record<string, string>; // Mapeamento: venueId -> sourceId de WhatsApp prioritário por negócio
   venueDistributionConfig?: Record<string, {
     distributionMode?: 'manual' | 'round_robin' | 'inherit';
     assignedSdrIds?: string[];
@@ -1271,7 +1271,7 @@ export interface VenueEvent {
   endTime?: string;           // HH:mm
   guestCount?: number;
   status: VenueEventStatus;
-  blocksVenueDay: boolean;    // Trava automaticamente o dia da unidade na agenda comercial/visitas
+  blocksVenueDay: boolean;    // Trava automaticamente o dia do negócio na agenda comercial/visitas
   notes?: string;
   createdById?: string;
   createdByName?: string;
@@ -1538,7 +1538,7 @@ export interface QuickMessage {
   updatedAt?: string;
   isActive: boolean;
   ownerId?: string | null;
-  visibility?: 'team' | 'private'; // time da unidade ou só quem criou
+  visibility?: 'team' | 'private'; // time do negócio ou só quem criou
 }
 
 // ==============================================================================
@@ -1583,7 +1583,7 @@ export type ContactListFilter = 'all' | 'active_contract' | 'extras' | 'supplier
 /** Tipos de dado que o Master pode compartilhar entre unidades (ordem = ordem de dependência). */
 export type ShareResource = 'contacts' | 'clients' | 'suppliers' | 'contracts' | 'connections';
 
-/** Unidade -> grupo de compartilhamento de um recurso. Unidades no mesmo grupo compartilham aquele recurso. */
+/** Negócio -> grupo de compartilhamento de um recurso. Negócios no mesmo grupo compartilham aquele recurso. */
 export interface VenueShareMembership {
   masterId: string;
   venueId: string;
@@ -1606,7 +1606,7 @@ export interface VenueShareChange {
 export interface Contact {
   /** Base de contatos (grupo do recurso `contacts`); null = sem unidade (só o Master vê) */
   contactBaseId?: string | null;
-  /** Unidade de origem do contato (filtra fornecedores/colaboradores pelo compartilhamento de `suppliers`) */
+  /** Negócio de origem do contato (filtra fornecedores/colaboradores pelo compartilhamento de `suppliers`) */
   ownerVenueId?: string | null;
   /** Marcado como fornecedor (vale para quem veio do comercial ou do pos-venda) */
   isSupplier?: boolean;
@@ -1766,7 +1766,7 @@ export interface Contract {
   approvedAt?: string;
   rejectionReason?: string;
 
-  // Destino Pós-Venda (Mesma Unidade)
+  // Destino Pós-Venda (Mesma Negócio)
   targetPosSaleFunnelIds?: string[];
   targetPostSaleFunnelIds?: string[];
   placements?: ContractFunnelPlacement[];

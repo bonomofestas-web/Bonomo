@@ -43,7 +43,7 @@ export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canE
     <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
       <thead>
         <tr>
-          <th style={th}>Data</th><th style={th}>Hora</th><th style={th}>Tipo</th><th style={th}>Cliente</th><th style={th}>Unidade</th>
+          <th style={th}>Data</th><th style={th}>Hora</th><th style={th}>Tipo</th><th style={th}>Cliente</th><th style={th}>Negócio</th>
           <th style={th}>Responsável</th><th style={{ ...th, width: 70 }}>Convid.</th><th style={{ ...th, width: 150 }}>Situação</th><th style={th}>Observação</th>
         </tr>
       </thead>

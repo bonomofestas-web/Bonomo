@@ -917,7 +917,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       leadPhone: lead.phone,
       leadEmail: lead.email,
       venueId: venue?.id || commitment.venueId || lead.venueId,
-      venueName: venue?.name || bySegment('Casa de Festas', 'Unidade'),
+      venueName: venue?.name || bySegment('Casa de Festas', 'Negócio'),
       venueAddress: venue?.address || '',
       venueLogoUrl: venue?.logoUrl || (venue as any)?.logo_url,
       dateStr: commitment.date || '',
@@ -1807,7 +1807,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     });
   }, [funnels, leadFunnel, currentIsPostSale, isFunnelPostSale, currentUser, lead.venueId]);
 
-  // ICP / MQL Questions específicas vinculadas a este Funil + Casa de Festas (Unidade)
+  // ICP / MQL Questions específicas vinculadas a este Funil + Casa de Festas (Negócio)
   const venueMqlQuestions = useMemo(() => {
     if (!mqlQuestions || mqlQuestions.length === 0) return [];
 
@@ -3569,7 +3569,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
           position: 'relative',
         }}>
           {/* Tag de Casa de Festas Fixa (Não removível) */}
-          {/* Tag da Unidade (Interativa para Gerência e Master, Somente Leitura para Comercial e Pós-Venda) */}
+          {/* Tag do Negócio (Interativa para Gerência e Master, Somente Leitura para Comercial e Pós-Venda) */}
           <button
             type="button"
             disabled={!canChangeLeadVenue(currentUser)}
@@ -3596,12 +3596,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             }}
             title={
               canChangeLeadVenue(currentUser)
-                ? bySegment('Clique para transferir o lead para outra casa de festas', 'Clique para transferir o lead para outra unidade')
-                : 'Unidade vinculada (alteração restrita à Gerência e Master)'
+                ? bySegment('Clique para transferir o lead para outra casa de festas', 'Clique para transferir o lead para outro negócio')
+                : 'Negócio vinculado (alteração restrita à Gerência e Master)'
             }
           >
             <Building2 size={11} color="#14A9D7" />
-            <span>{leadVenue?.name || lead.venueName || 'Unidade Física'}</span>
+            <span>{leadVenue?.name || lead.venueName || 'Negócio'}</span>
             {canChangeLeadVenue(currentUser) && (
               <ArrowRightLeft size={10} color="#14A9D7" style={{ opacity: 0.7 }} />
             )}
@@ -4228,7 +4228,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 Atenção com relatórios consolidados:
               </strong>
               Este lead já foi finalizado como <strong>{lead.stage === 'contract_signed' ? 'GANHO (Contrato Assinado)' : 'PERDIDO'}</strong>.
-              Alterar valores contratuais, datas de evento, dados cadastrais ou sua etapa afeta diretamente as métricas consolidadas, gráficos de conversão e relatórios de auditoria da unidade.
+              Alterar valores contratuais, datas de evento, dados cadastrais ou sua etapa afeta diretamente as métricas consolidadas, gráficos de conversão e relatórios de auditoria do negócio.
             </div>
 
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '4px' }}>
@@ -4561,7 +4561,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       title={
                         isCloserLockedBySplit
                           ? 'Split Automático Ativo: O especialista deste lead é atribuído de forma sequencial pelo rodízio. Apenas Gerentes ou Master podem alterar manualmente.'
-                          : (isSplitActiveForLead ? 'Split Automático Ativo nesta unidade (Liberado para Gerência)' : undefined)
+                          : (isSplitActiveForLead ? 'Split Automático Ativo neste negócio (Liberado para Gerência)' : undefined)
                       }
                       style={{
                         display: 'flex',
@@ -4616,8 +4616,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           <span
                             title={
                               isCloserLockedBySplit
-                                ? 'Definido pelo rodízio da unidade. Não pode ser alterado manualmente.'
-                                : 'Definido pelo rodízio da unidade. A Gerência pode alterar.'
+                                ? 'Definido pelo rodízio do negócio. Não pode ser alterado manualmente.'
+                                : 'Definido pelo rodízio do negócio. A Gerência pode alterar.'
                             }
                             style={{
                               fontSize: '0.60rem',
@@ -6782,8 +6782,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       {venueTypeDefs.some(t => t.key === 'visit') && <button
                         type="button"
                         disabled={Boolean((leadVenueConfig as any)?.visitsRule?.disabled)}
-                        title={(leadVenueConfig as any)?.visitsRule?.disabled ? 'Desativado nesta unidade' : undefined}
-                        onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('visit')) { toast.error('Já existe uma visita em aberto nesta unidade. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('visit'); }}
+                        title={(leadVenueConfig as any)?.visitsRule?.disabled ? 'Desativado neste negócio' : undefined}
+                        onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('visit')) { toast.error('Já existe uma visita em aberto neste negócio. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('visit'); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
                         <CalendarIcon size={13} color={(leadVenueConfig as any)?.visitsRule?.disabled ? '#94A3B8' : '#3B82F6'} /> <span style={(leadVenueConfig as any)?.visitsRule?.disabled ? { opacity: 0.45 } : undefined}>{bySegment('Registrar Visita', 'Registrar reunião ou visita')}{(leadVenueConfig as any)?.visitsRule?.disabled ? ' (indisponível)' : ''}</span>
@@ -6791,8 +6791,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       {!isServices() && venueTypeDefs.some(t => t.key === 'tasting') && <button
                         type="button"
                         disabled={Boolean((leadVenueConfig as any)?.tastingsRule?.disabled)}
-                        title={(leadVenueConfig as any)?.tastingsRule?.disabled ? 'Desativado nesta unidade' : undefined}
-                        onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('tasting')) { toast.error('Já existe uma degustação em aberto nesta unidade. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('tasting'); }}
+                        title={(leadVenueConfig as any)?.tastingsRule?.disabled ? 'Desativado neste negócio' : undefined}
+                        onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('tasting')) { toast.error('Já existe uma degustação em aberto neste negócio. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('tasting'); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
                         <Utensils size={13} color={(leadVenueConfig as any)?.tastingsRule?.disabled ? '#94A3B8' : '#A855F7'} /> <span style={(leadVenueConfig as any)?.tastingsRule?.disabled ? { opacity: 0.45 } : undefined}>Registrar Degustação{(leadVenueConfig as any)?.tastingsRule?.disabled ? ' (indisponível)' : ''}</span>
@@ -6802,8 +6802,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         return (
                           <button
                             key={t.key} type="button" disabled={off}
-                            title={off ? 'Desativado nesta unidade' : undefined}
-                            onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment(t.key)) { toast.error(`Já existe ${t.label} em aberto nesta unidade. Remarque ou cancele antes de marcar outro.`); return; } handleRequestSchedule(t.key); }}
+                            title={off ? 'Desativado neste negócio' : undefined}
+                            onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment(t.key)) { toast.error(`Já existe ${t.label} em aberto neste negócio. Remarque ou cancele antes de marcar outro.`); return; } handleRequestSchedule(t.key); }}
                             style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: off ? 'not-allowed' : 'pointer', textAlign: 'left' }}
                           >
                             <CalendarIcon size={13} color={off ? '#94A3B8' : (t.color || '#8B5CF6')} /> <span style={off ? { opacity: 0.45 } : undefined}>Registrar {t.label}</span>
@@ -6965,11 +6965,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   </>
                 ) : <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>Ainda sem mensagem enviada</span>}
               </OriginRow>
-              <OriginRow label="Unidade">
+              <OriginRow label="Negócio">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   {leadVenue?.name || lead.venueName || 'F5 System'}
                   {canChangeLeadVenue(currentUser) && (
-                    <button type="button" onClick={() => setIsTransferVenueModalOpen(true)} title="Transferir unidade" aria-label="Transferir unidade" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--adm-accent)', display: 'inline-flex' }}>
+                    <button type="button" onClick={() => setIsTransferVenueModalOpen(true)} title="Transferir negócio" aria-label="Transferir negócio" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--adm-accent)', display: 'inline-flex' }}>
                       <ArrowRightLeft size={12} />
                     </button>
                   )}
@@ -6985,8 +6985,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   ) : <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>Sem contato vinculado</span>}
                   {sameContactElsewhere.map(o => (
                     <button key={o.id} type="button" onClick={() => window.dispatchEvent(new CustomEvent('admin_open_lead', { detail: { leadId: o.id, funnelId: o.funnelId } }))}
-                      title="Mesmo telefone em outra unidade" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#F59E0B', fontWeight: 700, fontSize: '0.72rem', textAlign: 'left' }}>
-                      Também em {venues.find(v => v.id === o.venueId)?.name || 'outra unidade'} ({o.code || o.name})
+                      title="Mesmo telefone em outro negócio" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#F59E0B', fontWeight: 700, fontSize: '0.72rem', textAlign: 'left' }}>
+                      Também em {venues.find(v => v.id === o.venueId)?.name || 'outro negócio'} ({o.code || o.name})
                     </button>
                   ))}
                 </span>
@@ -7294,7 +7294,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
               {activeMqlQuestions.length === 0 ? (
                 <div style={{ padding: '24px', textAlign: 'center', color: 'var(--adm-text-muted)', background: 'var(--adm-bg-input)', borderRadius: '10px' }}>
-                  {bySegment('Nenhum critério de ICP configurado para esta casa de festas.', 'Nenhum critério de ICP configurado para esta unidade.')}
+                  {bySegment('Nenhum critério de ICP configurado para esta casa de festas.', 'Nenhum critério de ICP configurado para este negócio.')}
                 </div>
               ) : (
                 activeMqlQuestions.map((q, qIdx) => {
@@ -8146,7 +8146,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       />
 
 
-      {/* Modal Inteligente de Transferência de Unidade (Restrito a Gerência e Master) */}
+      {/* Modal Inteligente de Transferência de Negócio (Restrito a Gerência e Master) */}
       <AdminTransferLeadVenueModal
         isOpen={isTransferVenueModalOpen}
         onClose={() => setIsTransferVenueModalOpen(false)}

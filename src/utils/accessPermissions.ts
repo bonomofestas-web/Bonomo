@@ -27,13 +27,13 @@ export const OFFICIAL_ACCESS_LEVELS: AccessLevelOption[] = [
     id: 'diretor',
     label: 'Diretor(a)',
     badgeLabel: 'Diretor(a)',
-    description: 'Diretoria • Poder de master nas unidades autorizadas',
+    description: 'Diretoria • Poder de master nos negócios autorizados',
   },
   {
     id: 'admin',
     label: 'Gerência',
     badgeLabel: 'Gerência',
-    description: 'Gestão da unidade, equipe, funis e metas',
+    description: 'Gestão do negócio, equipe, funis e metas',
   },
   {
     id: 'pos_venda',
@@ -318,13 +318,13 @@ export const viewableAgendaCollaborators = <T extends Partial<Collaborator> & { 
   });
 };
 
-/** Unidades de um colaborador (venueIds + venueId principal). Vazio = sem restrição ('all' ou sem cadastro). */
+/** Negócios de um colaborador (venueIds + venueId principal). Vazio = sem restrição ('all' ou sem cadastro). */
 export const collaboratorVenueIds = (c: Partial<Collaborator>): string[] => {
   if (c.venueId === 'all') return [];
   return Array.from(new Set([...(c.venueIds || []), ...(c.venueId ? [c.venueId] : [])].filter(v => v && v !== 'all')));
 };
 
-/** Unidades de um funil: a principal + as compartilhadas, sem as desativadas. Vazio = funil global. */
+/** Negócios de um funil: a principal + as compartilhadas, sem as desativadas. Vazio = funil global. */
 export const funnelVenueIds = (f?: { venueId?: string; sharedVenueIds?: string[]; disabledVenueIds?: string[] } | null): string[] => {
   if (!f || !f.venueId || f.venueId === 'all') return [];
   const off = new Set(f.disabledVenueIds || []);

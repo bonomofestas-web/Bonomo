@@ -144,7 +144,7 @@ export interface CollaboratorRow {
   deliveriesLabel: string;
   goals?: CollaboratorGoals;
   goalPct: number | null;
-  responseTarget: number | null; // meta individual, ou da unidade como fallback
+  responseTarget: number | null; // meta individual, ou do negócio como fallback
   activeMinutes: number | null;  // soma (ultima - primeira atividade) por dia
   activeDays: number;
   productiveMinutes: number | null;
@@ -278,7 +278,7 @@ export interface CommercialDashboardData {
   targets: { closings: number | null; appointments: number | null; schedulingRate: number | null; attendanceRate: number | null; closingRate: number | null };
   responseTruncated: boolean; // leitura de conversas atingiu o limite: tempos de resposta podem estar incompletos
   closedWithoutDate: number; // contratos do periodo sem data de fechamento (usam a ultima edicao)
-  baselineMissing: boolean;  // comparando com "Base da unidade", mas nenhuma casa do escopo tem base cadastrada
+  baselineMissing: boolean;  // comparando com "Base do negócio", mas nenhuma casa do escopo tem base cadastrada
   presenceTruncated: boolean;
   /** Primeiro dia com tempo online medido (antes disso e indefinido). */
   usageStartDay: string | null;
@@ -486,7 +486,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   const [contractFacts, setContractFacts] = useState<Awaited<ReturnType<typeof metricsService.getClosedContractFacts>>>([]);
   const [entryCashFacts, setEntryCashFacts] = useState<Array<{ date: string; net: number; venueId: string }>>([]);
   const venueIdsKey = venueIds.join(',');
-  const [factsKey, setFactsKey] = useState<string | null>(null); // unidades cujos contratos ja chegaram
+  const [factsKey, setFactsKey] = useState<string | null>(null); // negócios cujos contratos ja chegaram
   useEffect(() => {
     let cancelled = false;
     if (!masterId) return;
@@ -1214,7 +1214,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const closingsTotal = soldCur.length;
           return {
             id,
-            name: venues.find(v => v.id === id)?.name || 'Unidade',
+            name: venues.find(v => v.id === id)?.name || 'Negócio',
             leads: created.length,
             closings: closingsTotal,
             revenue,
@@ -1697,8 +1697,8 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         case 'eff': return leadsIn(cohort.filter(l => String(l.source || 'nao_informada') === a), `Leads da origem ${a}`);
         case 'venue': {
           const vLeads = scopedLeads.filter(l => l.venueId === a);
-          if (b === 'closings') return mk(`Contratos: ${venues.find(v => v.id === a)?.name || 'Unidade'}`, salesIn(current, sales.filter(x => x.venueId === a)).map(saleItem), { sumValue: true });
-          return leadsIn(vLeads.filter(l => inRange(l.createdAt, current)), `Leads: ${venues.find(v => v.id === a)?.name || 'Unidade'}`);
+          if (b === 'closings') return mk(`Contratos: ${venues.find(v => v.id === a)?.name || 'Negócio'}`, salesIn(current, sales.filter(x => x.venueId === a)).map(saleItem), { sumValue: true });
+          return leadsIn(vLeads.filter(l => inRange(l.createdAt, current)), `Leads: ${venues.find(v => v.id === a)?.name || 'Negócio'}`);
         }
         case 'closer': return mk(`Contratos de ${nameOf(a)}`, salesIn(current, sales.filter(x => x.closerId === a)).map(saleItem), { sumValue: true });
         case 'agent': {

@@ -9,7 +9,7 @@ import { goalRewardService, type StoredRewardRule } from '../../../services/goal
 import { EARNING_METRIC_LABELS, MONEY_METRICS, REWARD_TEMPLATES, evaluateRule, suggestedTemplates, type EarningMetric, type RewardKind } from '../../../utils/goalEarnings';
 
 const KIND_LABELS: Record<RewardKind, string> = {
-  per_unit: 'Valor fixo por unidade', unit_tiers: 'Valor por unidade, por faixa', percent_tiers: 'Percentual (% sobre o valor)', levels: 'Níveis', goal_bonus: 'Bônus ao bater a meta', trigger_bonus: 'Bônus por gatilho',
+  per_unit: 'Valor fixo por negócio', unit_tiers: 'Valor por negócio, por faixa', percent_tiers: 'Percentual (% sobre o valor)', levels: 'Níveis', goal_bonus: 'Bônus ao bater a meta', trigger_bonus: 'Bônus por gatilho',
 };
 const input: React.CSSProperties = { height: 32, borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', padding: '0 8px', fontSize: '0.8rem', fontFamily: 'inherit', width: '100%', boxSizing: 'border-box' };
 const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));

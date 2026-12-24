@@ -183,8 +183,8 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         clientName,
         phone: app.responsiblePhone || '',
         venueId: app.venueId || vObj?.id || '',
-        venueName: vObj?.name || app.location || 'Unidade',
-        space: vObj?.name || 'Unidade',
+        venueName: vObj?.name || app.location || 'Negócio',
+        space: vObj?.name || 'Negócio',
         date: app.date || todayStr,
         time: app.time || '',
         relativeTime: isToday ? `Hoje às ${app.time || 'horário a definir'}` : `${app.date} às ${app.time || 'horário a definir'}`,
@@ -227,8 +227,8 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             clientName: l.name,
             phone: l.phone,
             venueId: l.venueId || vObj?.id || '',
-            venueName: vObj?.name || 'Unidade',
-            space: vObj?.name || 'Unidade',
+            venueName: vObj?.name || 'Negócio',
+            space: vObj?.name || 'Negócio',
             date: l.visitCommitment.date,
             time: l.visitCommitment.time || '',
             relativeTime: isToday ? `Hoje às ${l.visitCommitment.time || 'horário a definir'}` : `${l.visitCommitment.date} às ${l.visitCommitment.time || 'horário a definir'}`,
@@ -267,8 +267,8 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             clientName: l.name,
             phone: l.phone,
             venueId: l.venueId || vObj?.id || '',
-            venueName: vObj?.name || 'Unidade',
-            space: vObj?.name || 'Unidade',
+            venueName: vObj?.name || 'Negócio',
+            space: vObj?.name || 'Negócio',
             date: l.tastingCommitment.date,
             time: l.tastingCommitment.time || '',
             relativeTime: isToday ? `Hoje às ${l.tastingCommitment.time || 'horário a definir'}` : `${l.tastingCommitment.date} às ${l.tastingCommitment.time || 'horário a definir'}`,
@@ -315,8 +315,8 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         clientName: t.customProperties?.leadName || t.leadName || 'Cliente Convidado',
         phone: t.customProperties?.leadPhone || '',
         venueId: t.venueId || vObj?.id || '',
-        venueName: vObj?.name || 'Unidade',
-        space: vObj?.name || 'Unidade',
+        venueName: vObj?.name || 'Negócio',
+        space: vObj?.name || 'Negócio',
         date: t.dueDate || todayStr,
         time: t.dueTime || '',
         relativeTime: isToday ? `Hoje às ${t.dueTime || 'horário a definir'}` : `${t.dueDate} às ${t.dueTime || 'horário a definir'}`,
@@ -775,7 +775,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             </button>
           )}
 
-          {/* Agendar: um menu com os tipos de agendamento da unidade (visita, degustação e os criados pelo usuário) */}
+          {/* Agendar: um menu com os tipos de agendamento do negócio (visita, degustação e os criados pelo usuário) */}
           <Select
             value=""
             onChange={(e) => {
@@ -1137,7 +1137,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             leadPhone: selectedVoucherModal.phone,
             venueId: selectedVoucherModal.venueId,
             venueName: selectedVoucherModal.venueName,
-            venueAddress: venues.find(v => v.id === selectedVoucherModal.venueId)?.address || 'Unidade',
+            venueAddress: venues.find(v => v.id === selectedVoucherModal.venueId)?.address || 'Negócio',
             venueLogoUrl: venues.find(v => v.id === selectedVoucherModal.venueId)?.logoUrl,
             dateStr: selectedVoucherModal.date,
             timeStr: selectedVoucherModal.time,

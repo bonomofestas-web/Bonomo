@@ -21,13 +21,13 @@ interface AdminSystemSettingsViewProps {
 const SECTIONS: Array<{ id: SystemSection; label: string; description: string; icon: React.ReactNode }> = [
   { id: 'unidades', label: 'Negócios', get description() { return bySegment('Casas de festa, dados de contato, metas e métricas base.', 'Seus negócios, dados de contato, metas e métricas base.'); }, icon: <Building2 size={15} /> },
   { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e negócios de cada pessoa.', icon: <Users size={15} /> },
-  { id: 'agentes', label: 'Avatares', description: 'Avatares de IA da equipe: unidade, funis, conexão e permissões.', icon: <Bot size={15} /> },
+  { id: 'agentes', label: 'Avatares', description: 'Avatares de IA da equipe: negócio, funis, conexão e permissões.', icon: <Bot size={15} /> },
   { id: 'ligacoes', label: 'Ligações', description: 'Gravação das ligações pelo F5: quanto tempo guardar e aviso ao contato.', icon: <Phone size={15} /> },
   { id: 'assistente', label: 'Fiore', description: 'Pessoas com acesso ao Fiore, vínculos e histórico das conversas.', icon: <Sparkles size={15} /> },
 ];
 
 /**
- * Central de Unidades, Colaboradores e Agentes.
+ * Central de Negócios, Colaboradores e Agentes.
  * As abas ficam no topo da própria página (a barra superior do portal agora é do Acesso Rápido),
  * com cores do tema, para funcionar no modo claro e no escuro.
  * O compartilhamento entre unidades fica em Minha conta (exclusivo do Master).

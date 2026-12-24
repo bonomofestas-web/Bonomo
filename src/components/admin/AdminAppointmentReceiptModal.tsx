@@ -517,7 +517,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
               {!venueLogoFailed && (venueLogoDataUrl || effectiveVenueLogo) ? (
                     <img
                       src={venueLogoDataUrl || effectiveVenueLogo}
-                      alt={receipt.venueName || 'Unidade'}
+                      alt={receipt.venueName || 'Negócio'}
                       crossOrigin={(venueLogoDataUrl || effectiveVenueLogo || '').startsWith('data:') ? undefined : 'anonymous'}
                       onError={() => setVenueLogoFailed(true)}
                       style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}

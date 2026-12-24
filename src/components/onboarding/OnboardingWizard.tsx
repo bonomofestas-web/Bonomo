@@ -97,7 +97,7 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
   });
 
   // Etapa final: monta o espaço em sequência e libera a entrada
-  const BUILD = ['Criando a sua unidade', 'Montando o seu pipeline', 'Preparando a sua tela inicial', 'Liberando o seu plano'];
+  const BUILD = ['Criando a seu negócio', 'Montando o seu pipeline', 'Preparando a sua tela inicial', 'Liberando o seu plano'];
   useEffect(() => {
     if (id !== 'build') { setBuilt(0); return; }
     const timers = BUILD.map((_, i) => window.setTimeout(() => setBuilt(i + 1), 900 * (i + 1)));
@@ -145,7 +145,7 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
           <div className={`ob-q ${back ? 'is-back' : ''}`} key={id}>
             {id === 'welcome' && (<>
               <h1 className="ob-title">Bem-vindo ao <em>F5 System</em></h1>
-              <p className="ob-sub">Em poucos minutos deixamos tudo pronto para você: a sua unidade, o seu pipeline e a sua tela inicial. Você pode pular o que quiser e completar depois.</p>
+              <p className="ob-sub">Em poucos minutos deixamos tudo pronto para você: a seu negócio, o seu pipeline e a sua tela inicial. Você pode pular o que quiser e completar depois.</p>
               <button type="button" className="ob-btn" onClick={next}>Vamos começar <ArrowRight size={18} /></button>
               <div className="ob-hint" style={{ marginTop: 14 }}>Pressione <kbd>Enter</kbd></div>
             </>)}
@@ -173,7 +173,7 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
 
             {id === 'company' && (<>
               <Num /><h2 className="ob-title">Qual é o nome da sua empresa?</h2>
-              <p className="ob-sub">Vamos usar como o nome da sua unidade.</p>
+              <p className="ob-sub">Vamos usar como o nome do seu negócio.</p>
               <input className="ob-input" autoFocus value={data.company} placeholder="Nome da empresa" onChange={e => set('company', e.target.value)} />
               <OkRow />
             </>)}
@@ -195,8 +195,8 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
                 {id === 'service' && 'Usamos para sugerir campos e etapas do seu pipeline.'}
                 {id === 'team' && 'Assim sabemos se o seu plano precisa de mais acessos.'}
                 {id === 'goals' && 'Escolha quantas quiser. Vamos montar o seu passo a passo em cima disso.'}
-                {id === 'place' && 'Se sim, já deixamos o cadastro do local pronto na sua unidade.'}
-                {id === 'hours' && 'Escolha um modelo ou escreva o seu. Aparece na página da sua unidade.'}
+                {id === 'place' && 'Se sim, já deixamos o cadastro do local pronto no seu negócio.'}
+                {id === 'hours' && 'Escolha um modelo ou escreva o seu. Aparece na página do seu negócio.'}
               </p>
               <div className={`ob-opts ${id === 'service' ? 'grid' : ''}`}>
                 {options.map((o, i) => (
@@ -212,7 +212,7 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
 
             {id === 'address' && (<>
               <Num /><h2 className="ob-title">Qual é o endereço da <em>{who}</em>?</h2>
-              <p className="ob-sub">Rua, número, bairro e cidade. Vai para o cadastro da unidade.</p>
+              <p className="ob-sub">Rua, número, bairro e cidade. Vai para o cadastro do negócio.</p>
               <input className="ob-input" autoFocus value={data.address} placeholder="Ex.: Av. das Américas, 1500, Barra da Tijuca, Rio de Janeiro" onChange={e => set('address', e.target.value)} />
               <OkRow />
             </>)}
@@ -230,7 +230,7 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
 
             {id === 'about' && (<>
               <Num /><h2 className="ob-title">Conte um pouco sobre {solo ? 'o seu trabalho' : <>a <em>{who}</em></>}</h2>
-              <p className="ob-sub">Um slogan curto e uma descrição. Aparecem na página da sua unidade.</p>
+              <p className="ob-sub">Um slogan curto e uma descrição. Aparecem na página do seu negócio.</p>
               <div className="ob-fields">
                 <label><span>Slogan</span><input className="ob-input sm" autoFocus value={data.tagline} placeholder="Uma frase curta que resume o que você faz" onChange={e => set('tagline', e.target.value)} /></label>
                 <label><span>Descrição</span><textarea className="ob-input sm area" rows={3} value={data.description} placeholder="Conte o que você faz, seus diferenciais e como atende." onChange={e => set('description', e.target.value)} /></label>
@@ -242,8 +242,8 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
               <Num /><h2 className="ob-title">{solo ? 'Agora, a sua cara no sistema' : <>A identidade da <em>{who}</em></>}</h2>
               <p className="ob-sub">{solo
                 ? 'Envie uma logo (PNG com fundo transparente) ou use a sua foto, e um banner de capa. Tudo opcional.'
-                : 'Envie a logo (PNG com fundo transparente) e um banner de capa. Eles aparecem na página da unidade. Tudo opcional.'}</p>
-              <UnitPreview unit={{ name: unitName || 'Sua unidade', tagline: data.tagline, logoUrl: data.logoUrl, logoKind: data.logoKind, bannerUrl: data.bannerUrl, color: data.color }} />
+                : 'Envie a logo (PNG com fundo transparente) e um banner de capa. Eles aparecem na página do negócio. Tudo opcional.'}</p>
+              <UnitPreview unit={{ name: unitName || 'Seu negócio', tagline: data.tagline, logoUrl: data.logoUrl, logoKind: data.logoKind, bannerUrl: data.bannerUrl, color: data.color }} />
               <div className="ob-up-row">
                 <button type="button" className="ob-btn ghost sm" onClick={() => logoRef.current?.click()}><ImagePlus size={15} /> {data.logoUrl && data.logoKind === 'logo' ? 'Trocar logo' : 'Enviar logo (PNG)'}</button>
                 {solo && data.photoUrl && <button type="button" className={`ob-btn ghost sm ${data.logoKind === 'photo' ? 'is-on' : ''}`} onClick={useMyPhoto}><Camera size={15} /> Usar a minha foto</button>}
@@ -252,7 +252,7 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
                 <input ref={logoRef} type="file" accept="image/png,image/*" hidden onChange={upload('logoUrl')} />
                 <input ref={bannerRef} type="file" accept="image/*" hidden onChange={upload('bannerUrl')} />
               </div>
-              <div className="ob-swatches" aria-label="Cor da unidade">
+              <div className="ob-swatches" aria-label="Cor do negócio">
                 {BRAND_COLORS.map(c => <button key={c} type="button" aria-label={`Cor ${c}`} className={data.color === c ? 'on' : ''} style={{ background: c }} onClick={() => set('color', c)} />)}
               </div>
               <OkRow />
@@ -276,7 +276,7 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
 
             {id === 'build' && (<>
               <h2 className="ob-title">{built >= BUILD.length ? <>Tudo pronto, <em>{first}</em></> : 'Preparando o seu espaço...'}</h2>
-              <p className="ob-sub">{built >= BUILD.length ? `A unidade ${unitName} já tem cadastro, pipeline e tela inicial.` : 'Isso leva só alguns segundos.'}</p>
+              <p className="ob-sub">{built >= BUILD.length ? `O negócio ${unitName} já tem cadastro, pipeline e tela inicial.` : 'Isso leva só alguns segundos.'}</p>
               <ul className="ob-build">
                 {BUILD.map((t, i) => (<li key={t} className={i < built ? 'done' : i === built ? 'run' : ''}><span className="dot">{i < built && <Check size={14} />}</span>{t}</li>))}
               </ul>

@@ -33,7 +33,7 @@ const firstOfMonth = () => { const n = new Date(); return toISO(new Date(n.getFu
 
 type Tab = 'unidade' | 'equipe' | 'sla' | 'historico';
 const TABS: { id: Tab; label: string; Icon: typeof Target }[] = [
-  { id: 'unidade', label: 'Unidade', Icon: Target },
+  { id: 'unidade', label: 'Negócio', Icon: Target },
   { id: 'sla', label: 'Tempo de Resposta', Icon: Clock },
   { id: 'historico', label: 'Histórico', Icon: History },
 ];
@@ -158,7 +158,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
   // Atalho aberto sem periodo de meta na unidade: avisa em vez de abrir um modal vazio
   useEffect(() => {
     if (goalsModal.open && !loading && !period) {
-      toast.info('Defina primeiro as metas da unidade; depois distribua para o colaborador.');
+      toast.info('Defina primeiro as metas do negócio; depois distribua para o colaborador.');
       setGoalsModal({ open: false });
     }
   }, [goalsModal.open, loading, period]);
@@ -236,13 +236,13 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
     if (!res.ok) {
       toast.error(
         res.reason === 'missing_table' ? 'As tabelas de metas ainda não existem no banco. Aplique as migrations e tente de novo.'
-          : res.reason === 'exists' ? 'Já existe uma meta para esse período nesta unidade.'
+          : res.reason === 'exists' ? 'Já existe uma meta para esse período neste negócio.'
             : res.reason === 'forbidden' ? 'O banco recusou a gravação (sessão expirada ou sem permissão). Saia do sistema, entre de novo e tente outra vez.'
               : 'Não foi possível salvar as metas. Tente novamente.',
       );
       return;
     }
-    toast.success(existing ? 'Metas da unidade atualizadas.' : 'Metas da unidade criadas.');
+    toast.success(existing ? 'Metas do negócio atualizadas.' : 'Metas do negócio criados.');
     setWizard({ open: false });
     if (r.venueId !== venueId) setVenueId(r.venueId);
     setSelectedPeriodId(res.data.id);
@@ -270,9 +270,9 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
       if (needed <= unitTarget) continue;
       {
         const ok = window.confirm(
-          `${GOAL_METRIC_LABEL[r.metric]}: com esta meta, a soma da equipe fica em ${formatMetricValue(r.metric, needed)}, acima da meta da unidade (${formatMetricValue(r.metric, unitTarget)}).\n\nQuer aumentar a meta da unidade para ${formatMetricValue(r.metric, needed)}?`,
+          `${GOAL_METRIC_LABEL[r.metric]}: com esta meta, a soma da equipe fica em ${formatMetricValue(r.metric, needed)}, acima da meta do negócio (${formatMetricValue(r.metric, unitTarget)}).\n\nQuer aumentar a meta do negócio para ${formatMetricValue(r.metric, needed)}?`,
         );
-        if (!ok) { toast.info('Nada foi salvo. Ajuste o valor ou aumente a meta da unidade.'); return; }
+        if (!ok) { toast.info('Nada foi salvo. Ajuste o valor ou aumente a meta do negócio.'); return; }
       }
       raises[r.metric] = needed;
     }
@@ -298,9 +298,9 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
       const stricter = def.lowerIsBetter ? avg < unitTarget : avg > unitTarget;
       if (!stricter) continue;
       const ok = window.confirm(
-        `${GOAL_METRIC_LABEL[r.metric]}: com esta meta, a média da equipe fica em ${formatMetricValue(r.metric, avg)}, ${def.lowerIsBetter ? 'mais exigente que a' : 'acima da'} meta da unidade (${formatMetricValue(r.metric, unitTarget)}).\n\nQuer ajustar a meta da unidade para ${formatMetricValue(r.metric, avg)}?`,
+        `${GOAL_METRIC_LABEL[r.metric]}: com esta meta, a média da equipe fica em ${formatMetricValue(r.metric, avg)}, ${def.lowerIsBetter ? 'mais exigente que a' : 'acima da'} meta do negócio (${formatMetricValue(r.metric, unitTarget)}).\n\nQuer ajustar a meta do negócio para ${formatMetricValue(r.metric, avg)}?`,
       );
-      if (!ok) { toast.info('Nada foi salvo: a média da equipe não pode passar da meta da unidade. Ajuste o valor ou a meta da unidade.'); return; }
+      if (!ok) { toast.info('Nada foi salvo: a média da equipe não pode passar da meta do negócio. Ajuste o valor ou a meta do negócio.'); return; }
       raises[r.metric] = avg;
     }
 
@@ -308,8 +308,8 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
       const input: any = { ...period };
       Object.entries(raises).forEach(([k, v]) => { input[PERIOD_FIELD[k as GoalMetricKey]] = v; });
       const res = await goalPlanService.savePeriod(masterId, input, actor, period);
-      if (!res.ok) { toast.error('Não foi possível ajustar a meta da unidade.'); return; }
-      toast.success(`Meta da unidade ajustada: ${Object.entries(raises).map(([k, v]) => `${GOAL_METRIC_LABEL[k as GoalMetricKey]} ${formatMetricValue(k as GoalMetricKey, v as number)}`).join(' · ')}`);
+      if (!res.ok) { toast.error('Não foi possível ajustar a meta do negócio.'); return; }
+      toast.success(`Meta do negócio ajustada: ${Object.entries(raises).map(([k, v]) => `${GOAL_METRIC_LABEL[k as GoalMetricKey]} ${formatMetricValue(k as GoalMetricKey, v as number)}`).join(' · ')}`);
     }
     for (const g of existing) {
       if (!rows.some(r => r.metric === g.metric)) await goalPlanService.deleteCollaboratorGoal(masterId, g.id);
@@ -322,7 +322,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
         isRecurring,
       }, actor, prev);
       if (!res.ok) {
-        toast.error(res.reason === 'cap_exceeded' ? `${GOAL_METRIC_LABEL[r.metric]}: passou do que resta da meta da unidade.` : `Não foi possível salvar ${GOAL_METRIC_LABEL[r.metric]}.`);
+        toast.error(res.reason === 'cap_exceeded' ? `${GOAL_METRIC_LABEL[r.metric]}: passou do que resta da meta do negócio.` : `Não foi possível salvar ${GOAL_METRIC_LABEL[r.metric]}.`);
         await load();
         return;
       }
@@ -339,12 +339,12 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
   };
 
   const activateOne = async (g: CollaboratorGoal) => {
-    if (period && period.status !== 'active') { toast.warning('Ative primeiro a meta da unidade deste período.'); return; }
+    if (period && period.status !== 'active') { toast.warning('Ative primeiro a meta do negócio deste período.'); return; }
     if (await goalPlanService.setGoalStatus(masterId, g.id, 'active')) await load();
   };
 
   const activateAll = async () => {
-    if (!window.confirm(`Ativar tudo que está pendente nesta unidade (${pendingCount} ${pendingCount === 1 ? 'item' : 'itens'})?`)) return;
+    if (!window.confirm(`Ativar tudo que está pendente neste negócio (${pendingCount} ${pendingCount === 1 ? 'item' : 'itens'})?`)) return;
     if (await goalPlanService.activateAll(masterId, venueId, openPeriods.map(p => p.id))) { toast.success('Metas ativadas.'); await load(); }
     else toast.error('Não foi possível ativar tudo.');
   };
@@ -364,7 +364,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
     if (!created.ok) {
       toast.error(
         created.reason === 'missing_table' ? 'As tabelas de metas ainda não existem no banco. Aplique as migrations e tente de novo.'
-          : created.reason === 'exists' ? 'Este mês já tem metas nesta unidade. Edite as metas existentes.'
+          : created.reason === 'exists' ? 'Este mês já tem metas neste negócio. Edite as metas existentes.'
             : created.reason === 'forbidden' ? 'O banco recusou a gravação (sessão expirada ou sem permissão). Saia do sistema, entre de novo e tente outra vez.'
               : 'Não foi possível importar as metas antigas.',
       );
@@ -385,7 +385,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
         if (!res.ok) skipped += 1;
       }
     }
-    toast.success(skipped > 0 ? `Metas importadas. ${skipped} meta(s) individuais ficaram de fora por passarem do teto da unidade.` : 'Metas importadas.');
+    toast.success(skipped > 0 ? `Metas importadas. ${skipped} meta(s) individuais ficaram de fora por passarem do teto do negócio.` : 'Metas importadas.');
     setLegacyCount(0);
     await load();
   };
@@ -433,7 +433,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
       closingRateTarget: 0, responseTimeTargetMinutes: 0, avgResponseTargetMinutes: 0,
     }, actor);
     if (!res.ok) { toast.error('Não foi possível iniciar o período de metas.'); return; }
-    toast.info('Começando pelas metas individuais: a meta da unidade será a soma delas.');
+    toast.info('Começando pelas metas individuais: a meta do negócio será a soma delas.');
     setSelectedPeriodId(res.data.id);
     await load();
     setGoalsModal({ open: true });
@@ -441,7 +441,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
 
   /** Botao do topo "Meta de colaborador": precisa de uma unidade escolhida e de metas da unidade no periodo. */
   function openCollaboratorGoals() {
-    if (scopeAll) { toast.info('Escolha uma unidade no seletor para definir metas de colaboradores.'); return; }
+    if (scopeAll) { toast.info('Escolha um negócio no seletor para definir metas de colaboradores.'); return; }
     setTab('unidade');
     if (!period) { void startFromIndividuals(); return; }
     setGoalsModal({ open: true });
@@ -451,8 +451,8 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
   function renderConsolidated() {
     const withPeriod = venueSnaps.filter(v => v.period);
     if (withPeriod.length === 0) {
-      return emptyBox(<Target size={26} />, 'Nenhuma meta ativa nas unidades',
-        'Escolha uma unidade no seletor e crie as metas dela. Aqui você verá os totais da rede e a divisão por unidade.', newGoalButton);
+      return emptyBox(<Target size={26} />, 'Nenhuma meta ativa nos negócios',
+        'Escolha um negócio no seletor e crie as metas dela. Aqui você verá os totais da rede e a divisão por negócio.', newGoalButton);
     }
     const totals = (['revenue', 'closings', 'appointments'] as GoalMetricKey[]).map(key => {
       const target = withPeriod.reduce((sum, v) => sum + periodTarget(v.period as GoalPeriod, key), 0);
@@ -464,8 +464,8 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
       <>
         <div style={card}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap', marginBottom: '14px' }}>
-            <span style={{ ...eyebrow, fontSize: '0.72rem' }}>Rede · todas as unidades</span>
-            <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Soma das metas ativas hoje em {withPeriod.length} {withPeriod.length === 1 ? 'unidade' : 'unidades'}</span>
+            <span style={{ ...eyebrow, fontSize: '0.72rem' }}>Rede · todos os negócios</span>
+            <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Soma das metas ativas hoje em {withPeriod.length} {withPeriod.length === 1 ? 'negócio' : 'negócios'}</span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '12px' }}>
             {totals.map(t => {
@@ -486,7 +486,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
         </div>
 
         <div style={card}>
-          <div style={{ ...eyebrow, fontSize: '0.72rem', marginBottom: '12px' }}>Divisão por unidade</div>
+          <div style={{ ...eyebrow, fontSize: '0.72rem', marginBottom: '12px' }}>Divisão por negócio</div>
           {revenueActualTotal > 0 && (
             <div style={{ display: 'flex', height: '10px', borderRadius: '999px', overflow: 'hidden', marginBottom: '14px', background: 'var(--adm-bg-input)' }}>
               {withPeriod.map((v, i) => {
@@ -502,7 +502,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
               const pct = target > 0 ? goalPct('revenue', target, revenue) : null;
               const share = revenueActualTotal > 0 ? Math.round((revenue / revenueActualTotal) * 100) : 0;
               return (
-                <button key={v.venue.id} type="button" onClick={() => setVenueId(v.venue.id)} title="Abrir a unidade" style={{
+                <button key={v.venue.id} type="button" onClick={() => setVenueId(v.venue.id)} title="Abrir o negócio" style={{
                   display: 'grid', gridTemplateColumns: 'minmax(180px, 1.1fr) 2fr auto', gap: '14px', alignItems: 'center', textAlign: 'left', cursor: 'pointer',
                   padding: '8px 10px', borderRadius: '12px', border: '1px solid transparent', background: 'transparent',
                 }}>
@@ -559,8 +559,8 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
       }
 
       toast.success(applyToAll || scopeAll 
-        ? 'Meta recorrente de tempo de resposta atualizada para todas as unidades!' 
-        : `Meta recorrente de tempo de resposta atualizada para ${venue?.name || 'a unidade'}!`
+        ? 'Meta recorrente de tempo de resposta atualizada para todos os negócios!' 
+        : `Meta recorrente de tempo de resposta atualizada para ${venue?.name || 'o negócio'}!`
       );
       await load();
     } catch (err) {
@@ -601,7 +601,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
               <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
                 {scopeAll 
                   ? 'Configuração global aplicada a todas as casas da rede como meta permanente.'
-                  : `Meta contínua de agilidade comercial para ${venue?.name || 'esta unidade'}.`}
+                  : `Meta contínua de agilidade comercial para ${venue?.name || 'este negócio'}.`}
               </p>
             </div>
 
@@ -712,7 +712,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                 </span>
               </div>
               <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--adm-text-muted)', lineHeight: 1.4 }}>
-                Meta recorrente recomendada para resposta no WhatsApp da unidade.
+                Meta recorrente recomendada para resposta no WhatsApp do negócio.
               </p>
               {canEdit && (
                 <div style={{ marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid var(--adm-border)' }}>
@@ -846,7 +846,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
 
           {responderEntries.length === 0 ? (
             <div style={{ padding: '24px', textAlign: 'center', color: 'var(--adm-text-muted)', fontSize: '0.80rem' }}>
-              Nenhum dado de resposta registrado para este período nesta unidade ainda.
+              Nenhum dado de resposta registrado para este período neste negócio ainda.
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -922,7 +922,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
           </button>
           <button type="button" className="adm-btn-primary" onClick={() => setWizard({ open: true })}
             style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 18px', borderRadius: '12px', fontSize: '0.8rem', fontWeight: 800 }}>
-            <Plus size={15} /> <span>Meta da unidade</span>
+            <Plus size={15} /> <span>Meta do negócio</span>
           </button>
         </HeaderActions>
       )}
@@ -932,7 +932,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
           'As tabelas de metas ainda não foram criadas. Aplique as migrations do projeto (supabase migration up) e recarregue a página.')
       ) : (
         <>
-          {/* Unidade e abas */}
+          {/* Negócio e abas */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
               <span style={{
@@ -941,9 +941,9 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
               }}>
                 {venue?.logoUrl ? <img src={venue.logoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Building2 size={18} />}
               </span>
-              <Select className="adm-input" value={venueId} onChange={e => { setVenueId(e.target.value);  }} aria-label="Unidade"
+              <Select className="adm-input" value={venueId} onChange={e => { setVenueId(e.target.value);  }} aria-label="Negócio"
                 style={{ height: '38px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, padding: '0 12px', minWidth: '220px' }}>
-                {venues.length > 1 && <option value="all">Todas as unidades</option>}
+                {venues.length > 1 && <option value="all">Todos os negócios</option>}
                 {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
               </Select>
             </label>
@@ -977,7 +977,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                 </div>
               )}
 
-              {openPeriods.length === 0 ? emptyBox(<Target size={26} />, `Nenhuma meta definida para ${venue?.name || 'a unidade'}`,
+              {openPeriods.length === 0 ? emptyBox(<Target size={26} />, `Nenhuma meta definida para ${venue?.name || 'o negócio'}`,
                 'Escolha o período e as metas que fazem sentido (por exemplo, só o faturamento). Depois distribua entre os colaboradores.', newGoalButton) : (
                 <>
                   {openPeriods.length > 1 && (
@@ -995,7 +995,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                     <div style={card}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '16px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                          <span style={{ ...eyebrow, fontSize: '0.72rem' }}>Metas da unidade</span>
+                          <span style={{ ...eyebrow, fontSize: '0.72rem' }}>Metas do negócio</span>
                           <span style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>{GOAL_KIND_LABEL[period.kind]} · {fmtDate(period.startsOn)} a {fmtDate(period.endsOn)}</span>
                           <StatusChip status={period.status} />
                           {period.isRecurring && <span title="Repete automaticamente" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.66rem', fontWeight: 800, color: 'var(--adm-text-muted)' }}><Repeat size={12} /> Recorrente</span>}
@@ -1046,7 +1046,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                   <span style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Metas da equipe</span>
                 </div>
             {!period ? emptyBox(<Users size={26} />, 'Metas da equipe',
-              'Defina as metas da unidade e distribua, ou comece pelas metas individuais: a meta da unidade passa a ser a soma (volumes) e a média (taxas) da equipe.',
+              'Defina as metas do negócio e distribua, ou comece pelas metas individuais: a meta do negócio passa a ser a soma (volumes) e a média (taxas) da equipe.',
               canEdit ? <button type="button" className="adm-btn-secondary" onClick={() => openCollaboratorGoals()} style={{ padding: '10px 22px', borderRadius: '10px', fontWeight: 800 }}>Começar pelas metas individuais</button> : null) : (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
@@ -1071,7 +1071,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                 </div>
 
                 {visibleCollabs.length === 0 ? (
-                  <div style={{ ...card, color: 'var(--adm-text-muted)', fontSize: '0.82rem' }}>Nenhum colaborador com esse papel nesta unidade.</div>
+                  <div style={{ ...card, color: 'var(--adm-text-muted)', fontSize: '0.82rem' }}>Nenhum colaborador com esse papel neste negócio.</div>
                 ) : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '14px' }}>
                     {visibleCollabs.map(c => {
@@ -1146,8 +1146,8 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <span style={eyebrow}>Filtrar</span>
                 <Select className="adm-input" value={histCollab} onChange={e => setHistCollab(e.target.value)} style={{ height: '36px', borderRadius: '10px', fontSize: '0.78rem', minWidth: '210px' }}>
-                  <option value="all">Unidade e colaboradores</option>
-                  <option value="venue">Somente a unidade</option>
+                  <option value="all">Negócio e colaboradores</option>
+                  <option value="venue">Somente o negócio</option>
                   {histCollabOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                 </Select>
               </div>
@@ -1169,7 +1169,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                               <MetricChip metric={r.metric} size={28} />
                               <div>
-                                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{r.scope === 'venue' ? 'Unidade' : r.collaboratorName || 'Colaborador'}</div>
+                                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{r.scope === 'venue' ? 'Negócio' : r.collaboratorName || 'Colaborador'}</div>
                                 <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>{GOAL_METRIC_LABEL[r.metric]}</div>
                               </div>
                             </div>

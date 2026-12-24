@@ -462,7 +462,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Middle Row: Debutante Indicadora & Unidade */}
+                  {/* Middle Row: Debutante Indicadora & Negócio */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       <Crown size={12} color="var(--adm-accent)" style={{ flexShrink: 0 }} />
@@ -478,7 +478,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                         whiteSpace: 'nowrap',
                         flexShrink: 0,
                       }}>
-                        {lead.venueName || venues.find(v => v.id === lead.venueId)?.name || 'Unidade'}
+                        {lead.venueName || venues.find(v => v.id === lead.venueId)?.name || 'Negócio'}
                       </span>
                     )}
                   </div>

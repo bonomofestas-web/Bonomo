@@ -129,7 +129,7 @@ export const FUNNEL_AND_STAGE_ICONS: IconOption[] = [
   { id: 'user-plus', label: 'Novo Contato / Lead Cadastrado', category: 'equipe', icon: UserPlus },
   { id: 'user-x', label: 'Desistência / Não Compareceu', category: 'equipe', icon: UserX },
   { id: 'handshake', label: 'Parceria / Acordo Comercial', category: 'equipe', icon: Handshake },
-  { id: 'building', label: 'Unidade / Casa de Festas', category: 'equipe', icon: Building2 },
+  { id: 'building', label: 'Negócio / Casa de Festas', category: 'equipe', icon: Building2 },
   { id: 'store', label: 'Espaço Comercial / Loja', category: 'equipe', icon: Store },
   { id: 'shop', label: 'Pacote / Loja de Opcionais', category: 'equipe', icon: ShoppingBag },
   { id: 'shopping-cart', label: 'Contratação / Carrinho Fechado', category: 'equipe', icon: ShoppingCart },

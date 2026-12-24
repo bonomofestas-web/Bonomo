@@ -289,7 +289,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
         {venueList.length > 1 && (() => {
           const allKeys = venueList.flatMap((v: any) => VENUE_KINDS.filter(k => canSeeKindInVenue(me, k.kind) && !(isServices() && (k.kind === 'party' || k.kind === 'tasting'))).map(k => `venue:${v.id}:${k.kind}`));
           const anyOn = allKeys.some(k => prefs.calendars[k]);
-          return <button type="button" onClick={() => setGroup(allKeys, !anyOn)} style={{ alignSelf: 'flex-start', border: '1px solid var(--adm-border)', background: 'transparent', color: MUTED, borderRadius: '6px', padding: '3px 10px', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{anyOn ? 'Desligar todas as unidades' : 'Ligar todas as unidades'}</button>;
+          return <button type="button" onClick={() => setGroup(allKeys, !anyOn)} style={{ alignSelf: 'flex-start', border: '1px solid var(--adm-border)', background: 'transparent', color: MUTED, borderRadius: '6px', padding: '3px 10px', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{anyOn ? 'Desligar todos os negócios' : 'Ligar todos os negócios'}</button>;
         })()}
         {venueList.map(v => {
           const kinds = VENUE_KINDS.filter(k => canSeeKindInVenue(me, k.kind) && !(isServices() && (k.kind === 'party' || k.kind === 'tasting')));

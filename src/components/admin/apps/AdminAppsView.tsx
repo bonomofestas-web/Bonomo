@@ -39,7 +39,7 @@ const AdminAppsView: React.FC = () => {
 
   const statusOf = (app: AppDefinition): { text: string; tone: 'on' | 'off' | 'soon' } => {
     if (app.status === 'soon') return { text: 'Em breve', tone: 'soon' };
-    if (app.id === 'aniversariante') return { text: 'Ativo em todas as unidades', tone: 'on' };
+    if (app.id === 'aniversariante') return { text: 'Ativo em todos os negócios', tone: 'on' };
     return { text: 'Disponível', tone: 'off' };
   };
 
@@ -84,7 +84,7 @@ const AdminAppsView: React.FC = () => {
           <div>
             <h1 style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>Aplicativos</h1>
             <p style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)', margin: '4px 0 0' }}>
-              Ative e configure os aplicativos de cada unidade num lugar só.
+              Ative e configure os aplicativos de cada negócio num lugar só.
             </p>
           </div>
 

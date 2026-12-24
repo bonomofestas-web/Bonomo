@@ -108,9 +108,9 @@ const PayableForm: React.FC<{ defaultDate: string; defaultVenue: string; onClose
           <label style={label}>Valor (R$)<input className="adm-input" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="0,00" /></label>
           <label style={label}>{paid ? 'Data do pagamento' : 'Vencimento'}<DateField className="adm-input" required value={date} onChange={e => setDate(e.target.value)} /></label>
         </div>
-        <label style={label}>Unidade
+        <label style={label}>Negócio
           <Select className="adm-input" value={venueId} onChange={e => setVenueId(e.target.value)}>
-            <option value="">Geral (todas as unidades)</option>
+            <option value="">Geral (todos os negócios)</option>
             {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </Select>
         </label>
@@ -404,7 +404,7 @@ export const FinanceCalendarView: React.FC = () => {
         </div>
         {venues.length > 1 && (
           <div style={{ width: 250 }}>
-            <MultiSelect label="Unidades" value={venueFilter} onChange={v => { setVenueFilter(v); clearSelection(); }}
+            <MultiSelect label="Negócios" value={venueFilter} onChange={v => { setVenueFilter(v); clearSelection(); }}
               options={venues.map(v => ({ id: v.id, label: v.name, color: venueColor(v.id) }))} />
           </div>
         )}
@@ -490,7 +490,7 @@ export const FinanceCalendarView: React.FC = () => {
                             </span>
                           );
                         })}
-                        {units.length > DAY_UNIT_LINES && <span style={{ fontSize: '0.62rem', fontWeight: 800, flexShrink: 0, color: 'var(--adm-text-muted)' }}>+{units.length - DAY_UNIT_LINES} {units.length - DAY_UNIT_LINES === 1 ? 'unidade' : 'unidades'}</span>}
+                        {units.length > DAY_UNIT_LINES && <span style={{ fontSize: '0.62rem', fontWeight: 800, flexShrink: 0, color: 'var(--adm-text-muted)' }}>+{units.length - DAY_UNIT_LINES} {units.length - DAY_UNIT_LINES === 1 ? 'negócio' : 'negócios'}</span>}
                       </>
                     );
                   })() : SECTIONS.map(s => {

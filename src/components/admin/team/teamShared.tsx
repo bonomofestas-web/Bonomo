@@ -54,14 +54,14 @@ export interface TeamDataBundle {
 
 export const kindRank = (k: ProfileKind): number => (k === 'gerente_geral' ? 0 : isManagerKind(k) ? 1 : 2);
 
-/** Unidades da pessoa para exibicao (Master e quem cobre todas aparecem como "Rede"). */
+/** Negócios da pessoa para exibicao (Master e quem cobre todas aparecem como "Rede"). */
 export const getVenueDisplay = (collab: Collaborator, venues: Venue[]): { label: string; isAll: boolean; list: Venue[] } => {
-  if (collab.role === 'master') return { label: 'Todas as unidades', isAll: true, list: venues };
+  if (collab.role === 'master') return { label: 'Todos os negócios', isAll: true, list: venues };
   const ids = Array.isArray(collab.venueIds) && collab.venueIds.length > 0 ? collab.venueIds : (collab.venueId && collab.venueId !== 'all' ? [collab.venueId] : []);
   const matched = ids.map(id => venues.find(v => v.id === id)).filter((v): v is Venue => Boolean(v));
   const coversAll = (venues.length > 0 && matched.length >= venues.length) || (collab.venueId === 'all' && ids.length === 0);
-  if (coversAll) return { label: 'Todas as unidades', isAll: true, list: venues };
-  return { label: matched.map(v => v.name).join(', ') || 'Sem unidade', isAll: false, list: matched };
+  if (coversAll) return { label: 'Todos os negócios', isAll: true, list: venues };
+  return { label: matched.map(v => v.name).join(', ') || 'Sem negócio', isAll: false, list: matched };
 };
 
 /** Link wa.me a partir do telefone cadastrado (assume Brasil quando vier sem DDI). */

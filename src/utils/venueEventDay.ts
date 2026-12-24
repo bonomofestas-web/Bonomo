@@ -23,7 +23,7 @@ export const VENUE_DAY_TAKEN = 'VENUE_DAY_TAKEN';
 
 /** Mensagem amigavel para o conflito (erro lancado pelo contexto: `VENUE_DAY_TAKEN:<titulo>`). */
 export const venueDayTakenMessage = (title: string) =>
-  `Já existe uma festa neste dia nesta unidade (${title}). É permitida apenas uma festa por dia.`;
+  `Já existe uma festa neste dia neste negócio (${title}). É permitida apenas uma festa por dia.`;
 
 /** Texto do aviso exibido ao agendar visita/degustacao/compromisso em dia com festa. */
 export function venueEventWarning(dayEvents: VenueEvent[]): string {

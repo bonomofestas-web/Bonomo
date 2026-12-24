@@ -74,7 +74,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
   // Nome de exibição do funil
   const displayFunnelName = currentFunnelName || targetFunnel?.name || 'Funil Comercial';
 
-  // Casas vinculadas a este funil (Áudio 2: Funis Multi-Unidades liberam a seleção de qualquer unidade)
+  // Casas vinculadas a este funil (Áudio 2: Funis Multi-Negócios liberam a seleção de qualquer unidade)
   const allowedVenuesForFunnel = useMemo(() => {
     if (!targetFunnel) return venues;
 
@@ -191,7 +191,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
 
     const finalVenueId = venueId || (venues[0]?.id || '');
     if (!finalVenueId) {
-      setErrorMsg(bySegment('Selecione uma casa de festas para vincular este lead.', 'Selecione a unidade deste lead.'));
+      setErrorMsg(bySegment('Selecione uma casa de festas para vincular este lead.', 'Selecione o negócio deste lead.'));
       return;
     }
 
@@ -371,7 +371,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
           {/* Casa de Festas Vinculada */}
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--adm-text-title, #0F172A)', marginBottom: '5px' }}>
-              {bySegment('Casa de Festa Vinculada', 'Unidade')} <span style={{ color: '#EF4444' }}>*</span>
+              {bySegment('Casa de Festa Vinculada', 'Negócio')} <span style={{ color: '#EF4444' }}>*</span>
             </label>
             <div style={{ position: 'relative' }}>
               <div style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--adm-text-muted, #64748B)' }}>
@@ -404,7 +404,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
             </div>
           </div>
 
-          {/* Nome Completo com Autocomplete da Unidade */}
+          {/* Nome Completo com Autocomplete do Negócio */}
           <div style={{ position: 'relative' }}>
             <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--adm-text-title, #0F172A)', marginBottom: '5px' }}>
               Nome do Lead <span style={{ color: '#EF4444' }}>*</span>
@@ -564,7 +564,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
                 </div>
               </div>
             )}
-            {/* Aviso de Contato Já Existente nesta Unidade (será vinculado) */}
+            {/* Aviso de Contato Já Existente neste Negócio (será vinculado) */}
             {!matchedExistingLead && (selectedLookupContact || sameUnitPhoneMatch) && (
               <div style={{
                 marginTop: '8px',
@@ -581,7 +581,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
               }}>
                 <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
                 <span>
-                  Contato já salvo nesta unidade ({(selectedLookupContact || sameUnitPhoneMatch)?.name}). Este lead será vinculado a ele automaticamente.
+                  Contato já salvo neste negócio ({(selectedLookupContact || sameUnitPhoneMatch)?.name}). Este lead será vinculado a ele automaticamente.
                 </span>
               </div>
             )}

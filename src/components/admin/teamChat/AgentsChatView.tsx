@@ -19,7 +19,7 @@ export const AgentsChatView: React.FC<{ narrow?: boolean }> = ({ narrow }) => {
   const [testing, setTesting] = useState(false);
 
   const agent = agents?.find(a => a.id === agentId) || null;
-  const venueOf = (a: AiAgent) => venues.find(v => v.id === funnels.find(f => f.id === a.agent_funnel_id)?.venueId)?.name || 'Sem unidade';
+  const venueOf = (a: AiAgent) => venues.find(v => v.id === funnels.find(f => f.id === a.agent_funnel_id)?.venueId)?.name || 'Sem negócio';
 
   const loadAgents = useCallback(async () => {
     try {

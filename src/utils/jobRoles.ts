@@ -42,7 +42,7 @@ export interface JobRoleOption { id: string; label: string; description: string 
 export const JOB_ROLE_OPTIONS: Record<string, JobRoleOption[]> = {
   diretoria: [
     { id: 'diretoria:master', label: 'Diretor Master', description: 'Diretor geral com acesso a toda a rede' },
-    { id: 'diretoria:diretor', label: 'Diretor(a)', description: 'Mesmos poderes de um master nas unidades liberadas' },
+    { id: 'diretoria:diretor', label: 'Diretor(a)', description: 'Mesmos poderes de um master nos negócios liberados' },
   ],
   comercial: [
     { id: 'comercial:gerente', label: 'Gerente comercial', description: 'Gestão do setor comercial' },
@@ -50,11 +50,11 @@ export const JOB_ROLE_OPTIONS: Record<string, JobRoleOption[]> = {
     { id: 'comercial:sdr', label: 'SDR', description: 'Qualifica e agenda' },
   ],
   marketing_tecnologia: [
-    { id: 'marketing_tecnologia:head_growth', label: 'Head de Growth', description: 'Mesmo poder de um diretor nas unidades liberadas; único que pode marcar a equipe de marketing' },
+    { id: 'marketing_tecnologia:head_growth', label: 'Head de Growth', description: 'Mesmo poder de um diretor nos negócios liberados; único que pode marcar a equipe de marketing' },
     { id: 'marketing_tecnologia:gestor', label: 'Gestor', description: 'Gestão de marketing e tecnologia (ex.: tráfego pago)' },
   ],
   marketing: [
-    { id: 'marketing_tecnologia:head_growth', label: 'Head de Growth', description: 'Mesmo poder de um diretor nas unidades liberadas; único que pode marcar a equipe de marketing' },
+    { id: 'marketing_tecnologia:head_growth', label: 'Head de Growth', description: 'Mesmo poder de um diretor nos negócios liberados; único que pode marcar a equipe de marketing' },
     { id: 'marketing_tecnologia:gestor', label: 'Gestor', description: 'Gestão de marketing e tecnologia (ex.: tráfego pago)' },
   ],
   pos_venda: [

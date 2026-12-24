@@ -227,7 +227,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
 
   const selectedVenue = venues.find(v => v.id === selectedVenueId) || null;
 
-  // Unidade selecionada no topo (ou conta de uma unidade só): a configuração abre direto nela, sem lista de unidades
+  // Negócio selecionada no topo (ou conta de uma unidade só): a configuração abre direto nela, sem lista de unidades
   const lockedVenueId = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' && venues.some(v => v.id === activeVenueId)
     ? activeVenueId
     : (venues.length === 1 ? venues[0].id : null);
@@ -477,7 +477,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               }}
             >
               <ArrowLeft size={16} />
-              <span>{bySegment('Todas as Casas de Festa', 'Todas as unidades')}</span>
+              <span>{bySegment('Todas as Casas de Festa', 'Todos os negócios')}</span>
             </button>
           </div>
 
@@ -512,7 +512,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 background: 'radial-gradient(circle at center, rgba(15,16,24,0.5) 0%, rgba(15,16,24,0.92) 100%)',
               }} />
 
-              {/* Botão de Power / Status da Unidade (Top-Left) */}
+              {/* Botão de Power / Status do Negócio (Top-Left) */}
               <div 
                 style={{ position: 'absolute', top: '16px', left: '16px', zIndex: 12 }}
                 onClick={(e) => e.stopPropagation()}
@@ -523,7 +523,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                     const nextActive = selectedVenue.active === false ? true : false;
                     updateVenue(selectedVenue.id, { active: nextActive });
                   }}
-                  title={selectedVenue.active === false ? 'Unidade Desativada • Clique para ativar' : 'Unidade Ativa • Clique para desativar'}
+                  title={selectedVenue.active === false ? 'Negócio Desativado • Clique para ativar' : 'Negócio Ativo • Clique para desativar'}
                   style={{
                     background: selectedVenue.active !== false ? 'rgba(16, 185, 129, 0.2)' : 'rgba(0, 0, 0, 0.8)',
                     backdropFilter: 'blur(10px)',
@@ -542,7 +542,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   }}
                 >
                   <Power size={14} />
-                  <span>{selectedVenue.active !== false ? 'Unidade Ativa' : 'Unidade Desativada'}</span>
+                  <span>{selectedVenue.active !== false ? 'Negócio Ativo' : 'Negócio Desativado'}</span>
                 </button>
               </div>
 
@@ -859,7 +859,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                         minHeight: '44px',
                         lineHeight: 1.2,
                       })}
-                      placeholder={bySegment('Nome da Casa de Festas', 'Nome da unidade')}
+                      placeholder={bySegment('Nome da Casa de Festas', 'Nome do negócio')}
                     />
                   ) : (
                     <h1 style={{
@@ -914,7 +914,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}>
-                      <span>{selectedVenue.tagline ? `"${selectedVenue.tagline}"` : 'Adicionar slogan da unidade'}</span>
+                      <span>{selectedVenue.tagline ? `"${selectedVenue.tagline}"` : 'Adicionar slogan do negócio'}</span>
                       <PencilBtn field="tagline" value={selectedVenue.tagline || ''} size={12} />
                     </div>
                   )}
@@ -1008,7 +1008,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               </span>
             </div>
 
-            {/* Status da Unidade */}
+            {/* Status do Negócio */}
             <div style={{
               background: 'var(--adm-bg-card)',
               border: '1px solid var(--adm-border)',
@@ -1020,7 +1020,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
             }}>
               <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>
-                Status da Unidade
+                Status do Negócio
               </span>
               <div style={{ 
                 fontSize: '0.88rem', 
@@ -1237,7 +1237,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   Apresentação da Casa
                 </span>
                 <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                  Unidade Oficial F5 System
+                  Negócio Oficial F5 System
                 </span>
               </div>
 
@@ -1494,7 +1494,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                     Equipe Vinculada à Casa
                   </h3>
                   <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
-                    Colaboradores autorizados com acesso aos leads e eventos desta unidade
+                    Colaboradores autorizados com acesso aos leads e eventos deste negócio
                   </p>
                 </div>
               </div>
@@ -1523,7 +1523,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 color: 'var(--adm-text-muted)',
                 fontSize: '0.84rem',
               }}>
-                {bySegment('Nenhum colaborador atribuído a esta casa de festas.', 'Nenhum colaborador atribuído a esta unidade.')}
+                {bySegment('Nenhum colaborador atribuído a esta casa de festas.', 'Nenhum colaborador atribuído a este negócio.')}
               </div>
             ) : (
               <div style={{
@@ -1686,7 +1686,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 </div>
                 <div>
                   <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
-                    Vídeo de Indicação da Unidade
+                    Vídeo de Indicação do Negócio
                   </h3>
                   <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
                     Material oficial vertical (9:16) utilizado para apresentação e indicação da casa
@@ -2047,7 +2047,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                       onChange={e => setEditingValue(e.target.value)}
                       onBlur={commitEdit}
                       onKeyDown={handleKeyDown}
-                      placeholder="Endereço completo da unidade..."
+                      placeholder="Endereço completo do negócio..."
                       style={ghostInput({
                         fontSize: '0.78rem',
                         marginTop: '4px',
@@ -2244,7 +2244,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   e.currentTarget.style.color = 'var(--adm-text-muted)';
                 }}
               >
-                {bySegment('Excluir esta casa de festas', 'Excluir esta unidade')}
+                {bySegment('Excluir esta casa de festas', 'Excluir este negócio')}
               </button>
             </div>
           )}
@@ -2358,10 +2358,10 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           </div>
           <div>
             <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: '0 0 8px 0' }}>
-              {isEventsSegment(entitlements) ? 'Registre sua Primeira Casa de Festas' : 'Registre sua primeira unidade'}
+              {isEventsSegment(entitlements) ? 'Registre sua Primeira Casa de Festas' : 'Registre seu primeiro negócio'}
             </h3>
             <p style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)', margin: 0, maxWidth: '460px', lineHeight: 1.5 }}>
-              Para começar a utilizar o CRM, distribuir leads e gerenciar sua equipe, adicione a primeira unidade no sistema.
+              Para começar a utilizar o CRM, distribuir leads e gerenciar sua equipe, adicione a primeiro negócio no sistema.
             </p>
           </div>
           <button
@@ -2380,7 +2380,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
             }}
           >
             <Plus size={18} />
-            <span>{isEventsSegment(entitlements) ? 'Registrar Minha Primeira Casa de Festas' : 'Registrar primeira unidade'}</span>
+            <span>{isEventsSegment(entitlements) ? 'Registrar Minha Primeira Casa de Festas' : 'Registrar primeiro negócio'}</span>
           </button>
         </div>
       ) : (
@@ -2454,7 +2454,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                     zIndex: 2,
                   }}>
                     <Building2 size={12} />
-                    <span>{isVenueActive ? 'Unidade Ativa' : 'Unidade Desativada'}</span>
+                    <span>{isVenueActive ? 'Negócio Ativo' : 'Negócio Desativado'}</span>
                   </div>
 
                   {/* Botão Power Top Right */}
@@ -2464,7 +2464,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                       e.stopPropagation();
                       updateVenue(venue.id, { active: !isVenueActive });
                     }}
-                    title={isVenueActive ? 'Unidade Ativa • Clique para desativar' : 'Unidade Desativada • Clique para ativar'}
+                    title={isVenueActive ? 'Negócio Ativo • Clique para desativar' : 'Negócio Desativado • Clique para ativar'}
                     style={{
                       position: 'absolute',
                       top: '12px',
@@ -2574,7 +2574,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                         e.currentTarget.style.background = 'rgba(212, 175, 55, 0.12)';
                         e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.35)';
                       }}
-                      title="Configurar agendamentos desta unidade"
+                      title="Configurar agendamentos deste negócio"
                     >
                       <Calendar size={13} />
                       <span>Planejar Calendário</span>

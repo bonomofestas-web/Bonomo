@@ -644,7 +644,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
       .sort((x, y) => String(x.createdAt || '').localeCompare(String(y.createdAt || '')))
       .map(l => {
         const tr = (l.customFieldValues as any)?.f5_transfer;
-        const venueName = venues.find(v => v.id === l.venueId)?.name || l.venueName || 'Unidade';
+        const venueName = venues.find(v => v.id === l.venueId)?.name || l.venueName || 'Negócio';
         const own = [l.sourceName || (l.source ? String(l.source) : ''), l.subSource].filter(Boolean).join(' · ');
         return {
           id: l.id, date: l.createdAt, venueName,
@@ -818,8 +818,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
 
                 <MobileFilters active={Boolean(hasActive)}>
                 {withIcon(<Building2 size={14} />, (
-                  <Select className="adm-input" value={venueFilter} onChange={e => setVenueFilter(e.target.value)} title="Unidade dos ativos do contato" style={field}>
-                    <option value="all">Todas as unidades</option>
+                  <Select className="adm-input" value={venueFilter} onChange={e => setVenueFilter(e.target.value)} title="Negócio dos ativos do contato" style={field}>
+                    <option value="all">Todos os negócios</option>
                     {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                   </Select>
                 ))}
@@ -1110,10 +1110,10 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                             .filter(Boolean)
                           : [];
                         const label = baseVenueNames.length === 0
-                          ? 'Sem unidade'
-                          : baseVenueNames.length > 1 ? `Compartilhado: ${baseVenueNames.join(' + ')}` : `Unidade: ${baseVenueNames[0]}`;
+                          ? 'Sem negócio'
+                          : baseVenueNames.length > 1 ? `Compartilhado: ${baseVenueNames.join(' + ')}` : `Negócio: ${baseVenueNames[0]}`;
                         return (
-                          <span title="Unidades que enxergam este contato (definido pelo Master em Compartilhamento)" style={{ fontSize: '0.7rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: baseVenueNames.length > 1 ? 'rgba(34,197,94,0.15)' : 'rgba(100,116,139,0.15)', color: baseVenueNames.length > 1 ? '#16A34A' : (isLight ? '#475569' : '#94A3B8') }}>
+                          <span title="Negócios que enxergam este contato (definido pelo Master em Compartilhamento)" style={{ fontSize: '0.7rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: baseVenueNames.length > 1 ? 'rgba(34,197,94,0.15)' : 'rgba(100,116,139,0.15)', color: baseVenueNames.length > 1 ? '#16A34A' : (isLight ? '#475569' : '#94A3B8') }}>
                             {label}
                           </span>
                         );
@@ -1129,7 +1129,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                         <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(139,92,246,0.16)', color: '#7C3AED' }}>Colaborador</span>
                       )}
 
-                      {/* Unidades Físicas Vinculadas (Casas de Festa) */}
+                      {/* Negócios Físicas Vinculadas (Casas de Festa) */}
                       {contactVenues.map(v => (
                         <span key={v.id} style={{
                           display: 'inline-flex',
@@ -1898,7 +1898,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                             <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', fontSize: '0.78rem', color: isLight ? '#0F172A' : '#E2E8F0' }}>
                               <span>
                                 <strong>{o.origin || 'Origem não informada'}</strong>
-                                {o.transferFrom && <span style={{ color: isLight ? '#64748B' : '#94A3B8' }}> · transferido da unidade {o.transferFrom}</span>}
+                                {o.transferFrom && <span style={{ color: isLight ? '#64748B' : '#94A3B8' }}> · transferido do negócio {o.transferFrom}</span>}
                               </span>
                               <span style={{ color: isLight ? '#64748B' : '#94A3B8' }}>
                                 {o.venueName}{o.date ? ` · ${String(o.date).slice(0, 10).split('-').reverse().join('/')}` : ''}
@@ -2313,7 +2313,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                 Central de Contatos
               </h3>
               <p style={{ margin: '0 0 18px', fontSize: '0.84rem', maxWidth: 420, textAlign: 'center', lineHeight: 1.5 }}>
-                Selecione um contato na lista para ver tudo o que está ligado a ele, em todas as unidades.
+                Selecione um contato na lista para ver tudo o que está ligado a ele, em todos os negócios.
               </p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', width: '100%', maxWidth: 520 }}>
                 {[
@@ -2455,7 +2455,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.78rem', color: isLight ? '#475569' : '#94A3B8', marginBottom: '4px' }}>
-                  Unidade Principal (opcional)
+                  Negócio Principal (opcional)
                 </label>
                 <Select
                   value={quickForm.venueId}
@@ -2471,7 +2471,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                     outline: 'none',
                   }}
                 >
-                  <option value="">Todas as unidades</option>
+                  <option value="">Todos os negócios</option>
                   {venues.map(v => (
                     <option key={v.id} value={v.id}>{v.name}</option>
                   ))}

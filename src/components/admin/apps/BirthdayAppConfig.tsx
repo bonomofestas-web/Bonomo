@@ -19,9 +19,9 @@ export const BirthdayAppConfig: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {notice && <AppNotice notice={notice} onClose={() => setNotice(null)} />}
       <section style={appCard}>
-        <p style={sectionLabel}>Vídeo de indicação por unidade</p>
+        <p style={sectionLabel}>Vídeo de indicação por negócio</p>
         <p style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', margin: '0 0 16px' }}>
-          O vídeo aparece no app da debutante da unidade, no formato Stories (9:16). O app está ativo em todas as unidades.
+          O vídeo aparece no app da debutante do negócio, no formato Stories (9:16). O app está ativo em todos os negócios.
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
           {venues.map(v => (
@@ -42,7 +42,7 @@ export const BirthdayAppConfig: React.FC = () => {
               />
             </div>
           ))}
-          {venues.length === 0 && <p style={{ fontSize: '0.85rem', color: 'var(--adm-text-muted)' }}>Nenhuma unidade cadastrada.</p>}
+          {venues.length === 0 && <p style={{ fontSize: '0.85rem', color: 'var(--adm-text-muted)' }}>Nenhum negócio cadastrado.</p>}
         </div>
       </section>
     </div>

@@ -69,7 +69,7 @@ export const HomeTeamNow: React.FC<{ venueIds: string[]; masterId?: string; onNa
         <HomeMetric label="Mensagens hoje" value={sent} />
         <HomeMetric label="Aguardando resposta" value={waiting} tone={waiting > 10 ? '#F59E0B' : undefined} />
       </div>
-      {rows.length === 0 && <HomeEmpty text="Nenhum colaborador nas unidades selecionadas." />}
+      {rows.length === 0 && <HomeEmpty text="Nenhum colaborador nos negócios selecionados." />}
       <div style={{ display: 'flex', flexDirection: 'column', maxHeight: 340, overflowY: 'auto' }}>
         {rows.map(({ c, p, state, s }) => (
           <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 2px', borderBottom: '1px solid var(--adm-border)' }}>

@@ -1074,7 +1074,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   }, [newBlockStart, newBlockEnd]);
 
 
-  const venueName = venues.find(v => v.id === selectedVenueId)?.name || 'Todas as Unidades';
+  const venueName = venues.find(v => v.id === selectedVenueId)?.name || 'Todos os Negócios';
 
   // Dados obrigatórios para agendar: por funil e por tipo. Ligados aos campos da ficha do funil (campo apagado deixa de ser exigido).
   const reqFunnels = useMemo(() => (funnels || []).filter(f => !f.isPostSale && (f.venueId === selectedVenueId || (f as any).sharedVenueIds?.includes?.(selectedVenueId))), [funnels, selectedVenueId]);
@@ -1185,7 +1185,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 Planejamento de Agendamento
               </h2>
               <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: 'var(--adm-text-muted, #64748B)' }}>
-                Quando a unidade recebe {activeType === 'visit' ? 'visitas comerciais' : 'degustações'} e quem atende
+                Quando o negócio recebe {activeType === 'visit' ? 'visitas comerciais' : 'degustações'} e quem atende
               </p>
             </div>
           </div>
@@ -1260,7 +1260,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   <button type="button" onClick={() => { setAddingType(false); setNewTypeName(''); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--adm-text-muted, #64748B)' }}><X size={14} /></button>
                 </span>
               ) : (
-                <button type="button" onClick={() => setAddingType(true)} title="Criar um novo tipo de agendamento nesta unidade"
+                <button type="button" onClick={() => setAddingType(true)} title="Criar um novo tipo de agendamento neste negócio"
                   style={{ padding: '5px 10px', borderRadius: '6px', border: '1px dashed var(--adm-border, #CBD5E1)', background: 'transparent', color: 'var(--adm-text-muted, #64748B)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                   <Plus size={13} /><span>Novo tipo</span>
                 </button>
@@ -1398,7 +1398,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               active={!currentRule.disabled}
               title={activeType === 'visit' ? bySegment('Visitas ativas', 'Agendamentos ativos') : 'Degustações ativas'}
               description={currentRule.disabled
-                ? `Desativado nesta unidade. Na ficha do cliente, ${activeType === 'visit' ? bySegment('a visita', 'o agendamento') : 'a degustação'} aparece apagado, sem poder marcar.`
+                ? `Desativado neste negócio. Na ficha do cliente, ${activeType === 'visit' ? bySegment('a visita', 'o agendamento') : 'a degustação'} aparece apagado, sem poder marcar.`
                 : `Ativo. Escolha abaixo como a agenda funciona: só um modo vale por vez. Dias bloqueados em Datas especiais fecham a agenda em qualquer modo.`}
               control={<ToggleSwitch checked={!currentRule.disabled} onChange={handleToggleTypeEnabled} activeColor="#16A34A" size="sm" />}
             />
@@ -1456,7 +1456,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               title={sp('Distribuição de especialistas')}
               badge={closerDistributionMode === 'round_robin' ? 'Rodízio ativo' : 'Manual'}
               description={closerDistributionMode === 'round_robin'
-                ? sp(`Rodízio automático entre ${(closerIds.length > 0 ? closerIds.length : availableClosers.length)} especialista(s) da unidade. Lead que já foi atendido mantém o mesmo especialista.`)
+                ? sp(`Rodízio automático entre ${(closerIds.length > 0 ? closerIds.length : availableClosers.length)} especialista(s) do negócio. Lead que já foi atendido mantém o mesmo especialista.`)
                 : sp('Manual: quem agenda escolhe o especialista na hora de registrar.')}
               actionLabel="Configurar distribuição"
               onOpen={() => openMode('closers')}
@@ -1482,7 +1482,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               </p>
             </div>
             {reqFunnels.length === 0 ? (
-              <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Esta unidade não tem funil comercial.</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Este negócio não tem funil comercial.</div>
             ) : (
               <>
                 <div style={{ maxWidth: '320px' }}>
@@ -2939,7 +2939,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                     {sp('Distribuição de especialistas')}
                   </h3>
                   <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>
-                    Unidade: <strong>{venueName}</strong> • Configure como os novos agendamentos serão atribuídos à equipe comercial.
+                    Negócio: <strong>{venueName}</strong> • Configure como os novos agendamentos serão atribuídos à equipe comercial.
                   </p>
                 </div>
               </div>
@@ -3231,7 +3231,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             ))}
                           {availableClosers.length === 0 && (
                             <div style={{ padding: '12px', textAlign: 'center', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-                              {sp('Nenhum especialista elegível encontrado nesta unidade.')}
+                              {sp('Nenhum especialista elegível encontrado neste negócio.')}
                             </div>
                           )}
                         </div>
@@ -3244,7 +3244,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '280px', overflowY: 'auto' }}>
                   {closerIds.length === 0 ? (
                     <div style={{ padding: '18px', textAlign: 'center', color: 'var(--adm-text-muted)', fontSize: '0.78rem', background: 'var(--adm-bg-card)', borderRadius: '8px', border: '1px dashed var(--adm-border)' }}>
-                      Nenhum especialista na lista de ordem. Clique em <strong>"+ Adicionar especialista"</strong> para montar a sequência do rodízio (ou clique abaixo para preencher com todos da unidade).
+                      Nenhum especialista na lista de ordem. Clique em <strong>"+ Adicionar especialista"</strong> para montar a sequência do rodízio (ou clique abaixo para preencher com todos do negócio).
                       <div style={{ marginTop: '10px' }}>
                         <button
                           type="button"
@@ -3451,7 +3451,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   Confirmar Planejamento Recorrente
                 </h3>
                 <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
-                  Você realmente deseja atualizar a regra recorrente para as {activeType === 'visit' ? 'Visitas' : 'Degustações'} da unidade <strong>{venueName}</strong>?
+                  Você realmente deseja atualizar a regra recorrente para as {activeType === 'visit' ? 'Visitas' : 'Degustações'} do negócio <strong>{venueName}</strong>?
                 </p>
               </div>
             </div>

@@ -89,7 +89,7 @@ export const ClientVenueEventsCard: React.FC<ClientVenueEventsCardProps> = ({
           }}
         >
           <CalendarCheck2 size={13} color="#2563EB" />
-          <span>Agenda de Eventos da Unidade ({linkedEvents.length})</span>
+          <span>Agenda de Eventos do Negócio ({linkedEvents.length})</span>
         </div>
 
         {canManage && (
@@ -128,12 +128,12 @@ export const ClientVenueEventsCard: React.FC<ClientVenueEventsCardProps> = ({
       >
         {linkedEvents.length === 0 ? (
           <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', textAlign: 'center', padding: '6px 0' }}>
-            Nenhum evento vinculado na agenda da unidade para este cliente.
+            Nenhum evento vinculado na agenda do negócio para este cliente.
           </div>
         ) : (
           linkedEvents.map(ev => {
             const st = STATUS_LABELS[ev.status] || STATUS_LABELS.scheduled;
-            const venueLabel = venues.find(v => v.id === ev.venueId)?.name || ev.venueName || 'Unidade';
+            const venueLabel = venues.find(v => v.id === ev.venueId)?.name || ev.venueName || 'Negócio';
             const locked = ev.status !== 'cancelled'; // ocupa o dia (uma festa por dia); nao bloqueia visitas/degustacoes
 
             return (

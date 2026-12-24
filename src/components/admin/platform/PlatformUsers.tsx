@@ -80,7 +80,7 @@ export const UserDrawer: React.FC<{ user: PlatformUser; onClose: () => void; onO
             onOpenAccount ? <button type="button" onClick={() => onOpenAccount(user.account_id)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: ACCENT, fontWeight: 700, fontSize: '0.82rem' }}>{user.account_name}</button> : user.account_name
           ) : '—')}
           {row(<Building2 size={14} />, 'Espaço de trabalho', [user.space_name, (user.spaces_count || 0) > 1 ? `${user.spaces_count} espaços no total` : null].filter(Boolean).join(' · ') || '—')}
-          {row(<Building2 size={14} />, 'Unidades', user.venue_names?.length ? user.venue_names.join(', ') : '—')}
+          {row(<Building2 size={14} />, 'Negócios', user.venue_names?.length ? user.venue_names.join(', ') : '—')}
           {row(<ShieldCheck size={14} />, 'Cargo', [user.job_title, user.department].filter(Boolean).join(' · ') || roleName(user.role))}
           {row(<Mail size={14} />, 'E-mail', user.is_agent ? 'Avatar de IA (não faz login)' : user.email)}
           {row(<Monitor size={14} />, 'Tela atual', st === 'active' || st === 'away' ? viewName(user.view) : '—')}
@@ -211,7 +211,7 @@ export const UsersBrowser: React.FC<{
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, ...card, padding: '7px 12px', flex: '1 1 240px', maxWidth: 380 }}>
           <Search size={14} color="var(--adm-text-muted)" />
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nome, e-mail, conta ou unidade..." style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontFamily: 'inherit' }} />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nome, e-mail, conta ou negócio..." style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontFamily: 'inherit' }} />
         </div>
         {showAccountFilter && (
           <Select value={acc} onChange={e => setAcc(e.target.value)} style={{ minWidth: 180 }} aria-label="Conta">

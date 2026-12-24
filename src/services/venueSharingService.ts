@@ -15,10 +15,10 @@ export const SHARE_RESOURCE_DEPS: Record<ShareResource, ShareResource[]> = {
 
 export const SHARE_RESOURCE_LABELS: Record<ShareResource, { label: string; description: string }> = {
   contacts: { label: 'Contatos', description: 'Base de contatos e leads: busca, ficha e preenchimento automático.' },
-  clients: { label: 'Clientes', description: 'Clientes de pós-venda das outras unidades.' },
+  clients: { label: 'Clientes', description: 'Clientes de pós-venda das outros negócios.' },
   suppliers: { label: 'Fornecedores e colaboradores', description: 'Fornecedores e colaboradores cadastrados na base.' },
-  contracts: { label: 'Contratos', description: 'Contratos fechados pelas outras unidades.' },
-  connections: { label: 'Conexões (WhatsApp, Facebook)', description: 'Usar as instâncias e conexões das outras unidades para conversar.' },
+  contracts: { label: 'Contratos', description: 'Contratos fechados pelas outros negócios.' },
+  connections: { label: 'Conexões (WhatsApp, Facebook)', description: 'Usar as instâncias e conexões das outros negócios para conversar.' },
 };
 
 export interface VenueSharingResult {
@@ -93,7 +93,7 @@ export const venueSharingService = {
   },
 };
 
-/** Unidades que compartilham `resource` com cada unidade informada (inclui as próprias). */
+/** Negócios que compartilham `resource` com cada unidade informada (inclui as próprias). */
 export function expandSharedVenueIds(
   membership: VenueShareMembership[],
   venueIds: string[],

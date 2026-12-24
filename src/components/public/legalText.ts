@@ -37,7 +37,7 @@ export const termsOfUse = (i: LegalInfo): LegalSection[] => [
     title: '2. Como funciona a contratação',
     paragraphs: [
       'As condições comerciais (plano, valor, vencimento, prazo e forma de pagamento) são combinadas em contrato próprio, firmado entre o Cliente e o F5 System. Estes Termos complementam esse contrato; se houver conflito, vale o que estiver no contrato.',
-      'O plano define os módulos liberados e os limites da conta (como usuários, unidades, funis, espaços de trabalho, números de WhatsApp e de ligação, avatares, leads, contatos e conversas por mês). Ao atingir um limite, o sistema avisa, deixa de criar novos itens daquele tipo e o Cliente pode fazer o upgrade do plano ou contratar extras.',
+      'O plano define os módulos liberados e os limites da conta (como usuários, negócios, funis, espaços de trabalho, números de WhatsApp e de ligação, avatares, leads, contatos e conversas por mês). Ao atingir um limite, o sistema avisa, deixa de criar novos itens daquele tipo e o Cliente pode fazer o upgrade do plano ou contratar extras.',
       'Uma mesma pessoa pode ter acesso a mais de um espaço de trabalho (conta) com o mesmo e-mail. Cada espaço é separado: os dados de um nunca aparecem em outro.',
     ],
   },

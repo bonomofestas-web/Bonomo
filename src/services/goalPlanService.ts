@@ -21,7 +21,7 @@ export interface GoalMetricDef {
   hint: string;          // de onde vem o dado
   unit: GoalUnit;
   group: GoalGroup;
-  additive: boolean;     // soma entre colaboradores (teto pela unidade)
+  additive: boolean;     // soma entre colaboradores (teto pelo negócio)
   lowerIsBetter: boolean;
 }
 

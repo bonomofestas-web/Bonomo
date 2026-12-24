@@ -204,7 +204,7 @@ export const FioreAssistantView: React.FC = () => {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>{a.name || labelOf(a.event_type)}</div>
                   <div style={fx.hint}>
-                    Aviso · {a.mode === 'digest' ? `resumo diário às ${a.digest_at || '18:00'}` : 'na hora'}{a.filters.units?.length ? ` · ${a.filters.units.length} unidade(s)` : ' · todas as unidades'}
+                    Aviso · {a.mode === 'digest' ? `resumo diário às ${a.digest_at || '18:00'}` : 'na hora'}{a.filters.units?.length ? ` · ${a.filters.units.length} negócio(s)` : ' · todos os negócios'}
                     {a.sent_count ? ` · ${a.sent_count} enviado(s)${a.last_sent_at ? `, último em ${when(a.last_sent_at)}` : ''}` : ''}{a.created_via === 'fiore' ? ' · pedido ao Fiore' : ''}
                   </div>
                   {a.last_error && <div style={{ ...fx.error, fontSize: '0.74rem' }}>Último erro: {a.last_error}</div>}

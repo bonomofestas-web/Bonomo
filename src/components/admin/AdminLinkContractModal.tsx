@@ -9,7 +9,7 @@ interface Props {
   isOpen: boolean;
   clientId: string;
   masterId: string;
-  /** Unidade do funil: o pop-up so mostra contratos dessa unidade */
+  /** Negócio do funil: o pop-up so mostra contratos dessa unidade */
   venueId?: string;
   venueName?: string;
   /** Celulares e CPF do cliente: os contratos deles aparecem logo ao abrir */
@@ -82,7 +82,7 @@ export const AdminLinkContractModal: React.FC<Props> = ({ isOpen, clientId, mast
           <>
             {venueName && (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', fontSize: '0.72rem', fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: 'rgba(2,132,199,0.12)', color: '#0369A1' }}>
-                <Building2 size={12} /> Contratos da unidade {venueName}
+                <Building2 size={12} /> Contratos do negócio {venueName}
               </div>
             )}
             <div style={{ position: 'relative' }}>
@@ -102,7 +102,7 @@ export const AdminLinkContractModal: React.FC<Props> = ({ isOpen, clientId, mast
               {searching && <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', display: 'flex', gap: 6, alignItems: 'center' }}><Loader2 size={14} className="animate-spin" /> Buscando...</div>}
               {!searching && results.length === 0 && (
                 <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)', padding: '10px 0' }}>
-                  {searchingText ? 'Nenhum contrato encontrado nesta unidade para essa busca.' : 'Nenhum contrato encontrado para este celular ou CPF. Use a busca acima para procurar por outro dado.'}
+                  {searchingText ? 'Nenhum contrato encontrado neste negócio para essa busca.' : 'Nenhum contrato encontrado para este celular ou CPF. Use a busca acima para procurar por outro dado.'}
                 </div>
               )}
               {results.map(c => {
@@ -127,7 +127,7 @@ export const AdminLinkContractModal: React.FC<Props> = ({ isOpen, clientId, mast
             <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)' }}>
               <div style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--adm-text-title)' }}>{titleOf(picked)}</div>
               <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: 2 }}>
-                {fmtDate(picked.eventDate)} · {picked.guestCount || 0} convidados · {picked.venueName || 'Unidade'}
+                {fmtDate(picked.eventDate)} · {picked.guestCount || 0} convidados · {picked.venueName || 'Negócio'}
               </div>
               <button type="button" onClick={() => setPicked(null)} style={{ marginTop: 6, fontSize: '0.7rem', color: '#0284C7', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>Trocar contrato</button>
             </div>

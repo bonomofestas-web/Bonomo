@@ -57,7 +57,7 @@ const describePresence = (r: PresenceRow): PresenceView => {
 
 const SECTOR_META: Record<string, { desc: string; badge?: string; badgeColor?: string }> = {
   diretoria: {
-    desc: 'Acesso pleno a todos os setores e módulos do sistema. Diretor(a) Master acessa toda a rede; Diretores(as) atuam com mesmo poder nas unidades liberadas.',
+    desc: 'Acesso pleno a todos os setores e módulos do sistema. Diretor(a) Master acessa toda a rede; Diretores(as) atuam com mesmo poder nos negócios liberados.',
     badge: 'Acesso Pleno',
     badgeColor: '#D4AF37',
   },
@@ -560,7 +560,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       const newVenues = (payload.venueIds || []).slice().sort().join(',');
       if (oldVenues !== newVenues) {
         const names = (payload.venueIds || []).map(id => venues.find(v => v.id === id)?.name).filter(Boolean).join(', ');
-        logHistory(before.id, 'venues_changed', `Unidades: ${names || 'nenhuma'}`);
+        logHistory(before.id, 'venues_changed', `Negócios: ${names || 'nenhuma'}`);
       }
       if (Boolean(before.active) !== Boolean(payload.active)) {
         logHistory(before.id, payload.active ? 'reactivated' : 'deactivated', payload.active ? 'Pessoa reativada.' : 'Pessoa desativada.');
@@ -825,7 +825,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   const editorDirty = isFormOpen && editorBaseline !== '' && editorSnapshot !== editorBaseline;
   const nameError = formName.trim().length === 0 ? 'Informe o nome completo.' : '';
   const emailError = formEmail.trim().length === 0 ? 'Informe o e-mail.' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formEmail.trim()) ? 'E-mail inválido.' : '';
-  const venueError = formSelectedVenueIds.length === 0 ? 'Selecione ao menos uma unidade.' : '';
+  const venueError = formSelectedVenueIds.length === 0 ? 'Selecione ao menos um negócio.' : '';
   const editorInvalid = Boolean(nameError || emailError);
   const closeEditor = () => {
     if (editorDirty && !window.confirm('Descartar as alterações não salvas?')) return;
@@ -928,7 +928,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
             <nav style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {[
                 { id: 'ed-dados', label: 'Dados', bad: Boolean(nameError || emailError) },
-                { id: 'ed-acesso', label: 'Acesso e unidades', bad: Boolean(venueError) },
+                { id: 'ed-acesso', label: 'Acesso e negócios', bad: Boolean(venueError) },
                 { id: 'ed-cargo', label: 'Cargo', bad: false },
                 { id: 'ed-metas', label: 'Metas e regras', bad: false },
                 { id: 'ed-status', label: 'Status', bad: false },
@@ -955,7 +955,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 </div>
               ))}
               <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', borderTop: '1px solid var(--adm-border)', paddingTop: 8 }}>
-                {formSelectedVenueIds.length >= venues.length && venues.length > 0 ? 'Todas as unidades' : `${formSelectedVenueIds.length} unidade(s)`}
+                {formSelectedVenueIds.length >= venues.length && venues.length > 0 ? 'Todos os negócios' : `${formSelectedVenueIds.length} negócio(s)`}
               </div>
             </div>
           </aside>
@@ -1462,7 +1462,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Colaboradores</h1>
-          <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Gerencie permissões, cargos e unidades da equipe.</p>
+          <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Gerencie permissões, cargos e negócios da equipe.</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1733,7 +1733,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                         </span>
                       </div>
                       <div style={{ paddingLeft: '22px', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-                        Cada lead vai para a próxima pessoa da distribuição do funil e da unidade dele. Leads de funis sem roleta ficam sem responsável.
+                        Cada lead vai para a próxima pessoa da distribuição do funil e do negócio dele. Leads de funis sem roleta ficam sem responsável.
                       </div>
                     </div>
 
@@ -2602,7 +2602,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                                     {l.sourceName && <span>• {l.sourceName}</span>}
                                     {l.venueId && (
                                       <span>
-                                        • {venues.find(v => v.id === l.venueId)?.name || 'Unidade'}
+                                        • {venues.find(v => v.id === l.venueId)?.name || 'Negócio'}
                                       </span>
                                     )}
                                   </div>

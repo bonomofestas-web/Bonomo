@@ -207,7 +207,7 @@ export const AdminFinanceView: React.FC<{ section?: 'aprovacao' | 'geral' | 'soo
             style={{ width: '100%', boxSizing: 'border-box', height: 36, padding: '0 12px 0 32px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, #fff)', color: 'var(--adm-text-title)', fontSize: '0.8rem', outline: 'none' }} />
         </div>
         <Select className="adm-input" value={venueFilter} onChange={e => setVenueFilter(e.target.value)} style={{ width: 220 }}>
-          <option value="all">Todas as unidades</option>
+          <option value="all">Todos os negócios</option>
           {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
         </Select>
         <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{filtered.length} aguardando</span>

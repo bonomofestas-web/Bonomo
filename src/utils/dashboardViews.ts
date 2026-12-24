@@ -76,7 +76,7 @@ export interface CohortRow { lead: Lead; scheduled: boolean; attended: boolean; 
 
 const BASE_FIELDS = [
   ['source', 'Origem'], ['neighborhood', 'Bairro'], ['eventType', 'Tipo de evento'], ['guests', 'Quantidade de convidados'], ['eventMonth', 'Mês da festa'],
-  ['temperature', 'Temperatura'], ['stage', 'Etapa atual'], ['funnel', 'Funil'], ['venue', 'Unidade'], ['sdr', 'SDR'], ['closer', 'Closer'], ['tags', 'Etiquetas'], ['lossReason', 'Motivo de perda'],
+  ['temperature', 'Temperatura'], ['stage', 'Etapa atual'], ['funnel', 'Funil'], ['venue', 'Negócio'], ['sdr', 'SDR'], ['closer', 'Closer'], ['tags', 'Etiquetas'], ['lossReason', 'Motivo de perda'],
 ] as const;
 
 /** Campos fixos mais os campos personalizados que a empresa criou na ficha (um por nome). */

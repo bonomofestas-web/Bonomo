@@ -17,7 +17,7 @@ const num = (value: number, onChange: (v: number) => void, label: string) => (
   <input type="number" min={0} aria-label={label} value={value} onChange={e => onChange(Number(e.target.value))} style={{ ...field, width: 76 }} />
 );
 const unitSelect = (value: string, onChange: (v: any) => void) => (
-  <Select value={value} aria-label="Unidade de tempo" onChange={e => onChange(e.target.value)} style={{ ...field, width: 110, cursor: 'pointer' }}>
+  <Select value={value} aria-label="Negócio de tempo" onChange={e => onChange(e.target.value)} style={{ ...field, width: 110, cursor: 'pointer' }}>
     <option value="min">minutos</option>
     <option value="h">horas</option>
     <option value="d">dias</option>

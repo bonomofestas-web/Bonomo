@@ -38,7 +38,7 @@ const PERMISSIONS: Array<{ scope: string; title: string; help: string; locked?: 
   { scope: 'whatsapp:read', title: 'Ler as conversas', help: 'Para entender o que o cliente já disse, inclusive fotos, áudios e vídeos (por link).' },
   { scope: 'whatsapp:send', title: 'Responder no WhatsApp', help: 'Envia mensagens, fotos, áudios, vídeos e documentos de verdade para o cliente.' },
   { scope: 'leads:write', title: 'Preencher a ficha e mover de etapa', help: 'Atualiza dados, adiciona a debutante e outras pessoas na ficha e anda no funil.' },
-  { scope: 'agenda:write', title: 'Agendar visita e degustação', help: 'Marca nos horários livres da unidade, como a equipe faz. Sem agenda configurada, ele avisa que não é possível.' },
+  { scope: 'agenda:write', title: 'Agendar visita e degustação', help: 'Marca nos horários livres do negócio, como a equipe faz. Sem agenda configurada, ele avisa que não é possível.' },
   { scope: 'activities:write', title: 'Registrar anotações', help: 'Deixa notas no histórico para a equipe.' },
   { scope: 'tasks:write', title: 'Criar tarefas e pedir ajuda da equipe', help: 'Quando não consegue resolver, cria uma tarefa para uma pessoa.' },
 ];
@@ -282,11 +282,11 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
                 <p style={help}>É o nome que a equipe vê nos cards e no histórico.</p>
               </div>
               <div>
-                <span style={label}>Unidade</span>
-                <Select value={venueId} placeholder="Escolha a unidade" style={input} onChange={e => { setVenueId(e.target.value); setFunnelIds([]); }}>
+                <span style={label}>Negócio</span>
+                <Select value={venueId} placeholder="Escolha o negócio" style={input} onChange={e => { setVenueId(e.target.value); setFunnelIds([]); }}>
                   {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </Select>
-                <p style={help}>O avatar pertence a esta unidade: só atende clientes dela.</p>
+                <p style={help}>O avatar pertence a este negócio: só atende clientes dela.</p>
               </div>
               <div>
                 <span style={label}>Onde ele trabalha</span>
@@ -298,7 +298,7 @@ export const AgentWizard: React.FC<{ onClose: () => void; onDone: () => Promise<
               <div>
                 <span style={label}>Em quais funis</span>
                 <AgentFunnelPicker options={options} value={funnelIds} onChange={setFunnelIds} />
-                <p style={help}>O avatar atende uma única unidade e área, mas pode participar de vários funis dela. Os clientes entram numa fila só, por ordem de chegada. Com dois avatares no mesmo funil, os clientes novos são revezados entre eles, e cada cliente fica sempre com o mesmo.</p>
+                <p style={help}>O avatar atende um único negócio e área, mas pode participar de vários funis dela. Os clientes entram numa fila só, por ordem de chegada. Com dois avatares no mesmo funil, os clientes novos são revezados entre eles, e cada cliente fica sempre com o mesmo.</p>
               </div>
             </>
           )}

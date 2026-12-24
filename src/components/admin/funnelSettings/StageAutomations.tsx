@@ -7,7 +7,7 @@ import { isServices, bySegment } from '../../../utils/segment';
 
 export type AutomationType = 'move_to_funnel' | 'open_schedule' | 'create_post_sale_client' | 'on_reply_move' | 'activate_avatar' | 'require_enter' | 'require_leave';
 export interface AutomationAgent { id: string; name: string }
-export type ScheduleKind = string; // 'visit', 'tasting', 'any' ou a chave de um tipo criado pela unidade
+export type ScheduleKind = string; // 'visit', 'tasting', 'any' ou a chave de um tipo criado pelo negócio
 export interface ExtraSchedule { id: string; title: string; hint: string; color: string }
 
 const TYPES: Record<AutomationType, { title: string; hint: string; color: string; icon: typeof CalendarClock }> = {

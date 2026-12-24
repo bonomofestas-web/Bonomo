@@ -38,7 +38,7 @@ export const OWNER_TOUR: TourStep[] = [
   ...PIPELINE,
   { tab: 'whatsapp', menu: 'Mensagens', title: 'Mensagens', text: 'Todas as conversas da empresa em um lugar. No primeiro acesso, é aqui que você conecta o seu WhatsApp.' },
   { tab: 'contacts', menu: 'Contatos', title: 'Contatos', text: 'Cada pessoa tem uma ficha única, com atendimentos e contratos.' },
-  { tab: 'agenda', menu: 'Agenda', title: 'Agenda', text: 'Os compromissos da equipe, por pessoa e por unidade.' },
+  { tab: 'agenda', menu: 'Agenda', title: 'Agenda', text: 'Os compromissos da equipe, por pessoa e por negócio.' },
   { tab: 'dashboard', target: 'dashboard-tabs', title: 'Dashboard', text: 'Conversão, tempo de resposta e desempenho da equipe, para decidir com número.' },
   END,
 ];

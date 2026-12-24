@@ -430,7 +430,7 @@ export function computeAvailableSlots(
     if (a.status === 'cancelled' || a.status === 'no_show' || a.status === 'rescheduled') return false;
     const cat = (a.category || '').toLowerCase();
     const title = (a.title || '').toLowerCase();
-    if (cat.startsWith('tipo:')) return cat === `tipo:${type}`; // tipo criado pela unidade só conta para ele mesmo
+    if (cat.startsWith('tipo:')) return cat === `tipo:${type}`; // tipo criado pelo negócio só conta para ele mesmo
     return targetCategory.some(tc => cat.includes(tc) || title.includes(tc));
   });
 
