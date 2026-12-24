@@ -13,6 +13,18 @@ import { agentInfoOfDemo, agentStateOf, demoSetAgentState } from '../components/
 
 type Step = { from: 'client' | 'avatar'; text: string; after?: 'schedule' };
 const SCRIPTS: Record<string, Step[]> = {
+  'Larissa Moura': [
+    { from: 'avatar', text: 'Olá, Larissa! Aqui é a Luana, assistente da Casa Aurora. Como posso te ajudar hoje?' },
+    { from: 'client', text: 'Oi Luana! Gostaria de saber mais sobre uma festa de aniversário de 15 anos para a minha filha.' },
+    { from: 'avatar', text: 'Que lindo, parabéns à debutante! Para eu te indicar o melhor pacote, me conta: para quantos convidados você está pensando e em qual mês seria?' },
+    { from: 'client', text: 'Uns 120 convidados, em outubro.' },
+    { from: 'avatar', text: 'Perfeito! Em outubro tenho os sábados 10 e 24 livres. Nosso pacote de 15 anos para 120 convidados inclui buffet completo, decoração, DJ e cerimonial, a partir de R$ 36.500. Prefere conhecer o espaço antes de decidir?' },
+    { from: 'client', text: 'Prefiro sim! Dá para ser durante a semana?' },
+    { from: 'avatar', text: 'Dá sim! Tenho quarta às 14h ou quinta às 17h. Qual fica melhor para você?' },
+    { from: 'client', text: 'Quarta às 14h está ótimo.' },
+    { from: 'avatar', text: 'Visita agendada para quarta às 14h, Larissa! Vou te enviar o comprovante com o endereço e a confirmação. Vai ser um prazer te receber!', after: 'schedule' },
+    { from: 'client', text: 'Maravilha, muito obrigada! Até quarta.' },
+  ],
   'Marcela Tavares': [
     { from: 'avatar', text: 'Perfeito, Marcela! Para sábado à noite em novembro tenho os dias 14 e 28 livres. Qual você prefere?' },
     { from: 'client', text: 'O dia 14 é ótimo. Quanto fica para 140 convidados?' },
@@ -39,6 +51,9 @@ const DemoSimulator: React.FC = () => {
   const cursor = useRef<Record<string, number>>({});
   const running = useRef<Record<string, boolean>>({});
   const replyN = useRef(0);
+  const gen = useRef<Record<string, number>>({});
+  const openId = useRef<string | null>(null);
+  const base = useRef<Record<string, any>>({});
 
   const push = (leadId: string, fromClient: boolean, text: string, opts: { agent?: boolean; quiet?: boolean } = {}) => {
     const lead = leadsRef.current.find(l => l.id === leadId);
@@ -63,14 +78,17 @@ const DemoSimulator: React.FC = () => {
     const script = SCRIPTS[name];
     if (!script || running.current[leadId]) return;
     running.current[leadId] = true;
+    const g = gen.current[leadId] ?? 0;
+    const stale = () => (gen.current[leadId] ?? 0) !== g;
     try {
       while ((cursor.current[leadId] ?? 0) < script.length) {
+        if (stale()) return;
         const st = agentStateOf(leadId);
         if (!st || st.owner !== 'bot') return; // a pessoa assumiu: pausa até devolver
         const step = script[cursor.current[leadId] ?? 0];
         if (step.from === 'client') {
-          await wait(6000 + Math.random() * 3000);
-          if (agentStateOf(leadId)?.owner !== 'bot') return;
+          await wait(4500 + Math.random() * 2500);
+          if (stale() || agentStateOf(leadId)?.owner !== 'bot') return;
           push(leadId, true, step.text);
           demoSetAgentState(leadId, { state: 'acionado' });
           cursor.current[leadId] = (cursor.current[leadId] ?? 0) + 1;
@@ -78,12 +96,13 @@ const DemoSimulator: React.FC = () => {
         } else {
           demoSetAgentState(leadId, { state: 'replying' });
           await wait(3500 + Math.random() * 1500);
+          if (stale()) return;
           if (agentStateOf(leadId)?.owner !== 'bot') { demoSetAgentState(leadId, { state: 'standby' }); return; }
           push(leadId, false, step.text, { agent: true });
           demoSetAgentState(leadId, { state: 'waiting' });
           if (step.after === 'schedule') {
-            const d = new Date(); d.setDate(d.getDate() + (name === 'Marcela Tavares' ? 4 : 3));
-            updateRef.current(leadId, { stage: 'scheduled', visitCommitment: { scheduled: true, status: 'scheduled', date: d.toLocaleDateString('en-CA'), time: name === 'Marcela Tavares' ? '15:00' : '16:00', createdAt: new Date().toISOString() } } as any);
+            const d = new Date(); d.setDate(d.getDate() + (name === 'Marcela Tavares' ? 4 : name === 'Larissa Moura' ? 3 : 3));
+            updateRef.current(leadId, { stage: 'scheduled', visitCommitment: { scheduled: true, status: 'scheduled', date: d.toLocaleDateString('en-CA'), time: name === 'Marcela Tavares' ? '15:00' : name === 'Larissa Moura' ? '14:00' : '16:00', createdAt: new Date().toISOString() } } as any);
           }
           cursor.current[leadId] = (cursor.current[leadId] ?? 0) + 1;
           await wait(2500);
@@ -92,21 +111,23 @@ const DemoSimulator: React.FC = () => {
     } finally { running.current[leadId] = false; }
   };
 
-  // Começa sozinho pouco depois de a demonstração abrir
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current || !leads.length) return;
-    started.current = true;
-    const t = window.setTimeout(() => {
-      Object.keys(SCRIPTS).forEach(name => {
-        const lead = leadsRef.current.find(l => l.name === name);
-        if (!lead) return;
-        // Marcela já tem a conversa até a pergunta dela (3 mensagens): o roteiro começa na resposta do Avatar; Otávio espera o cliente
-        void run(lead.id, name);
-      });
-    }, 5000);
-    return () => window.clearTimeout(t);
-  }, [leads.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Abriu a conversa: guarda o estado de partida (uma vez) e começa o roteiro. */
+  const onOpen = (leadId: string) => {
+    const lead = leadsRef.current.find(l => l.id === leadId);
+    if (!lead || !SCRIPTS[lead.name]) return;
+    if (!base.current[leadId]) base.current[leadId] = { activities: lead.activities || [], stage: lead.stage, visitCommitment: lead.visitCommitment, unreadCount: lead.unreadCount || 0, lastMessageText: lead.lastMessageText, lastMessageAt: lead.lastMessageAt, lastInteractionAt: lead.lastInteractionAt, lastMessageDirection: lead.lastMessageDirection };
+    window.setTimeout(() => { if (openId.current === leadId) void run(leadId, lead.name); }, 2000);
+  };
+  /** Saiu da conversa: para o roteiro e devolve o lead ao ponto de partida (abrir de novo recomeça). */
+  const onClose = (leadId: string) => {
+    const b = base.current[leadId];
+    if (!b) return;
+    gen.current[leadId] = (gen.current[leadId] ?? 0) + 1;
+    cursor.current[leadId] = 0;
+    running.current[leadId] = false;
+    updateRef.current(leadId, { ...b } as any);
+    demoSetAgentState(leadId, { owner: 'bot', state: 'waiting', reason: null } as any);
+  };
 
   useEffect(() => {
     // O cliente responde depois que a pessoa manda uma mensagem
@@ -134,9 +155,18 @@ const DemoSimulator: React.FC = () => {
       }
       window.setTimeout(() => { void run(leadId, lead.name); }, 1500);
     };
+    const onSelected = (e: Event) => {
+      const next = (e as CustomEvent).detail?.leadId ? String((e as CustomEvent).detail.leadId) : null;
+      const prev = openId.current;
+      if (prev === next) return;
+      openId.current = next;
+      if (prev) onClose(prev);
+      if (next) onOpen(next);
+    };
+    window.addEventListener('f5-demo-chat-selected', onSelected);
     window.addEventListener('f5-demo-outgoing', onOutgoing);
     window.addEventListener('f5-demo-agent-released', onReleased);
-    return () => { window.removeEventListener('f5-demo-outgoing', onOutgoing); window.removeEventListener('f5-demo-agent-released', onReleased); };
+    return () => { window.removeEventListener('f5-demo-chat-selected', onSelected); window.removeEventListener('f5-demo-outgoing', onOutgoing); window.removeEventListener('f5-demo-agent-released', onReleased); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

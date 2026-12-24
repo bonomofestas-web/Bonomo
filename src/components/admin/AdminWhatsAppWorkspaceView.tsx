@@ -1442,6 +1442,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   // Celular: etapa e vinculados ficam recolhidos; a seta no cabecalho abre, e tocar fora recolhe
   const [isHeaderPanelOpen, setIsHeaderPanelOpen] = useState(false);
   useEffect(() => { setIsHeaderPanelOpen(false); }, [selectedLeadId]);
+  useEffect(() => { window.dispatchEvent(new CustomEvent('f5-demo-chat-selected', { detail: { leadId: selectedLeadId } })); return () => { window.dispatchEvent(new CustomEvent('f5-demo-chat-selected', { detail: { leadId: null } })); }; }, [selectedLeadId]);
   // Celular: arrastar a conversa da lista para a esquerda revela "Mais" e "Arquivar" (como no WhatsApp do iPhone)
   const [swipeOpenLeadId, setSwipeOpenLeadId] = useState<string | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number; id: string; moved: boolean } | null>(null);

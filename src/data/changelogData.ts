@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-23-v6-10-0',
+    version: 'v6.10.0',
+    date: '23 de Dezembro de 2026',
+    title: 'Conta de demonstração com conversa completa sob demanda',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Na conta de demonstração, a conversa com o Avatar de IA só começa quando a pessoa abre o lead, vai da recepção até o agendamento simulado e recomeça do zero ao sair e abrir de novo.',
+    features: [
+      { name: 'Conversa de demonstração do início ao agendamento', description: 'O lead Larissa Moura começa com um oi e o Avatar conduz até marcar a visita, tudo simulado.', status: 'new', kind: 'new', area: 'Demonstração' },
+      { name: 'Conversa reinicia ao sair', description: 'Ao sair da conversa e abrir de novo, o lead volta ao ponto de partida.', status: 'improved', kind: 'improved', area: 'Demonstração' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-23-v6-9-0',
     version: 'v6.9.0',
     date: '23 de Dezembro de 2026',

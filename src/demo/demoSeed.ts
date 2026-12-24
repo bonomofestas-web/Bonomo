@@ -112,6 +112,7 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
     ...(account ? [
       { name: 'Marcela Tavares', phone: '5521988200001', today: true, stage: 'in_negotiation', temp: 'hot', type: 'Casamento', guests: 140, unread: 0, chat: [[34, true, 'Oi! Queria saber se vocês têm data livre em novembro para um casamento com uns 140 convidados.'], [33, false, 'Olá, Marcela! Aqui é a Luana, assistente da Casa Aurora. Novembro tem algumas datas livres sim. Você prefere sábado à noite ou domingo ao meio-dia?'], [30, true, 'Sábado à noite, de preferência.']] },
       { name: 'Otávio Brandão', phone: '5521988200002', stage: 'in_negotiation', temp: 'warm', type: 'Infantil', guests: 60, chat: [[240, true, 'Boa tarde! Qual o valor do pacote para aniversário de 7 anos?'], [238, false, 'Boa tarde, Otávio! O pacote infantil para 60 convidados sai a partir de R$ 7.800, com buffet, decoração e recreação. Quer conhecer o espaço?'], [200, true, 'Quero sim, pode ser na quinta?']] },
+      { name: 'Larissa Moura', phone: '5521988200008', today: true, stage: 'new_lead', temp: 'warm', unread: 1, chat: [[1, true, 'Oi, boa tarde!']] },
       { name: 'Helena Vasconcelos', phone: '5521988200003', stage: 'new_lead', temp: 'warm', type: '15 Anos', guests: 120, unread: 1, chat: [[8, true, 'Olá! Vi o anúncio de vocês e queria um orçamento de 15 anos.']] },
       { name: 'Diego Cavalcanti', phone: '5521988200004', visit: [2, 'scheduled'], stage: 'scheduled', temp: 'hot', type: 'Corporativo', guests: 70, sdr: true, closer: true, chat: [[600, false, 'Diego, sua visita está confirmada para sexta às 15h. Te esperamos!'], [590, true, 'Perfeito, estarei aí.']] },
       { name: 'Sabrina Teixeira', phone: '5521988200005', stage: 'decision', temp: 'hot', type: 'Casamento', guests: 180, value: 41800, visit: [-2, 'completed'], sdr: true, closer: true, chat: [[1500, true, 'Adoramos o espaço! Podem mandar a proposta?'], [1490, false, 'Claro, Sabrina! Acabei de enviar por aqui. Qualquer dúvida é só chamar.']] },
@@ -243,9 +244,9 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
   const agentId = uid();
   const demoAgent = account ? {
     agent: { id: agentId, name: 'Luana', funnelIds: [funnelId], active: true, avatarUrl: '', masterId },
-    states: ['Marcela Tavares', 'Otávio Brandão'].map((n, i) => {
+    states: ['Larissa Moura', 'Marcela Tavares', 'Otávio Brandão'].map((n) => {
       const l = leads.find(x => x.name === n);
-      return l ? { lead_id: l.id, agent_id: agentId, owner: 'bot', state: i === 0 ? 'replying' : 'waiting', reason: null, task_id: null, queued_at: null, taken_by: null, takeover_due_at: null, followup_since: null } : null;
+      return l ? { lead_id: l.id, agent_id: agentId, owner: 'bot', state: 'waiting', reason: null, task_id: null, queued_at: null, taken_by: null, takeover_due_at: null, followup_since: null } : null;
     }).filter(Boolean),
   } : null;
 
