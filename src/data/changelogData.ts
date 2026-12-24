@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-22-0',
+    version: 'v6.22.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Avatares com conversa direta, tela simples para o cliente e ligações só com números conectados',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Ao abrir um avatar, o cliente vê Contato (conversa direta), Esteira, Atividade e Configuração simples. Conexão, chaves, webhook, IA e orientações ficam só com a equipe do F5. Avatares ganham ícone de pessoa, diferente dos agentes, e a situação separa Ativo, Pausado e Em preparação. A tela de ligações lista só números conectados, em cartões mais claros.',
+    features: [
+      { name: 'Conversa direta com o avatar', description: 'Nova aba Contato dentro de cada avatar, como no chat do Fiore.', status: 'new', area: 'Avatares' },
+      { name: 'Configuração simples para o cliente', description: 'O cliente ajusta foto, negócio, funis e quem pode falar com o avatar. As configurações técnicas ficam com a equipe do F5.', status: 'improved', area: 'Avatares' },
+      { name: 'Ativo, pausado e pronto para uso', description: 'A tela diferencia avatar ativo, pausado e ainda em preparação pela equipe, e só deixa ligar o que está pronto.', status: 'improved', area: 'Avatares' },
+      { name: 'Avatar com identidade própria', description: 'Avatares usam ícone de pessoa e agentes continuam com o ícone de robô.', status: 'improved', area: 'Avatares' },
+      { name: 'Ligações só com números conectados', description: 'Instâncias desconectadas não aparecem mais em Ligações, e os números ganharam cartões com foto, telefone formatado e negócio.', status: 'improved', area: 'Ligações' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-21-0',
     version: 'v6.21.0',
     date: '24 de Dezembro de 2026',

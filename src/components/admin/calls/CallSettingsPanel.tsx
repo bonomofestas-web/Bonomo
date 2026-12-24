@@ -16,7 +16,9 @@ const CallNumbers: React.FC = () => {
   const { sources, scopedMasterId, venues, updateSource } = useAdminState();
   const [busy, setBusy] = useState<string | null>(null);
   const venueIds = new Set((venues || []).map((v: any) => v.id));
-  const lines = (sources || []).filter(s => s.type === 'whatsapp_api' && s.venueId && venueIds.has(s.venueId));
+  // Só aparecem números realmente conectados: não faz sentido habilitar ligação em instância parada
+  const lines = (sources || []).filter(s => s.type === 'whatsapp_api' && s.venueId && venueIds.has(s.venueId) && (s.configuration as any)?.connectionStatus === 'connected');
+  const venueName = (id?: string) => (venues || []).find((v: any) => v.id === id)?.name || '';
 
   const apply = async (id: string, patch: { callsEnabled?: boolean; pool?: boolean }) => {
     const src = lines.find(s => s.id === id);
@@ -43,30 +45,39 @@ const CallNumbers: React.FC = () => {
     <div style={card}>
       <div style={h}>Números para ligação</div>
       <div style={p}>Escolha quais números conectados fazem e recebem ligações. A ligação global usa o número como linha geral: quando o funil do lead não tem número habilitado, a chamada sai por ele (e já habilita a ligação).</div>
-      {lines.length === 0 && <div style={p}>Nenhum número de WhatsApp conectado.</div>}
-      {lines.map(s => {
-        const cfg: any = s.configuration || {};
-        const phone = cfg.connectedPhone || '';
-        const on = !!s.callsEnabled;
-        const pool = cfg.calls_pool === true;
-        return (
-          <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: '1px solid var(--adm-border)', flexWrap: 'wrap' }}>
-            {cfg.connectedAvatar
-              ? <img src={cfg.connectedAvatar} alt="" style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover' }} />
-              : <span style={{ width: 40, height: 40, borderRadius: '50%', background: 'var(--adm-bg-input)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--adm-text-muted)' }}><Phone size={18} /></span>}
-            <div style={{ flex: 1, minWidth: 160 }}>
-              <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{s.name}</div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{phone ? `+${String(phone).replace(/\D/g, '')}` : 'Telefone não informado'}</div>
+      {lines.length === 0 && <div style={{ ...p, padding: '14px 16px', borderRadius: 12, border: '1px dashed var(--adm-border)' }}>Nenhum número conectado no momento. Conecte um número de WhatsApp em Origens para habilitar ligações.</div>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+        {lines.map(s => {
+          const cfg: any = s.configuration || {};
+          const digits = String(cfg.connectedPhone || '').replace(/\D/g, '');
+          const phone = digits.length >= 12 ? `+${digits.slice(0, 2)} (${digits.slice(2, 4)}) ${digits.slice(4, digits.length - 4)}-${digits.slice(-4)}` : digits ? `+${digits}` : 'Telefone não informado';
+          const on = !!s.callsEnabled;
+          const pool = cfg.calls_pool === true;
+          return (
+            <div key={s.id} style={{ border: `1px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}`, borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--adm-bg-card)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                {cfg.connectedAvatar
+                  ? <img src={cfg.connectedAvatar} alt="" style={{ width: 46, height: 46, borderRadius: '50%', objectFit: 'cover' }} />
+                  : <span style={{ width: 46, height: 46, borderRadius: '50%', background: 'var(--adm-bg-input)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--adm-text-muted)' }}><Phone size={20} /></span>}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>{phone}</div>
+                  {venueName(s.venueId) && <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{venueName(s.venueId)}</div>}
+                </div>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.68rem', fontWeight: 800, color: '#10B981' }}><span style={{ width: 7, height: 7, borderRadius: 999, background: '#10B981' }} />Conectado</span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" style={btn(on)} disabled={busy === s.id} onClick={() => apply(s.id, { callsEnabled: !on, ...(on && pool ? { pool: false } : {}) })}>
+                  <PhoneCall size={14} /> {on ? 'Ligação habilitada' : 'Habilitar ligação'}
+                </button>
+                <button type="button" style={btn(pool)} disabled={busy === s.id} onClick={() => apply(s.id, { pool: !pool })}>
+                  <Globe size={14} /> {pool ? 'Ligação global ativa' : 'Ligação global'}
+                </button>
+              </div>
             </div>
-            <button type="button" style={btn(on)} disabled={busy === s.id} onClick={() => apply(s.id, { callsEnabled: !on, ...(on && pool ? { pool: false } : {}) })}>
-              <PhoneCall size={14} /> {on ? 'Ligação habilitada' : 'Habilitar ligação'}
-            </button>
-            <button type="button" style={btn(pool)} disabled={busy === s.id} onClick={() => apply(s.id, { pool: !pool })}>
-              <Globe size={14} /> {pool ? 'Ligação global ativa' : 'Ligação global'}
-            </button>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 };
