@@ -1,7 +1,7 @@
 // Pedido de avatar personalizado: formulário guiado, um assunto por tela. O cliente indica setor e negócio;
 // a equipe do F5 confirma ou ajusta ao montar. Rascunho fica neste navegador até enviar.
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, BrainCircuit, Check, HeartHandshake, Loader2, Paperclip, Send, TrendingUp, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Check, HeartHandshake, Loader2, Paperclip, Send, TrendingUp, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -37,7 +37,7 @@ const primary: React.CSSProperties = { display: 'inline-flex', alignItems: 'cent
 const choice = (on: boolean): React.CSSProperties => ({ textAlign: 'left', padding: 16, borderRadius: 14, cursor: 'pointer', fontFamily: 'inherit', border: `2px solid ${on ? '#7C3AED' : 'var(--adm-border)'}`, background: on ? 'color-mix(in srgb, #7C3AED 8%, var(--adm-bg-card))' : 'var(--adm-bg-card)', color: 'var(--adm-text-title)' });
 
 export const AvatarRequestWizard: React.FC<{ left: number | null; onClose: () => void; onSent: () => void }> = ({ left, onClose, onSent }) => {
-  const { scopedVenues, currentUser } = useAdminState() as any;
+  const { venues: scopedVenues, currentUser } = useAdminState() as any;
   const draftKey = `f5_avatar_request_${currentUser?.id || 'x'}`;
   const [f, setF] = useState<Form>(() => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(draftKey) || '{}') }; } catch { return EMPTY; } });
   const [step, setStep] = useState(0);
@@ -86,7 +86,7 @@ export const AvatarRequestWizard: React.FC<{ left: number | null; onClose: () =>
     <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(8,6,16,0.6)', display: 'grid', placeItems: 'center', padding: 16 }}>
       <div style={{ width: 'min(760px, 100%)', maxHeight: '94vh', overflow: 'auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 22, boxShadow: '0 30px 80px rgba(0,0,0,0.4)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '20px 24px 0', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, #7C3AED 14%, transparent)', color: '#7C3AED' }}><BrainCircuit size={20} /></span>
+          <span style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, #7C3AED 14%, transparent)', color: '#7C3AED' }}><Bot size={20} /></span>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>Pedir avatar personalizado</div>
             <div style={muted}>{sent ? 'Pedido enviado' : `Passo ${step + 1} de ${STEPS.length}: ${STEPS[step]}`}{left != null && left < 100 && !sent ? ` · restam ${left} no seu plano` : ''}</div>
@@ -178,7 +178,7 @@ export const AvatarRequestWizard: React.FC<{ left: number | null; onClose: () =>
           </>) : (<>
             <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Confira antes de enviar</div>
             <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-              {f.photo ? <img src={f.photo} alt="" style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover' }} /> : <span style={{ width: 64, height: 64, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, #7C3AED 14%, transparent)', color: '#7C3AED' }}><BrainCircuit size={28} /></span>}
+              {f.photo ? <img src={f.photo} alt="" style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover' }} /> : <span style={{ width: 64, height: 64, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, #7C3AED 14%, transparent)', color: '#7C3AED' }}><Bot size={28} /></span>}
               <div><div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>{f.name}</div><div style={muted}>{areaName} · {venueName}</div></div>
             </div>
             {[['O que deve fazer', f.brief], ['Tarefas', f.tasks.join(', ') || 'Nenhuma marcada'], ['Tom de voz', f.tone], ['Quando atua', f.schedule], ['Informações úteis', f.info || 'Nenhuma'], ['Anexos', f.files.map(x => x.name).join(', ') || 'Nenhum']].map(([k, v]) => (

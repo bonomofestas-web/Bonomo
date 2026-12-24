@@ -11,7 +11,7 @@ import { AgentChatPane, useCanChatWithAgents } from './teamChat/AgentChatPane';
 import { AgentPipeline, actionPhrase } from './aiAgents/AgentPipeline';
 import { BOT_COLOR, BOT_TINT } from './aiAgents/AgentStatus';
 import { AgentAvatar, AgentStatusDots } from './aiAgents/agentPresence';
-import { FileText, Send, ArrowLeft, KeyRound, Copy, Plus, Check, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save, MessageCircle, BrainCircuit, Wrench, MessagesSquare } from 'lucide-react';
+import { FileText, Send, ArrowLeft, KeyRound, Copy, Plus, Check, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save, MessageCircle, Bot, Wrench, MessagesSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, Checkbox, Switch, DateField, MultiSelect } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -116,7 +116,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}>{isAgentMode ? <Wrench size={20} /> : <BrainCircuit size={20} />}</span>
+          <span style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}>{isAgentMode ? <Wrench size={20} /> : <Bot size={20} />}</span>
           <div>
             <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{isAgentMode ? 'Agentes' : 'Avatares de IA'}</h2>
             <p style={{ ...muted, margin: '2px 0 0' }}>
@@ -589,7 +589,7 @@ const AgentCard: React.FC<{
         {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         {agent.avatar_url
           ? <img src={agent.avatar_url} alt="" style={{ width: 38, height: 38, borderRadius: 999, objectFit: 'cover', border: `2px solid ${BOT_COLOR}` }} />
-          : <div style={{ width: 38, height: 38, borderRadius: 999, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}><BrainCircuit size={18} /></div>}
+          : <div style={{ width: 38, height: 38, borderRadius: 999, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}><Bot size={18} /></div>}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {agent.name}

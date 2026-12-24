@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-23-1',
+    version: 'v6.23.1',
+    date: '24 de Dezembro de 2026',
+    title: 'Negócios aparecem no pedido de avatar e avatar volta ao ícone de robô',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'No pedido de avatar personalizado, a lista de negócios voltou a aparecer. Avatares voltam a usar o ícone de robô; agentes seguem com o de ferramenta.',
+    features: [
+      { name: 'Lista de negócios no pedido de avatar', description: 'O passo "Onde vai trabalhar" mostra os negócios da conta para escolher.', status: 'improved', kind: 'fix', area: 'Avatares' },
+      { name: 'Ícone do avatar', description: 'Avatar com ícone de robô; agente com ícone de ferramenta.', status: 'improved', kind: 'fix', area: 'Avatares' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-23-0',
     version: 'v6.23.0',
     date: '24 de Dezembro de 2026',
