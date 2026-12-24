@@ -3,10 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Building2, Check, ClipboardList, Download, History, Loader2, MessageSquare, Paperclip, Search, Send, Tag, Wrench, X } from 'lucide-react';
 import { avatarService } from '../../../services/avatarService';
+import { agentService, asAccount } from '../../../services/agentService';
 import { toast } from 'sonner';
 import { supabase } from '../../../lib/supabase';
 import { IMP_STAGES, SUPPORT_STATUS, platformSupportService, type SupportDetail, type SupportRow, type SupportStatus } from '../../../services/platformSupportService';
 import { AvatarSetupPanel } from './AvatarSetupPanel';
+import { playNotificationSound } from '../../../utils/notificationSound';
 import { ago, card, label, muted, secondary } from './platformUi';
 
 type Filter = 'all' | 'ticket' | 'implementation' | 'open' | 'resolved';
@@ -55,7 +57,7 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
   useEffect(() => {
     const ch = supabase.channel('platform-support-inbox')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'support_tickets' }, () => { void loadList(); if (openId) void loadDetail(openId); })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_ticket_messages' }, () => { void loadList(); if (openId) void loadDetail(openId); })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'support_ticket_messages' }, (p: any) => { if (p?.new?.sender_role !== 'dev') playNotificationSound('support'); void loadList(); if (openId) void loadDetail(openId); })
       .subscribe();
     return () => { void supabase.removeChannel(ch); };
   }, [openId, loadList, loadDetail]);
@@ -82,6 +84,7 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
     await act(async () => {
       if (stage === 'em_configuracao' && !av.agent_id) await avatarService.provision(av.id);
       else await avatarService.setStatus(av.id, stage as any, null);
+      if (stage === 'configurado' && av.agent_id && t.master_id) await asAccount(t.master_id, () => agentService.update({ agentId: av.agent_id!, active: true }));
       if (stage === 'em_configuracao' || stage === 'configurado') await avatarService.notifyReady(av.id, stage).catch(() => false);
       await platformSupportService.note(t.id, `Etapa movida manualmente para ${label}.`).catch(() => undefined);
     }, `Etapa: ${label}.`);

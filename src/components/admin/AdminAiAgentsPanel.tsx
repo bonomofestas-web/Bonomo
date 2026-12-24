@@ -658,7 +658,8 @@ export const AgentCard: React.FC<{
                   <ImageUploadField label="Foto do avatar" value={agent.avatar_url || ''} folder="avatars" shape="circle" aspectRatio="1:1" previewHeight="72px"
                     onChange={v => { if (/^(https?:\/\/|\/)/.test(v) || !v) void run(() => agentService.update({ agentId: agent.id, avatarUrl: v }), 'Foto do avatar atualizada.'); }} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                {/* Negócio, funis e limite: responsabilidade do cliente no treinamento (a Gestão só conecta e dá o contexto base) */}
+                {!forceDev && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                   <div>
                     <span style={label}>Negócio</span>
                     <Select value={edit.venueId} style={input} disabled={agent.active} onChange={e => setEdit(s => ({ ...s, venueId: e.target.value, funnelIds: [] }))}>
@@ -674,8 +675,8 @@ export const AgentCard: React.FC<{
                     <span style={label}>Máx. mensagens por hora</span>
                     <input style={input} type="number" min={1} max={500} value={edit.max} onChange={e => setEdit(s => ({ ...s, max: Number(e.target.value) }))} />
                   </div>
-                </div>
-                {generalDirty && (
+                </div>}
+                {!forceDev && generalDirty && (
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                     <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy || edit.funnelIds.length === 0}
                       onClick={() => run(() => agentService.update({ agentId: agent.id, funnelIds: edit.funnelIds, maxMessagesPerHour: edit.max }), 'Avatar atualizado.')}>
@@ -748,6 +749,29 @@ export const AgentCard: React.FC<{
                 </>
               ) : (
                 <>
+                  {forceDev && (
+                    <div style={section}>
+                      <div style={sectionTitle}><FileText size={14} /> Orientações do avatar (contexto base)</div>
+                      <div>
+                        <span style={label}>Orientações</span>
+                        <textarea style={{ ...input, minHeight: 120, resize: 'vertical' }} maxLength={60000} value={edit.instructions} onChange={e => setEdit(s => ({ ...s, instructions: e.target.value }))}
+                          placeholder="Quem ele é, o que deve fazer, como falar e o que nunca fazer." />
+                      </div>
+                      <div>
+                        <span style={label}>Informações da empresa</span>
+                        <textarea style={{ ...input, minHeight: 100, resize: 'vertical' }} maxLength={200000} value={edit.companyInfo} onChange={e => setEdit(s => ({ ...s, companyInfo: e.target.value }))}
+                          placeholder="Serviços, preços, regras e perguntas frequentes." />
+                      </div>
+                      {promptDirty && (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <button type="button" className="adm-btn-primary" style={btnPrimary} disabled={busy}
+                            onClick={() => run(() => agentService.update({ agentId: agent.id, instructions: edit.instructions, companyInfo: edit.companyInfo }), 'Orientações salvas.')}>
+                            <Save size={13} /> Salvar orientações
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {/* Via saída: ferramenta do cliente — só a saída */}
                   <div style={section}>
                     <div style={sectionTitle}><PlugZap size={14} /> Conexão da sua ferramenta (via saída)</div>

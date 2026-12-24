@@ -31,6 +31,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-26-0',
+    version: 'v6.26.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Avatar ativado ao ir para treinamento, configuração enxuta da Gestão e sons de aviso novos',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Ao enviar o avatar para treinamento, ele já é ativado para conversar com a equipe (sem atender clientes até o cliente escolher os funis). A configuração da Gestão fica só com foto, orientações e conexão. Os sons de aviso foram refeitos: mensagem, lead, equipe e suporte têm sons próprios.',
+    features: [
+      { name: 'Avatar pronto para conversar no treinamento', description: 'Enviar para treinamento ativa o avatar; sem funil ele não atende ninguém, só conversa com a equipe nas Mensagens.', status: 'improved', kind: 'fix', area: 'Avatares' },
+      { name: 'Configuração enxuta na Gestão', description: 'A Gestão cuida da foto, das orientações (contexto base) e da conexão. Negócio, funis e limites ficam com o cliente no treinamento.', status: 'improved', area: 'Central de Gestão' },
+      { name: 'Sons de aviso novos', description: 'Mensagem de lead com som de bolha, lead novo mais marcante, conversa da equipe em marimba e resposta do suporte com sino.', status: 'improved', area: 'Notificações' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-25-0',
     version: 'v6.25.0',
     date: '24 de Dezembro de 2026',

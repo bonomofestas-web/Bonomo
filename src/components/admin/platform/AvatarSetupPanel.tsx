@@ -47,29 +47,27 @@ export const AvatarSetupPanel: React.FC<{ avatar: SupportAvatar; masterId: strin
     );
   }
 
-  const savedFunnels = agent ? (agent.agent_funnel_ids?.length ? agent.agent_funnel_ids : agent.agent_funnel_id ? [agent.agent_funnel_id] : []) : [];
-  const placed = savedFunnels.length > 0;
   const hasKey = (agent?.keys || []).some(k => !k.revoked_at);
   const hasHook = Boolean(agent?.webhook);
-  const ready = placed && hasKey && hasHook;
+  const ready = hasKey && hasHook;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {step(2, 'Configurar o avatar na conta', ready, <Settings2 size={15} />)}
-        <p style={{ ...muted, margin: 0 }}>Foto, negócio, funis, chave do F5 (com as permissões escolhidas) e o aviso de mensagem (webhook). É a mesma configuração da tela de Avatares, aberta na conta do cliente.</p>
+        <p style={{ ...muted, margin: 0 }}>Foto, orientações (contexto base), chave do F5 com as permissões escolhidas e o aviso de mensagem (webhook). Negócio, funis e limites o cliente define no treinamento.</p>
         <AccountAvatarConfig masterId={masterId} agentId={avatar.agent_id} onChanged={() => { void load(); onChanged(); }} />
       </div>
 
       <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
         {step(3, 'Enviar para treinamento', avatar.status === 'configurado', <Rocket size={15} />)}
         {avatar.status !== 'configurado' ? (<>
-          <p style={{ ...muted, margin: 0 }}>A etapa passa para "Em treinamento", o avatar manda a primeira mensagem ao cliente nas Mensagens e o cliente recebe o aviso por e-mail, WhatsApp e Suporte.</p>
+          <p style={{ ...muted, margin: 0 }}>O avatar é ativado (pronto para conversar com a equipe, ainda sem atender clientes), a etapa passa para "Em treinamento", ele manda a primeira mensagem ao cliente nas Mensagens e o cliente recebe o aviso por e-mail, WhatsApp e Suporte.</p>
           <button type="button" style={{ ...primary, alignSelf: 'flex-start' }} disabled={busy || !ready}
-            onClick={() => void run(async () => { await avatarService.setStatus(avatar.id, 'configurado', null); await avatarService.notifyReady(avatar.id, 'configurado').catch(() => false); }, 'Enviado para treinamento. Cliente avisado.', 'Avatar enviado para treinamento.')}>
+            onClick={() => void run(async () => { await avatarService.setStatus(avatar.id, 'configurado', null); await asAccount(masterId, () => agentService.update({ agentId: avatar.agent_id!, active: true })); await avatarService.notifyReady(avatar.id, 'configurado').catch(() => false); }, 'Enviado para treinamento, avatar ativado e cliente avisado.', 'Avatar ativado e enviado para treinamento.')}>
             <Rocket size={14} /> Enviar para treinamento
           </button>
-          {!ready && <span style={muted}>Falta: {[!placed && 'escolher os funis', !hasKey && 'gerar a chave do F5', !hasHook && 'salvar o webhook'].filter(Boolean).join(', ')}.</span>}
+          {!ready && <span style={muted}>Falta: {[!hasKey && 'gerar a chave do F5', !hasHook && 'salvar o webhook'].filter(Boolean).join(' e ')}.</span>}
         </>) : (<>
           <p style={{ ...muted, margin: 0 }}>{avatar.released_at ? 'O cliente terminou o treinamento e liberou o avatar.' : 'Aguardando o cliente concluir o treinamento pelas Mensagens e liberar o avatar.'}</p>
           {!avatar.released_at && <button type="button" style={{ ...secondary, alignSelf: 'flex-start' }} disabled={busy}

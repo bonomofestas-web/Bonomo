@@ -1,3 +1,4 @@
+import { playNotificationSound } from '../utils/notificationSound';
 import { setPhoneHidden } from '../utils/phoneFormatter';
 import { serviceCustomFields } from '../utils/serviceDefaults';
 import { bySegment, isServices, setSegment } from '../utils/segment';
@@ -2700,7 +2701,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           safeLocalStorageSet(STORAGE_KEY_SUPPORT_TICKETS, JSON.stringify(updated));
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'support_ticket_messages' }, async () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'support_ticket_messages' }, async (payload: any) => {
+        // Resposta da equipe do F5 no chamado: sino do suporte
+        if (payload?.eventType === 'INSERT' && payload.new?.sender_role === 'dev') playNotificationSound('support');
         const updated = await supportService.getAll();
         if (isMounted) {
           setSupportTickets(updated);

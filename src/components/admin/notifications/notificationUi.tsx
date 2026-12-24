@@ -1,3 +1,4 @@
+import { playNotificationSound } from '../../../utils/notificationSound';
 import React from 'react';
 import { toast } from 'sonner';
 import { Bell, CalendarClock, CalendarCheck2, FileSignature, Headset, ListChecks, ListTodo, Megaphone, MessageCircle, Sparkles, Workflow } from 'lucide-react';
@@ -57,6 +58,7 @@ export function showNotificationToast(n: AdminNotification, onOpen: (n: AdminNot
     if (shownKeys.size > 500) shownKeys.delete(shownKeys.values().next().value as string);
   }
   const meta = NOTIFICATION_META[n.type];
+  playNotificationSound(n.type === 'message' ? 'message' : n.type === 'new_opportunity' ? 'lead' : 'alert');
   toast.custom((id) => (
     <div
       onClick={() => { toast.dismiss(id); onOpen(n); }}

@@ -338,7 +338,8 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         if (b.active === true && !agent.active) {
           const { data: prep } = await db().from('account_avatars').select('status, released_at').eq('agent_id', b.agentId).eq('master_id', m).maybeSingle();
           if (prep && (prep as any).status !== 'configurado') return send(res, 403, { error: 'Este avatar ainda está sendo configurado pela equipe do F5.' });
-          if (prep && !(prep as any).released_at) return send(res, 403, { error: 'Converse com o avatar e libere-o quando ele avisar que está pronto.' });
+          // A Gestão liga o avatar ao enviar para treinamento (sem funil ele não atende ninguém; só conversa com a equipe)
+          if (prep && !(prep as any).released_at && !caller.isDev) return send(res, 403, { error: 'Converse com o avatar e libere-o quando ele avisar que está pronto.' });
         }
         const patch: Record<string, unknown> = { agent_config: cleanConfig({ ...b, ...(b.active === true ? { setupPending: false } : {}) }, agent.agent_config || {}), updated_at: new Date().toISOString() };
         // resumidor: unidades liberadas. Unidade nova ou agente reativado só resume conversas dali em diante (nunca o passado).
