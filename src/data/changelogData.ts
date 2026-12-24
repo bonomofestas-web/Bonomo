@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-30-0',
+    version: 'v6.30.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Avatar no pós-venda: você decide em quais clientes ele trabalha',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Vincular o avatar a um funil de pós-venda não o coloca mais em nenhum cliente. Na configuração do funil, a seção Avatar de IA define como ele trabalha: só ativação manual (padrão), clientes novos ou todos, em quais etapas, se atende só clientes com contrato, se assume na hora ou fica de prontidão, quando assume conversa parada, a quem pede ajuda e em que horário manda mensagens por conta própria. Na ficha do cliente, os botões Ativar e Desativar ligam o avatar só naquele cliente.',
+    features: [
+      { name: 'Como o avatar trabalha no funil', description: 'Só ativação manual, clientes novos ou todos os clientes do funil, e as etapas em que ele atua.', status: 'new', area: 'Pós-venda' },
+      { name: 'Só clientes com contrato', description: 'Ligado, o avatar só atende cliente com contrato aprovado; cliente sem contrato fica com a equipe.', status: 'new', area: 'Pós-venda' },
+      { name: 'Ativar na ficha do cliente', description: 'Ativar e Desativar o avatar em cada cliente, também nos subfunis.', status: 'new', area: 'Pós-venda' },
+      { name: 'Prontidão, ajuda e horário', description: 'Assumir conversa parada, chamar o responsável do cliente ou uma pessoa e limitar o horário das mensagens por iniciativa própria.', status: 'new', area: 'Pós-venda' },
+      { name: 'Vínculo sem ativação', description: 'O avatar vinculado a um funil de pós-venda não entra sozinho em nenhum cliente sem a configuração do funil.', status: 'improved', area: 'Avatares' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-29-0',
     version: 'v6.29.0',
     date: '24 de Dezembro de 2026',

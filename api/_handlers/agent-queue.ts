@@ -52,6 +52,7 @@ const todayBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_
 
 /** Regras do agente gravadas no funil (commercial_funnels.agent_rules). */
 export interface AgentRules {
+  client_scope?: 'manual' | 'new' | 'all' | 'automation' | 'stages'; client_since?: string; client_entry?: 'now' | 'standby'; client_agent_id?: string; client_contract_only?: boolean; // pós-venda: em quais clientes e como o avatar entra
   new_lead_minutes?: number; standby_minutes?: number;
   handoff_targets?: HandoffTarget[]; handoff_default?: HandoffTarget; handoff_person_id?: string;
   intervener_roles?: string[]; intervener_ids?: string[];
@@ -76,8 +77,19 @@ export interface AgentRules {
   complex_keywords?: string[]; // palavras que marcam o aviso como complexo (somam as padrao)
   complex_stages?: string[]; // etapas cujo aviso e sempre complexo
 }
-export type HandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
-export const HANDOFF_TARGETS: HandoffTarget[] = ['lead_sdr', 'agent_sdr', 'person'];
+export type HandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person' | 'client_owner';
+export const HANDOFF_TARGETS: HandoffTarget[] = ['lead_sdr', 'agent_sdr', 'person', 'client_owner'];
+
+/** Funil cujas regras valem para o lead: no pós-venda, o funil por onde o avatar atende o cliente (agent_lead_state.postsale_funnel_id). */
+export async function postSaleOf(masterId: string, leadId: string): Promise<{ funnelId: string; clientId: string | null } | null> {
+  const { data } = await db().from('agent_lead_state').select('postsale_funnel_id, postsale_client_id').eq('lead_id', leadId).eq('master_id', masterId).maybeSingle();
+  return data?.postsale_funnel_id ? { funnelId: data.postsale_funnel_id as string, clientId: (data.postsale_client_id as string) || null } : null;
+}
+
+export async function leadRules(masterId: string, lead: { id: string; funnel_id: string | null }): Promise<AgentRules> {
+  const ps = await postSaleOf(masterId, lead.id);
+  return funnelRules(masterId, ps?.funnelId || lead.funnel_id);
+}
 
 export async function funnelRules(masterId: string, funnelId: string | null): Promise<AgentRules> {
   if (!funnelId) return {};
@@ -89,16 +101,16 @@ export async function funnelRules(masterId: string, funnelId: string | null): Pr
  * Responsável humano. Com regra no funil: o destino pedido pelo agente (se permitido), senão o padrão do funil.
  * Sem regra (ou destino vazio): Closer do lead, senão SDR, senão alguém do funil, senão o Master. Nunca um bot.
  */
-async function pickHuman(masterId: string, lead: { funnel_id: string | null; venue_id?: string | null; sdr_id: string | null; closer_id: string | null }, agentId?: string, target?: string): Promise<string> {
+async function pickHuman(masterId: string, lead: { funnel_id: string | null; venue_id?: string | null; sdr_id: string | null; closer_id: string | null }, agentId?: string, target?: string, postSale?: { funnelId: string; clientOwner: string | null }): Promise<string> {
   const { data: f } = await db().from('commercial_funnels')
     .select('closer_ids, assigned_sdr_ids, team_member_ids, allowed_collaborator_ids, agent_rules, venue_distribution_config')
-    .eq('id', lead.funnel_id as string).eq('master_id', masterId).maybeSingle();
+    .eq('id', (postSale?.funnelId || lead.funnel_id) as string).eq('master_id', masterId).maybeSingle();
   const rules: AgentRules = ((f as any)?.agent_rules && typeof (f as any).agent_rules === 'object') ? (f as any).agent_rules : {};
   const allowed = (Array.isArray(rules.handoff_targets) ? rules.handoff_targets : []).filter(t => HANDOFF_TARGETS.includes(t));
   const chosen = [target, rules.handoff_default].filter((t): t is HandoffTarget => !!t && allowed.includes(t as HandoffTarget));
   const agentSdr = agentId && lead.venue_id ? (f as any)?.venue_distribution_config?.[lead.venue_id]?.agentOwners?.[agentId] : null;
-  const byTarget = (t: HandoffTarget) => (t === 'lead_sdr' ? lead.sdr_id : t === 'agent_sdr' ? agentSdr : rules.handoff_person_id) || null;
-  const ordered = [...chosen.map(byTarget), ...allowed.map(byTarget), lead.closer_id, lead.sdr_id, ...((f as any)?.assigned_sdr_ids || []), ...((f as any)?.closer_ids || []), ...((f as any)?.team_member_ids || []), ...((f as any)?.allowed_collaborator_ids || [])]
+  const byTarget = (t: HandoffTarget) => (t === 'client_owner' ? postSale?.clientOwner : t === 'lead_sdr' ? lead.sdr_id : t === 'agent_sdr' ? agentSdr : rules.handoff_person_id) || null;
+  const ordered = [...chosen.map(byTarget), ...allowed.map(byTarget), postSale?.clientOwner, lead.closer_id, lead.sdr_id, ...((f as any)?.assigned_sdr_ids || []), ...((f as any)?.closer_ids || []), ...((f as any)?.team_member_ids || []), ...((f as any)?.allowed_collaborator_ids || [])]
     .filter(Boolean) as string[];
   if (ordered.length) {
     const { data } = await db().from('collaborators').select('id').eq('master_id', masterId).eq('is_agent', false).neq('active', false).in('id', Array.from(new Set(ordered)));
@@ -117,7 +129,14 @@ export async function handoffLead(p: { masterId: string; agentId: string; leadId
   if (!lead) throw new Error('Lead não encontrado.');
   const { data: agent } = await db().from('collaborators').select('name, avatar_url').eq('id', p.agentId).eq('master_id', p.masterId).maybeSingle();
   const kind = KIND[p.kind || 'atendimento'] ? (p.kind || 'atendimento') : 'atendimento';
-  const assignee = await pickHuman(p.masterId, lead as any, p.agentId, p.target);
+  // pós-venda: regras e equipe do funil do cliente; o responsável do cliente vem antes do comercial
+  const ps = await postSaleOf(p.masterId, lead.id);
+  let clientOwner: string | null = null;
+  if (ps?.clientId) {
+    const { data: cl } = await db().from('clients').select('assigned_success_manager_id').eq('id', ps.clientId).eq('master_id', p.masterId).maybeSingle();
+    clientOwner = (cl?.assigned_success_manager_id as string) || null;
+  }
+  const assignee = await pickHuman(p.masterId, lead as any, p.agentId, p.target, ps ? { funnelId: ps.funnelId, clientOwner } : undefined);
   const taskId = randomUUID();
   const title = `${KIND[kind].title}: ${lead.name || 'cliente'}`.slice(0, 200);
   const summary = String(p.summary || '').trim().slice(0, 4000) || 'O Avatar de IA não conseguiu seguir com este cliente. Leia a conversa e continue o atendimento.';
@@ -486,7 +505,7 @@ async function autoTakeovers(): Promise<Map<string, string>> {
   // Prazo vencido num lead que nao esta em Standby da equipe nem com o agente nunca e processado (a funcao devolve nulo sem limpar):
   // limpa para nao ocupar as vagas da varredura e travar os leads que realmente venceram.
   await db().from('agent_lead_state').update({ takeover_due_at: null }).lte('takeover_due_at', new Date().toISOString()).eq('owner', 'human').neq('state', 'standby');
-  const { data } = await db().from('agent_lead_state').select('lead_id, master_id, agent_id, reason').lte('takeover_due_at', new Date().toISOString()).order('takeover_due_at', { ascending: true }).limit(400);
+  const { data } = await db().from('agent_lead_state').select('lead_id, master_id, agent_id, reason, postsale_funnel_id').lte('takeover_due_at', new Date().toISOString()).order('takeover_due_at', { ascending: true }).limit(400);
   // Gradual: cada agente so recebe novos leads quando tem folga (ate TAKEOVER_MAX_PENDING na fila ou conversando); o resto espera o proximo minuto
   const pending = new Map<string, number>();
   const agentIds = Array.from(new Set((data || []).map((r: any) => r.agent_id as string).filter(Boolean)));
@@ -496,7 +515,8 @@ async function autoTakeovers(): Promise<Map<string, string>> {
     for (const b of busy || []) pending.set((b as any).agent_id, (pending.get((b as any).agent_id) || 0) + 1);
   }
   const handleRow = async (row: any) => {
-    const { data: agentId, error } = await db().rpc('f5_agent_auto_takeover', { p_lead: row.lead_id });
+    // pós-venda: o prazo e a passagem seguem as regras do funil do cliente
+    const { data: agentId, error } = await db().rpc(row.postsale_funnel_id ? 'f5_postsale_takeover' : 'f5_agent_auto_takeover', { p_lead: row.lead_id });
     if (agentId) pending.set((row as any).agent_id, (pending.get((row as any).agent_id) || 0) + 1);
     if (error) {
       console.error('[agent-queue] auto_takeover', row.lead_id, error.message);
@@ -550,6 +570,11 @@ async function notifyObserved(masterId: string, lead: { id: string; funnel_id: s
 export function describeRules(rules: AgentRules, funnelName: string, stageNames: Record<string, string>): string[] {
   const mins = (m: number) => (m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${m} min`);
   const out: string[] = [`Funil: ${funnelName}.`];
+  if (rules.client_scope && rules.client_scope !== 'manual' && rules.client_scope !== 'automation') {
+    out.push(rules.client_scope === 'new' ? 'Pós-venda: você atua nos clientes que chegarem ao funil (os que já estavam ficam com a equipe, salvo ativação manual).' : 'Pós-venda: você atua em todos os clientes abertos do funil.');
+    if (rules.client_contract_only) out.push('Você só atende clientes com contrato aprovado.');
+    out.push(rules.client_entry === 'standby' ? 'Você entra de prontidão: a equipe atende e você só assume se o cliente ficar sem resposta pelo prazo do funil.' : 'Você assume o atendimento do cliente assim que ele entra.');
+  }
   out.push(typeof rules.new_lead_minutes === 'number' && rules.new_lead_minutes > 0
     ? `Lead novo: entra com você em Standby; se a equipe não responder em ${mins(rules.new_lead_minutes)}, o lead passa para você.`
     : 'Lead novo: você é acionado na hora.');

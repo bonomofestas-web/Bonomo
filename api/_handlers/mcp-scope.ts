@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
-import { assignLead, clientContractsOf, finishTurn, funnelRules, handoffLead, leadPackage, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
+import { assignLead, clientContractsOf, finishTurn, funnelRules, leadRules, handoffLead, leadPackage, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
 import { leadMissingForStage, leadMissingToLeave } from '../../src/utils/leadFieldCatalog.js';
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { openAd } from './agent-ad.js';
@@ -1083,7 +1083,7 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
   const last: any = convo?.[0];
   const isFollowup = Boolean(followup) || Boolean(last && /enviad/i.test(last.title || '') && Date.now() - Date.parse(last.timestamp) > 3600_000);
   if (!listOnly && !followup && (isFollowup || !last)) {
-    const rules = await funnelRules(ctx.masterId, lead.funnel_id);
+    const rules = await leadRules(ctx.masterId, lead);
     if (rules.proactive_send_until) {
       const hm = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date());
       const from = rules.proactive_send_from || '08:00';
@@ -1461,7 +1461,7 @@ export async function takeOver(ctx: AgentCtx, leadRef: string, reason?: string) 
   if (st?.owner === 'bot' && st.agent_id === ctx.agentId) return { lead_id: lead.id, taken_over: true, already: true };
   if (!st || st.agent_id !== ctx.agentId) throw new AgentError('Você não está vinculado a este lead.');
   if (st.state !== 'standby') throw new AgentError('A equipe tirou você deste lead. Só volta quando reativarem.');
-  const rules = await funnelRules(ctx.masterId, lead.funnel_id);
+  const rules = await leadRules(ctx.masterId, lead);
   if (typeof rules.standby_minutes === 'number') {
     throw new AgentError(`Neste funil quem decide é o F5: se a equipe deixar o cliente sem resposta por ${rules.standby_minutes} min, o lead passa para você e chega o evento "lead.auto_assumed". Até lá, não aja.`);
   }
@@ -1478,7 +1478,7 @@ export async function handoffToHuman(ctx: AgentCtx, leadRef: string, p: { kind?:
   await assertOwnership(ctx, lead.id);
   if (!String(p.summary || '').trim()) throw new AgentError('Informe um resumo do que a equipe precisa fazer.');
   if (p.target) {
-    const allowed = (await funnelRules(ctx.masterId, lead.funnel_id)).handoff_targets || [];
+    const allowed = (await leadRules(ctx.masterId, lead)).handoff_targets || [];
     if (!allowed.includes(p.target as any)) throw new AgentError(`Destino "${p.target}" não liberado neste funil. Liberados: ${allowed.join(', ') || 'nenhum (use sem target)'}.`);
   }
   const r = await handoffLead({ masterId: ctx.masterId, agentId: ctx.agentId, leadId: lead.id, reason: 'agente_pediu', kind: p.kind as HandoffKind, summary: p.summary, dueDate: p.dueDate, target: p.target });

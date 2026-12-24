@@ -1865,7 +1865,7 @@ export type AdminTabType =
   | 'usage';
 
 /** Para quem o agente pode pedir ajuda: SDR do lead, SDR responsável pelo agente (fila do rodízio) ou uma pessoa fixa. */
-export type AgentHandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person';
+export type AgentHandoffTarget = 'lead_sdr' | 'agent_sdr' | 'person' | 'client_owner';
 
 /**
  * Regras do agente de IA no funil. Chaves ausentes = comportamento anterior.
@@ -1903,4 +1903,14 @@ export interface AgentFunnelRules {
   keyword_agents?: Array<{ agent_id: string; keywords: string[] }>; // palavra que o cliente escreve para o agente assumir o lead na hora
   distribution?: 'round_robin' | 'random' | 'balanced'; // divisão entre vários agentes do funil
   rebalance_new_agent?: boolean; // agente novo pega sua parte dos leads já no funil (padrão: sim)
+  /** Pós-venda: como o avatar trabalha (padrão: só ativação manual; 'automation' e 'stages' são valores antigos) */
+  client_scope?: 'manual' | 'new' | 'all' | 'automation' | 'stages';
+  /** Pós-venda, modo 'new': só clientes que chegaram ao funil a partir deste momento (ISO) */
+  client_since?: string;
+  /** Pós-venda: true = só clientes com contrato aprovado */
+  client_contract_only?: boolean;
+  /** Pós-venda: assume na hora (padrão) ou fica de prontidão e assume se a conversa parar */
+  client_entry?: 'now' | 'standby';
+  /** Pós-venda: avatar que atende os clientes (padrão: o primeiro do funil) */
+  client_agent_id?: string;
 }

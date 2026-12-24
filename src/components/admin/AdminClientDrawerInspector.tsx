@@ -2121,9 +2121,13 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
 
             {/* ── AVATAR DE IA: auxiliar do responsável humano (em caso de necessidade, ele chama o responsável) ── */}
             {(() => {
-              const fid = (client || effectiveClient)?.funnelId || (lead as any).funnelId;
+              const cardClient = (client || effectiveClient) as any;
+              // card aberto num subfunil: vale o funil da colocação
+              const fid = placement?.funnelId || cardClient?.funnelId || (lead as any).funnelId;
+              const isLeadCard = (leads || []).some((l: any) => l.id === lead.id) && !cardClient?.commercialLeadId;
               return (
-                <AgentResponsibleField leadId={(leads || []).some((l: any) => l.id === lead.id) ? lead.id : (((client || effectiveClient) as any)?.commercialLeadId || lead.id)} funnelId={fid} readOnly={readOnly}
+                <AgentResponsibleField leadId={(leads || []).some((l: any) => l.id === lead.id) ? lead.id : (cardClient?.commercialLeadId || lead.id)} funnelId={fid}
+                  clientId={!isLeadCard && cardClient?.id && cardClient?.commercialLeadId ? cardClient.id : undefined} readOnly={readOnly}
                   rowStyle={{ ...cardRowStyle, marginTop: 6 }} labelStyle={cardLabelStyle} valueStyle={cardValueStyle} />
               );
             })()}

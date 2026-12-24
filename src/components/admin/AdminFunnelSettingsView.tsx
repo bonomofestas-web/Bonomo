@@ -6,6 +6,7 @@ import { Select, Switch, Checkbox, PopoverPanel } from '../ui';
 import { SheetLayoutEditor } from './SheetLayoutEditor';
 import { LEAD_FIELD_CATALOG, sheetFieldLabels } from '../../utils/leadFieldCatalog';
 import { AgentRulesPanel } from './funnelSettings/AgentRulesPanel';
+import { PostSaleAgentRulesPanel } from './funnelSettings/PostSaleAgentRulesPanel';
 import { supabase } from '../../lib/supabase';
 import { agentService } from '../../services/agentService';
 import type { AgentFunnelRules } from '../../types/admin';
@@ -702,7 +703,12 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
       // Regras do agente salvas: leads abertos do funil ficam com o agente vinculado em Standby
       // a cada salvar confere quem ficou fora do Standby (assumido na mão, avatar fora do ar) e devolve; só mexe em quem está fora
-      if (funnelAgents.length > 0 && Object.keys(agentRules).length > 0) {
+      if (isPostSale && funnelAgents.length > 0 && rulesChanged) {
+        // pós-venda: aplica as regras nos clientes que já estão no funil
+        const { data: applied, error: applyErr } = await supabase.rpc('f5_postsale_apply', { p_funnel: activeFunnel.id });
+        if (applyErr) toast.warning(`Regras salvas, mas não deu para aplicar nos clientes: ${applyErr.message}`);
+        else if (Number(applied) > 0) toast.success(`Avatar aplicado em ${applied} cliente(s) do funil.`);
+      } else if (!isPostSale && funnelAgents.length > 0 && Object.keys(agentRules).length > 0) {
         const { data: applied, error: applyErr } = await supabase.rpc('f5_agent_apply_funnel', { p_funnel: activeFunnel.id });
         if (applyErr) toast.warning(`Regras salvas, mas não deu para aplicar nos leads abertos: ${applyErr.message}`);
         else if (Number(applied) > 0) toast.success(`Agente em Standby em ${applied} lead(s) aberto(s).`);
@@ -2303,6 +2309,31 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   Em "Atendimento por negócio", se o avatar entrar na fila de quem recebe os leads, ele passa a ser a prioridade de atendimento naquele lead. O avatar nunca entra na fila sem o SDR dele (bolinha com + ao lado do avatar). O SDR responsável por ele aparece como secundário: o lead continua em Meus leads, marcado com "agente é a prioridade", e a pessoa pode assumir pelo botão Assumir (fica registrado no histórico). Esta regra vale mesmo com a ativação automática desligada.
                 </p>
               </div>
+            </SettingsSection>
+          )}
+
+          {isPostSale && (
+            <SettingsSection
+              title="Avatar de IA"
+              icon={<Sparkles size={16} />}
+              summary={funnelAgents.length === 0 ? 'Nenhum avatar vinculado' : `${funnelAgents.map(a => a.name).join(', ')} · ${agentRules.client_scope === 'all' || agentRules.client_scope === 'stages' ? 'todos os clientes' : agentRules.client_scope === 'new' ? 'clientes novos' : 'só ativação manual'}`}
+              open={openSection === 'agent'}
+              onToggle={() => toggleSection('agent')}
+            >
+              {funnelAgents.length === 0 ? (
+                <p style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>Nenhum avatar atende este funil. Vincule um avatar de pós-venda em Avatares de IA para configurar aqui.</p>
+              ) : (
+                <PostSaleAgentRulesPanel
+                  rules={agentRules}
+                  onChange={setAgentRules}
+                  dirty={JSON.stringify(agentRules) !== JSON.stringify(activeFunnel?.agentRules || {})}
+                  publishing={publishingRules}
+                  onPublish={() => void publishAgentRules()}
+                  stages={stages}
+                  agents={funnelAgents.map(a => ({ id: a.id, name: a.name }))}
+                  people={funnelCollaborators.filter(c => c.active !== false && !(c as any).isAgent && !(c as any).isDev).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))}
+                />
+              )}
             </SettingsSection>
           )}
 

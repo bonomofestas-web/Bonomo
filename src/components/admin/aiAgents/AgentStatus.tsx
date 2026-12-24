@@ -5,7 +5,7 @@ import { supabase } from '../../../lib/supabase';
 import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { canInterveneAgent, canManageCommercial } from '../../../utils/accessPermissions';
-import { assumeAgent, queuePosition, reactivateAgent, standbyAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
+import { assumeAgent, queuePosition, reactivateAgent, setClientAgent, standbyAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
 
 /** Cor própria do bot, usada em card, chat e ficha. */
 export const BOT_COLOR = '#8B5CF6';
@@ -341,9 +341,12 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
 };
 
 /** Campo "Agente" nos responsáveis da ficha (abaixo do SDR). Fica acinzentado quando um humano está no comando. */
-export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; rowStyle: React.CSSProperties; labelStyle: React.CSSProperties; valueStyle: React.CSSProperties }> =
-  ({ leadId, funnelId, readOnly: readOnlyProp, rowStyle, labelStyle, valueStyle }) => {
-    const { state, agent, funnelAgents, allowed } = useLeadAgent(leadId, funnelId);
+export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string; clientId?: string; readOnly?: boolean; rowStyle: React.CSSProperties; labelStyle: React.CSSProperties; valueStyle: React.CSSProperties }> =
+  ({ leadId, funnelId, clientId, readOnly: readOnlyProp, rowStyle, labelStyle, valueStyle }) => {
+    const { state, agent, funnelAgents, allowed: leadAllowed } = useLeadAgent(leadId, funnelId);
+    // pós-venda: as etapas em que o avatar atua são conferidas pelo banco, no funil do cliente
+    const allowed = clientId && funnelId ? true : leadAllowed;
+    const clientMode = Boolean(clientId && funnelId);
     const participation = useAgentParticipation(leadId, !allowed);
     const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, leadId);
     const { busy, run, assume } = useAgentAction();
@@ -382,10 +385,12 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
             Avatar
             {!readOnly && !next && (active || canManage) && (
               <button type="button" disabled={busy} style={{ ...smallBtn(active ? MUTED : BOT_COLOR), padding: '1px 7px', fontSize: '0.64rem' }}
-                onClick={() => (active
+                onClick={() => (clientMode
+                  ? run(() => setClientAgent(leadId, clientId as string, funnelId as string, !active, active ? undefined : agent.id), active ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`)
+                  : active
                   ? assume(leadId, agent.name)
                   : run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`))}>
-                {active ? <><Pause size={10} /> Assumir</> : <><Play size={10} /> Reativar</>}
+                {clientMode ? (active ? <><Pause size={10} /> Desativar</> : <><Play size={10} /> Ativar</>) : active ? <><Pause size={10} /> Assumir</> : <><Play size={10} /> Reativar</>}
               </button>
             )}
           </span>
@@ -400,7 +405,7 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
               </Select>
             ) : (
               <span style={{ flex: 1, minWidth: 0, fontWeight: 700, color: active ? BOT_COLOR : MUTED, opacity: active ? 1 : 0.7 }}>
-                {agent.name}{active ? '' : ' (inativo neste lead)'}
+                {agent.name}{active ? '' : clientMode ? ' (inativo neste cliente)' : ' (inativo neste lead)'}
               </span>
             )}
           </div>
@@ -410,7 +415,7 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
             <span style={{ flex: 1, fontSize: '0.7rem', color: NEEDS_COLOR, fontWeight: 700 }}>
               Trocar para {next.name}? O histórico foi construído com {agent.name} e o cliente pode estranhar.
             </span>
-            <button type="button" disabled={busy} style={smallBtn(BOT_COLOR)} onClick={() => run(async () => { await reactivateAgent(leadId, next.id); setPendingAgent(''); }, `${next.name} assumiu este lead.`)}>Trocar</button>
+            <button type="button" disabled={busy} style={smallBtn(BOT_COLOR)} onClick={() => run(async () => { await (clientMode ? setClientAgent(leadId, clientId as string, funnelId as string, true, next.id) : reactivateAgent(leadId, next.id)); setPendingAgent(''); }, `${next.name} assumiu ${clientMode ? 'este cliente' : 'este lead'}.`)}>Trocar</button>
             <button type="button" style={smallBtn(MUTED)} onClick={() => setPendingAgent('')}>Cancelar</button>
           </div>
         )}

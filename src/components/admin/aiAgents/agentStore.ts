@@ -206,3 +206,11 @@ export const stopAgent = (leadId: string) => rpc('f5_agent_stop', { p_lead: lead
 /** Standby (Master/Gerência): o agente fica vinculado e acompanha, sem webhook nem fila. */
 export const standbyAgent = (leadId: string, agentId?: string) => rpc('f5_agent_standby', { p_lead: leadId, p_agent: agentId || null });
 export const reactivateAgent = (leadId: string, agentId?: string) => rpc('f5_agent_release', { p_lead: leadId, p_agent: agentId || null });
+/** Pós-venda: ativa (ou tira) o avatar do cliente por este funil; daí em diante valem as regras do funil do pós-venda. */
+export async function setClientAgent(leadId: string, clientId: string, funnelId: string, on: boolean, agentId?: string) {
+  if (isDemoAccount) { demoRpc(on ? 'f5_agent_release' : 'f5_agent_stop', { p_lead: leadId, p_agent: agentId || null }); return; }
+  const { data, error } = await supabase.rpc('f5_postsale_manual', { p_client: clientId, p_funnel: funnelId, p_agent: agentId || null, p_on: on });
+  if (error) throw new Error(error.message);
+  const row = (Array.isArray(data) ? data[0] : data) as AgentLeadState | null;
+  if (row?.lead_id) put(row);
+}
