@@ -57,7 +57,8 @@ const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR'
 
 type OpenLead = (leadId: string, where: 'chat' | 'card') => void;
 
-export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpenLead }) => {
+export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avatar' | 'agent' }> = ({ onOpenLead, mode = 'avatar' }) => {
+  const isAgentMode = mode === 'agent';
   const { funnels, venues, activeVenueId, currentUser } = useAdminState();
   // Ninguém cria avatar sozinho (nem Fundador): o pedido vai para a equipe do F5 (AvatarRequests).
   const canCreateCustom = false;
@@ -96,17 +97,19 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
   // Respeita a unidade escolhida no topo do portal; agrupa por unidade
   const groups = useMemo(() => {
     const onlyVenue = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? activeVenueId : null;
-    const visible = agents.filter(a => a.agent_config.role === 'summarizer' || !onlyVenue || venueOfAgent(a) === onlyVenue);
+    const pool = agents.filter(a => (a.agent_config.role === 'summarizer') === isAgentMode);
+    const visible = pool.filter(a => a.agent_config.role === 'summarizer' || !onlyVenue || venueOfAgent(a) === onlyVenue);
     const map = new Map<string, AiAgent[]>();
     for (const a of visible) {
       const k = a.agent_config.role === 'summarizer' ? 'default' : (venueOfAgent(a) || 'none');
       map.set(k, [...(map.get(k) || []), a]);
     }
     return [...map.entries()].sort((x, y) => (x[0] === 'default' ? -1 : y[0] === 'default' ? 1 : (venueName(x[0]) || 'zz').localeCompare(venueName(y[0]) || 'zz', 'pt-BR')));
-  }, [agents, activeVenueId, venueOfAgent, venueName]);
-  const hiddenByVenue = agents.length - groups.reduce((n, [, list]) => n + list.length, 0);
+  }, [agents, activeVenueId, venueOfAgent, venueName, isAgentMode]);
+  const hiddenByVenue = agents.filter(a => (a.agent_config.role === 'summarizer') === isAgentMode).length - groups.reduce((n, [, list]) => n + list.length, 0);
 
-  const totalActive = agents.filter(a => a.active).length;
+  const modeAgents = agents.filter(a => (a.agent_config.role === 'summarizer') === isAgentMode);
+  const totalActive = modeAgents.filter(a => a.active).length;
   const openAgent = agents.find(a => a.id === openId) || null;
 
   return (
@@ -115,20 +118,20 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', background: BOT_TINT, color: BOT_COLOR }}><Bot size={20} /></span>
           <div>
-            <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Avatares de IA</h2>
+            <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{isAgentMode ? 'Agentes' : 'Avatares de IA'}</h2>
             <p style={{ ...muted, margin: '2px 0 0' }}>
-              {agents.length === 0 ? 'Atendentes de IA: cada um pertence a um negócio e cuida de um funil.' : `${agents.length} avatar(s) · ${totalActive} em operação. Cada avatar pertence a um negócio e cuida de um funil.`}
+              {isAgentMode ? 'Agentes do sistema fazem tarefas prontas, como resumir e transcrever. São fornecidos e configurados pela equipe do F5; aqui você vê se estão ativos.' : agents.length === 0 ? 'Atendentes de IA: cada um pertence a um negócio e cuida de um funil.' : `${agents.length} avatar(s) · ${totalActive} em operação. Cada avatar pertence a um negócio e cuida de um funil.`}
             </p>
           </div>
         </div>
-        {canAskAvatar
+        {canAskAvatar && !isAgentMode
           ? <button type="button" className="adm-btn-primary" style={btnPrimary} onClick={() => window.dispatchEvent(new Event('f5:new-avatar'))}>
               <Plus size={14} /> Novo avatar de IA
             </button>
           : null}
       </div>
 
-      <AvatarRequests canManage={currentUser?.role === 'master' || Boolean(currentUser?.isDev)} />
+      {!isAgentMode && <AvatarRequests canManage={currentUser?.role === 'master' || Boolean(currentUser?.isDev)} />}
 
       {(creating || resuming) && <AgentWizard resume={resuming} onClose={() => { setCreating(false); setResuming(null); void reload(); }} onDone={reload} />}
 
@@ -142,7 +145,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
       {loading ? (
         <p style={muted}>Carregando avatares...</p>
       ) : agents.length === 0 ? (
-        !loadError && <p style={muted}>{canCreateCustom ? 'Nenhum Avatar de IA ainda. Clique em "Novo Avatar de IA" para configurar passo a passo.' : 'Nenhum Avatar de IA ainda.'}</p>
+        !loadError && <p style={muted}>{isAgentMode ? 'Nenhum agente do sistema na sua conta ainda. A equipe do F5 libera e configura os agentes.' : canCreateCustom ? 'Nenhum Avatar de IA ainda. Clique em "Novo Avatar de IA" para configurar passo a passo.' : 'Nenhum Avatar de IA ainda.'}</p>
       ) : (
         <>
           {openAgent ? (
@@ -178,8 +181,8 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead }> = ({ onOpen
             <div key={venueId} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                 <Building2 size={14} color="var(--adm-text-muted)" />
-                {venueId === 'default' ? 'Avatares padrões' : venueId === 'none' ? 'Sem negócio (funil sem negócio definido)' : venueName(venueId) || 'Negócio'}
-                <span style={muted}>· {list.length} avatar(s)</span>
+                {venueId === 'default' ? 'Agentes padrões' : venueId === 'none' ? 'Sem negócio (funil sem negócio definido)' : venueName(venueId) || 'Negócio'}
+                <span style={muted}>· {list.length} {isAgentMode ? 'agente(s)' : 'avatar(s)'}</span>
               </div>
               {/* cada agente como um colega: foto, função, onde trabalha e situação */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
@@ -239,7 +242,8 @@ const SummarizerCard: React.FC<{
   onWebhookSecret: (secret: string) => void;
   onOpenLead?: OpenLead;
 }> = ({ agent, onChanged, onKeyCreated, onWebhookSecret, onOpenLead }) => {
-  const { venues, funnels } = useAdminState();
+  const { venues, funnels, currentUser } = useAdminState();
+  const isDev = Boolean(currentUser?.isDev);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<SumTab>('queue');
   const [funnelPick, setFunnelPick] = useState('');
@@ -319,8 +323,8 @@ const SummarizerCard: React.FC<{
           <div style={muted}>Mantém um resumo único e sempre atualizado na aba Resumo de cada ficha. Depois avisa o agente responsável.</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Switch checked={agent.active} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />
-          <span style={{ ...muted, fontWeight: 700 }}>{agent.active ? 'Em operação' : 'Pausado'}</span>
+          {isDev && <Switch checked={agent.active} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />}
+          <span style={{ ...muted, fontWeight: 700 }}>{agent.active ? 'Ativo' : 'Inativo'}{isDev ? '' : ' (definido pela equipe do F5)'}</span>
         </div>
       </div>
 

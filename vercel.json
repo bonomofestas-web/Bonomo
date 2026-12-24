@@ -131,6 +131,7 @@
       "destination": "/index.html"
     }
   ],
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':!supabase' ':!docs' ':!scripts' ':!*.md'",
   "crons": [
     {
       "path": "/api/r2-cleanup",

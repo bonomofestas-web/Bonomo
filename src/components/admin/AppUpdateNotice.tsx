@@ -8,7 +8,7 @@ declare const __BUILD_ID__: string;
 
 interface Release { id: string; version: string; onboarding?: boolean }
 
-const CHECK_EVERY_MS = 3 * 60 * 1000;
+const CHECK_EVERY_MS = 10 * 60 * 1000;
 
 const primary: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, border: 'none', borderRadius: 11, cursor: 'pointer',

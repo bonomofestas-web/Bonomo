@@ -1,9 +1,11 @@
 // Avatares entregues pela equipe do F5: o que está sendo preparado, pedido de avatar personalizado e pedidos de configuração da conta.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Clock, Loader2, MessageCircle, Rocket, Send, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { Clock, Loader2, MessageCircle, Paperclip, Rocket, Send, ShoppingBag, Sparkles, X } from 'lucide-react';
 import { askUpgrade } from '../../../utils/upgrade';
 import { toast } from 'sonner';
-import { AVATAR_STATUS, REQUEST_KIND, REQUEST_STATUS, avatarService, type AvatarOverview, type MyRequest } from '../../../services/avatarService';
+import { AVATAR_STATUS, REQUEST_KIND, REQUEST_STATUS, avatarService, type Attachment, type AvatarCatalog, type AvatarOverview, type CatalogItem, type MyRequest } from '../../../services/avatarService';
+import { cloudflareR2Service } from '../../../lib/cloudflareR2';
+import { contactSupport } from '../../../services/billingService';
 import { ImageUploadField } from '../ImageUploadField';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { agentService } from '../../../services/agentService';
@@ -59,6 +61,10 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
   const [reqs, setReqs] = useState<MyRequest[]>([]);
   const [form, setForm] = useState<null | 'avatar' | 'account'>(null);
   const [chooser, setChooser] = useState(false);
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [fileBusy, setFileBusy] = useState(false);
+  const [catalog, setCatalog] = useState<AvatarCatalog | null>(null);
+  const [openItem, setOpenItem] = useState<CatalogItem | null>(null);
   const [name, setName] = useState('');
   const [photo, setPhoto] = useState('');
   const [text, setText] = useState('');
@@ -81,20 +87,87 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
   const canRequestAvatar = canManage && (ov.custom_limit ?? 0) > 0 && (left ?? 1) > 0;
   const preparing = ov.items.filter(i => i.status !== 'configurado');
   const activating = ov.items.filter(i => i.status === 'configurado' && !i.released_at && i.agent_id);
-  const reset = () => { setForm(null); setName(''); setPhoto(''); setText(''); };
+  const reset = () => { setForm(null); setName(''); setPhoto(''); setText(''); setFiles([]); };
+  const addFiles = async (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    setFileBusy(true);
+    try {
+      const up: Attachment[] = [];
+      for (const f of Array.from(list).slice(0, 6 - files.length)) { const url = await cloudflareR2Service.uploadFile(f, 'avatar-requests'); up.push({ name: f.name, url }); }
+      setFiles(prev => [...prev, ...up].slice(0, 6));
+    } catch (e: any) { toast.error(e.message || 'Não foi possível enviar o arquivo.'); } finally { setFileBusy(false); }
+  };
+  const openCatalog = async () => {
+    setChooser(false);
+    try { setCatalog(await avatarService.catalog()); } catch (e: any) { toast.error(e.message || 'Não foi possível abrir o catálogo.'); }
+  };
+  const implement = async (item: CatalogItem) => {
+    setBusy(true);
+    try { await avatarService.requestTemplate(item.id); toast.success(`Pedido enviado: a equipe vai implementar ${item.name} na sua conta.`); setOpenItem(null); setCatalog(null); await load(); }
+    catch (e: any) { toast.error(e.message || 'Não foi possível pedir.'); } finally { setBusy(false); }
+  };
 
   const send = async () => {
     setBusy(true);
     try {
-      if (form === 'avatar') { await avatarService.requestCustom(name, photo, text); toast.success('Pedido enviado. Nossa equipe vai configurar o seu avatar.'); }
+      if (form === 'avatar') { await avatarService.requestCustom(name, photo, text, files); toast.success('Pedido enviado. Nossa equipe vai configurar o seu avatar.'); }
       else { await avatarService.requestAccount('configurar_conta', name, text); toast.success('Pedido enviado para a equipe do F5.'); }
       reset(); await load();
     } catch (e: any) { toast.error(e.message || 'Não foi possível enviar.'); } finally { setBusy(false); }
   };
 
-  if (preparing.length === 0 && activating.length === 0 && reqs.length === 0 && !chooser && !form) return null;
+  if (preparing.length === 0 && activating.length === 0 && reqs.length === 0 && !chooser && !form && !catalog) return null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {catalog && (
+        <div role="dialog" aria-modal="true" onClick={() => { setCatalog(null); setOpenItem(null); }} style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.45)', display: 'grid', placeItems: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ ...card, width: 'min(860px, 100%)', maxHeight: '90vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {(() => {
+              const room = catalog.limit > catalog.used;
+              if (openItem) {
+                return (<>
+                  <button type="button" style={{ ...btn, alignSelf: 'flex-start' }} onClick={() => setOpenItem(null)}>Voltar ao catálogo</button>
+                  <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                    {openItem.photo_url ? <img src={openItem.photo_url} alt={openItem.name} style={{ width: 120, height: 120, borderRadius: 24, objectFit: 'cover' }} /> : <div style={{ width: 120, height: 120, borderRadius: 24, background: 'var(--adm-border)', display: 'grid', placeItems: 'center' }}><Sparkles size={36} /></div>}
+                    <div style={{ flex: 1, minWidth: 240 }}>
+                      <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--adm-text-title)' }}>{openItem.name}</div>
+                      <div style={{ ...muted, fontSize: '0.84rem', marginBottom: 8 }}>{openItem.role_title}{openItem.area === 'pos_venda' ? ' · Pós-venda' : ' · Comercial'}</div>
+                      <div style={{ fontSize: '0.88rem', lineHeight: 1.6, color: 'var(--adm-text-title)', whiteSpace: 'pre-wrap' }}>{openItem.description || 'Sem descrição.'}</div>
+                    </div>
+                  </div>
+                  {openItem.requested
+                    ? <div style={muted}>Este avatar já foi solicitado na sua conta.</div>
+                    : room
+                      ? <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none', alignSelf: 'flex-start', height: 38 }} disabled={busy} onClick={() => void implement(openItem)}>{busy ? <Loader2 size={13} className="spin" /> : <Rocket size={14} />} Implementar na minha conta</button>
+                      : <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span style={muted}>Você usou as implementações de avatar do seu plano.</span>
+                          <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} onClick={() => void contactSupport('Olá! Quero contratar mais avatares ou fazer um upgrade.')}>Entre em contato com a equipe</button>
+                          <button type="button" style={btn} onClick={() => { setCatalog(null); askUpgrade('agents'); }}>Fazer upgrade</button>
+                        </div>}
+                </>);
+              }
+              return (<>
+                <div style={{ display: 'flex', alignItems: 'center' }}>
+                  <b style={{ flex: 1, color: 'var(--adm-text-title)', fontSize: '1rem' }}>Catálogo de avatares do F5</b>
+                  <span style={{ ...muted, marginRight: 10 }}>{catalog.limit >= 100 ? 'Implementações liberadas' : `${catalog.used} de ${catalog.limit} implementações usadas`}</span>
+                  <button type="button" aria-label="Fechar" style={btn} onClick={() => setCatalog(null)}><X size={14} /></button>
+                </div>
+                {catalog.items.length === 0 && <div style={muted}>Nenhum avatar do catálogo disponível no momento. Fale com a equipe do F5.</div>}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+                  {catalog.items.map(i => (
+                    <button key={i.id} type="button" onClick={() => setOpenItem(i)} style={{ ...card, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {i.photo_url ? <img src={i.photo_url} alt={i.name} style={{ width: 56, height: 56, borderRadius: 16, objectFit: 'cover' }} /> : <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--adm-border)', display: 'grid', placeItems: 'center' }}><Sparkles size={22} /></div>}
+                      <b style={{ color: 'var(--adm-text-title)' }}>{i.name}</b>
+                      <span style={muted}>{i.role_title}</span>
+                      {i.requested && <span style={{ ...muted, fontWeight: 800 }}>Já solicitado</span>}
+                    </button>
+                  ))}
+                </div>
+              </>);
+            })()}
+          </div>
+        </div>
+      )}
       {chooser && (
         <div role="dialog" aria-modal="true" onClick={() => setChooser(false)} style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.45)', display: 'grid', placeItems: 'center', padding: 16 }}>
           <div onClick={e => e.stopPropagation()} style={{ ...card, maxWidth: 560, width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -110,9 +183,9 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
                 <span style={muted}>{canRequestAvatar ? 'Descreva o que você quer que ele faça. Nossa equipe monta para você.' : 'Não liberado no seu plano. Toque para ver como liberar.'}</span></span>
             </button>
             <button type="button" style={{ ...btn, height: 'auto', padding: 14, justifyContent: 'flex-start', textAlign: 'left', gap: 12 }}
-              onClick={() => { setChooser(false); window.dispatchEvent(new CustomEvent('admin_switch_tab', { detail: { tab: 'marketplace' } })); }}>
+              onClick={() => void openCatalog()}>
               <ShoppingBag size={20} />
-              <span><b style={{ display: 'block', fontSize: '0.86rem' }}>Avatar do catálogo F5</b><span style={muted}>Escolha um avatar pronto e peça a implementação na sua conta.</span></span>
+              <span><b style={{ display: 'block', fontSize: '0.86rem' }}>Avatar do catálogo F5</b><span style={muted}>Escolha um avatar pronto do F5 e peça a implementação na sua conta.</span></span>
             </button>
           </div>
         </div>
@@ -169,9 +242,18 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
               placeholder={form === 'avatar' ? 'Descreva com clareza o que o avatar deve fazer (obrigatório, até 1000 caracteres)' : 'Explique com detalhes para a nossa equipe'} />
             <div style={{ ...muted, textAlign: 'right' }}>{text.length}/{form === 'avatar' ? 1000 : 2000}</div>
           </div>
+          {form === 'avatar' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ ...btn, alignSelf: 'flex-start', cursor: 'pointer' }}>
+                {fileBusy ? <Loader2 size={13} className="spin" /> : <Paperclip size={13} />} Anexar arquivos (opcional)
+                <input type="file" multiple hidden disabled={fileBusy || files.length >= 6} onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
+              </label>
+              {files.map(f => <span key={f.url} style={{ ...muted, display: 'flex', gap: 6, alignItems: 'center' }}>{f.name}<button type="button" aria-label={`Remover ${f.name}`} onClick={() => setFiles(prev => prev.filter(x => x.url !== f.url))} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--adm-text-muted)', display: 'flex' }}><X size={12} /></button></span>)}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
             <button type="button" style={btn} onClick={reset}>Cancelar</button>
-            <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} disabled={busy || uploading || !name.trim() || (form === 'avatar' && !text.trim())} onClick={() => void send()}>
+            <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} disabled={busy || uploading || fileBusy || !name.trim() || (form === 'avatar' && !text.trim())} onClick={() => void send()}>
               {busy ? <Loader2 size={13} className="spin" /> : <Send size={13} />} Enviar pedido
             </button>
           </div>

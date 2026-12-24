@@ -9,7 +9,7 @@ import { bySegment } from '../../utils/segment';
 import { isModuleEnabled } from '../../utils/entitlements';
 import { useAdminState } from '../../context/AdminStateContext';
 
-type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'assistente' | 'ligacoes';
+type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'agentes_sistema' | 'assistente' | 'ligacoes';
 
 interface AdminSystemSettingsViewProps {
   initialSection?: SystemSection;
@@ -22,6 +22,7 @@ const SECTIONS: Array<{ id: SystemSection; label: string; description: string; i
   { id: 'unidades', label: 'Negócios', get description() { return bySegment('Casas de festa, dados de contato, metas e métricas base.', 'Seus negócios, dados de contato, metas e métricas base.'); }, icon: <Building2 size={15} /> },
   { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e negócios de cada pessoa.', icon: <Users size={15} /> },
   { id: 'agentes', label: 'Avatares', description: 'Avatares de IA da equipe: negócio, funis, conexão e permissões.', icon: <Bot size={15} /> },
+  { id: 'agentes_sistema', label: 'Agentes', description: 'Agentes do sistema (resumir, transcrever...): fornecidos e configurados pela equipe do F5.', icon: <Bot size={15} /> },
   { id: 'ligacoes', label: 'Ligações', description: 'Gravação das ligações pelo F5: quanto tempo guardar e aviso ao contato.', icon: <Phone size={15} /> },
   { id: 'assistente', label: 'Fiore', description: 'Pessoas com acesso ao Fiore, vínculos e histórico das conversas.', icon: <Sparkles size={15} /> },
 ];
@@ -40,7 +41,7 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
 }) => {
   const { entitlements } = useAdminState();
   // Módulo desligado na Gestão: a aba some junto com tudo o que é dele
-  const MODULE_OF: Partial<Record<SystemSection, string>> = { agentes: 'agentes', ligacoes: 'ligacoes', assistente: 'assistente' };
+  const MODULE_OF: Partial<Record<SystemSection, string>> = { agentes: 'agentes', agentes_sistema: 'agentes', ligacoes: 'ligacoes', assistente: 'assistente' };
   const sections = SECTIONS.filter(s => !MODULE_OF[s.id] || isModuleEnabled(entitlements, MODULE_OF[s.id]!));
   const [activeSection, setActiveSection] = useState<SystemSection>(initialSection);
   const current = sections.find(s => s.id === activeSection) || sections[0];
@@ -116,7 +117,7 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
           <FioreSettingsPanel />
         ) : (
           <div style={{ padding: '24px 32px 60px', width: '100%', boxSizing: 'border-box' }}>
-            <AdminAiAgentsPanel onOpenLead={onOpenLead} />
+            <AdminAiAgentsPanel onOpenLead={onOpenLead} mode={current.id === 'agentes_sistema' ? 'agent' : 'avatar'} />
           </div>
         )}
       </div>

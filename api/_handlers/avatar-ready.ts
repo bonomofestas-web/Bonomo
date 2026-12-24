@@ -1,9 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { avatarReadyMail, sendMail } from './mail.js';
+import { sendAvatarReady } from './fiore.js';
 
 /**
- * /api/avatar-ready: avisa o dono por e-mail que o avatar ficou pronto.
+ * /api/avatar-ready: avisa o dono por e-mail e WhatsApp (Fiore) que o avatar ficou pronto.
  *   POST { avatarId }  só a Gestão (as funções do banco exigem admin da plataforma, com o token de quem chama).
  * Sem RESEND_API_KEY/RESEND_FROM não envia e devolve { emailed: false }; o aviso na tela do dono acontece de qualquer forma.
  */
@@ -37,6 +38,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const appUrl = (process.env.APP_URL || 'https://app.sistemaf5.com.br').trim();
   const mail = avatarReadyMail(String(i.name || 'Avatar'), String(i.owner_name || ''), appUrl);
   const emailed = i.email ? await sendMail(String(i.email), mail.subject, mail.html) : false;
+  const whatsapped = i.phone ? await sendAvatarReady(String(i.phone), String(i.owner_name || ''), String(i.name || 'Avatar'), String(i.brief || '')) : false;
   await asUser.rpc('platform_avatar_mark_notified', { p_id: avatarId });
-  return send(res, 200, { emailed });
+  return send(res, 200, { emailed, whatsapped });
 }

@@ -12,7 +12,10 @@ export interface AccountAvatar {
 }
 export interface AvatarOverview { custom_limit: number | null; custom_used: number; items: AccountAvatar[] }
 export interface AvatarTemplate { id: string; name: string; role_title: string; description: string; photo_url: string | null; area: 'comercial' | 'pos_venda'; active: boolean; sort_order: number }
-export interface MyRequest { id: string; kind: RequestKind; title: string; body: string | null; status: RequestStatus; response: string | null; created_at: string }
+export interface Attachment { name: string; url: string }
+export interface CatalogItem { id: string; name: string; role_title: string; description: string; photo_url: string | null; area: 'comercial' | 'pos_venda'; requested: boolean }
+export interface AvatarCatalog { limit: number; used: number; items: CatalogItem[] }
+export interface MyRequest { attachments?: Attachment[]; id: string; kind: RequestKind; title: string; body: string | null; status: RequestStatus; response: string | null; created_at: string }
 export interface PlatformRequest extends MyRequest {
   master_id: string; account_name: string | null; ref_id: string | null; requested_by_name: string | null; requested_by_email: string | null; handled_by: string | null; handled_at: string | null;
 }
@@ -32,7 +35,9 @@ const rpc = async <T>(fn: string, args?: Record<string, unknown>): Promise<T> =>
 export const avatarService = {
   // Dono da conta
   overview: () => rpc<AvatarOverview>('my_avatar_overview'),
-  requestCustom: (name: string, photo: string, brief: string) => rpc<string>('avatar_request_custom', { p_name: name, p_photo: photo, p_brief: brief }),
+  requestCustom: (name: string, photo: string, brief: string, files: Attachment[] = []) => rpc<string>('avatar_request_custom', { p_name: name, p_photo: photo, p_brief: brief, p_files: files }),
+  catalog: () => rpc<AvatarCatalog>('avatar_catalog'),
+  requestTemplate: (template: string) => rpc<string>('avatar_request_template', { p_template: template }),
   rename: (id: string, name: string) => rpc<void>('avatar_rename', { p_id: id, p_name: name }),
   markContact: (id: string) => rpc<void>('avatar_mark_contact', { p_id: id }),
   release: (id: string) => rpc<void>('avatar_release', { p_id: id }),

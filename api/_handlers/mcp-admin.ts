@@ -35,7 +35,7 @@ const db = (): SupabaseClient => {
 };
 
 /* ───────────── Quem chama ───────────── */
-async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: string; masterId: string } | null> {
+async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: string; masterId: string; isDev: boolean } | null> {
   const header = String(req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!token || token.startsWith('f5_sk_')) return null;
@@ -53,7 +53,7 @@ async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: st
   if (!me) return null;
   const masterId = me.master_id || me.id;
   if (!isUuid(masterId)) return null;
-  return { id: me.id, name: me.name, masterId };
+  return { id: me.id, name: me.name, masterId, isDev: me.is_dev === true };
 }
 
 /** Qualquer pessoa ativa da equipe (não agente), com o Master dela. */
@@ -244,6 +244,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const name = String(b.name || '').trim().slice(0, 80);
         // Agente resumidor: vale para a conta inteira, não tem funil nem lead próprio
         if (b.summarizer === true) {
+          if (!caller.isDev) return send(res, 403, { error: 'Os agentes do sistema são fornecidos e configurados pela equipe do F5.' });
           if (!name) return send(res, 400, { error: 'Informe o nome do agente.' });
           const sid = randomUUID();
           const { error: sErr } = await db().from('collaborators').insert({
@@ -299,6 +300,10 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
       case 'update_agent': {
         const agent = await loadAgent(m, b.agentId);
         if (!agent) return send(res, 404, { error: 'Agente não encontrado.' });
+        // Agente do sistema: quem liga e desliga é a equipe do F5
+        if (agent.agent_config?.role === 'summarizer' && b.active !== undefined && Boolean(b.active) !== Boolean(agent.active) && !caller.isDev) {
+          return send(res, 403, { error: 'O status deste agente é definido pela equipe do F5.' });
+        }
         // Avatar entregue pela Gestão: o cliente só liga depois que a equipe marcar como configurado
         if (b.active === true && !agent.active) {
           const { data: prep } = await db().from('account_avatars').select('status, released_at').eq('agent_id', b.agentId).eq('master_id', m).maybeSingle();
@@ -347,6 +352,12 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
             patch.venue_id = venue;
             patch.venue_ids = venue ? [venue] : [];
           }
+        }
+        // Limite do plano: quantos funis cada avatar pode atender (ausente = sem limite)
+        if (after.length > before.length && agent.agent_config?.role !== 'summarizer' && !caller.isDev) {
+          const { data: ent } = await db().rpc('f5_entitlements', { p_master: m });
+          const lim = Number((ent as any)?.limits?.avatar_funnels);
+          if (Number.isFinite(lim) && lim > 0 && after.length > lim) return send(res, 403, { error: `O seu plano permite ${lim} ${lim === 1 ? 'funil' : 'funis'} por avatar. Faça um upgrade ou fale com a equipe do F5 para ampliar.` });
         }
         const { error } = await db().from('collaborators').update(patch).eq('id', agent.id).eq('master_id', m).eq('is_agent', true);
         if (error) return send(res, 400, { error: error.message });

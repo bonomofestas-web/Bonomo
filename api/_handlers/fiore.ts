@@ -194,6 +194,32 @@ export async function sendAccountWelcome(phone: string, name: string, opts: { be
   }
 }
 
+/** Aviso por WhatsApp (pelo número do Fiore) de que o avatar da conta entrou em treinamento; o botão leva ao login. */
+export async function sendAvatarReady(phone: string, ownerName: string, avatarName: string, brief: string): Promise<boolean> {
+  try {
+    const number = normalizeNumber(phone);
+    if (!number) return false;
+    const { data: inst } = await db().from('fiore_instances').select(INSTANCE_COLS).eq('status', 'connected').order('created_at').limit(1).maybeSingle();
+    if (!inst) return false;
+    const base = (process.env.PUBLIC_APP_URL || 'https://sistemaf5.com.br').trim().replace(/\/$/, '');
+    const link = `${base}/`;
+    const first = String(ownerName || '').trim().split(/\s+/)[0];
+    const what = String(brief || '').trim().slice(0, 300);
+    const text = `${first ? `${first}, o` : 'O'} seu avatar *${avatarName}* já está pronto para uso.${what ? `\n\nHabilidades pedidas: ${what}` : ''}\n\nAcesse o sistema e finalize o tutorial do avatar para colocá-lo para trabalhar.`;
+    const footer = 'Mensagem automática, não responda.';
+    const track = { track_source: 'f5_avatar_ready', track_id: `avatar_${Date.now()}` };
+    try {
+      await uazapi(inst, '/send/menu', { number, type: 'button', text, footerText: footer, file: `${base}/og-f5.jpg`, mimetype: 'image', choices: [`Acessar o F5|${link}`], ...track });
+    } catch {
+      await uazapi(inst, '/send/text', { number, text: `${text}\n${link}\n\n_${footer}_`, ...track });
+    }
+    return true;
+  } catch (e: any) {
+    console.error('[fiore] aviso de avatar não enviado', e?.message);
+    return false;
+  }
+}
+
 const MEDIA_TYPES = ['image', 'video', 'audio', 'voice', 'document'];
 
 /* ───────────── Fila do Fiore ───────────── */

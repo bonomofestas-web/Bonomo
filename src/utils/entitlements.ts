@@ -67,6 +67,8 @@ export const LIMITS: Array<{ id: string; label: string; unit: string }> = [
   { id: 'custom_avatars', label: 'Avatares personalizados', unit: 'avatares sob medida' },
   { id: 'agent_conversations', label: 'Conversas do avatar', unit: 'contatos atendidos por mês' },
   { id: 'agent_messages', label: 'Mensagens do avatar', unit: 'envios por mês' },
+  { id: 'avatar_implementations', label: 'Implementações de avatar do catálogo', unit: 'avatares do catálogo' },
+  { id: 'avatar_funnels', label: 'Funis por avatar', unit: 'funis por avatar' },
 ];
 
 /** Módulos que nascem desligados: só ficam ativos quando a Gestão liga de propósito. */

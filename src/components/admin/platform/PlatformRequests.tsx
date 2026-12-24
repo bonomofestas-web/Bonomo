@@ -22,6 +22,12 @@ const RequestWindow: React.FC<{ req: PlatformRequest; onClose: () => void; onSav
     <Dialog title={req.title} sub={`${req.account_name || 'Conta'} - ${REQUEST_KIND[req.kind]}`} onClose={onClose}
       footer={<><button type="button" style={secondary} onClick={onClose}>Fechar</button><button type="button" style={primary} disabled={busy} onClick={() => void save()}>Salvar</button></>}>
       {req.body && <div style={{ ...muted, whiteSpace: 'pre-wrap', fontSize: '0.82rem' }}>{req.body}</div>}
+      {(req.attachments || []).length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ ...muted, fontWeight: 800 }}>Anexos do cliente</div>
+          {(req.attachments || []).map(a => <a key={a.url} href={a.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.8rem' }}>{a.name}</a>)}
+        </div>
+      )}
       <div style={muted}>Pedido de {req.requested_by_name || '—'} {req.requested_by_email ? `(${req.requested_by_email})` : ''} em {dateTime(req.created_at)}</div>
       <Field title="Situação">
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

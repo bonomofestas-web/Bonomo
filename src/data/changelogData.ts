@@ -31,6 +31,23 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-21-0',
+    version: 'v6.21.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Catálogo de avatares, seção de Agentes e avisos de avatar pronto',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O dono da conta pode pedir a implementação de um avatar do catálogo do F5 (dentro do limite do plano) ou um avatar personalizado com descrição e anexos. Agentes do sistema ganham uma seção própria, fornecidos e ativados pela equipe do F5. Quando o avatar fica pronto, o dono recebe e-mail e WhatsApp e o avatar se apresenta na equipe.',
+    features: [
+      { name: 'Catálogo de avatares do F5', description: 'Página de cada avatar com a descrição do que ele faz e o botão Implementar. Sem implementações no plano, aparece falar com a equipe ou fazer upgrade.', status: 'new', area: 'Avatares' },
+      { name: 'Pedido personalizado com anexos', description: 'Nome e descrição são obrigatórios; foto e anexos são opcionais. O pedido cai na fila da Gestão com os arquivos.', status: 'improved', area: 'Avatares' },
+      { name: 'Seção Agentes', description: 'Agentes do sistema (como o resumidor) ficam separados dos avatares, com status Ativo ou Inativo definido pela equipe do F5.', status: 'new', area: 'Configurações' },
+      { name: 'Aviso de avatar pronto', description: 'E-mail e WhatsApp do Fiore com botão para entrar, e mensagem de apresentação do avatar na conversa da equipe, com opções clicáveis.', status: 'new', area: 'Avatares' },
+      { name: 'Limite de funis por avatar', description: 'O plano pode limitar em quantos funis cada avatar atua; o Fundador continua sem limite.', status: 'new', area: 'Planos' },
+      { name: 'Chave e webhook sempre do cliente', description: 'Tudo que é gerado para o avatar (chave, webhook, credencial de IA) só pode ser gravado na conta do cliente dono do avatar.', status: 'improved', kind: 'security', area: 'Segurança' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-20-0',
     version: 'v6.20.0',
     date: '24 de Dezembro de 2026',
