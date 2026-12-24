@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-14-0',
+    version: 'v6.14.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Convite sem link aberto: o acesso começa pelo código, que vale 5 minutos',
+    type: 'security',
+    badge: 'Segurança',
+    summary: 'Os convites deixam de trazer um link que já entra no sistema. O e-mail leva ao primeiro acesso, onde a pessoa pede o próprio código para criar a senha. A tela mostra por quanto tempo o código vale e quando dá para pedir outro.',
+    features: [
+      { name: 'Convite sem link de sessão', description: 'O e-mail de acesso abre só a tela de primeiro acesso. Ninguém entra apenas por clicar no link.', status: 'improved', kind: 'security', area: 'Acesso' },
+      { name: 'Código com validade e reenvio na tela', description: 'O código vale 5 minutos, com contagem na tela, e o botão de reenviar mostra quando será liberado.', status: 'new', area: 'Acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-13-0',
     version: 'v6.13.0',
     date: '24 de Dezembro de 2026',

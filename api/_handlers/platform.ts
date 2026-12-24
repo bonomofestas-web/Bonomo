@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { sendAccountWelcome } from './fiore.js';
+import { accessInviteMail, sendMail } from './mail.js';
 import { S3Client, ListObjectsV2Command, type ListObjectsV2CommandOutput } from '@aws-sdk/client-s3';
 
 /**
@@ -366,9 +367,9 @@ async function createClientAccount(req: VercelRequest, res: VercelResponse) {
   const { data: taken } = await db.from('collaborators').select('id').ilike('email', email.replace(/[\\%_]/g, '\\$&')).limit(1);
   if (taken?.length) return send(res, 409, { error: 'Este e-mail já tem cadastro no sistema.' });
 
-  const origin = req.headers.origin || `https://${req.headers.host}`;
-  const { data, error } = await db.auth.admin.inviteUserByEmail(email, { data: { name }, redirectTo: `${origin}/?admin=true&type=recovery` });
-  if (error || !data?.user) return send(res, 400, { error: error?.message || 'Não foi possível enviar o convite.' });
+  // Acesso criado SEM link de sessão: a pessoa entra pelo primeiro acesso e pede o próprio código (vale 5 minutos)
+  const { data, error } = await db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { name } });
+  if (error || !data?.user) return send(res, 400, { error: error?.message || 'Não foi possível criar o acesso.' });
   const id = data.user.id;
 
   // O gatilho de cadastro cria uma ficha neutra; aqui ela vira o Master da própria conta
@@ -388,8 +389,10 @@ async function createClientAccount(req: VercelRequest, res: VercelResponse) {
   }
   // Aviso de boas-vindas pelo WhatsApp do Fiore (só se o telefone foi informado; nunca impede a criação)
   const phone = String(body.phone || '').replace(/\D/g, '');
+  const mail = accessInviteMail(name, 'O nosso time', 'https://sistemaf5.com.br');
+  const emailed = await sendMail(email, mail.subject, mail.html);
   const welcomed = phone.length >= 10 ? await sendAccountWelcome(phone, name, { beta: body.kind === 'beta', days: Math.max(0, Math.min(365, Number(body.trial_days) || 0)) }) : false;
-  return send(res, 200, { master_id: id, welcomed });
+  return send(res, 200, { master_id: id, welcomed, emailed });
 }
 
 /** Pessoa que já tem acesso (convidada em outro espaço) e agora contrata o próprio: nasce um espaço novo dela, sem mexer nos acessos que ela já tem. */

@@ -57,6 +57,10 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   const [matchedCollab, setMatchedCollab] = useState<any>(null);
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '', '', '']);
   const [countdown, setCountdown] = useState<number>(60);
+  // O código vale 5 minutos; passado esse tempo é preciso pedir outro
+  const CODE_TTL = 300;
+  const [codeLeft, setCodeLeft] = useState<number>(CODE_TTL);
+  const mmss = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
   const [isResending, setIsResending] = useState<boolean>(false);
   const [isDirectRecoverySession, setIsDirectRecoverySession] = useState<boolean>(false);
   const [isResetMode, setIsResetMode] = useState<boolean>(false);
@@ -72,11 +76,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   // Countdown timer for OTP
   useEffect(() => {
     let timer: any = null;
-    if (authMode === 'first_access_code' && countdown > 0) {
-      timer = setInterval(() => setCountdown(prev => prev - 1), 1000);
+    if (authMode === 'first_access_code' && (countdown > 0 || codeLeft > 0)) {
+      timer = setInterval(() => { setCountdown(prev => Math.max(0, prev - 1)); setCodeLeft(prev => Math.max(0, prev - 1)); }, 1000);
     }
     return () => clearInterval(timer);
-  }, [authMode, countdown]);
+  }, [authMode, countdown, codeLeft]);
 
   // Validação estrita de colaboradores excluídos ou inativos
   const validateCollabStatus = async (userEmail: string) => {
@@ -303,6 +307,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       setMatchedCollab(found);
 
       setCountdown(60);
+      setCodeLeft(CODE_TTL);
       setOtpDigits(['', '', '', '', '', '', '', '']);
 
       if (isSupabaseConfigured) {
@@ -370,6 +375,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
     const cleanEmail = activationEmail.trim().toLowerCase();
     setOtpDigits(['', '', '', '', '', '', '', '']);
     setCountdown(60);
+      setCodeLeft(CODE_TTL);
 
     if (isSupabaseConfigured && cleanEmail) {
 
@@ -401,6 +407,10 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
     if (!isLinkVerified) {
       const fullCode = otpDigits.join('');
+      if (codeLeft <= 0) {
+        setError('O código venceu (ele vale 5 minutos). Toque em "Reenviar código" para receber outro.');
+        return;
+      }
       if (fullCode.length < 6) {
         setError('Por favor, preencha o código completo de verificação recebido no seu e-mail.');
         return;
@@ -993,6 +1003,9 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   ))}
                 </div>
 
+                <div role="timer" aria-live="off" style={{ textAlign: 'center', fontSize: '0.74rem', fontWeight: 700, marginBottom: 6, color: codeLeft > 0 ? '#5B6B7F' : '#DC2626' }}>
+                  {codeLeft > 0 ? `Este código vale por mais ${mmss(codeLeft)}` : 'Código vencido. Peça um novo.'}
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '0.72rem' }}>
                   <button
                     type="button"
@@ -1010,7 +1023,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                     }}
                   >
                     <RefreshCw size={11} />
-                    <span>{countdown > 0 ? `Reenviar código em ${countdown}s` : 'Reenviar código agora'}</span>
+                    <span>{countdown > 0 ? `Você poderá reenviar em ${mmss(countdown)}` : 'Reenviar código agora'}</span>
                   </button>
                 </div>
               </div>

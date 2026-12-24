@@ -34,3 +34,13 @@ export const avatarReadyMail = (avatarName: string, ownerName: string, appUrl: s
 <p style="line-height:1.5">${esc(ownerName || 'Olá')}, a nossa equipe terminou de configurar ${esc(avatarName)}. Entre no F5, abra Equipe &gt; Avatares e mande um "oi" para começar a ativação: ${esc(avatarName)} faz algumas perguntas sobre a sua empresa e, quando estiver pronto, você libera para os atendimentos.</p>
 <p style="margin:24px 0"><a href="${esc(appUrl)}" style="background:#0ea5e9;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Abrir o F5</a></p></div>`,
 });
+
+/** Convite de acesso SEM link de sessão: o botão só abre o primeiro acesso, onde a pessoa pede o próprio código (que vale 5 minutos). */
+export const accessInviteMail = (name: string, inviter: string, appUrl: string) => ({
+  subject: 'Seu acesso ao F5 System foi liberado',
+  html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a">
+<h2 style="margin:0 0 12px">${esc(name ? `Olá, ${name.split(' ')[0]}!` : 'Olá!')} Seu acesso foi liberado</h2>
+<p style="line-height:1.5">${esc(inviter || 'O nosso time')} liberou o seu acesso ao F5 System. Toque no botão, informe este e-mail e enviaremos um código para você criar a sua senha. O código vale por 5 minutos.</p>
+<p style="margin:24px 0"><a href="${esc(appUrl.replace(/\/$/, ''))}/primeiro-acesso" style="background:#0ea5e9;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Fazer meu acesso agora</a></p>
+<p style="font-size:12px;color:#64748b">Se você não esperava este e-mail, pode ignorá-lo.</p></div>`,
+});

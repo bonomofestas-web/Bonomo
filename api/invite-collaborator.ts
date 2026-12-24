@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { applyCors } from './_handlers/cors.js';
-import { sendMail, spaceInviteMail } from './_handlers/mail.js';
+import { accessInviteMail, sendMail, spaceInviteMail } from './_handlers/mail.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -135,79 +135,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const effectiveVenueIds = Array.isArray(venueIds) ? venueIds : (effectiveVenueId ? [effectiveVenueId] : []);
 
     // Determina URL de redirecionamento para o nosso app
-    const origin = req.headers.origin || req.headers.referer || 'https://app.f5system.com.br';
-    const finalRedirectTo = redirectTo || `${origin}/?admin=true&type=recovery`;
 
     let inviteSuccess = false;
     let details = '';
     let authUserId: string | null = null;
 
-    // 1. Tenta convite nativo via Admin Auth API (quando service role key estiver presente)
+    // 1. Cria o acesso SEM link de sessão: nada fica aberto por e-mail. A pessoa entra pelo primeiro acesso, pede o próprio
+    //    código (vale 5 minutos) e cria a senha. O e-mail leva só ao /primeiro-acesso.
+    const meta = {
+      name: cleanName, invited_by: inviter, role: finalRole, master_id: masterId || null, venue_id: effectiveVenueId,
+      venue_ids: effectiveVenueIds, sectors: sectors || [], department: department || 'comercial',
+    };
     try {
-      const { data, error } = await supabase.auth.admin.inviteUserByEmail(cleanEmail, {
-        data: {
-          name: cleanName,
-          invited_by: inviter,
-          role: finalRole,
-          master_id: masterId || null,
-          venue_id: effectiveVenueId,
-          venue_ids: effectiveVenueIds,
-          sectors: sectors || [],
-          department: department || 'comercial',
-        },
-        redirectTo: finalRedirectTo,
-      });
-
+      const { data, error } = await supabase.auth.admin.createUser({ email: cleanEmail, email_confirm: true, user_metadata: meta });
       if (!error && data?.user) {
         inviteSuccess = true;
         authUserId = data.user.id;
-        details = 'Convite nativo Supabase disparado via admin.inviteUserByEmail';
-      } else if (error) {
-        details = `admin.inviteUserByEmail: ${error.message}`;
+        details = 'Acesso criado sem link de sessão (primeiro acesso por código).';
+      } else {
+        // já existe no Auth (convidado antes ou conta em outro espaço): segue pelo primeiro acesso com código
+        inviteSuccess = true;
+        details = 'Colaborador habilitado no sistema para acesso pelo primeiro acesso com código.';
       }
     } catch (adminErr: any) {
-      details = `Exceção admin: ${adminErr?.message || adminErr}`;
+      details = `Exceção ao criar acesso: ${adminErr?.message || adminErr}`;
     }
-
-    // 2. Se admin.inviteUserByEmail falhou porque o usuário já existia no Auth:
-    if (!inviteSuccess) {
-      try {
-        // Busca se existe usuário unconfirmed para recriar e disparar convite oficial limpo
-        const { data: listData } = await supabase.auth.admin.listUsers();
-        const existingAuthUser = listData?.users?.find((u: any) => u.email?.toLowerCase() === cleanEmail);
-
-        if (existingAuthUser && !existingAuthUser.email_confirmed_at) {
-          // Deleta o registro pendente anterior para permitir novo inviteUserByEmail oficial
-          await supabase.auth.admin.deleteUser(existingAuthUser.id);
-          const { data: retryData, error: retryErr } = await supabase.auth.admin.inviteUserByEmail(cleanEmail, {
-            data: {
-              name: cleanName,
-              invited_by: inviter,
-              role: finalRole,
-              master_id: masterId || null,
-              venue_id: effectiveVenueId,
-              venue_ids: effectiveVenueIds,
-              sectors: sectors || [],
-              department: department || 'comercial',
-            },
-            redirectTo: finalRedirectTo,
-          });
-
-          if (!retryErr && retryData?.user) {
-            inviteSuccess = true;
-            authUserId = retryData.user.id;
-            details = 'Convite oficial reenviado com sucesso via admin.inviteUserByEmail';
-          } else {
-            details = retryErr ? retryErr.message : 'Falha ao reenviar convite.';
-          }
-        } else {
-          // Se já confirmado ou sem service role, marca convite registrado para acesso pelo link direto
-          inviteSuccess = true;
-          details = 'Colaborador habilitado no sistema para acesso pelo link direto de primeiro acesso.';
-        }
-      } catch (clientErr: any) {
-        details += ` | Processamento convite: ${clientErr?.message || clientErr}`;
-      }
+    let emailed = false;
+    if (inviteSuccess) {
+      const mail = accessInviteMail(cleanName, inviter, 'https://sistemaf5.com.br');
+      emailed = await sendMail(cleanEmail, mail.subject, mail.html);
     }
 
     // 3. Blindagem de Persistência: Upsert garantido na tabela 'collaborators' com Service Role Key
@@ -284,9 +240,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({
       success: inviteSuccess,
       email: cleanEmail,
-      message: inviteSuccess 
-        ? 'E-mail de convite e primeiro acesso enviado com sucesso!' 
-        : 'Colaborador registrado no sistema com sucesso. Verifique as configurações de SMTP para envio de e-mails.',
+      emailed,
+      message: inviteSuccess
+        ? (emailed ? 'E-mail de acesso enviado com sucesso!' : 'Acesso criado, mas o e-mail não saiu. Peça para a pessoa abrir sistemaf5.com.br/primeiro-acesso e usar o próprio e-mail.')
+        : 'Colaborador registrado no sistema com sucesso. Verifique as configurações de e-mail.',
       details,
     });
   } catch (err: any) {
