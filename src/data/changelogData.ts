@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-31-0',
+    version: 'v6.31.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Avatar do pós-venda lê o contrato do cliente',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O avatar do pós-venda passa a ver o contrato do cliente sempre que houver: valores, condições de pagamento combinadas, dados do contratante, observações da venda e o arquivo do contrato e dos anexos. Assim ele confere se o plano de pagamento bate com o contrato e, se algo estiver diferente, avisa o financeiro em vez de corrigir sozinho.',
+    features: [
+      { name: 'Contrato para o avatar', description: 'Nova ferramenta get_client_contract, só para avatares de pós-venda, somente leitura e só do cliente da conversa.', status: 'new', area: 'Avatares' },
+      { name: 'Cliente certo no pós-venda', description: 'As ferramentas do pós-venda acham o cliente pela ativação do avatar e pelo contato do contrato.', status: 'improved', area: 'Avatares' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-30-2',
     version: 'v6.30.2',
     date: '24 de Dezembro de 2026',

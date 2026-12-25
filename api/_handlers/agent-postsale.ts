@@ -11,8 +11,23 @@ const digits = (s: unknown) => String(s || '').replace(/\D/g, '');
 /** O cliente do lead: vínculo direto (commercial_lead_id) e, na falta, o mesmo telefone na mesma conta. */
 async function clientOfLead(ctx: AgentCtx, lead: any) {
   const cols = 'id, name, venue_id, venue_name, event_date, event_type, guest_count, deal_value, contract_id, funnel_id, stage, upsell_sales, payer_phone, payer_name, birthday_person_name';
+  // cliente em que o avatar foi ativado no pós-venda (automação da etapa ou Ativar da ficha)
+  const { data: st } = await db().from('agent_lead_state').select('postsale_client_id').eq('lead_id', lead.id).eq('master_id', ctx.masterId).maybeSingle();
+  if (st?.postsale_client_id) {
+    const { data } = await db().from('clients').select(cols).eq('master_id', ctx.masterId).eq('id', st.postsale_client_id).maybeSingle();
+    if (data) return data as any;
+  }
   const direct = await db().from('clients').select(cols).eq('master_id', ctx.masterId).eq('commercial_lead_id', lead.id).limit(1).maybeSingle();
   if (direct.data) return direct.data as any;
+  // conversa do contato do contrato (no pós-venda cada funil tem a sua ficha de conversa do cliente)
+  if (lead.contact_id) {
+    const { data: ct } = await db().from('contracts').select('client_id').eq('master_id', ctx.masterId).eq('contact_id', lead.contact_id)
+      .not('client_id', 'is', null).in('approval_status', ['approved', 'completed']).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (ct?.client_id) {
+      const { data } = await db().from('clients').select(cols).eq('master_id', ctx.masterId).eq('id', ct.client_id).maybeSingle();
+      if (data) return data as any;
+    }
+  }
   const phone = digits(lead.phone);
   if (phone.length >= 10) {
     const { data } = await db().from('clients').select(cols).eq('master_id', ctx.masterId).ilike('payer_phone', `%${phone.slice(-9)}%`).limit(1).maybeSingle();
@@ -22,7 +37,7 @@ async function clientOfLead(ctx: AgentCtx, lead: any) {
 }
 
 async function leadAndClient(ctx: AgentCtx, leadRef: string) {
-  const lead = await loadLead(ctx, leadRef, 'id, name, phone, venue_id');
+  const lead = await loadLead(ctx, leadRef, 'id, name, phone, venue_id, contact_id');
   await assertOwnership(ctx, lead.id, false, true);
   return { lead, client: await clientOfLead(ctx, lead) };
 }
@@ -37,6 +52,47 @@ export async function getClient(ctx: AgentCtx, leadRef: string) {
       total_value: Number(client.deal_value || 0), contract_id: client.contract_id || null, stage: client.stage,
     },
     upsell_sales: (client.upsell_sales || []).map((u: any) => ({ id: u.id, title: u.title, category: u.category, value: u.value, date: u.saleDate, payment_status: u.paymentStatus || null })),
+  };
+}
+
+/**
+ * Contrato do cliente (somente leitura): valores, condições de pagamento combinadas, dados do contratante, observações
+ * e os links do arquivo do contrato e dos anexos. Serve para conferir com o plano de pagamento (get_payment_plan).
+ * Só o contrato do cliente deste lead, na mesma conta.
+ */
+export async function getClientContract(ctx: AgentCtx, leadRef: string) {
+  const { lead, client } = await leadAndClient(ctx, leadRef);
+  const cols = 'id, contract_code, contract_title, title, approval_status, approved_at, approved_by_name, closed_at, event_type, event_title, event_date, event_time, event_end_time, guest_count, package_name, total_amount, entry_amount, signal_amount, balance_amount, payment_terms, payment_summary, client_snapshot, commercial_fields_snapshot, handover_notes, notes, contract_file_url, payment_file_url, attachments, sdr_name, closer_name, venue:venues(name)';
+  let q = db().from('contracts').select(cols).eq('master_id', ctx.masterId).not('approval_status', 'in', '(canceled,rejected)');
+  q = client.contract_id ? q.eq('id', client.contract_id) : q.eq('client_id', client.id);
+  const { data: c } = await q.order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (!c) return { lead_id: lead.id, client_id: client.id, has_contract: false, message: 'O cliente não tem contrato disponível no sistema.' };
+  const snap: any = c.client_snapshot || {};
+  const files = [
+    ...(c.contract_file_url ? [{ name: 'Contrato', url: c.contract_file_url }] : []),
+    ...(c.payment_file_url ? [{ name: 'Comprovante / plano de pagamento', url: c.payment_file_url }] : []),
+    ...(Array.isArray(c.attachments) ? c.attachments : []).map((f: any) => ({ name: f?.name || f?.fileName || 'Anexo', url: f?.url || f?.fileUrl || null })).filter((f: any) => f.url),
+  ];
+  return {
+    lead_id: lead.id,
+    client_id: client.id,
+    has_contract: true,
+    contract: {
+      code: c.contract_code, title: c.contract_title || c.title || c.event_title || null, status: c.approval_status,
+      approved_at: c.approved_at, approved_by: c.approved_by_name || null, closed_at: c.closed_at,
+      venue: (c as any).venue?.name || null, sdr: c.sdr_name || null, closer: c.closer_name || null,
+      event: { type: c.event_type, title: c.event_title, date: c.event_date, start: c.event_time, end: c.event_end_time, guests: c.guest_count, package: c.package_name },
+      values: { total: Number(c.total_amount || 0), entry: c.entry_amount != null ? Number(c.entry_amount) : null, signal: c.signal_amount != null ? Number(c.signal_amount) : null, balance: c.balance_amount != null ? Number(c.balance_amount) : null },
+      payment_terms: c.payment_terms || null,
+      payment_summary: c.payment_summary || null,
+      contractor: { name: snap.payerName || snap.name || null, document: snap.payerCpf || snap.cpf || snap.document || null, phone: snap.payerPhone || snap.phone || null, email: snap.payerEmail || snap.email || null, address: snap.address || snap.payerAddress || null },
+      birthday_person: snap.birthdayPersonName || null,
+      commercial_fields: c.commercial_fields_snapshot || null,
+      handover_notes: c.handover_notes || null,
+      notes: c.notes || null,
+    },
+    files,
+    next: 'Confira os valores e as condições combinadas com get_payment_plan. O arquivo do contrato está em files (leia pelo link). Achou diferença? Não corrija nem cobre por conta própria: anote (add_note) e passe para o financeiro com handoff_to_human, explicando o que não bate.',
   };
 }
 
