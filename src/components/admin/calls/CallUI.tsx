@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Minimize2, Maximize2, Phone, PhoneOff, PhoneIncoming, PhoneOutgoing, PhoneMissed, Mic, MicOff, Clock, Loader2, Radio } from 'lucide-react';
+import { Minimize2, Maximize2, Phone, PhoneOff, PhoneIncoming, PhoneOutgoing, PhoneMissed, Mic, MicOff, Clock, Loader2, Radio, MessageSquare } from 'lucide-react';
+import { useIsMobile } from '../../../hooks/useIsMobile';
 import { useCallsOptional, type CallTarget } from '../../../context/CallContext';
 import { formatClock, recordingUrl } from '../../../services/callService';
 import { formatPhone } from '../../../utils/phoneFormatter';
@@ -38,6 +39,7 @@ const round = (bg: string, size = 60): React.CSSProperties => ({ width: size, he
 export const CallLayer: React.FC = () => {
   const c = useCallsOptional();
   useTick(Boolean(c && (c.live || c.queue)));
+  const isMobile = useIsMobile();
   const escRef = useRef<() => void>(() => {});
   escRef.current = () => { if (!c || c.live) return; if (c.chooser) c.closeChooser(); else if (c.queue) c.cancelQueue(); else if (c.notice) c.clearNotice(); };
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') escRef.current(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
@@ -52,7 +54,7 @@ export const CallLayer: React.FC = () => {
     const secs = live.answeredAt ? (Date.now() - live.answeredAt) / 1000 : 0;
     const mini = (bg: string): React.CSSProperties => ({ width: 34, height: 34, borderRadius: '50%', border: 'none', cursor: 'pointer', display: 'grid', placeItems: 'center', background: bg, color: '#fff', flexShrink: 0 });
     return (
-      <div data-testid="call-mini" style={{ position: 'fixed', top: 12, right: 12, zIndex: 10050, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px 6px 6px', borderRadius: 999, background: DARK, color: '#f8fafc', border: '1px solid rgba(255,255,255,0.12)', boxShadow: '0 10px 30px rgba(0,0,0,0.45)', maxWidth: 'calc(100vw - 24px)' }}>
+      <div data-testid="call-mini" style={{ position: 'fixed', top: isMobile ? 'calc(env(safe-area-inset-top, 0px) + 8px)' : 12, right: isMobile ? 8 : 12, left: isMobile ? 8 : undefined, justifyContent: isMobile ? 'space-between' : undefined, zIndex: 10050, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px 6px 6px', borderRadius: 999, background: DARK, color: '#f8fafc', border: '1px solid rgba(255,255,255,0.12)', boxShadow: '0 10px 30px rgba(0,0,0,0.45)', maxWidth: 'calc(100vw - 24px)' }}>
         <Face name={live.name} src={live.avatarUrl} size={34} />
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.15 }}>
           <span style={{ fontSize: '0.76rem', fontWeight: 800, maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{live.name}</span>
@@ -65,6 +67,60 @@ export const CallLayer: React.FC = () => {
         </button>
         <button type="button" className="f5-press" onClick={c.hangup} aria-label="Desligar" title="Desligar" style={mini('#EF4444')}><PhoneOff size={16} /></button>
         <button type="button" className="f5-press" onClick={() => c.setMinimized(false)} aria-label="Ampliar" title="Ampliar" style={mini('rgba(148,163,184,0.35)')}><Maximize2 size={15} /></button>
+      </div>
+    );
+  }
+
+  if (live && isMobile) {
+    // Celular: tela cheia como a ligação do telefone (foto, tempo e, embaixo, silenciar, desligar e mensagens)
+    const secs = live.answeredAt ? (Date.now() - live.answeredAt) / 1000 : 0;
+    const label = live.state === 'ringing' ? 'Ligação recebida' : live.state === 'active' ? formatClock(secs) : live.state === 'calling' ? 'Chamando...' : 'Conectando...';
+    const tag = (text: string) => <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#cbd5e1', marginTop: 6 }}>{text}</span>;
+    return (
+      <div role="dialog" aria-modal="true" aria-label="Ligação" data-testid="call-modal"
+        style={{ position: 'fixed', inset: 0, zIndex: 10050, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', textAlign: 'center', color: '#f8fafc',
+          background: `linear-gradient(180deg, #16223a 0%, ${DARK} 70%)`,
+          padding: 'calc(env(safe-area-inset-top, 0px) + 28px) 20px calc(env(safe-area-inset-bottom, 0px) + 36px)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '100%' }}>
+          <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#94a3b8' }}>
+            {live.direction === 'in' ? 'Recebendo' : 'Ligando'}{live.sourceName ? ` · ${live.sourceName}` : ''}{live.viaPool ? ' (número global)' : ''}
+          </div>
+          <div style={{ margin: '28px 0 10px' }}><Face name={live.name} src={live.avatarUrl} size={150} ring /></div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 800, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{live.name}</div>
+          <div style={{ fontSize: '0.95rem', color: '#94a3b8' }}>{formatPhone(live.phone)}</div>
+          <div style={{ fontSize: live.state === 'active' ? '2.2rem' : '1.05rem', fontWeight: 800, marginTop: 14, fontVariantNumeric: 'tabular-nums', color: live.state === 'active' ? '#34d399' : '#e2e8f0' }}>
+            {live.state === 'preparing' && <Loader2 size={18} style={{ verticalAlign: -3, marginRight: 6, animation: 'f5-call-spin 1s linear infinite' }} />}{label}
+          </div>
+          {live.state === 'active' && <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.74rem', color: '#94a3b8' }}><Radio size={12} /> Gravando a conversa</div>}
+          {live.error && <div style={{ fontSize: '0.82rem', color: '#f87171' }}>{live.error}</div>}
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 34, width: '100%' }}>
+          {live.state === 'ringing' ? (
+            <>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}><button type="button" className="f5-press" onClick={c.reject} aria-label="Recusar" style={round('#EF4444', 72)}><PhoneOff size={28} /></button>{tag('Recusar')}</div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}><button type="button" className="f5-press" onClick={c.answer} aria-label="Atender" style={round('#10B981', 72)}><Phone size={28} /></button>{tag('Atender')}</div>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <button type="button" className="f5-press" onClick={c.toggleMute} aria-label={live.muted ? 'Ativar microfone' : 'Silenciar'} style={round(live.muted ? '#F59E0B' : 'rgba(148,163,184,0.3)', 66)}>
+                  {live.muted ? <MicOff size={26} /> : <Mic size={26} />}
+                </button>
+                {tag(live.muted ? 'Mudo' : 'Silenciar')}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <button type="button" className="f5-press" onClick={c.hangup} aria-label="Desligar" style={round('#EF4444', 72)}><PhoneOff size={28} /></button>
+                {tag('Desligar')}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <button type="button" className="f5-press" onClick={() => c.setMinimized(true)} aria-label="Mensagens: minimizar a ligação e usar o sistema" style={round('rgba(148,163,184,0.3)', 66)}>
+                  <MessageSquare size={24} />
+                </button>
+                {tag('Mensagens')}
+              </div>
+            </>
+          )}
+        </div>
       </div>
     );
   }

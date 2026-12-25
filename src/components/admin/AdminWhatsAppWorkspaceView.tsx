@@ -1248,22 +1248,33 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const contractClientIds = useContractClientIds(currentUser?.masterId || currentUser?.id || '');
 
   // Degustacao ainda por acontecer, por lead (commitment do lead + agendamentos), para o aviso no card da caixa de entrada
-  const tastingByLead = useMemo(() => {
+  // Degustação por lead: agendada (a próxima) e realizada (a mais recente)
+  const { tastingByLead, tastingDoneByLead } = useMemo(() => {
     const map = new Map<string, { date: string; time?: string }>();
+    const done = new Map<string, { date: string; time?: string }>();
     const put = (leadId: string | undefined, date?: string | null, time?: string | null) => {
       if (!leadId || !date) return;
       const cur = map.get(leadId);
       if (!cur || `${date} ${time || ''}` < `${cur.date} ${cur.time || ''}`) map.set(leadId, { date, time: time || undefined });
     };
+    const putDone = (leadId: string | undefined, date?: string | null, time?: string | null) => {
+      if (!leadId || !date) return;
+      const cur = done.get(leadId);
+      if (!cur || `${date} ${time || ''}` > `${cur.date} ${cur.time || ''}`) done.set(leadId, { date, time: time || undefined });
+    };
     for (const l of leads || []) {
       const c = (l as any).tastingCommitment;
       if (c && ['scheduled', 'in_progress'].includes(c.status)) put(l.id, c.date, c.time);
+      if (c && c.status === 'completed') putDone(l.id, c.date || (c.completedAt ? String(c.completedAt).slice(0, 10) : null), c.date ? c.time : null);
     }
     for (const a of (appointments || []) as any[]) {
       const cat = String(a.category || '').toLowerCase();
-      if ((cat.includes('degust') || cat === 'tasting') && ['scheduled', 'confirmed', 'in_progress'].includes(String(a.status || 'scheduled'))) put(a.leadId, a.date, a.time);
+      if (!(cat.includes('degust') || cat === 'tasting')) continue;
+      const st = String(a.status || 'scheduled');
+      if (['scheduled', 'confirmed', 'in_progress'].includes(st)) put(a.leadId, a.date, a.time);
+      else if (st === 'completed') putDone(a.leadId, a.date, a.time);
     }
-    return map;
+    return { tastingByLead: map, tastingDoneByLead: done };
   }, [leads, appointments]);
 
   const hasIcpConfigured = (targetLead: Lead) => {
@@ -3080,7 +3091,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const INBOX_INITIAL = 25;
   const INBOX_STEP = 25;
   const [visibleCount, setVisibleCount] = useState(INBOX_INITIAL);
-  const inboxSentinelRef = useRef<HTMLDivElement>(null);
+  // estado (não ref): no celular a lista monta depois (ao voltar da conversa) e o observador precisa ser refeito
+  const [inboxSentinelEl, setInboxSentinelEl] = useState<HTMLDivElement | null>(null);
   const inboxFilterSignature = `${quickFilter}|${filterVenueId}|${filterCollaboratorId}|${filterTemperature}|${filterStage}|${filterStageMulti.join(',')}|${searchTerm}|${searchQuery}|${localSortBy}|${selectedFunnelId}`;
   useEffect(() => { setVisibleCount(INBOX_INITIAL); }, [inboxFilterSignature]);
   // Conversa selecionada fora da janela: amplia a janela para ela aparecer
@@ -3101,20 +3113,20 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [filteredLeads, visibleCount, prefetchLeadConversations]);
 
   useEffect(() => {
-    const el = inboxSentinelRef.current;
+    const el = inboxSentinelEl;
     if (!el || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) setVisibleCount(c => c + INBOX_STEP);
     }, { rootMargin: '300px' });
     io.observe(el);
     return () => io.disconnect();
-  }, [visibleCount, filteredLeads.length]);
+  }, [inboxSentinelEl, visibleCount, filteredLeads.length]);
 
   // ── A carga traz só as conversas recentes: ao chegar ao fim da lista, busca as anteriores ──
   const { loadOlderConversations, ensureLead } = useAdminState();
   const [hasOlder, setHasOlder] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const olderRef = useRef<HTMLDivElement>(null);
+  const [olderEl, setOlderEl] = useState<HTMLDivElement | null>(null);
   const canLoadOlder = hasOlder && !restrictToLeadIds && !isEmbeddedInFunnel;
   const loadOlder = useCallback(() => {
     setLoadingOlder(true);
@@ -3122,14 +3134,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [loadOlderConversations]);
   useEffect(() => { setHasOlder(true); }, [scopedMasterId]);
   useEffect(() => {
-    const el = olderRef.current;
+    const el = olderEl;
     if (!el || activeSearch.trim() || !isInitialSyncComplete || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) { io.disconnect(); loadOlder(); }
     }, { rootMargin: '300px' });
     io.observe(el);
     return () => io.disconnect();
-  }, [visibleCount, filteredLeads.length, activeSearch, canLoadOlder, isInitialSyncComplete, loadOlder]);
+  }, [olderEl, visibleCount, filteredLeads.length, activeSearch, canLoadOlder, isInitialSyncComplete, loadOlder]);
   useEffect(() => { if (initialLeadId) void ensureLead(initialLeadId); }, [initialLeadId, ensureLead]);
 
   const lastInitialLeadIdRef = useRef<string | undefined>(initialLeadId);
@@ -8759,18 +8771,26 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         </div>
                       )}
                       {(() => {
-                        const t = tastingByLead.get(lead.id);
-                        if (!t) return null;
-                        const m = t.date.match(/^(\d{4})-(\d{2})-(\d{2})/);
-                        const when = m ? `${m[3]}/${m[2]}${t.time ? ` ${t.time.slice(0, 5)}` : ''}` : '';
-                        return (
-                          <div
-                            title={`Degustação agendada${when ? ` para ${when}` : ''}`}
-                            style={{ fontSize: '0.64rem', color: '#0D9488', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                          >
-                            <CalendarCheck size={10} color="#0D9488" style={{ flexShrink: 0 }} />
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Degustação agendada{when ? ` · ${when}` : ''}</span>
+                        // agendada em laranja (a próxima) e realizada em verde (a última), cada uma com a data
+                        const fmt = (t: { date: string; time?: string }, withYear: boolean) => {
+                          const m = t.date.match(/^(\d{4})-(\d{2})-(\d{2})/);
+                          return m ? `${m[3]}/${m[2]}${withYear ? `/${m[1]}` : ''}${!withYear && t.time ? ` ${t.time.slice(0, 5)}` : ''}` : '';
+                        };
+                        const next = tastingByLead.get(lead.id);
+                        const done = tastingDoneByLead.get(lead.id);
+                        if (!next && !done) return null;
+                        const line = (color: string, label: string, when: string) => (
+                          <div title={`${label}${when ? ` · ${when}` : ''}`}
+                            style={{ fontSize: '0.64rem', color, fontWeight: 600, display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <CalendarCheck size={10} color={color} style={{ flexShrink: 0 }} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}{when ? ` · ${when}` : ''}</span>
                           </div>
+                        );
+                        return (
+                          <>
+                            {next && line('#EA580C', 'Degustação agendada', fmt(next, false))}
+                            {done && line('#16A34A', 'Degustação realizada', fmt(done, true))}
+                          </>
                         );
                       })()}
                     </div>
@@ -9115,12 +9135,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             })
           )}
           {filteredLeads.length > visibleCount && (
-            <div ref={inboxSentinelRef} style={{ flexShrink: 0, padding: '10px 0 14px 0', textAlign: 'center', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-              Carregando mais conversas...
+            <div ref={setInboxSentinelEl} style={{ flexShrink: 0, padding: '10px 0 14px 0', textAlign: 'center' }}>
+              {/* rolagem carrega sozinho; o toque é a garantia se o navegador não avisar */}
+              <button type="button" onClick={() => setVisibleCount(c => c + INBOX_STEP)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)', padding: '6px 12px' }}>
+                Carregar mais conversas
+              </button>
             </div>
           )}
           {filteredLeads.length <= visibleCount && canLoadOlder && !activeSearch.trim() && (
-            <div ref={olderRef} style={{ flexShrink: 0, padding: '10px 0 14px 0', textAlign: 'center' }}>
+            <div ref={setOlderEl} style={{ flexShrink: 0, padding: '10px 0 14px 0', textAlign: 'center' }}>
               <button type="button" onClick={loadOlder} disabled={loadingOlder} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
                 {loadingOlder ? 'Carregando conversas...' : 'Carregar conversas mais antigas'}
               </button>
@@ -9482,6 +9505,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
               {/* Right: Actions (Ficha do Contrato + Encerrar Conversa + Fechar se aplicável) */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                {/* Celular: ligar ao lado da seta (quem pode ligar continua decidido pelo acesso ao funil, dentro do CallButton) */}
+                {isMobile && selectedLead && (
+                  <CallButton target={{ leadId: selectedLead.id, phone: selectedLead.phone, name: selectedLead.name, avatarUrl: selectedLead.avatarUrl, preferredSourceId: activeSenderSource?.id }} size={18}
+                    style={{ width: 40, height: 40, borderRadius: 20 }} />
+                )}
                 {isMobile && !isLeadSpectator && ((!isSelectedLeadPostSale && (selectedLeadFunnel?.stages?.length || 0) > 0) || onePerPerson(availableRecipients).length > 1) && (
                   <button
                     type="button"

@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-24-v6-32-0',
+    version: 'v6.32.0',
+    date: '24 de Dezembro de 2026',
+    title: 'Degustação realizada, ligação em tela cheia no celular e lista que carrega mais conversas',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Na lista de conversas, a degustação agendada aparece em laranja e a realizada em verde, cada uma com a data. No celular, a lista volta a carregar mais conversas ao rolar, a conversa ganha o botão de ligar ao lado da seta do topo e a ligação abre em tela cheia, com foto, tempo de chamada e os botões Silenciar, Desligar e Mensagens (que minimiza a ligação para usar o sistema).',
+    features: [
+      { name: 'Degustação realizada', description: 'Marca verde com a data da última degustação realizada; a agendada passa a ser laranja.', status: 'new', area: 'Conversas' },
+      { name: 'Ligação em tela cheia no celular', description: 'Foto, nome, tempo de chamada e os botões Silenciar, Desligar e Mensagens.', status: 'new', area: 'Ligações' },
+      { name: 'Botão de ligar no celular', description: 'No topo da conversa, ao lado da seta que abre etapa e vinculados.', status: 'new', area: 'Ligações' },
+      { name: 'Lista carrega mais conversas', description: 'No celular, rolar até o fim da caixa de entrada volta a trazer mais conversas; também dá para tocar em Carregar mais conversas.', status: 'improved', area: 'Conversas' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-31-0',
     version: 'v6.31.0',
     date: '24 de Dezembro de 2026',
