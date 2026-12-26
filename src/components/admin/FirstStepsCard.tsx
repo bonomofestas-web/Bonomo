@@ -5,13 +5,18 @@ import { CheckCircle2, Circle, PartyPopper, X } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { FIRST_STEP_EVENT, isFirstStepMarked, markFirstStep } from '../../utils/firstSteps';
 import { isMobileDevice } from '../../utils/pwa';
+import { isContractFormLoaded, useContractForm } from '../../utils/contractForm';
+import { SaleSetupWizard } from './contracts/SaleSetupWizard';
 
 const KEY = 'f5_first_steps_dismissed';
 const CELEBRATED = 'f5_first_steps_celebrated';
 const flag = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
 
 export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo }) => {
-  const { sources, leads, quickMessages } = useAdminState() as any;
+  const { sources, leads, quickMessages, currentUser } = useAdminState() as any;
+  const contractForm = useContractForm();
+  const [wizard, setWizard] = useState(false);
+  const isOwner = Boolean(currentUser) && (!currentUser.masterId || currentUser.masterId === currentUser.id);
   const [hidden, setHidden] = useState(() => flag(KEY) || flag(CELEBRATED));
   const [, bump] = useState(0);
   const [party, setParty] = useState(false);
@@ -22,7 +27,8 @@ export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo
   }, []);
 
   const connected = ((sources || []) as any[]).some(s => s?.configuration?.connectionStatus === 'connected');
-  const items: Array<{ done: boolean; label: string; hint: string; tab: string; tip?: string }> = [
+  const items: Array<{ done: boolean; label: string; hint: string; tab: string; tip?: string; open?: () => void }> = [
+    ...(isOwner ? [{ done: isContractFormLoaded() && Boolean(contractForm.setupAt), label: 'Configurar venda e contrato', hint: 'Diga se sua venda pede contrato e o que ele precisa ter.', tab: '', open: () => setWizard(true) }] : []),
     { done: connected, label: 'Conectar um número de WhatsApp', hint: isMobileDevice() ? 'Faça pelo computador, em Origens (precisa escanear o QR code).' : 'Em Origens, escaneie o QR code do número da empresa.', tab: 'sources' },
     { done: ((leads || []) as any[]).some(l => l?.createdBy), label: 'Adicionar um lead manualmente', hint: 'No CRM, cadastre um contato para ver a ficha na prática.', tab: 'crm' },
     { done: ((quickMessages || []) as any[]).length > 0, label: 'Cadastrar uma mensagem rápida', hint: 'Depois de criar, digite / no chat para chamar a resposta pronta.', tab: 'quick-messages' },
@@ -38,7 +44,7 @@ export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo
     setParty(true);
   }, [hidden, complete]);
 
-  if (party) {
+  if (party && !wizard) {
     const close = () => { setParty(false); setHidden(true); };
     return (
       <div role="dialog" aria-modal="true" onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 100001, background: 'rgba(8,6,16,.6)', display: 'grid', placeItems: 'center', padding: 16 }}>
@@ -51,6 +57,8 @@ export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo
       </div>
     );
   }
+  // fica por cima mesmo que este seja o último passo e o cartão já tenha saído
+  if (wizard) return <SaleSetupWizard onClose={() => setWizard(false)} />;
   if (hidden || complete) return null;
   const dismiss = () => { try { localStorage.setItem(KEY, '1'); } catch { /* sem memória local */ } setHidden(true); };
 
@@ -74,7 +82,7 @@ export const FirstStepsCard: React.FC<{ onGo: (tab: string) => void }> = ({ onGo
             {!i.done && <button type="button" onClick={() => markFirstStep(i.tip!)} style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: 8, padding: '4px 10px', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)', cursor: 'pointer', fontFamily: 'inherit' }}>Entendi</button>}
           </div>
         ) : (
-          <button key={i.label} type="button" disabled={i.done} onClick={() => onGo(i.tab)} style={{ display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', background: 'none', border: 'none', padding: '9px 0', cursor: i.done ? 'default' : 'pointer', fontFamily: 'inherit' }}>
+          <button key={i.label} type="button" disabled={i.done} onClick={() => (i.open ? i.open() : onGo(i.tab))} style={{ display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', background: 'none', border: 'none', padding: '9px 0', cursor: i.done ? 'default' : 'pointer', fontFamily: 'inherit' }}>
             {i.done ? <CheckCircle2 size={18} color="#16A34A" /> : <Circle size={18} color="var(--adm-text-muted)" />}
             <span style={{ display: 'flex', flexDirection: 'column' }}>
               <span style={{ fontSize: '0.88rem', fontWeight: 700, color: i.done ? 'var(--adm-text-muted)' : 'var(--adm-text-title)', textDecoration: i.done ? 'line-through' : 'none' }}>{i.label}</span>

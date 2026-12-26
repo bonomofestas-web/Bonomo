@@ -62,7 +62,7 @@ export async function getClient(ctx: AgentCtx, leadRef: string) {
  */
 export async function getClientContract(ctx: AgentCtx, leadRef: string) {
   const { lead, client } = await leadAndClient(ctx, leadRef);
-  const cols = 'id, contract_code, contract_title, title, approval_status, approved_at, approved_by_name, closed_at, event_type, event_title, event_date, event_time, event_end_time, guest_count, package_name, total_amount, entry_amount, signal_amount, balance_amount, payment_terms, payment_summary, client_snapshot, commercial_fields_snapshot, handover_notes, notes, contract_file_url, payment_file_url, attachments, sdr_name, closer_name, venue:venues(name)';
+  const cols = 'id, contract_code, contract_title, title, approval_status, approved_at, approved_by_name, closed_at, event_type, event_title, event_date, event_time, event_end_time, guest_count, package_name, total_amount, entry_amount, signal_amount, balance_amount, payment_terms, payment_summary, client_snapshot, commercial_fields_snapshot, handover_notes, notes, extra_fields, contract_file_url, payment_file_url, attachments, sdr_name, closer_name, venue:venues(name)';
   let q = db().from('contracts').select(cols).eq('master_id', ctx.masterId).not('approval_status', 'in', '(canceled,rejected)');
   q = client.contract_id ? q.eq('id', client.contract_id) : q.eq('client_id', client.id);
   const { data: c } = await q.order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -90,6 +90,7 @@ export async function getClientContract(ctx: AgentCtx, leadRef: string) {
       commercial_fields: c.commercial_fields_snapshot || null,
       handover_notes: c.handover_notes || null,
       notes: c.notes || null,
+      additional_fields: Object.values((c as any).extra_fields || {}).map((v: any) => ({ label: v.label, value: v.value })),
     },
     files,
     next: 'Confira os valores e as condições combinadas com get_payment_plan. O arquivo do contrato está em files (leia pelo link). Achou diferença? Não corrija nem cobre por conta própria: anote (add_note) e passe para o financeiro com handoff_to_human, explicando o que não bate.',

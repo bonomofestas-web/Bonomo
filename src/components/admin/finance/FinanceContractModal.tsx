@@ -8,6 +8,7 @@ import { getContractDocuments } from '../../../utils/contractDocuments';
 import { EMPTY_PLAN, expandPlan, parsePlan, validatePlan, type PaymentPlan, type PlanValidation } from '../../../utils/paymentPlan';
 import { PaymentPlanEditor, type CardTerminalOption } from './PaymentPlanEditor';
 import { EmbeddedDocViewer } from '../EmbeddedDocViewer';
+import { useIsMobile } from '../../../hooks/useIsMobile';
 import { PlanReviewNote } from './PlanReviewNote';
 import { AdminWhatsAppWorkspaceView } from '../AdminWhatsAppWorkspaceView';
 import { getFinanceSource } from '../../../utils/financeSource';
@@ -54,6 +55,7 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const busy = false;
+  const isMobile = useIsMobile();
   const [clientFunnelId, setClientFunnelId] = useState<string | null>(null);
   const [receivables, setReceivables] = useState<FinReceivable[]>([]);
 
@@ -104,19 +106,21 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
             <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.contract_title}</div>
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{c.contract_code} · {snap.payerName || snap.name} · {venueName}</div>
           </div>
-          <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: 'rgba(245,158,11,0.15)', color: '#B45309' }}>Aguardando aprovação</span>
+          {mode !== 'edit' && <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: 'rgba(245,158,11,0.15)', color: '#B45309' }}>Aguardando aprovação</span>}
           <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><X size={20} /></button>
         </div>
 
-        {/* Banner de desenvolvimento */}
-        <div style={{ padding: '8px 20px', background: 'rgba(245, 158, 11, 0.12)', borderBottom: '1px solid rgba(245, 158, 11, 0.3)', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-          <AlertTriangle size={15} color="#F59E0B" />
-          <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#F59E0B' }}>
-            Modo de Visualização (Em Desenvolvimento): Edição, salvamento e aprovação de planos estão temporariamente travados.
-          </span>
-        </div>
+        {/* Banner de desenvolvimento: a aprovação pela mesa do financeiro segue travada; a edição do plano funciona */}
+        {mode !== 'edit' && (
+          <div style={{ padding: '8px 20px', background: 'rgba(245, 158, 11, 0.12)', borderBottom: '1px solid rgba(245, 158, 11, 0.3)', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+            <AlertTriangle size={15} color="#F59E0B" />
+            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#F59E0B' }}>
+              Modo de Visualização (Em Desenvolvimento): Edição, salvamento e aprovação de planos estão temporariamente travados.
+            </span>
+          </div>
+        )}
 
-        <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(520px, 1.15fr) minmax(420px, 1fr)' }}>
+        <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(440px, 1.15fr) minmax(360px, 1fr)', overflowY: isMobile ? 'auto' : undefined }}>
           {/* ESQUERDA: ficha */}
           <div style={{ overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16, borderRight: '1px solid var(--adm-border)' }}>
             {imported && (
@@ -179,7 +183,7 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
           </div>
 
           {/* DIREITA: documentos e WhatsApp */}
-          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', minHeight: isMobile ? '70vh' : 0 }}>
             <div style={{ display: 'flex', gap: 4, padding: '8px 10px', borderBottom: '1px solid var(--adm-border)', flexShrink: 0 }}>
               {([['docs', 'Documentos', FileText], ['whatsapp', 'WhatsApp', MessageSquare]] as const).map(([k, label, Icon]) => (
                 <button key={k} type="button" onClick={() => setTab(k)}

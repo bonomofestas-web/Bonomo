@@ -181,6 +181,8 @@ export interface Venue {
   name: string;
   tagline: string;
   logoUrl?: string;
+  /** Fundo atrás da logo: sem valor ou 'auto' = decidido pela cor da logo */
+  logoBackground?: 'auto' | 'dark' | 'light';
   bannerImageUrl?: string; // Foto panorâmica cover do banner do negócio (ERP)
   ballroomImageUrl: string; // Foto oficial da casa usada na seção de convites das debutantes
   description: string;
@@ -605,6 +607,7 @@ export interface FunnelDuplicateRuleConfig {
   _allStagesLabel?: string;
   /** Ficha comercial: seções, ordem e campos visíveis */
   _sheetLayout?: import('../utils/leadFieldCatalog.js').SheetLayout;
+  _sheetTabs?: { order?: string[]; off?: string[]; blocks?: string[] };
   matchPhone: boolean;
   matchEmail: boolean;
   matchName: boolean;
@@ -1729,6 +1732,7 @@ export interface Contract {
     [key: string]: any;
   };
   commercialFieldsSnapshot: Record<string, any>; // Perguntas e respostas preenchidas no funil comercial
+  extraFields?: import('../utils/contractForm').ContractExtraValues; // campos adicionais configurados pelo Master
 
   // Valores e Condições
   totalAmount: number;

@@ -12,7 +12,7 @@ import { agentService } from '../../services/agentService';
 import type { AgentFunnelRules } from '../../types/admin';
 import { toast } from 'sonner';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
+import { FileCheck2, 
   ChevronDown, ChevronLeft, ChevronRight, X, Plus, Trash2, Zap, Copy, 
   ShieldAlert, ShieldCheck, Sparkles, AlertTriangle, Building2, FileText, Settings,
   Calendar, Tag, Sliders, Check,
@@ -31,6 +31,7 @@ import { FunnelAttendancePanel } from './FunnelAttendancePanel';
 import { SettingsSection } from './funnelSettings/SettingsSection';
 import { SubFunnelLinks } from './funnelSettings/SubFunnelLinks';
 import { SubFunnelFollowUp } from './funnelSettings/SubFunnelFollowUp';
+import { WinContractModal } from './funnelSettings/WinContractModal';
 import { AutomationCard, AutomationModal, RequirementCard, type AutomationType } from './funnelSettings/StageAutomations';
 import { OrderedPeopleList, DistributionPreview, AiAgentTag, type QueuePerson } from './funnelSettings/DistributionQueue';
 import { attendanceService } from '../../services/attendanceService';
@@ -122,7 +123,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     loadColdLeads,
     loadFunnelLeads
   } = useAdminState();
-  const { appointmentTypes } = useAdminState();
+  const { appointmentTypes, postSaleMode } = useAdminState();
+  const [winContractOpen, setWinContractOpen] = useState(false);
   // Tipos de agendamento criados pelas unidades (visita e degustação já são fixos na tela de automação)
   const extraSchedules = React.useMemo(() => {
     const seen = new Map<string, string>();
@@ -685,6 +687,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           _allStagesLabel: activeFunnel.duplicateRuleConfig?._allStagesLabel,
           // gravado pelo editor da ficha, que salva sozinho
           _sheetLayout: activeFunnel.duplicateRuleConfig?._sheetLayout,
+          _sheetTabs: activeFunnel.duplicateRuleConfig?._sheetTabs,
           ['_hiddenFieldKeys' as any]: hiddenFieldKeys,
         },
         enabledWhatsAppSourceIds,
@@ -1193,6 +1196,17 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
           onDelete={() => setPendingDelete({ title: 'Apagar automação', itemName: trigger.label || 'Automação', run: () => handleRemoveTrigger(stage.id, trigger.id) })}
         />
       ))}
+      {activeFunnel && postSaleMode !== 'client_only' && automationOptions(stage).some(o => o.id === 'create_post_sale_client') && (
+        <button
+          type="button"
+          onClick={() => setWinContractOpen(true)}
+          style={{ width: '100%', background: 'var(--adm-accent-bg)', border: '1px solid var(--adm-accent)', borderRadius: 8, padding: '8px', color: 'var(--adm-accent)', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+        >
+          <FileCheck2 size={13} />
+          Contrato no ganho
+        </button>
+      )}
+      {winContractOpen && activeFunnel && automationOptions(stage).some(o => o.id === 'create_post_sale_client') && <WinContractModal funnel={activeFunnel} onClose={() => setWinContractOpen(false)} />}
       {automationOptions(stage).some(o => !o.disabled) ? (
         <button
           type="button"
@@ -1794,7 +1808,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       fontSize: '0.72rem',
                       color: 'var(--adm-text-muted)',
                     }}>
-                      Nenhuma casa relacionada a este funil.
+                      Nenhum negócio relacionado a este funil.
                       {unlinkedVenues.length > 0 && (
                         <div style={{ marginTop: '8px' }}>
                           <Select
@@ -2254,7 +2268,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           }}
                         >
                           <option value="" style={{ background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)' }}>
-                            + Relacionar Outra Casa a este Funil...
+                            + Relacionar outro negócio a este funil...
                           </option>
                           {unlinkedVenues.map(v => (
                             <option key={v.id} value={v.id} style={{ background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)' }}>

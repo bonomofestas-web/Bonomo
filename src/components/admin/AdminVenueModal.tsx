@@ -262,7 +262,7 @@ export const AdminVenueModal: React.FC<AdminVenueModalProps> = ({
             </div>
             <div>
               <h2 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: 'var(--adm-text-title, #fff)', letterSpacing: '-0.3px' }}>
-                {venueToEdit ? bySegment('Editar Casa de Festas', 'Editar negócio') : bySegment('Nova Casa de Festas', 'Nova negócio')}
+                {venueToEdit ? 'Editar negócio' : 'Novo negócio'}
               </h2>
               <p style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted, #94a3b8)', margin: '2px 0 0 0' }}>
                 {venueToEdit 

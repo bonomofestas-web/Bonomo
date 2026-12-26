@@ -1,4 +1,5 @@
 import React from 'react';
+import { SmartVenueLogo } from '../../common/SmartVenueLogo';
 import { Building2 } from 'lucide-react';
 import type { Collaborator, Venue } from '../../../types/admin';
 import type { AssetSummary, CollabSectorKey, ProfileKind } from '../../../utils/collaboratorAssets';
@@ -114,7 +115,7 @@ export const VenueLogos: React.FC<{ venues: Venue[]; max?: number; size?: number
         width: size, height: size, borderRadius: '50%', overflow: 'hidden', marginLeft: i === 0 ? 0 : -6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         background: '#0B0B10', border: '1.5px solid var(--adm-bg-card)', color: '#D4AF37',
       }}>
-        {v.logoUrl ? <img src={v.logoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Building2 size={size * 0.55} />}
+        {v.logoUrl ? <SmartVenueLogo src={v.logoUrl} alt={v.name} background={v.logoBackground} size={size - 3} borderRadius="50%" style={{ border: 'none' }} /> : <Building2 size={size * 0.55} />}
       </span>
     ))}
     {venues.length > max && <span style={{ marginLeft: 6, fontSize: '0.66rem', fontWeight: 800, color: 'var(--adm-text-muted)' }}>+{venues.length - max}</span>}

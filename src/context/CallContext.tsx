@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { startRingback, startRingtone } from '../utils/ringback';
+import { playCue } from '../utils/notificationSound';
 import type { Call, Calls } from '@orkesio-labs/sdk-calls';
 import { useAdminState } from './AdminStateContext';
 import { isModuleEnabled } from '../utils/entitlements';
@@ -100,6 +102,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     liveRef.current = next; setLive(next);
     if (!next) { setMinimized(false); lastEndAt.current = Date.now(); }
   }, []);
+
+  // quem liga ouve o "chamando" até a pessoa atender, recusar ou a ligação cair
+  const ringingBack = Boolean(live && live.direction === 'out' && !live.answeredAt && !live.error && (live.state === 'calling' || live.state === 'ringing'));
+  useEffect(() => (ringingBack ? startRingback() : undefined), [ringingBack]);
+  // ligação que sai da tela depois de existir: toque de encerramento
+  const hadCall = useRef(false);
+  useEffect(() => { if (!live && hadCall.current) playCue('call_end'); hadCall.current = Boolean(live); }, [live]);
   const [queue, setQueue] = useState<CallQueueItem | null>(null);
   const [readyCountdown, setReadyCountdown] = useState<number | null>(null);
   const [teamCalls, setTeamCalls] = useState<TeamCall[]>([]);
@@ -312,7 +321,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let callId: string | null = null;
     try { callId = (await callApi<{ callId: string | null }>('call-incoming', { sourceId, phone, leadId: lead?.id, providerCallId: call.id || undefined })).callId; } catch { /* segue tocando */ }
     sdkCall.current = call;
-    try { stopRing.current = (await import('@orkesio-labs/sdk-calls')).playRing(); } catch { /* sem som */ }
+    stopRing.current = startRingtone();
     setLiveBoth({
       callId, leadId: lead?.id, phone, name: lead?.name || phone || 'Número desconhecido', avatarUrl: lead?.avatarUrl,
       direction: 'in', sourceId, sourceName: sourceName(sourceId), viaPool: false, state: 'ringing', startedAt: Date.now(), muted: false,

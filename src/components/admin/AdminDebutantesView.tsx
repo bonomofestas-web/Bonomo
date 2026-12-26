@@ -584,7 +584,7 @@ export const AdminDebutantesView: React.FC<AdminDebutantesViewProps> = ({
 
                                   <div style={{ fontSize: '0.72rem', color: '#818cf8', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '3px' }}>
                                     <Building2 size={12} />
-                                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{venue?.name || 'Casa não vinculada'}</span>
+                                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{venue?.name || 'Negócio não vinculado'}</span>
                                   </div>
                                 </div>
                               </div>
@@ -943,7 +943,7 @@ export const AdminDebutantesView: React.FC<AdminDebutantesViewProps> = ({
                                   <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', display: 'flex', alignItems: 'center', gap: '12px', marginTop: '2px', flexWrap: 'wrap' }}>
                                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                       <Building2 size={11} color="var(--adm-accent)" />
-                                      <span>{venue?.name || 'Sem casa'}</span>
+                                      <span>{venue?.name || 'Sem negócio'}</span>
                                     </span>
                                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                       <Calendar size={11} color="var(--adm-accent)" />

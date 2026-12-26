@@ -6,7 +6,7 @@ import { logNotif } from '../utils/notificationDiag';
 
 export type NotificationType =
   | 'new_opportunity' | 'message' | 'task' | 'contract' | 'post_sale'
-  | 'appointment' | 'visit_tasting' | 'support' | 'announcement' | 'opentask';
+  | 'appointment' | 'visit_tasting' | 'support' | 'announcement';
 
 export type NotificationEntityType =
   'lead' | 'contract' | 'task' | 'appointment' | 'placement' | 'ticket' | 'announcement' | 'ot_task';

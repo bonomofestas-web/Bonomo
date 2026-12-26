@@ -4,7 +4,7 @@ import {
   mapNotification, notificationService,
   type AdminNotification, type NotificationPrefs,
 } from '../services/notificationService';
-import { playNotificationTone } from '../utils/audioUtils';
+import { playNotificationSound, setSoundsMuted, soundKindOf } from '../utils/notificationSound';
 import { logNotif, setNotifChannelStatus } from '../utils/notificationDiag';
 import { showNotificationToast } from '../components/admin/notifications/notificationUi';
 
@@ -50,6 +50,8 @@ export function useNotificationCenter(
   const queuedReloadRef = useRef(false);
   const channelSeqRef = useRef(0);
 
+  useEffect(() => { setSoundsMuted(prefsRef.current?.soundEnabled === false); });
+
   // Pop-up + som respeitando as preferencias; depois de exibido, a notificacao passa de "pendente" para "entregue"
   const deliver = useCallback((n: AdminNotification) => {
     if (inFlightDeliverIdsRef.current.has(n.id)) return;
@@ -61,7 +63,7 @@ export function useNotificationCenter(
       const shown = showNotificationToast(n, x => onOpenRef.current(x), `db-${n.id}`);
       const soundKey = n.dedupeKey || n.id;
       if (shown && p.soundEnabled && (!userId || acquireSoundLock(userId, soundKey))) {
-        playNotificationTone(n.type);
+        playNotificationSound(soundKindOf(n.type));
       }
       logNotif('exibir', `Pop-up ${shown ? 'exibido' : 'já exibido antes'}${shown && p.soundEnabled ? ' com som' : ''} (${n.type})`);
     }
@@ -86,7 +88,7 @@ export function useNotificationCenter(
       const shown = showNotificationToast(n, x => onOpenRef.current(x), toastId);
       const soundKey = n.entityId ? `live:${n.entityType || n.type}:${n.entityId}` : (n.dedupeKey || n.id);
       if (shown && p.soundEnabled && acquireSoundLock(userId, soundKey)) {
-        playNotificationTone(n.type);
+        playNotificationSound(soundKindOf(n.type));
       }
       logNotif('exibir', `Aviso ao vivo ${shown ? 'exibido' : 'já exibido'} (${n.type}): ${n.title}`);
     };
@@ -122,7 +124,7 @@ export function useNotificationCenter(
           payload: {}, deliveryStatus: 'delivered', createdAt: new Date().toISOString(), dedupeKey: `summary:${sortedIdsKey}`,
         }, x => onOpenRef.current(x), 'f5-notif-summary');
         if (shown && p.soundEnabled && acquireSoundLock(userId, `summary:${sortedIdsKey}`)) {
-          playNotificationTone('announcement');
+          playNotificationSound('alert');
         }
         const now = new Date().toISOString();
         setItems(prev => prev.map(x => (ids.includes(x.id) ? { ...x, deliveryStatus: 'delivered', deliveredAt: now } : x)));

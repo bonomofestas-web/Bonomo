@@ -265,7 +265,7 @@ export const AdminDebutanteDetailView: React.FC<AdminDebutanteDetailViewProps> =
                 alignItems: 'center',
                 gap: '4px',
               }}>
-                <Building2 size={13} /> {venue?.name || 'Casa não vinculada'}
+                <Building2 size={13} /> {venue?.name || 'Negócio não vinculado'}
               </span>
               {debutante.hasJourneyEnabled ? (
                 <span style={{

@@ -4,7 +4,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 export type MenuSectionId = 'workspace' | 'communication' | 'comercial' | 'pos_venda' | 'financeiro' | 'gerencia' | 'marketing' | 'diretoria';
 
 export const MENU_SECTION_LABELS: Record<MenuSectionId, string> = {
-  workspace: 'Workspace', communication: 'Comunicação', comercial: 'Comercial', pos_venda: 'Pós-Venda',
+  workspace: 'Meu dia', communication: 'Comunicação', comercial: 'Comercial', pos_venda: 'Pós-Venda',
   financeiro: 'Financeiro', gerencia: 'Gerência', marketing: 'Marketing', diretoria: 'Diretoria',
 };
 

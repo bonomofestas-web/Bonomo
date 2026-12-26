@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { BarChart3, Loader2 } from 'lucide-react';
 import { fetchAccountStatus, type AccountStatus } from '../../services/accountService';
 import { LIMITS } from '../../utils/entitlements';
+import { useMySpaces } from './AccountWorkspaces';
 import { fx } from './fiore/FioreShared';
 
 const nf = (n: number) => Number(n || 0).toLocaleString('pt-BR');
@@ -32,6 +33,7 @@ const Total: React.FC<{ label: string; value: number; unit?: string }> = ({ labe
 
 export const AdminUsageView: React.FC = () => {
   const [status, setStatus] = useState<AccountStatus | null | undefined>(undefined);
+  const mySpaces = useMySpaces();
   useEffect(() => { void fetchAccountStatus().then(setStatus); }, []);
   if (status === undefined) return <div style={{ padding: 32 }}><Loader2 size={18} className="spin" /></div>;
   if (!status?.usage) return <div style={{ padding: 32 }}><p style={fx.hint}>O uso da conta só aparece para o dono da conta.</p></div>;
@@ -59,6 +61,7 @@ export const AdminUsageView: React.FC = () => {
 
       <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>Na sua conta</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
+        <Total label="Workspaces" value={Math.max(1, mySpaces?.length || 0)} />
         <Total label="Leads" value={Number(u.leads)} />
         <Total label="Contatos" value={Number(u.contacts)} />
         <Total label="Contratos" value={Number(u.contracts)} />

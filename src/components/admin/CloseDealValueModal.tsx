@@ -1,4 +1,6 @@
 import { bySegment, isServices } from '../../utils/segment';
+import { eventFieldOn, eventFieldRequired, eventTypeOf, prefillExtra, useContractForm, type ContractExtraValues } from '../../utils/contractForm';
+import { ContractExtraFields } from './contracts/ContractExtraFields';
 import { PaymentPlanEditor, type CardTerminalOption } from './finance/PaymentPlanEditor';
 import { EMPTY_PLAN, parsePlan, type PaymentPlan, type PlanValidation } from '../../utils/paymentPlan';
 import { financeService } from '../../services/financeService';
@@ -57,6 +59,7 @@ interface CloseDealValueModalProps {
       eventType?: string;
       proposalId?: string;
       proposalCode?: string;
+      extraFields?: ContractExtraValues;
     }
   ) => void;
 }
@@ -70,7 +73,6 @@ const fichaYear = (lead?: Lead | null): string => String(fichaDate(lead).slice(0
 const fichaGuests = (lead?: Lead | null): number => Number(lead?.estimatedGuests || (lead as any)?.guestCount || 0);
 const fichaCard = (lead?: Lead | null): boolean | undefined => (lead?.hasCreditCard ?? (lead as any)?.customFieldValues?.hasCreditCard) ?? undefined;
 
-const EVENT_TYPE_VALUES = ['15_anos', 'casamento', 'aniversario', 'bodas', 'corporativo', 'outro'];
 
 const proposalNotes = (p: Proposal): string => [
   `Proposta aceita: ${p.proposalCode}`,
@@ -169,6 +171,11 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     if (!mid) return;
     financeService.getCardTerminals(mid).then(setTerminals);
   }, [lead]);
+  const form = useContractForm();
+  const noContract = useAdminState().postSaleMode === 'client_only';
+  // o que o contrato puxa da ficha aparece preenchido para conferir; só o que for mexido aqui vale por cima
+  const [extraEdit, setExtraEdit] = useState<{ leadId: string; values: ContractExtraValues } | null>(null);
+  const extraValues = extraEdit && extraEdit.leadId === lead?.id ? extraEdit.values : prefillExtra(form, { lead: lead as any });
   const [guestCount, setGuestCount] = useState<number>(() => fichaGuests(lead));
   const [eventYear, setEventYear] = useState<string>(() => fichaYear(lead));
   const [packageSold, setPackageSold] = useState(() => {
@@ -346,12 +353,12 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       fail('Informe o nome e o telefone (com DDD) do contratante.');
       return;
     }
-    if (!eventDate && !isServices()) {
-      fail('Informe a data do evento.');
+    if (eventFieldRequired(form, 'eventDate') && !eventDate) {
+      fail(`Informe: ${form.eventBlock.fields.eventDate.label}.`);
       return;
     }
-    if (!eventType && !isServices()) {
-      fail('Escolha o tipo de evento.');
+    if (eventFieldRequired(form, 'eventType') && !eventType) {
+      fail(`Escolha: ${form.eventBlock.fields.eventType.label}.`);
       return;
     }
 
@@ -387,6 +394,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       eventDate: eventDate || undefined,
       eventType: eventType || undefined,
       proposalId: proposalId || undefined,
+      extraFields: !noContract && form.fields.length ? extraValues : undefined,
       proposalCode: proposals.find(p => p.id === proposalId)?.proposalCode,
       updateExistingClient: Boolean(existingClient ? updateExistingMode === 'update' : true),
       existingClientId: updateExistingMode === 'new_contract' ? undefined : existingClient?.id,
@@ -644,28 +652,35 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
             Campos com * são obrigatórios. Os demais podem ficar para o fechamento do contrato.
           </div>
 
-          {!isServices() && (
+          {form.eventBlock.on && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
-            <div>
-              <label style={labelStyle}>Data do Evento *</label>
+            {eventFieldOn(form, 'eventDate') && <div>
+              <label style={labelStyle}>{form.eventBlock.fields.eventDate.label}{eventFieldRequired(form, 'eventDate') ? ' *' : ''}</label>
               <DateField value={eventDate} onChange={(e) => { setEventDate(e.target.value); if (e.target.value) setEventYear(e.target.value.slice(0, 4)); setError(''); }} style={inputStyle} />
-            </div>
-            <div>
-              <label style={labelStyle}>Tipo de Evento *</label>
+            </div>}
+            {eventFieldOn(form, 'eventType') && <div>
+              <label style={labelStyle}>{form.eventBlock.fields.eventType.label}{eventFieldRequired(form, 'eventType') ? ' *' : ''}</label>
               <Select value={eventType} onChange={(e) => { setEventType(e.target.value); setError(''); }}>
                 <option value="">Selecione</option>
-                {[...EVENT_TYPE_VALUES, ...(eventType && !EVENT_TYPE_VALUES.includes(eventType) ? [eventType] : [])].map(v => (
-                  <option key={v} value={v}>{formatEventType(v)}</option>
+                {[...form.eventTypes.map(t => t.value), ...(eventType && !eventTypeOf(form, eventType) ? [eventType] : [])].map(v => (
+                  <option key={v} value={v}>{eventTypeOf(form, v)?.label || formatEventType(v)}</option>
                 ))}
               </Select>
-            </div>
+            </div>}
           </div>
+          )}
+
+          {!noContract && form.fields.length > 0 && (
+            <div>
+              <ContractExtraFields form={form} values={extraValues} inputStyle={inputStyle} onChange={values => setExtraEdit({ leadId: lead.id, values })} />
+              <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', marginTop: 6 }}>Dados do contrato. O que já está na ficha vem preenchido: confira. O que faltar é cobrado ao finalizar o contrato.</div>
+            </div>
           )}
 
           {/* Título Oficial do Contrato */}
           <div>
             <label style={labelStyle}>
-              Título Oficial do Contrato *
+              {noContract ? 'Nome da venda *' : 'Título Oficial do Contrato *'}
             </label>
             <input
               type="text"
@@ -687,7 +702,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
             <div>
               <label style={labelStyle}>
-                Valor Total do Contrato (R$) *
+                {noContract ? 'Valor da venda (R$) *' : 'Valor Total do Contrato (R$) *'}
               </label>
               <div style={{ position: 'relative' }}>
                 <span style={{ position: 'absolute', left: '12px', top: '9px', color: 'var(--adm-accent)', fontWeight: 800, fontSize: '0.85rem' }}>
@@ -756,10 +771,10 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           </div>
 
           {/* Grid: Convidados & Ano do Evento */}
-          {!isServices() && (
+          {form.eventBlock.on && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <div>
-              <label style={labelStyle}>Nº de Convidados</label>
+            {eventFieldOn(form, 'guestCount') && <div>
+              <label style={labelStyle}>{form.eventBlock.fields.guestCount.label === 'Convidados' ? 'Nº de Convidados' : form.eventBlock.fields.guestCount.label}</label>
               <input
                 type="number"
                 value={guestCount || ''}
@@ -767,9 +782,9 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 placeholder="Ex: 150"
                 style={inputStyle}
               />
-            </div>
+            </div>}
             <div>
-              <label style={labelStyle}>Ano Previsto da Festa</label>
+              <label style={labelStyle}>Ano Previsto</label>
               <input
                 type="text"
                 value={eventYear}
@@ -782,9 +797,9 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           )}
 
           {/* Pacote / Descrição */}
-          <div>
+          <div style={{ display: form.packageField.on ? undefined : 'none' }}>
             <label style={labelStyle}>
-              {bySegment('Pacote / Serviços Contratados', 'O que foi vendido')}
+              {form.packageField.label === 'Pacote' ? 'Pacote / Serviços Contratados' : form.packageField.label}
             </label>
             <div style={{ position: 'relative' }}>
               <Package size={14} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '11px' }} />
@@ -983,6 +998,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           </div>
 
           {/* Upload do Contrato Assinado */}
+          {!noContract && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px' }}>
               <label style={{ ...labelStyle, margin: 0 }}>Anexar Contrato Assinado (PDF/Foto)</label>
@@ -1022,6 +1038,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
               </label>
             </div>
           </div>
+          )}
 
           {/* Upload do Comprovante de Pagamento / Sinal */}
           <div>
@@ -1117,6 +1134,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                   style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.4 }}
                 />
               </div>
+              {!isServices() && (
               <div>
                 <label style={labelStyle}>Condição especial: Decoração</label>
                 <textarea
@@ -1127,6 +1145,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                   style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.4 }}
                 />
               </div>
+              )}
               <div>
                 <label style={labelStyle}>Outras condições especiais</label>
                 <textarea

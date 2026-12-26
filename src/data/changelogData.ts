@@ -31,6 +31,27 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-26-v6-33-0',
+    version: 'v6.33.0',
+    date: '26 de Dezembro de 2026',
+    title: 'Contrato do seu jeito, agenda personalizável, pausa do avatar e novos sons',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O contrato passa a servir a qualquer tipo de negócio: o primeiro acesso pergunta se a venda precisa de contrato e o funil liga os campos dele à ficha. A agenda ganha seções por negócio e prazos de contrato. Também chegam a pausa do avatar, as regras do funil para imprimir e sons novos.',
+    features: [
+      { name: 'Venda e contrato no primeiro acesso', description: 'Um passo a passo pergunta se a sua venda precisa de contrato, qual modelo usar (festas e eventos, serviços ou em branco) e quando o cliente chega ao pós-venda. Sem contrato, o Ganho leva direto ao pós-venda.', status: 'new', area: 'Contratos' },
+      { name: 'Contrato para qualquer tipo de negócio', description: 'O responsável principal escolhe o que o contrato pede, o que é obrigatório e cria campos próprios.', status: 'new', area: 'Contratos' },
+      { name: 'Contrato no ganho', description: 'Na etapa de Ganho do funil, cada campo do contrato pode ser ligado a um campo da ficha e já aparece preenchido para conferir.', status: 'new', area: 'Contratos' },
+      { name: 'Agenda personalizável', description: 'Prazos de contrato aparecem na agenda e cada negócio escolhe o nome e quais seções mostrar.', status: 'new', area: 'Agenda' },
+      { name: 'Pausar o avatar', description: 'Direção, gerência geral e cargos liberados podem desligar ou deixar o avatar em standby, agora ou na próxima ação.', status: 'new', area: 'Avatares' },
+      { name: 'Regras do funil', description: 'Um botão no funil mostra as regras de atendimento em uma folha visual, pronta para imprimir.', status: 'new', area: 'Funil' },
+      { name: 'Notificações e sons', description: 'Sons próprios para mensagem, resposta, envio e ligação, com controle de volume.', status: 'improved', area: 'Notificações' },
+      { name: 'Ficha com abas personalizáveis', description: 'A ordem das abas e dos blocos pode ser ajustada e a ficha do pós-venda segue o mesmo padrão da comercial.', status: 'improved', area: 'Ficha' },
+      { name: 'Workspaces e logos', description: 'O resumo da conta mostra os workspaces, o bloco do menu passou a se chamar Meu dia e o fundo da logo pode ser ajustado por negócio.', status: 'improved', area: 'Conta' },
+      { name: 'Ordem da caixa de entrada no pós-venda', description: 'A ordem por mais recentes volta a ser respeitada e conversas sem contrato ficam destacadas.', status: 'improved', area: 'Conversas' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-24-v6-32-0',
     version: 'v6.32.0',
     date: '24 de Dezembro de 2026',

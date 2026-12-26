@@ -1,4 +1,5 @@
 import { normalizeEventKind, type EventKind } from './contractTitle';
+import { getContractForm } from './contractForm';
 
 /**
  * Pessoas do evento por tipo (mapa unico). Cada vaga vira um contato do card com o papel indicado
@@ -44,4 +45,8 @@ const CONFIG: Record<EventKind, EventPeopleConfig> = {
   },
 };
 
-export const eventPeopleConfig = (eventType?: string | null): EventPeopleConfig => CONFIG[normalizeEventKind(eventType)];
+export const eventPeopleConfig = (eventType?: string | null): EventPeopleConfig => {
+  // pessoas configuradas para o tipo na conta; tipo que não está na lista cai no mapa por família
+  const custom = getContractForm().eventTypes.find(t => t.value === eventType)?.people;
+  return custom?.slots?.length ? custom : CONFIG[normalizeEventKind(eventType)];
+};

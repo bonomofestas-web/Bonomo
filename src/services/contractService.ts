@@ -1,4 +1,3 @@
-import { isServices } from '../utils/segment';
 import { financeService } from './financeService';
 import { describePlan, parsePlan, planSignalEntry } from '../utils/paymentPlan';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -7,6 +6,7 @@ import { generateBase36Code, buildContactSearchFilter, contactService, reciproca
 import { generateSearchTermVariants } from '../utils/searchUtils';
 import { buildContractTitle, generateContractCode } from '../utils/contractTitle';
 import { eventTypeKey } from '../utils/roleLabels';
+import { eventFieldRequired, getContractForm, missingExtra, prefillExtra, type ContractExtraValues } from '../utils/contractForm';
 import { repairBrokenAccents } from '../utils/textRepair';
 import { canChangeEventType } from '../utils/accessPermissions';
 import { taskService } from './taskService';
@@ -354,6 +354,8 @@ export const contractService = {
     packageName?: string;
     clientSnapshot?: Record<string, any>;
     commercialFieldsSnapshot?: Record<string, any>;
+    /** Campos adicionais do contrato; sem eles, vêm da ficha do lead de origem */
+    extraFields?: ContractExtraValues;
     totalAmount?: number;
     dealValue?: number;
     signalAmount?: number;
@@ -515,6 +517,15 @@ export const contractService = {
         notes: params.notes || '',
       };
 
+      // Campos adicionais: os informados ou, na venda feita pelo funil, o que já está na ficha
+      let extraFields = params.extraFields;
+      const form = getContractForm();
+      if (!extraFields && payload.origin_lead_id && form.fields.some(f => f.sources?.length)) {
+        const { data: src } = await supabase.from('leads').select('custom_field_values').eq('id', payload.origin_lead_id).eq('master_id', params.masterId).maybeSingle();
+        extraFields = prefillExtra(form, { lead: { customFieldValues: (src as any)?.custom_field_values } });
+      }
+      if (extraFields && Object.keys(extraFields).length) payload.extra_fields = extraFields;
+
       // Idempotencia por lead de origem: se ja existe contrato pendente/rejeitado do mesmo lead
       // (ex.: criado no ganho e completado no fechamento com anexos), atualiza em vez de duplicar.
       const originLead = payload.origin_lead_id as string | null;
@@ -660,6 +671,7 @@ export const contractService = {
       closerId?: string | null;
       closerName?: string;
       notes?: string;
+      extraFields?: ContractExtraValues;
     };
   }): Promise<{ success: boolean; message?: string; contract?: Contract }> {
     const { contractId, masterId, patch } = params;
@@ -682,6 +694,7 @@ export const contractService = {
       if (patch.packageName !== undefined) update.package_name = patch.packageName || null;
       if (patch.closedAt !== undefined) update.closed_at = patch.closedAt || null;
       if (patch.notes !== undefined) update.notes = patch.notes;
+      if (patch.extraFields !== undefined) update.extra_fields = patch.extraFields;
       if (patch.sdrId !== undefined) update.sdr_id = patch.sdrId && isUuid(patch.sdrId) ? patch.sdrId : null;
       if (patch.sdrName !== undefined) update.sdr_name = patch.sdrName ?? '';
       if (patch.closerId !== undefined) update.closer_id = patch.closerId && isUuid(patch.closerId) ? patch.closerId : null;
@@ -1762,21 +1775,23 @@ export const contractService = {
    * Requisitos para o contrato cair em "Preenchido" (fica disponivel para o financeiro).
    * Devolve a lista do que falta; vazia = pode seguir.
    */
-  getFillMissing(c: { contractFileUrl?: string | null; paymentFileUrl?: string | null; attachments?: any[]; totalAmount?: number; signalAmount?: number; paymentTerms?: any; eventDate?: string | null; guestCount?: number | null; clientSnapshot?: Record<string, any> | null; closerName?: string; sdrName?: string }): string[] {
+  getFillMissing(c: { extraFields?: ContractExtraValues | null; contractFileUrl?: string | null; paymentFileUrl?: string | null; attachments?: any[]; totalAmount?: number; signalAmount?: number; paymentTerms?: any; eventDate?: string | null; guestCount?: number | null; eventTime?: string | null; packageName?: string | null; clientSnapshot?: Record<string, any> | null; closerName?: string; sdrName?: string }): string[] {
     const missing: string[] = [];
     const hasSigned = Boolean(c.contractFileUrl) || (c.attachments || []).some((a: any) => /contrato|assinad/i.test(`${a?.type || ''} ${a?.name || ''}`));
-    // Contrato assinado e comprovante só travam casa de festas (como sempre); venda de serviço fecha com os dados da venda
-    if (!hasSigned && !isServices()) missing.push('Contrato assinado anexado');
-    if (!isServices() && (c.signalAmount || 0) > 0 && !c.paymentFileUrl && !(c.attachments || []).some((a: any) => /comprov|pagamento|pix/i.test(`${a?.type || ''} ${a?.name || ''}`))) missing.push('Comprovante do sinal');
+    // O que trava a finalização vem da configuração de contrato da conta (base de festa: como sempre foi)
+    const form = getContractForm();
+    if (!hasSigned && form.required.signedContract) missing.push('Contrato assinado anexado');
+    if (form.required.signalReceipt && (c.signalAmount || 0) > 0 && !c.paymentFileUrl && !(c.attachments || []).some((a: any) => /comprov|pagamento|pix/i.test(`${a?.type || ''} ${a?.name || ''}`))) missing.push('Comprovante do sinal');
     if (!(Number(c.totalAmount) > 0)) missing.push('Valor da venda');
     const plan = parsePlan(c.paymentTerms);
     if (!plan || plan.items.length === 0) missing.push('Condições de pagamento (sinal, entrada e parcelas)');
     const snap = c.clientSnapshot || {};
     if (!(snap.name || snap.payerName) || !snap.phone) missing.push('Nome e telefone do contratante');
-    if (!isServices()) {
-      if (!c.eventDate) missing.push('Data da festa');
-      if (!(Number(c.guestCount) > 0)) missing.push('Número de convidados');
-    }
+    if (eventFieldRequired(form, 'eventDate') && !c.eventDate) missing.push(form.eventBlock.fields.eventDate.label);
+    if (eventFieldRequired(form, 'guestCount') && !(Number(c.guestCount) > 0)) missing.push(form.eventBlock.fields.guestCount.label === 'Convidados' ? 'Número de convidados' : form.eventBlock.fields.guestCount.label);
+    if (eventFieldRequired(form, 'eventTime') && !c.eventTime) missing.push(form.eventBlock.fields.eventTime.label);
+    if (form.packageField.on && form.packageField.required && !c.packageName?.trim()) missing.push(form.packageField.label);
+    missing.push(...missingExtra(form, c.extraFields));
     return missing;
   },
 
@@ -3172,6 +3187,7 @@ function mapRowToContract(row: any): Contract {
     packageName: row.package_name,
     clientSnapshot: row.client_snapshot || {},
     commercialFieldsSnapshot: row.commercial_fields_snapshot || {},
+    extraFields: row.extra_fields || {},
     totalAmount,
     signalAmount: Number(row.signal_amount ?? 0),
     closedAt: row.closed_at || undefined,

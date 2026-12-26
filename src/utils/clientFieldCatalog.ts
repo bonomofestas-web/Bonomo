@@ -1,3 +1,4 @@
+import { formatExtraValue, getContractForm } from './contractForm';
 import type { Client, Contract, CommercialFunnel, FunnelCustomField } from '../types/admin';
 
 /**
@@ -43,6 +44,17 @@ export const CLIENT_CONTRACT_FIELDS: ClientContractFieldDef[] = [
 
 export const CLIENT_CONTRACT_FIELD_BY_KEY: Record<string, ClientContractFieldDef> = Object.fromEntries(CLIENT_CONTRACT_FIELDS.map(f => [f.key, f]));
 
+/** Dados do contrato que a ficha pode mostrar: os fixos e os campos adicionais configurados pelo Master ("extra:<id>"). */
+export const clientContractFields = (): ClientContractFieldDef[] => [
+  ...CLIENT_CONTRACT_FIELDS,
+  ...getContractForm().fields.map(def => ({
+    key: `extra:${def.id}`, label: def.label,
+    read: (_c: Client, contract?: Contract | null) => { const v = contract?.extraFields?.[def.id]; return v ? formatExtraValue(v) : ''; },
+  })),
+];
+export const contractFieldByKey = (key: string): ClientContractFieldDef | undefined =>
+  CLIENT_CONTRACT_FIELD_BY_KEY[key] || clientContractFields().find(f => f.key === key);
+
 /** Funil que define o bloco base do contrato: o principal (o subfunil herda do pai). */
 export const clientBaseFunnelId = (funnel?: Pick<CommercialFunnel, 'id' | 'parentFunnelId'> | null): string | undefined =>
   funnel ? (funnel.parentFunnelId || funnel.id) : undefined;
@@ -53,6 +65,16 @@ export interface ClientSheetBlock {
   fields: FunnelCustomField[];
 }
 
+/** Campos na ordem que o usuário configurou no editor da ficha (não na ordem de criação); os que não estão no layout vão para o fim. */
+export function inSheetOrder<T extends { id: string; order?: number }>(funnel: unknown, fields: T[]): T[] {
+  const f = funnel as { sheetLayout?: { sections?: Array<{ fields?: Array<{ key: string }> }> }; duplicateRuleConfig?: any } | null | undefined;
+  const layout = f?.sheetLayout || f?.duplicateRuleConfig?._sheetLayout;
+  const pos = new Map<string, number>();
+  (layout?.sections || []).flatMap((s: any) => s.fields || []).forEach((x: any, i: number) => pos.set(x.key, i));
+  const rank = (c: T) => pos.get(`cf_${c.id}`) ?? pos.size + (c.order ?? 0);
+  return [...fields].sort((a, b) => rank(a) - rank(b));
+}
+
 /**
  * Blocos da ficha: primeiro o do funil principal (igual em todos os subfunis), depois os adicionais do subfunil aberto.
  */
@@ -61,8 +83,8 @@ export function clientSheetBlocks(funnels: CommercialFunnel[], openFunnelId?: st
   if (!open) return [];
   const baseId = clientBaseFunnelId(open)!;
   const base = funnels.find(f => f.id === baseId && f.masterId === open.masterId) || open;
-  const sorted = (fs?: FunnelCustomField[]) => [...(fs || [])].filter(f => f.section !== 'origin').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const blocks: ClientSheetBlock[] = [{ funnelId: base.id, title: 'Dados do contrato', fields: sorted(base.customFields) }];
-  if (open.id !== base.id) blocks.push({ funnelId: open.id, title: `Campos de ${open.name}`, fields: sorted(open.customFields) });
+  const sorted = (f: CommercialFunnel) => inSheetOrder(f, (f.customFields || []).filter(c => c.section !== 'origin'));
+  const blocks: ClientSheetBlock[] = [{ funnelId: base.id, title: 'Dados do contrato', fields: sorted(base) }];
+  if (open.id !== base.id) blocks.push({ funnelId: open.id, title: 'Acompanhamento', fields: sorted(open) });
   return blocks.filter(b => b.fields.length > 0);
 }

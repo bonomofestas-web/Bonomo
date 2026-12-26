@@ -1,5 +1,6 @@
 import { askUpgrade } from '../../utils/upgrade';
-import { bySegment, isServices } from '../../utils/segment';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
+import { isServices } from '../../utils/segment';
 import { NEUTRAL_COVER } from '../../utils/neutralCover';
 import { toast } from 'sonner';
 import { HeaderActions } from './HeaderActions';
@@ -477,7 +478,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               }}
             >
               <ArrowLeft size={16} />
-              <span>{bySegment('Todas as Casas de Festa', 'Todos os negócios')}</span>
+              <span>{'Todos os negócios'}</span>
             </button>
           </div>
 
@@ -808,6 +809,23 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                         <span>{selectedVenue.logoUrl ? 'Substituir Logo' : 'Inserir Logo'}</span>
                       </button>
                       {selectedVenue.logoUrl && (
+                        <div style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>Fundo da logo</span>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            {([['auto', 'Automático'], ['dark', 'Escuro'], ['light', 'Claro']] as const).map(([value, label]) => {
+                              const on = (selectedVenue.logoBackground || 'auto') === value;
+                              return (
+                                <button key={value} type="button" onClick={() => void handleQuickSave('logoBackground', value)}
+                                  style={{ padding: '4px 9px', borderRadius: 7, fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', border: `1px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}`, background: on ? 'var(--adm-accent-bg)' : 'transparent', color: on ? 'var(--adm-accent)' : 'var(--adm-text-title)' }}>
+                                  {label}
+                                </button>
+                              );
+                            })}
+                            <SmartVenueLogo src={selectedVenue.logoUrl} background={selectedVenue.logoBackground} size={34} />
+                          </div>
+                        </div>
+                      )}
+                      {selectedVenue.logoUrl && (
                         <button
                           type="button"
                           onClick={() => {
@@ -859,7 +877,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                         minHeight: '44px',
                         lineHeight: 1.2,
                       })}
-                      placeholder={bySegment('Nome da Casa de Festas', 'Nome do negócio')}
+                      placeholder={'Nome do negócio'}
                     />
                   ) : (
                     <h1 style={{
@@ -1279,7 +1297,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                       padding: '10px',
                       minHeight: '100px',
                     })}
-                    placeholder="Conte a história e diferenciais da casa..."
+                    placeholder="Conte a história e diferenciais do negócio..."
                   />
                   <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', marginTop: '4px' }}>
                     Clique fora para salvar automaticamente
@@ -1523,7 +1541,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 color: 'var(--adm-text-muted)',
                 fontSize: '0.84rem',
               }}>
-                {bySegment('Nenhum colaborador atribuído a esta casa de festas.', 'Nenhum colaborador atribuído a este negócio.')}
+                {'Nenhum colaborador atribuído a este negócio.'}
               </div>
             ) : (
               <div style={{
@@ -1733,7 +1751,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                     <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {uploadingField === 'welcomeVideoUrl' 
                         ? 'Enviando novo vídeo...' 
-                        : (selectedVenue.welcomeVideoName || 'Vídeo de Indicação Oficial da Casa')}
+                        : (selectedVenue.welcomeVideoName || 'Vídeo de indicação oficial')}
                     </div>
                     <div style={{ fontSize: '0.74rem', color: uploadSuccessField === 'welcomeVideoUrl' ? '#10B981' : 'var(--adm-green)', fontWeight: 700, marginTop: '2px' }}>
                       {uploadSuccessField === 'welcomeVideoUrl' ? '● Vídeo atualizado com sucesso' : '● Pronto para reprodução e compartilhamento'}
@@ -2200,7 +2218,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                       onChange={e => setEditingValue(e.target.value)}
                       onBlur={commitEdit}
                       onKeyDown={handleKeyDown}
-                      placeholder="contato@casa.com.br"
+                      placeholder="contato@empresa.com.br"
                       type="email"
                       style={ghostInput({ fontSize: '0.88rem', fontWeight: 800, minHeight: '28px' })}
                     />
@@ -2244,7 +2262,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   e.currentTarget.style.color = 'var(--adm-text-muted)';
                 }}
               >
-                {bySegment('Excluir esta casa de festas', 'Excluir este negócio')}
+                {'Excluir este negócio'}
               </button>
             </div>
           )}
@@ -2323,7 +2341,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 }}
               >
                 <Plus size={16} />
-                <span>{bySegment('Cadastrar Nova Casa', 'Novo negócio')}</span>
+                <span>{'Novo negócio'}</span>
               </button>
             )}
           </div>
@@ -2358,7 +2376,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           </div>
           <div>
             <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: '0 0 8px 0' }}>
-              {isEventsSegment(entitlements) ? 'Registre sua Primeira Casa de Festas' : 'Registre seu primeiro negócio'}
+              {'Registre seu primeiro negócio'}
             </h3>
             <p style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)', margin: 0, maxWidth: '460px', lineHeight: 1.5 }}>
               Para começar a utilizar o CRM, distribuir leads e gerenciar sua equipe, adicione a primeiro negócio no sistema.

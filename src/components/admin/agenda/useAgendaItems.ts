@@ -5,6 +5,7 @@ import { useAdminState } from '../../../context/AdminStateContext';
 import { useUnitScope } from '../../../hooks/useUnitScope';
 import { AGENDA_KIND_COLORS, type AgendaItem, type AgendaPrefs } from './agendaTypes';
 import { canSeeKindInVenue } from './agendaAccess';
+import { useAgendaExtras } from './agendaSections';
 import { buildAvailabilityBlocks } from './agendaBlocks';
 import { viewableAgendaCollaborators } from '../../../utils/accessPermissions';
 import { buildVenueAccentMap } from '../../../utils/venueColors';
@@ -28,12 +29,16 @@ const compact = (rows: Array<[string, string | number | undefined | null]>) =>
   rows.filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '').map(([label, value]) => ({ label, value: String(value) }));
 const uniq = (ids: Array<string | undefined>) => [...new Set(ids.filter(Boolean) as string[])];
 
+/** Prazos e fechamentos aparecem sem precisar marcar (a seção do negócio é que liga ou desliga). */
+export const DEFAULT_ON_KINDS = new Set(['deadline', 'closing']);
+
 export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
   const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs, appointmentTypeLabel } = useAdminState() as any;
   const me = viewingAsCollaborator || currentUser;
   const meId: string | undefined = me?.id;
   const { unitId } = useUnitScope();
   const viewable = useMemo(() => viewableAgendaCollaborators(me, collaborators || []), [me, collaborators]);
+  const { sections, milestones } = useAgendaExtras(currentUser?.masterId || currentUser?.id);
 
   const all = useMemo(() => {
     const items: AgendaItem[] = [];
@@ -116,7 +121,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
 
     // 4. Festas (não entram na Minha agenda).
     for (const ev of (venueEvents || [])) {
-      if (ev.status === 'cancelled' || !ev.eventDate) continue;
+      if (ev.status === 'cancelled' || !ev.eventDate || !sections(ev.venueId).events.on) continue;
       const tipo = formatEventType(ev.eventType, 'Evento');
       items.push({
         id: `event:${ev.id}`, kind: 'party', title: ev.title || 'Festa', subtitle: tipo,
@@ -128,13 +133,27 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       });
     }
 
+    // 5. Datas dos contratos: prazos e, se o negócio ligar, o fechamento
+    for (const m of milestones) {
+      const vId = m.venueId || undefined;
+      const sec = sections(vId)[m.kind === 'closing' ? 'closings' : 'deadlines'];
+      if (!sec.on) continue;
+      const late = m.kind === 'deadline' && !m.doneAt && m.date < new Date().toLocaleDateString('en-CA');
+      items.push({
+        id: `mile:${m.id}`, kind: m.kind, title: m.title, subtitle: sec.label, date: m.date, allDay: true, venueId: vId, ownerIds: [], calendarId: `venue:${vId}`,
+        color: late ? '#DC2626' : m.color || AGENDA_KIND_COLORS[m.kind], done: Boolean(m.doneAt), statusLabel: m.doneAt ? 'Concluído' : late ? 'Atrasado' : undefined,
+        details: compact([['Negócio', venueNameOf(vId)]]),
+        source: { type: 'contract', id: m.contractId },
+      });
+    }
+
     const collabById = new Map<string, any>((collaborators || []).map((c: any) => [c.id, c] as [string, any]));
     for (const it of items) {
       it.owners = it.ownerIds.map(id => collabById.get(id)).filter(Boolean).map((c: any) => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }));
       if (it.venueId) { const a = accents.get(it.venueId); if (a) { it.venueColor = a.color; it.venueName = a.label; } }
     }
     return items;
-  }, [tasks, appointments, venueEvents, leads, meId, venues, collaborators]);
+  }, [tasks, appointments, venueEvents, leads, meId, venues, collaborators, sections, milestones]);
 
   const visible = useMemo(() => {
     const cal = prefs.calendars;
@@ -152,7 +171,8 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       const off = (calKey: string) => Boolean(it.statusKey) && cal[`st:${calKey}:${it.statusKey}`] === false;
       if (it.mine && it.kind !== 'party' && cal[meKey] !== false && !off(meKey)) return true;
       const venueKey = `venue:${it.venueId}:${it.kind}`;
-      if (it.venueId && it.kind !== 'task' && cal[venueKey] && !off(venueKey) && canSeeKindInVenue(me, it.kind)) return true;
+      const venueOn = DEFAULT_ON_KINDS.has(it.kind) ? cal[venueKey] !== false : cal[venueKey];
+      if (it.venueId && it.kind !== 'task' && venueOn && !off(venueKey) && canSeeKindInVenue(me, it.kind)) return true;
       if (!it.personal && kindsWithOwner.has(it.kind) && it.ownerIds.some(o => allowedCollabs.has(o))) return true;
       return false;
     });
@@ -186,5 +206,5 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     return map;
   }, [visible, blocks]);
 
-  return { items: visible, allItems: all, blocks, byDate, collaborators: viewable as any[] };
+  return { items: visible, allItems: all, blocks, byDate, collaborators: viewable as any[], sections };
 };

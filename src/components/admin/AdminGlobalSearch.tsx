@@ -1285,7 +1285,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                       cursor: 'pointer',
                     }}
                   >
-                    <option value="all">Todas as Casas</option>
+                    <option value="all">Todos os negócios</option>
                     {venues.map(v => (
                       <option key={v.id} value={v.id}>{v.name}</option>
                     ))}

@@ -18,6 +18,8 @@ export const canSeeKindInVenue = (user: Partial<Collaborator> | null | undefined
       return hasAny(sectors, 'comercial', 'sdr', 'closer', 'crm');
     case 'appointment':
       return hasAny(sectors, 'comercial', 'sdr', 'closer', 'crm', 'pos_venda');
+    case 'deadline':
+    case 'closing':
     case 'party':
       return hasAny(sectors, 'comercial', 'sdr', 'closer', 'crm', 'pos_venda', 'gerencia');
     default:

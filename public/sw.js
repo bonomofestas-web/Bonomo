@@ -6,7 +6,12 @@ self.addEventListener('push', event => {
   let n = {};
   try { n = event.data ? event.data.json() : {}; } catch (e) { n = {}; }
   // O iPhone exige que todo push mostre uma notificação
+  // vibração própria por tipo (Android; o iPhone usa o som e a vibração do sistema)
+  const type = (n.data && n.data.type) || '';
+  const vibrate = type === 'message' ? [250, 120, 250] : type === 'new_opportunity' ? [150, 80, 150, 80, 400] : ['task', 'appointment', 'visit_tasting'].includes(type) ? [600, 200, 600] : [200];
   event.waitUntil(self.registration.showNotification(n.title || 'F5 System', {
+    vibrate: vibrate,
+    silent: false,
     body: n.body || '',
     tag: n.tag || undefined,
     renotify: Boolean(n.tag),

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { eventFieldOn, eventTypeOf, formatExtraValue, getContractForm } from '../../utils/contractForm';
 import { X, Clock, FileText, Calendar, Building2, Users, ShieldCheck, ExternalLink, ChevronDown, ChevronRight } from 'lucide-react';
 import type { Contract } from '../../types/admin';
 import { getContractDocuments } from '../../utils/contractDocuments';
@@ -120,10 +121,11 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
               </div>
             </div>
           )}
-          {(contract.eventType || '') !== '' && <Row label="Tipo" value={EVENT_KIND_LABEL[normalizeEventKind(contract.eventType)]} />}
+          {(contract.eventType || '') !== '' && getContractForm().eventBlock.on && <Row label="Tipo" value={eventTypeOf(getContractForm(), contract.eventType)?.label || EVENT_KIND_LABEL[normalizeEventKind(contract.eventType)]} />}
           {(snap as any).birthdayPersonName && <Row label="Homenageado" value={(snap as any).birthdayPersonName} />}
-          <Row label="Convidados" value={contract.guestCount || 0} />
-          <Row label="Pacote" value={contract.packageName || '—'} />
+          {eventFieldOn(getContractForm(), 'guestCount') && <Row label={getContractForm().eventBlock.fields.guestCount.label} value={contract.guestCount || 0} />}
+          {getContractForm().packageField.on && <Row label={getContractForm().packageField.label} value={contract.packageName || '—'} />}
+          {Object.entries(contract.extraFields || {}).map(([id, v]) => <Row key={id} label={v.label} value={formatExtraValue(v)} />)}
           <Row label="Negócio" value={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Building2 size={12} />{contract.venueName || '—'}</span>} />
         </div>
 

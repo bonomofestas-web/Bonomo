@@ -1,7 +1,6 @@
-import { playNotificationSound } from '../../../utils/notificationSound';
 import React from 'react';
 import { toast } from 'sonner';
-import { Bell, CalendarClock, CalendarCheck2, FileSignature, Headset, ListChecks, ListTodo, Megaphone, MessageCircle, Sparkles, Workflow } from 'lucide-react';
+import { Bell, CalendarClock, CalendarCheck2, FileSignature, Headset, ListChecks, Megaphone, MessageCircle, Sparkles, Workflow } from 'lucide-react';
 import { SafeAvatar } from '../SafeAvatar';
 import type { AdminNotification, NotificationType } from '../../../services/notificationService';
 import { pushActiveHere } from '../../../utils/push';
@@ -16,7 +15,6 @@ export const NOTIFICATION_META: Record<NotificationType, { label: string; kind?:
   visit_tasting:   { get label() { return 'Agendamentos'; }, get kind() { return 'Agendamento'; }, color: '#EC4899', Icon: CalendarCheck2 },
   support:         { label: 'Suporte', kind: 'Suporte', color: '#EF4444', Icon: Headset },
   announcement:    { label: 'Comunicados', kind: 'Comunicado', color: '#14A9D7', Icon: Megaphone },
-  opentask:        { label: 'OpenTask', kind: 'OpenTask', color: '#A78BFA', Icon: ListTodo },
 };
 
 export const timeAgo = (iso: string): string => {
@@ -58,7 +56,6 @@ export function showNotificationToast(n: AdminNotification, onOpen: (n: AdminNot
     if (shownKeys.size > 500) shownKeys.delete(shownKeys.values().next().value as string);
   }
   const meta = NOTIFICATION_META[n.type];
-  playNotificationSound(n.type === 'message' ? 'message' : n.type === 'new_opportunity' ? 'lead' : 'alert');
   toast.custom((id) => (
     <div
       onClick={() => { toast.dismiss(id); onOpen(n); }}

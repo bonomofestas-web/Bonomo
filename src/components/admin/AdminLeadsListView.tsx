@@ -31,7 +31,7 @@ import { SafeAvatar } from './SafeAvatar';
 import { AdminArchiveReasonModal } from './AdminArchiveReasonModal';
 import { AdminDeleteLeadModal } from './AdminDeleteLeadModal';
 import type { Lead, CommercialFunnel } from '../../types/admin';
-import { bySegment } from '../../utils/segment';
+
 
 interface AdminLeadsListViewProps {
   onOpenLead: (leadId: string) => void;
@@ -835,7 +835,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 cursor: 'pointer',
               }}
             >
-              <option value="all">{bySegment('Todas as Casas de Festa', 'Todos os negócios')}</option>
+              <option value="all">{'Todos os negócios'}</option>
               {venues.map(v => (
                 <option key={v.id} value={v.id}>{v.name}</option>
               ))}
@@ -1287,7 +1287,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 }}>
                   <th style={{ padding: '14px 16px' }}>Lead Excluído</th>
                   <th style={{ padding: '14px 16px' }}>Telefone</th>
-                  <th style={{ padding: '14px 16px' }}>{bySegment('Casa de Festas', 'Negócio')}</th>
+                  <th style={{ padding: '14px 16px' }}>{'Negócio'}</th>
                   <th style={{ padding: '14px 16px' }}>Data e Hora da Exclusão</th>
                   <th style={{ padding: '14px 16px' }}>Excluído Por</th>
                   <th style={{ padding: '14px 16px' }}>Motivo da Exclusão</th>
@@ -1330,7 +1330,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                         {formatPhone(record.leadPhone)}
                       </td>
                       <td style={{ padding: '14px 16px', color: 'var(--adm-text-title, #334155)', fontWeight: 600 }}>
-                        {record.venueName || (record.venueId ? venuesMap.get(record.venueId) : null) || 'Sem Casa'}
+                        {record.venueName || (record.venueId ? venuesMap.get(record.venueId) : null) || 'Sem negócio'}
                       </td>
                       <td style={{ padding: '14px 16px', color: 'var(--adm-text-muted, #64748B)', fontSize: '0.74rem', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -1388,7 +1388,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 </th>
                 <th style={{ padding: '14px 16px' }}>Lead & Código</th>
                 <th style={{ padding: '14px 16px' }}>Telefone</th>
-                <th style={{ padding: '14px 16px' }}>{bySegment('Casa de Festas', 'Negócio')}</th>
+                <th style={{ padding: '14px 16px' }}>{'Negócio'}</th>
                 <th style={{ padding: '14px 16px' }}>Origem</th>
                 <th style={{ padding: '14px 16px' }}>Responsáveis (SDR / Closer)</th>
                 <th style={{ padding: '14px 16px' }}>Funil / Etapa</th>
@@ -1418,7 +1418,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                   const isArchived = Boolean(lead.isArchived);
                   const isUnindexed = !isArchived && (!lead.funnelId || !funnelsMap.has(lead.funnelId));
                   const funnel = lead.funnelId ? funnelsMap.get(lead.funnelId) : null;
-                  const venueName = lead.venueName || (lead.venueId ? venuesMap.get(lead.venueId) : null) || 'Sem Casa Atribuída';
+                  const venueName = lead.venueName || (lead.venueId ? venuesMap.get(lead.venueId) : null) || 'Sem negócio atribuído';
                   
                   const isWon = lead.stage === 'contract_signed' || (lead.stage as string) === 'deal_closed';
                   const isLost = lead.stage === 'lost';

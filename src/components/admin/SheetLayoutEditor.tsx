@@ -10,7 +10,7 @@ import {
   type SheetFieldType, type SheetLayout, type SheetLayoutField, type SheetLayoutSection,
 } from '../../utils/leadFieldCatalog';
 import type { CommercialFunnel, FunnelCustomField, FunnelFieldType } from '../../types/admin';
-import { CLIENT_CONTRACT_FIELDS, CLIENT_CONTRACT_FIELD_BY_KEY } from '../../utils/clientFieldCatalog';
+import { CLIENT_CONTRACT_FIELDS, clientContractFields, contractFieldByKey } from '../../utils/clientFieldCatalog';
 
 const PARTNER_FUNNEL = 'Colaboradores e Fornecedores';
 
@@ -66,7 +66,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
     if (!funnel?.isPostSale) return resolved;
     const cfs = resolved.sections.flatMap(sec => sec.fields).filter(f => f.key.startsWith('cf_'));
     const origin = new Set((funnel.customFields || []).filter(c => c.section === 'origin').map(c => `cf_${c.id}`));
-    return { sections: [{ id: 'campos', title: funnel.parentFunnelId ? 'Campos adicionais deste subfunil' : 'Dados do contrato', fields: cfs.filter(f => !origin.has(f.key)) }] };
+    return { sections: [{ id: 'campos', title: funnel.parentFunnelId ? 'Acompanhamento deste subfunil' : 'Dados do contrato', fields: cfs.filter(f => !origin.has(f.key)) }] };
   });
   const [newSource, setNewSource] = useState<'manual' | 'contract'>('manual');
   const [newContractKey, setNewContractKey] = useState(CLIENT_CONTRACT_FIELDS[0].key);
@@ -296,7 +296,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                       <div style={{ width: 150, flexShrink: 0 }}>
                         {custom?.source === 'contract' ? (
                           <Select value={custom.contractKey || ''} aria-label="Dado do contrato" onChange={e => patchCustom(custom.id, { contractKey: e.target.value })}>
-                            {CLIENT_CONTRACT_FIELDS.map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
+                            {clientContractFields().map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
                           </Select>
                         ) : custom ? (
                           <Select value={custom.type} aria-label="Tipo do campo" onChange={e => {
@@ -338,7 +338,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                       onChange={e => (custom ? patchCustom(custom.id, { description: e.target.value }) : patchField(f.key, { description: e.target.value }))} />
                     {custom?.source === 'contract' && (
                       <div style={{ margin: '0 0 6px 22px', fontSize: '0.72rem', color: 'var(--adm-accent)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <Link2 size={12} /> Vinculado ao contrato: {CLIENT_CONTRACT_FIELD_BY_KEY[custom.contractKey || '']?.label || 'dado do contrato'}. Somente leitura na ficha.
+                        <Link2 size={12} /> Vinculado ao contrato: {contractFieldByKey(custom.contractKey || '')?.label || 'dado do contrato'}. Somente leitura na ficha.
                       </div>
                     )}
                     {isList && openOptions === f.key && !fixedOptions && <OptionsEditor options={options} onChange={setOptions} inputStyle={input} iconStyle={iconBtn} />}
@@ -393,7 +393,7 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
               {clientMode && newSource === 'contract' ? (
                 <div style={{ width: 190 }}>
                   <Select value={newContractKey} onChange={e => setNewContractKey(e.target.value)} aria-label="Dado do contrato">
-                    {CLIENT_CONTRACT_FIELDS.map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
+                    {clientContractFields().map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
                   </Select>
                 </div>
               ) : (

@@ -18,7 +18,7 @@ const AdminTvView: React.FC = () => {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<TvScreen | null>(null);
 
-  const [creating, setCreating] = useState<string[] | null>(null); // negócios marcadas para a TV nova
+  const [creating, setCreating] = useState<string[] | null>(null); // negócios marcados para a TV nova
 
   const fail = (err: unknown) => setError(err instanceof Error ? err.message : 'Não foi possível concluir.');
   const replace = (s: TvScreen) => setScreens(list => list.map(x => (x.id === s.id ? s : x)));

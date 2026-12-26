@@ -487,7 +487,7 @@ export const AdminVenueEventsView: React.FC = () => {
     e.preventDefault();
     if (!canManageEvents) return;
     if (!formVenueId) {
-      setFormError('Selecione a casa de festas / negócio.');
+      setFormError('Selecione o negócio.');
       return;
     }
     if (!formTitle.trim()) {

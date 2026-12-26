@@ -1,4 +1,5 @@
 import { scheduledByNameOf } from '../../utils/leadUtils';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { Select } from '../ui';
 import { collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -10,7 +11,6 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import { taskService } from '../../services/taskService';
 import { AdminTaskDetailModal } from './AdminTaskDetailModal';
-import { VenueLogoImage } from '../common/VenueLogoImage';
 import { AdminTaskCompletionModal } from './AdminTaskCompletionModal';
 import { AdminAgendaAvailabilityModal } from './AdminAgendaAvailabilityModal';
 import { AdminScheduleCommitmentModal } from './AdminScheduleCommitmentModal';
@@ -1327,20 +1327,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                 }}
               >
                 {venue.logoUrl ? (
-                  <VenueLogoImage
-                    src={venue.logoUrl}
-                    alt={venue.name}
-                    style={{
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '6px',
-                      objectFit: 'contain',
-                      background: '#FFFFFF',
-                      padding: '2px',
-                      border: '1px solid rgba(0,0,0,0.06)',
-                      flexShrink: 0,
-                    }}
-                  />
+                  <SmartVenueLogo src={venue.logoUrl} alt={venue.name} background={venue.logoBackground} size={28} borderRadius={6} />
                 ) : (
                   <div style={{
                     width: '24px',

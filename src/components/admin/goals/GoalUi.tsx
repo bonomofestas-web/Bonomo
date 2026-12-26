@@ -1,4 +1,5 @@
 import React from 'react';
+import { SmartVenueLogo } from '../../common/SmartVenueLogo';
 import {
   Award, Building2, CalendarCheck, CalendarClock, Check, Clock, Handshake, Timer, UserCheck, Wallet, X,
   type LucideIcon,
@@ -100,7 +101,7 @@ export const UnitBadge: React.FC<{ venue?: Venue; subtitle?: string }> = ({ venu
       width: '36px', height: '36px', borderRadius: '10px', flexShrink: 0, overflow: 'hidden', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
       background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', border: '1px solid var(--adm-border)',
     }}>
-      {venue?.logoUrl ? <img src={venue.logoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Building2 size={18} />}
+      {venue?.logoUrl ? <SmartVenueLogo src={venue.logoUrl} background={venue.logoBackground} size={36} borderRadius={10} style={{ border: 'none' }} /> : <Building2 size={18} />}
     </span>
     <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <span style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

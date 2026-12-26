@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { callApi } from '../../services/callService';
 import { Select, Switch } from '../ui';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -866,11 +867,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 return (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                     {currentVenue?.logoUrl ? (
-                      <img
-                        src={currentVenue.logoUrl}
-                        alt={currentVenue.name}
-                        style={{ width: '24px', height: '24px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }}
-                      />
+                      <SmartVenueLogo src={currentVenue.logoUrl} alt={currentVenue.name} background={currentVenue.logoBackground} size={26} borderRadius={6} />
                     ) : (
                       <div style={{
                         width: '24px',
@@ -951,11 +948,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                         {v.logoUrl ? (
-                          <img
-                            src={v.logoUrl}
-                            alt={v.name}
-                            style={{ width: '26px', height: '26px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }}
-                          />
+                          <SmartVenueLogo src={v.logoUrl} alt={v.name} background={v.logoBackground} size={28} borderRadius={6} />
                         ) : (
                           <div style={{
                             width: '26px',

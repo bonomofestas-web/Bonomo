@@ -20,6 +20,7 @@ import { useAdminState } from '../../context/AdminStateContext';
 import type { Lead, CommercialCommitmentType } from '../../types/admin';
 import { scheduleRequiredKeys, scheduleFieldLabel, scheduleInput, getScheduleFieldValue, isScheduleValueFilled, buildSchedulePatch } from '../../utils/scheduleRequirements';
 import { formatEventType } from '../../utils/roleLabels';
+import { eventTypeOf, getContractForm } from '../../utils/contractForm';
 import { agendaAvailabilityService } from '../../services/agendaAvailabilityService';
 import { appointmentService } from '../../services/appointmentService';
 import { AdminAppointmentReceiptModal } from './AdminAppointmentReceiptModal';
@@ -36,7 +37,6 @@ interface AdminScheduleCommitmentModalProps {
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-const EVENT_TYPE_VALUES = ['15_anos', 'casamento', 'aniversario', 'infantil', 'formatura', 'corporativo', 'bodas', 'outro'];
 
 export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModalProps> = ({
   lead: initialLead,
@@ -127,12 +127,13 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
   const isTastingConfigured = useMemo(() => {
     if (!currentLead) return true;
-    return !isServices() && agendaAvailabilityService.isCommitmentTypeConfigured(venueConfig, 'tasting');
+    return agendaAvailabilityService.isCommitmentTypeConfigured(venueConfig, 'tasting');
   }, [venueConfig, currentLead]);
 
   // Tipos de agendamento da unidade do lead (visita e degustação de fábrica + os que a unidade criou)
   const typeOptions = useMemo(() => typesForVenue(targetVenueId === 'all' ? venues[0]?.id : targetVenueId)
-    .filter(t => t.area === 'comercial' && !(t.key === 'tasting' && isServices())), [typesForVenue, targetVenueId, venues]);
+    // serviços só vê degustação se o negócio criou o tipo de propósito (a de fábrica não conta)
+    .filter(t => t.area === 'comercial' && !(t.key === 'tasting' && isServices() && t.id.startsWith('factory_'))), [typesForVenue, targetVenueId, venues]);
   const isTypeOk = (key: string) => key === 'visit' ? isVisitConfigured : key === 'tasting' ? isTastingConfigured
     : (!currentLead || agendaAvailabilityService.isCommitmentTypeConfigured(venueConfig, key));
   const isCurrentTypeConfigured = isTypeOk(type);
@@ -1076,8 +1077,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                       {input.kind === 'select_event' ? (
                         <Select value={value} onChange={(e) => set(e.target.value)}>
                           <option value="">Selecione</option>
-                          {[...EVENT_TYPE_VALUES, ...(value && !EVENT_TYPE_VALUES.includes(value) ? [value] : [])].map(v => (
-                            <option key={v} value={v}>{formatEventType(v)}</option>
+                          {[...getContractForm().eventTypes.map(t => t.value), ...(value && !eventTypeOf(getContractForm(), value) ? [value] : [])].map(v => (
+                            <option key={v} value={v}>{eventTypeOf(getContractForm(), v)?.label || formatEventType(v)}</option>
                           ))}
                         </Select>
                       ) : input.kind === 'select' ? (

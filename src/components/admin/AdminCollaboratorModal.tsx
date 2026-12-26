@@ -1,11 +1,11 @@
 import { Select } from '../ui';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import React, { useState, useEffect } from 'react';
 import { X, User, Mail, Phone, Building2 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { maskPhoneInput, formatPhone } from '../../utils/phoneFormatter';
 import { ImageUploadField } from './ImageUploadField';
 import { AdminCollabInviteModal } from './AdminCollabInviteModal';
-import { VenueLogoImage } from '../common/VenueLogoImage';
 import type { Collaborator, AdminRole } from '../../types/admin';
 
 interface AdminCollaboratorModalProps {
@@ -455,7 +455,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
                   fontSize: '0.78rem',
                   color: 'var(--adm-text-muted)',
                 }}>
-                  Nenhuma casa de festas cadastrada ainda.
+                  Nenhum negócio cadastrado ainda.
                 </div>
               ) : (
                 <div style={{
@@ -505,19 +505,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
 
                         {/* Venue Logo or Icon */}
                         {v.logoUrl ? (
-                          <VenueLogoImage
-                            src={v.logoUrl}
-                            alt={v.name}
-                            style={{
-                              width: '28px',
-                              height: '28px',
-                              borderRadius: '6px',
-                              objectFit: 'contain',
-                              background: '#000',
-                              border: '1px solid var(--adm-border)',
-                              flexShrink: 0,
-                            }}
-                          />
+                          <SmartVenueLogo src={v.logoUrl} alt={v.name} background={v.logoBackground} size={28} borderRadius={6} />
                         ) : (
                           <div style={{
                             width: '28px',

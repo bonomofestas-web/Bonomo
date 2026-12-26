@@ -184,8 +184,8 @@ export const AdminVenueSharingView: React.FC<AdminVenueSharingViewProps> = ({ he
         <div>
           <div style={{ fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: '4px' }}>Integração entre negócios</div>
           <div style={{ fontSize: '0.84rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>
-            Por padrão cada negócio é independente: contatos, clientes, fornecedores, contratos e conexões ficam só nela.
-            Libere aqui o que cada negócio integra com as outras. Alguns itens dependem de outros
+            Por padrão cada negócio é independente: contatos, clientes, fornecedores, contratos e conexões ficam só nele.
+            Libere aqui o que cada negócio integra com os outros. Alguns itens dependem de outros
             (por exemplo, Conexões só podem ser integradas entre negócios que já integram Contatos).
             Toda mudança fica registrada no histórico abaixo.
           </div>

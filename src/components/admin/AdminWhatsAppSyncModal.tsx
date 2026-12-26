@@ -567,7 +567,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
       </div>
 
       <div style={{ fontSize: '0.76rem', ...muted }}>
-        Destino dos leads novos: <strong style={title}>{venues.find(v => v.id === targetVenueId)?.name || 'casa da origem'}</strong>
+        Destino dos leads novos: <strong style={title}>{venues.find(v => v.id === targetVenueId)?.name || 'negócio da origem'}</strong>
         {targetFunnel ? <> / funil <strong style={title}>{targetFunnel.name}</strong></> : null}.
         Nada é gravado antes da sua confirmação na revisão.
       </div>

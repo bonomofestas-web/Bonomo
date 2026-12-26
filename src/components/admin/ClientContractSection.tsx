@@ -1,11 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { FileText, Link2, Eye, Users, Calendar, CheckCircle2, CalendarPlus, Building2, Trash2 } from 'lucide-react';
+import { FileText, Link2, Eye, CheckCircle2, CalendarPlus, Building2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { SafeAvatar } from './SafeAvatar';
 import { DateField } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { contractService } from '../../services/contractService';
 import { eventPeopleConfig } from '../../utils/eventPeople';
+import { eventFieldOn, useContractForm } from '../../utils/contractForm';
+import { SubGroup, cardRowStyle, fieldGroupStyle, linkButtonStyle, oneLineLabelStyle, oneLineValueStyle, seamlessInputStyle } from './sheet/sheetStyles';
 import { collectPhoneHolders, findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
 import { generateUuid } from '../../utils/uuid';
 import { ClientEventTypeRow, ContractOriginalTag, ClientCardHistory } from './ClientCardChanges';
@@ -23,14 +25,14 @@ interface Props {
 
 const money = (v?: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(Number(v || 0));
 
-const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 12, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 };
-const rowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 28 };
-const labelStyle: React.CSSProperties = { fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)', flexShrink: 0 };
-const valueStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, justifyContent: 'flex-end', flexWrap: 'wrap' };
-const inputStyle: React.CSSProperties = { background: 'transparent', border: 'none', borderBottom: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', fontSize: '0.78rem', fontWeight: 700, outline: 'none', padding: '2px 0', minWidth: 0 };
-const selectStyle: React.CSSProperties = { height: 30, fontSize: '0.76rem', borderRadius: 8, padding: '0 8px', minWidth: 140 };
+const card: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6 }; // já está dentro do cartão da ficha
+const rowStyle: React.CSSProperties = cardRowStyle;
+const labelStyle: React.CSSProperties = oneLineLabelStyle;
+const valueStyle: React.CSSProperties = oneLineValueStyle;
+const inputStyle: React.CSSProperties = seamlessInputStyle;
+const selectStyle: React.CSSProperties = { ...seamlessInputStyle, width: '100%', height: 28 };
 const heading = (icon: React.ReactNode, text: string): React.ReactNode => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{icon}<span>{text}</span></div>
+  <div style={{ ...fieldGroupStyle, borderTop: 'none', marginTop: 0, display: 'flex', alignItems: 'center', gap: 6 }}>{icon}<span>{text}</span></div>
 );
 
 function resolveAvatarForPhone(_phone?: string, person?: any): string | undefined {
@@ -48,30 +50,31 @@ const PersonRow: React.FC<{ label: string; placeholder: string; optional?: boole
   const avatarUrl = resolveAvatarForPhone(phone || person?.phone);
 
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
-      <div style={{ paddingBottom: 2, flexShrink: 0 }}>
-        <SafeAvatar name={name || placeholder} src={avatarUrl} size={34} />
+    <>
+      <div style={rowStyle}>
+        <span style={labelStyle} title={label}>{label}{optional ? ' (opcional)' : ''}</span>
+        <div style={valueStyle}>
+          <SafeAvatar name={name || placeholder} src={avatarUrl} size={20} />
+          <input style={{ ...inputStyle, flex: 1, minWidth: 0, textOverflow: 'ellipsis' }} aria-label={label} disabled={readOnly} value={name} title={name} placeholder={placeholder} onChange={e => setName(e.target.value)} onBlur={commit} />
+          {onRemove && person && !readOnly && (
+            <button type="button" onClick={onRemove} title="Remover pessoa" style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', padding: 2, flexShrink: 0 }}><Trash2 size={13} /></button>
+          )}
+        </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, alignItems: 'end', flex: 1, minWidth: 0 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <span style={{ fontSize: '0.62rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>{label}{optional ? ' (opcional)' : ''}</span>
-          <input style={inputStyle} disabled={readOnly} value={name} placeholder={placeholder} onChange={e => setName(e.target.value)} onBlur={commit} />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <span style={{ fontSize: '0.62rem', fontWeight: 700, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>WhatsApp</span>
-          <input style={inputStyle} disabled={readOnly} value={phone} placeholder="(00) 00000-0000" inputMode="tel" onChange={e => setPhone(e.target.value)} onBlur={commit} />
-        </label>
-        {onRemove && person && !readOnly ? (
-          <button type="button" onClick={onRemove} title="Remover pessoa" style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', padding: 2 }}><Trash2 size={13} /></button>
-        ) : <span style={{ width: 17 }} />}
+      <div style={rowStyle}>
+        <span style={labelStyle}>WhatsApp</span>
+        <div style={valueStyle}>
+          <input style={inputStyle} aria-label={`WhatsApp de ${label}`} disabled={readOnly} value={phone} placeholder="(00) 00000-0000" inputMode="tel" onChange={e => setPhone(e.target.value)} onBlur={commit} />
+        </div>
       </div>
-    </div>
+    </>
   );
 };
 
 export const ClientContractSection: React.FC<Props> = ({ client, contract, loading, masterId, readOnly, onOpenLink }) => {
   const { updateClient, currentUser, venueEvents, venues } = useAdminState() as any;
   const [quickView, setQuickView] = useState(false);
+  const contractForm = useContractForm();
   const [tick, setTick] = useState(0);
   const guestFocusRef = useRef<number | null>(null);
   const author = { id: currentUser?.id, name: currentUser?.name || 'Equipe', role: currentUser?.role };
@@ -149,8 +152,8 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
   return (
     <>
       {/* Pessoas do evento (por tipo) */}
-      <div style={card}>
-        {heading(<Users size={13} color="#EC4899" />, config.heading)}
+      {eventFieldOn(contractForm, 'honoree') && <div style={card}>
+        <SubGroup title="Pessoas" />
         {config.slots.map((slot, i) => {
           const person = personFor(i);
           // Segunda vaga opcional so aparece se a primeira estiver preenchida
@@ -168,13 +171,13 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
             />
           );
         })}
-      </div>
+      </div>}
 
       {/* Evento */}
       <div style={card}>
-        {heading(<Calendar size={13} color="#06B6D4" />, 'Evento')}
+        <SubGroup title={contractForm.eventBlock.on ? contractForm.eventBlock.label === 'Festa' ? 'Evento' : contractForm.eventBlock.label : 'Negócio'} />
 
-        <ClientEventTypeRow
+        {eventFieldOn(contractForm, 'eventType') && <ClientEventTypeRow
           client={client}
           masterId={masterId}
           user={currentUser}
@@ -183,10 +186,10 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
           valueStyle={valueStyle}
           selectStyle={selectStyle}
           onApplied={(patch) => { updateClient(client.id, patch); setTick(t => t + 1); }}
-        />
+        />}
 
-        <div style={{ ...rowStyle, alignItems: 'flex-start' }}>
-          <span style={{ ...labelStyle, paddingTop: 6 }}>Data do evento</span>
+        {eventFieldOn(contractForm, 'eventDate') && <div style={rowStyle}>
+          <span style={labelStyle}>{contractForm.eventBlock.fields.eventDate.label === 'Data da festa' ? 'Data do evento' : contractForm.eventBlock.fields.eventDate.label}</span>
           <div style={valueStyle}>
             <DateField
               disabled={readOnly}
@@ -199,6 +202,11 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
               style={{ ...inputStyle, color: '#F59E0B' }}
             />
             <ContractOriginalTag clientId={client.id} masterId={masterId} field="eventDate" current={eventDate} refreshKey={tick} />
+          </div>
+        </div>}
+        {eventFieldOn(contractForm, 'eventDate') && (linkedEvents.length > 0 || (canManageAgenda && eventDate)) && <div style={rowStyle}>
+          <span style={labelStyle}>Agenda</span>
+          <div style={valueStyle}>
             {linkedEvents.length > 0 ? (
               <span title="Evento vinculado à agenda de eventos" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.66rem', fontWeight: 800, color: '#059669', background: 'rgba(16,185,129,0.12)', padding: '2px 7px', borderRadius: 6 }}>
                 <CheckCircle2 size={12} /> Na agenda
@@ -210,10 +218,10 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
               </button>
             ) : null}
           </div>
-        </div>
+        </div>}
 
-        <div style={rowStyle}>
-          <span style={labelStyle}>Convidados</span>
+        {eventFieldOn(contractForm, 'guestCount') && <div style={rowStyle}>
+          <span style={labelStyle}>{contractForm.eventBlock.fields.guestCount.label}</span>
           <div style={valueStyle}>
             <input
               type="number"
@@ -230,7 +238,7 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
             />
             <ContractOriginalTag clientId={client.id} masterId={masterId} field="guestCount" current={client.guestCount} refreshKey={tick} />
           </div>
-        </div>
+        </div>}
 
         <div style={rowStyle}>
           <span style={labelStyle}>Negócio</span>
@@ -242,14 +250,10 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
 
       {/* Contrato do sistema + valores */}
       <div style={card}>
-        {heading(<FileText size={13} color="#8B5CF6" />, 'Contrato')}
+        <SubGroup title="Valores" action={<button type="button" onClick={() => setQuickView(true)} style={{ ...linkButtonStyle, marginLeft: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}><Eye size={12} /> Ver contrato</button>} />
         <div style={rowStyle}><span style={labelStyle}>Total</span><strong style={{ fontSize: '0.84rem', color: '#10B981' }}>{money(contract.totalAmount)}</strong></div>
         <div style={rowStyle}><span style={labelStyle}>Entrada</span><strong style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)' }}>{money(contract.entryAmount)}</strong></div>
         <div style={rowStyle}><span style={labelStyle}>Saldo</span><strong style={{ fontSize: '0.78rem', color: '#F59E0B' }}>{money(contract.balanceAmount)}</strong></div>
-        <button type="button" onClick={() => setQuickView(true)}
-          style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>
-          <Eye size={13} /> Ver contrato
-        </button>
       </div>
 
       <ContractQuickViewModal contract={quickView ? contract : null} onClose={() => setQuickView(false)} />

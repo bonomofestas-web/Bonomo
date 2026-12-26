@@ -129,7 +129,7 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
           {rules.monitor_existing === false
             ? 'Disponível só quando o avatar acompanha todos os leads abertos do funil.'
             : rules.standby_lock === true
-              ? 'Ligado: o avatar fica em Standby em todos os leads abertos, novos e antigos, e ninguém da equipe consegue desativá-lo. "Assumir" só deixa a pessoa conduzindo, com o avatar de prontidão. Se a equipe não cumprir os prazos do funil (resposta, fora do expediente, follow-up), o F5 passa o lead ao avatar. Só se desliga aqui, no funil. Ao ligar, quem estava parado volta para o Standby.'
+              ? 'Ligado: o avatar fica em Standby em todos os leads abertos, novos e antigos, e só Diretoria, Gerente geral e os liberados conseguem pausá-lo ou desativá-lo em um lead. Se a equipe não cumprir os prazos do funil (resposta, fora do expediente, follow-up), o F5 passa o lead ao avatar. Só se desliga aqui, no funil. Ao ligar, quem estava parado volta para o Standby.'
               : 'Desligado: a equipe pode assumir ou desativar o avatar em cada lead, e ele só volta quando a gerência reativar.'}
         </p>
       </div>
@@ -487,10 +487,10 @@ export const AgentRulesPanel: React.FC<Props> = ({ rules, onChange, people, agen
                 onChange={ids => set({ intervener_ids: ids })} />
             </div>
             <span style={help}>Diretoria e gerência geral sempre podem. Em Pessoas só aparece quem atua no comercial.</span>
-            <p style={help}>A restrição vale somente para SDR: o SDR não liberado só visualiza a conversa enquanto o avatar estiver no lead (não envia mensagem, não assume, não desativa nem ativa o avatar). Especialistas e os demais cargos sempre podem.</p>
+            <p style={help}>Quem está aqui (além de Diretoria e Gerente geral) pode pausar o avatar: Standby ou somente humano. O SDR não liberado só visualiza a conversa enquanto o avatar estiver atendendo; especialistas e os demais cargos podem responder, mas não pausar.</p>
           </>
         ) : (
-          <p style={help}>Desligado: qualquer pessoa da equipe pode assumir, desativar ou ativar o avatar. Ligado, a restrição atinge somente SDR.</p>
+          <p style={help}>Desligado: qualquer pessoa da equipe pode responder; pausar o avatar é só de Diretoria e Gerente geral. Ligado, escolha quem mais pode pausar.</p>
         )}
       </div>
     </>

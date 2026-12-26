@@ -7,6 +7,7 @@ export const mapVenueRow = (row: any): Venue => ({
     name: row.name,
     tagline: row.tagline || '',
     logoUrl: row.logo_url || undefined,
+    logoBackground: row.logo_background || undefined,
     bannerImageUrl: row.banner_image_url || row.ballroom_image_url || '',
     ballroomImageUrl: row.ballroom_image_url || '',
     description: row.description || '',
@@ -74,6 +75,7 @@ export const venueService = {
         name: data.name,
         tagline: data.tagline || '',
         logoUrl: data.logo_url || undefined,
+        logoBackground: data.logo_background || undefined,
         bannerImageUrl: data.banner_image_url || data.ballroom_image_url || '',
         ballroomImageUrl: data.ballroom_image_url || '',
         description: data.description || '',
@@ -118,6 +120,7 @@ export const venueService = {
       if (venue.name !== undefined) payload.name = venue.name;
       if (venue.tagline !== undefined) payload.tagline = venue.tagline;
       if (venue.logoUrl !== undefined) payload.logo_url = venue.logoUrl;
+      if (venue.logoBackground !== undefined) payload.logo_background = venue.logoBackground === 'auto' ? null : venue.logoBackground;
       if (venue.bannerImageUrl !== undefined) payload.banner_image_url = venue.bannerImageUrl;
       if (venue.ballroomImageUrl !== undefined) payload.ballroom_image_url = venue.ballroomImageUrl;
       if (venue.description !== undefined) payload.description = venue.description;

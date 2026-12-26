@@ -1,4 +1,5 @@
 import { Select } from '../ui';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -405,7 +406,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
   }, [results]);
 
   if (venues.length === 0) {
-    return <div style={{ padding: '40px', color: 'var(--adm-text-muted)' }}>Cadastre uma casa de festas para definir metas.</div>;
+    return <div style={{ padding: '40px', color: 'var(--adm-text-muted)' }}>Cadastre um negócio para definir metas.</div>;
   }
 
   const emptyBox = (icon: React.ReactNode, title: string, text: string, action?: React.ReactNode) => (
@@ -600,7 +601,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
               </div>
               <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>
                 {scopeAll 
-                  ? 'Configuração global aplicada a todas as casas da rede como meta permanente.'
+                  ? 'Configuração global aplicada a todos os negócios da rede como meta permanente.'
                   : `Meta contínua de agilidade comercial para ${venue?.name || 'este negócio'}.`}
               </p>
             </div>
@@ -648,7 +649,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                   }}
                 >
                   <Check size={14} />
-                  <span>{isSavingSla ? 'Salvando...' : 'Salvar Meta da Casa'}</span>
+                  <span>{isSavingSla ? 'Salvando...' : 'Salvar meta do negócio'}</span>
                 </button>
 
                 {venues.length > 1 && (
@@ -939,7 +940,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
                 width: '38px', height: '38px', borderRadius: '10px', overflow: 'hidden', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                 background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', border: '1px solid var(--adm-border)',
               }}>
-                {venue?.logoUrl ? <img src={venue.logoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Building2 size={18} />}
+                {venue?.logoUrl ? <SmartVenueLogo src={venue.logoUrl} background={venue.logoBackground} size={38} borderRadius={10} style={{ border: 'none' }} /> : <Building2 size={18} />}
               </span>
               <Select className="adm-input" value={venueId} onChange={e => { setVenueId(e.target.value);  }} aria-label="Negócio"
                 style={{ height: '38px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, padding: '0 12px', minWidth: '220px' }}>

@@ -194,7 +194,7 @@ export const ClientVenueEventsCard: React.FC<ClientVenueEventsCardProps> = ({
                     }}
                   >
                     {locked ? <Lock size={10} /> : <Unlock size={10} />}
-                    {locked ? 'Ocupa o dia da Casa' : 'Cancelado'}
+                    {locked ? 'Ocupa o dia do negócio' : 'Cancelado'}
                   </span>
                 </div>
               </div>

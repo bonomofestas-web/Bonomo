@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, HelpCircle, Pencil, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
@@ -111,7 +112,8 @@ export const ContractPaymentsModule: React.FC<{ contractId?: string | null; read
   const box: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 12, padding: '10px 12px' };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {planEdit && <FinanceContractModal review={planEdit} mode="edit" onClose={() => setPlanEdit(null)} onChanged={() => void load()} />}
+      {/* por cima da tela toda: dentro da coluna da ficha o contrato (lado direito) ficava cortado */}
+      {planEdit && createPortal(<FinanceContractModal review={planEdit} mode="edit" onClose={() => setPlanEdit(null)} onChanged={() => void load()} />, document.body)}
       {!readOnly && (
         <button type="button" onClick={() => void openPlanEdit()} style={{ alignSelf: 'flex-end', display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid var(--adm-border)', borderRadius: 8, background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.74rem', fontWeight: 700, padding: '6px 12px', cursor: 'pointer' }}>
           <Pencil size={13} /> Editar plano de pagamento

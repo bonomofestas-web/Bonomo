@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Calendar, Check, Loader2, Users } from 'lucide-react';
+import { Calendar, Check, FileText, Loader2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { contractService } from '../../../services/contractService';
 import { DateField } from '../../ui/DateField';
 import { Select } from '../../ui/Select';
 import { eventTypeKey, formatEventType } from '../../../utils/roleLabels';
 import type { Contract } from '../../../types/admin';
-
-const TYPES = ['15_anos', 'casamento', 'aniversario', 'infantil', 'bodas', 'formatura', 'corporativo', 'outro'];
+import { eventFieldOn, eventTypeOf, useContractForm, type ContractExtraValues } from '../../../utils/contractForm';
+import { ContractExtraFields } from './ContractExtraFields';
 
 const toMoney = (n?: number) => (n && n > 0 ? n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
 const fromMoney = (v: string) => {
@@ -81,6 +81,40 @@ export const ContractInlineFields: React.FC<Props> = ({ contract, masterId, read
   // um salvamento por vez: cada um relê o cadastro antes de juntar o campo novo
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
+  const form = useContractForm();
+  const show = (key: Parameters<typeof eventFieldOn>[1]) => eventFieldOn(form, key);
+  const lbl = (key: Parameters<typeof eventFieldOn>[1]) => form.eventBlock.fields[key].label;
+  const types = form.eventTypes.map(t => t.value);
+  const typeLabel = (v: string) => eventTypeOf(form, v)?.label || formatEventType(v);
+
+  // Campos adicionais: salvam na mesma fila dos demais, ao parar de digitar
+  const [extra, setExtra] = useState<ContractExtraValues>(contract.extraFields || {});
+  const extraPending = useRef<{ contractId: string; values: ContractExtraValues } | null>(null);
+  const extraTimer = useRef<number | undefined>(undefined);
+  const saveExtra = () => {
+    window.clearTimeout(extraTimer.current);
+    const pending = extraPending.current;
+    extraPending.current = null;
+    if (!pending || readOnly) return;
+    setState('saving');
+    chain.current = chain.current.then(async () => {
+      const res = await contractService.updateContractBasics({ contractId: pending.contractId, masterId, patch: { extraFields: pending.values } });
+      if (!res.success) { setState('idle'); toast.error(res.message || 'Não foi possível salvar.'); return; }
+      setState('saved');
+      onSaved();
+    });
+  };
+  const changeExtra = (next: ContractExtraValues) => {
+    setExtra(next);
+    extraPending.current = { contractId: contract.id, values: next };
+    window.clearTimeout(extraTimer.current);
+    extraTimer.current = window.setTimeout(() => flushExtra.current(), 1200);
+  };
+  const flushExtra = useRef(saveExtra);
+  flushExtra.current = saveExtra;
+  useEffect(() => () => flushExtra.current(), [contract.id]);
+  useEffect(() => { setExtra(contract.extraFields || {}); }, [contract.id, version]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Só recarrega ao trocar de contrato (ou editar por fora): a resposta do banco não atropela a digitação
   useEffect(() => {
     const next = valuesOf(contract);
@@ -143,19 +177,23 @@ export const ContractInlineFields: React.FC<Props> = ({ contract, masterId, read
   return (
     <>
       <div>
-        <Heading icon={<Calendar size={14} color="#06B6D4" />} aside={status}>Festa e valor</Heading>
+        <Heading icon={<Calendar size={14} color="#06B6D4" />} aside={status}>{form.eventBlock.on ? `${form.eventBlock.label} e valor` : 'Valor'}</Heading>
         <div style={grid}>
-          <div>
-            <label style={labelStyle}>Data da festa</label>
-            <DateField value={values.eventDate} disabled={readOnly} onChange={e => change('eventDate', e.target.value, true)} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Tipo de evento</label>
-            <Select value={values.eventType} disabled={readOnly} onChange={e => change('eventType', e.target.value, true)} style={inputStyle}>
-              {(TYPES.includes(values.eventType) ? TYPES : [values.eventType, ...TYPES]).map(t => <option key={t} value={t}>{formatEventType(t)}</option>)}
-            </Select>
-          </div>
-          {field('guestCount', 'Convidados', { inputMode: 'numeric', placeholder: '0' })}
+          {show('eventDate') && (
+            <div>
+              <label style={labelStyle}>{lbl('eventDate')}</label>
+              <DateField value={values.eventDate} disabled={readOnly} onChange={e => change('eventDate', e.target.value, true)} style={inputStyle} />
+            </div>
+          )}
+          {show('eventType') && (
+            <div>
+              <label style={labelStyle}>{lbl('eventType')}</label>
+              <Select value={values.eventType} disabled={readOnly} onChange={e => change('eventType', e.target.value, true)} style={inputStyle}>
+                {(types.includes(values.eventType) ? types : [values.eventType, ...types]).map(t => <option key={t} value={t}>{typeLabel(t)}</option>)}
+              </Select>
+            </div>
+          )}
+          {show('guestCount') && field('guestCount', lbl('guestCount'), { inputMode: 'numeric', placeholder: '0' })}
           {field('total', 'Valor total (R$)', { inputMode: 'decimal', placeholder: '0,00' })}
         </div>
       </div>
@@ -167,9 +205,15 @@ export const ContractInlineFields: React.FC<Props> = ({ contract, masterId, read
           {field('cpf', 'CPF', { inputMode: 'numeric', placeholder: '000.000.000-00' })}
           {field('email', 'E-mail', { type: 'email' }, true)}
           {field('address', 'Endereço', {}, true)}
-          {field('honoree', 'Aniversariante ou homenageados', {}, true)}
+          {show('honoree') && field('honoree', lbl('honoree') === 'Homenageada' ? 'Aniversariante ou homenageados' : lbl('honoree'), {}, true)}
         </div>
       </div>
+      {form.fields.length > 0 && (
+        <div>
+          <Heading icon={<FileText size={14} color="#14A9D7" />}>Outros dados do contrato</Heading>
+          <ContractExtraFields form={form} values={extra} onChange={changeExtra} readOnly={readOnly} inputStyle={inputStyle} />
+        </div>
+      )}
     </>
   );
 };

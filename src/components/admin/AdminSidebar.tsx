@@ -1,4 +1,5 @@
 import { isDemoAccount } from '../../demo/demoMode';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
@@ -395,13 +396,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'crm', label: 'Pipeline', icon: <SquareKanban size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
     { id: 'post-sale-visits-tastings', label: 'Agendamentos', icon: <Calendar size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     // Quem é só do Comercial não vê o bloco Pós-Venda: os contratos (até "Preenchido") precisam aparecer aqui
-    ...(effectiveSectors.includes('pos_venda') ? [] : [{ id: 'contracts' as AdminTabType, label: postSaleMode === 'client_only' ? 'Serviços' : 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] }]),
+    ...(effectiveSectors.includes('pos_venda') || postSaleMode === 'client_only' ? [] : [{ id: 'contracts' as AdminTabType, label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] }]),
   ];
 
   // 3. Pós-Venda: Funis de Pós-Venda, Contratos, App Aniversariantes, Agenda de Eventos
   const postSaleItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'post-sale-crm', label: 'Pós-venda', icon: <Target size={15} />, roles: ['master', 'admin', 'pos_venda'] },
-    { id: 'contracts', label: postSaleMode === 'client_only' ? 'Serviços' : 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] },
+    ...(postSaleMode === 'client_only' ? [] : [{ id: 'contracts' as AdminTabType, label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] }]),
     { id: 'partners', label: 'Parceiros', icon: <Users size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'debutantes', label: 'App Aniversariantes', icon: <Gift size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     // Só para quem não tem o módulo Financeiro (nos fundadores o calendário já fica em Financeiro)
@@ -980,34 +981,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     }
 
     if (v.logoUrl) {
-      return (
-        <div style={{
-          width: `${size}px`,
-          height: `${size}px`,
-          borderRadius: isRound ? '50%' : '8px',
-          background: '#1A1622',
-          border: '1px solid rgba(212, 175, 55, 0.35)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-          overflow: 'hidden',
-          padding: '2px',
-          boxSizing: 'border-box',
-        }}>
-          <img
-            src={v.logoUrl}
-            alt={v.name}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              borderRadius: isRound ? '50%' : '6px',
-              display: 'block',
-            }}
-          />
-        </div>
-      );
+      return <SmartVenueLogo src={v.logoUrl} alt={v.name} background={v.logoBackground} size={size} borderRadius={isRound ? '50%' : 8} />;
     }
 
     // Fallback Monogram
@@ -2275,7 +2249,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('workspace'), display: menuPreset.isHidden('workspace') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 1. Setor Workspace: Início, Tarefas, Equipe */}
           <div>
-            {!isCollapsed && renderSectionHeader('Workspace', 'workspace')}
+            {!isCollapsed && renderSectionHeader('Meu dia', 'workspace')}
             {(!isCollapsed ? !collapsedSections['workspace'] : true) && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {workspaceItems.map(item => renderNavButton(item))}

@@ -17,7 +17,7 @@ const MODULE_OPTIONS: { id: SupportTicketModule; label: string; icon: React.Comp
   { id: 'home', label: 'Início', icon: Home },
   { id: 'crm', label: 'Funil de Vendas / CRM', icon: SquareKanban },
   { id: 'debutantes', label: 'Central de Debutantes', icon: Crown },
-  { id: 'venues', label: 'Casas de Festa', icon: Building2 },
+  { id: 'venues', label: 'Negócios', icon: Building2 },
   { id: 'collaborators', label: 'Equipe & Colaboradores', icon: Shield },
   { id: 'whatsapp', label: 'WhatsApp & Atendimento', icon: MessageSquare },
   { id: 'other', label: 'Outro Setor', icon: Settings },

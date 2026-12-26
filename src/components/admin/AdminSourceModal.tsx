@@ -337,7 +337,7 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
       return;
     }
     if (!venueId) {
-      setErrorMsg('Selecione uma Casa de Festa obrigatória.');
+      setErrorMsg('Selecione um negócio (obrigatório).');
       return;
     }
 

@@ -1,4 +1,6 @@
 import { limitReached, useLimitState } from '../../services/limitService';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
+import { FunnelRulesButton } from './aiAgents/FunnelRulesButton';
 import { askUpgrade } from '../../utils/upgrade';
 import { useFunnelViews, applyFunnelView, viewForBoard } from './funnelViews/useFunnelViews';
 import { useCloseOnOutside } from '../../hooks/useCloseOnOutside';
@@ -1542,25 +1544,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     {group.logoUrl ? (
-                      <div style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: '8px',
-                        background: '#0F172A',
-                        border: '1px solid #0F172A',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        overflow: 'hidden',
-                        padding: '2px',
-                        boxSizing: 'border-box',
-                      }}>
-                        <img 
-                          src={group.logoUrl} 
-                          alt={group.venueName} 
-                          style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} 
-                        />
-                      </div>
+                      <SmartVenueLogo src={group.logoUrl} alt={group.venueName} background={venues.find(v => v.id === group.venueId)?.logoBackground} size={34} />
                     ) : (
                       <div style={{ 
                         width: '32px', 
@@ -1747,7 +1731,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                             <button
                               type="button"
                               onClick={(e) => handleOpenSettings(funnel.id, e)}
-                              title="Configurações e Vínculo de Casas do Funil"
+                              title="Configurações e Vínculo de negócios do funil"
                               style={{
                                 background: 'transparent',
                                 border: '1px solid var(--adm-border)',
@@ -1939,7 +1923,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
                             <button
                               type="button"
-                              title="Configurações e Vínculo de Casas do Funil"
+                              title="Configurações e Vínculo de negócios do funil"
                               onClick={(e) => handleOpenSettings(funnel.id, e)}
                               style={{
                                 background: 'transparent',
@@ -2221,7 +2205,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                       <AdminFilterDropdown
                         value={filterState.venueId}
                         options={[
-                          { id: 'all', label: 'Todas as Casas' },
+                          { id: 'all', label: 'Todos os negócios' },
                           ...venues.map(v => ({ id: v.id, label: v.name }))
                         ]}
                         onChange={(val) => setFilterState(prev => ({ ...prev, venueId: val }))}
@@ -2264,6 +2248,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          <FunnelRulesButton funnelId={currentFunnel?.id} />
           {canConfigurePostSale && (
             <button type="button" onClick={() => handleOpenSettings()} title="Configurar etapas e automações do funil" aria-label="Configurar funil" style={{ ...controlStyle(), width: '32px', padding: 0 }}>
               <Settings size={15} />
@@ -2775,7 +2760,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                   <th style={{ padding: '12px 16px' }}>{bySegment('Aniversariante (Nome Principal)', 'Cliente')}</th>
                   <th style={{ padding: '12px 16px' }}>{bySegment('Decisor / Pagante', 'Responsável')}</th>
                   {!isServices() && <th style={{ padding: '12px 16px' }}>Data da Festa</th>}
-                  <th style={{ padding: '12px 16px' }}>{bySegment('Casa de Festas', 'Negócio')}</th>
+                  <th style={{ padding: '12px 16px' }}>{'Negócio'}</th>
                   <th style={{ padding: '12px 16px' }}>{bySegment('Pacote / Valor', 'Produto / Valor')}</th>
                   <th style={{ padding: '12px 16px' }}>Etapa do Pós-Venda</th>
                   {!isServices() && <th style={{ padding: '12px 16px' }}>App de Convidados</th>}

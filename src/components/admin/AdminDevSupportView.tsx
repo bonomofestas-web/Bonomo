@@ -14,7 +14,7 @@ const MODULE_MAP: Record<string, { label: string; icon: React.ComponentType<{ si
   home: { label: 'Início', icon: LayoutDashboard },
   crm: { label: 'Funil de Vendas / CRM', icon: Target },
   debutantes: { label: 'Central de Debutantes', icon: Crown },
-  venues: { label: 'Casas de Festa', icon: Building2 },
+  venues: { label: 'Negócios', icon: Building2 },
   collaborators: { label: 'Equipe & Colaboradores', icon: Users },
   whatsapp: { label: 'WhatsApp & Atendimento', icon: MessageSquare },
   other: { label: 'Outro Setor', icon: Settings },
@@ -560,7 +560,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
               <option value="home" style={{ background: colors.toolbarBg, color: colors.textTitle }}>Início</option>
               <option value="crm" style={{ background: colors.toolbarBg, color: colors.textTitle }}>Funil / CRM</option>
               <option value="debutantes" style={{ background: colors.toolbarBg, color: colors.textTitle }}>Debutantes</option>
-              <option value="venues" style={{ background: colors.toolbarBg, color: colors.textTitle }}>Casas de Festa</option>
+              <option value="venues" style={{ background: colors.toolbarBg, color: colors.textTitle }}>Negócios</option>
               <option value="collaborators" style={{ background: colors.toolbarBg, color: colors.textTitle }}>Colaboradores</option>
               <option value="whatsapp" style={{ background: colors.toolbarBg, color: colors.textTitle }}>WhatsApp</option>
               <option value="other" style={{ background: colors.toolbarBg, color: colors.textTitle }}>Outros</option>

@@ -1,4 +1,6 @@
 // Detalhe de um item da Agenda (somente leitura) com o botão "Abrir" que leva ao card existente.
+import { toast } from 'sonner';
+import { setMilestoneDone } from './agendaSections';
 import React, { useMemo } from 'react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { X } from 'lucide-react';
@@ -21,7 +23,7 @@ interface Props {
 }
 
 const STATUS_TEXT: Record<string, string> = { scheduled: 'Agendada', confirmed: 'Confirmada', in_progress: 'Em andamento', completed: 'Realizada', no_show: 'Não compareceu', cancelled: 'Cancelada', rescheduled: 'Remarcada', reschedule_target: 'Agendada' };
-const OPEN_LABEL: Record<string, string> = { lead: 'Abrir lead', task: 'Abrir tarefa', event: 'Abrir agenda de eventos', appointment: 'Abrir agendamentos' };
+const OPEN_LABEL: Record<string, string> = { lead: 'Abrir lead', task: 'Abrir tarefa', event: 'Abrir agenda de eventos', appointment: 'Abrir agendamentos', contract: 'Abrir contratos' };
 
 const Detail: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div style={{ minWidth: 0 }}>
@@ -93,6 +95,10 @@ export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, owne
               })}
             </div>
           </div>
+        )}
+        {item.kind === 'deadline' && (
+          <button type="button" onClick={() => void setMilestoneDone(item.id.slice(5), !item.done).then(() => toast.success(item.done ? 'Prazo reaberto.' : 'Prazo concluído.')).catch((e: any) => toast.error(e.message))}
+            style={{ marginTop: '16px', width: '100%', minHeight: '44px', borderRadius: '10px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>{item.done ? 'Reabrir prazo' : 'Concluir prazo'}</button>
         )}
         {presence ? <AgendaPresenceActions item={item} onDone={onClose} onOpenLead={id => { onClose(); onOpenLead!(id); }} /> : (
         <button type="button" onClick={() => onOpenSource(item)} style={{ marginTop: '16px', width: '100%', minHeight: '44px', borderRadius: '10px', border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>{OPEN_LABEL[item.source.type] || 'Abrir'}</button>

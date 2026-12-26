@@ -5,7 +5,9 @@ import { supabase } from '../../../lib/supabase';
 import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { canInterveneAgent, canManageCommercial } from '../../../utils/accessPermissions';
-import { assumeAgent, postSaleLeadOf, queuePosition, reactivateAgent, setClientAgent, standbyAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
+import { canPauseAgent } from '../../../utils/accessPermissions';
+import { askAgentPause } from './agentPause';
+import { postSaleLeadOf, queuePosition, reactivateAgent, setClientAgent, standbyAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
 
 /** Cor própria do bot, usada em card, chat e ficha. */
 export const BOT_COLOR = '#8B5CF6';
@@ -56,12 +58,6 @@ export const agentStepLabel = (s?: AgentLeadState | null): string => {
   return s.owner === 'bot' ? 'Aguardando cliente' : 'Desativado';
 };
 
-/** Minutos que faltam para o F5 passar o lead ao agente (Standby com prazo do funil). */
-const dueIn = (s?: AgentLeadState | null) => {
-  if (!s?.takeover_due_at) return null;
-  return Math.max(0, Math.ceil((new Date(s.takeover_due_at).getTime() - Date.now()) / 60000));
-};
-
 /** A regra do funil só vale com o lead nas mãos do agente; em standby ou aguardando a equipe, todos trabalham. */
 export function useCanInterveneAgent(funnelId?: string, leadId?: string): boolean {
   const { currentUser, funnels, leads } = useAdminState() as any;
@@ -87,6 +83,12 @@ function useAgentParticipation(leadId?: string, enabled = true): { agentId: stri
 }
 
 /** Ativar, reativar, trocar e desativar o agente: só a gestão do comercial (assumir segue a regra de cima). */
+/** Quem pode pausar o avatar neste funil (Diretoria, Gerente geral e liberados na configuração). */
+function useCanPauseAgent(funnelId?: string): boolean {
+  const { currentUser, funnels } = useAdminState() as any;
+  return canPauseAgent(currentUser, (funnels || []).find((f: any) => f.id === funnelId)?.agentRules);
+}
+
 function useCanManageAgent(): boolean {
   const { currentUser } = useAdminState() as any;
   return canManageCommercial(currentUser);
@@ -99,7 +101,8 @@ export const agentStateLabel = (s?: AgentLeadState | null, position = 0) => {
     if (s.state === 'needs_human') return 'Aguardando atendimento humano';
     if (s.state === 'standby') {
       if (s.reason === 'agente_ocioso') return 'Aguardando cliente · o lead é do avatar';
-      const m = dueIn(s); return m === null ? 'Standby' : `Standby · assume em ${m} min sem interação`;
+      if (s.reason === 'standby_aguardando') return 'Standby · esperando a próxima ação da equipe';
+      return 'Standby · assume se as regras do funil não forem cumpridas';
     }
     if (s.reason === 'assumido_manual' || s.reason === 'desativado') return 'Desativado à mão · só a gerência reativa';
     return 'Com humano';
@@ -132,32 +135,12 @@ function useLeadAgent(leadId?: string, funnelId?: string) {
 }
 
 function useAgentAction() {
-  const { addLeadActivity, currentUser, leads, funnels } = useAdminState() as any;
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
     try { await fn(); toast.success(ok); } catch (e: any) { toast.error(e.message || 'Não foi possível concluir.'); } finally { setBusy(false); }
   };
-  /** Assumir o atendimento: a pessoa conduz, o agente fica em Standby, e o histórico registra quem assumiu. */
-  const assume = (leadId: string, agentName: string) => run(async () => {
-    await assumeAgent(leadId);
-    const fid = (leads || []).find((l: any) => l.id === leadId)?.funnelId;
-    const locked = (funnels || []).find((f: any) => f.id === fid)?.agentRules?.standby_lock === true;
-    try {
-      addLeadActivity?.(leadId, {
-        id: crypto.randomUUID(),
-        leadId,
-        timestamp: new Date().toISOString(),
-        type: 'note',
-        title: 'Atendimento assumido',
-        text: locked ? `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} segue em Standby e assume se os prazos do funil não forem cumpridos.` : `${currentUser?.name || 'Um atendente'} assumiu o atendimento. ${agentName} foi desativado neste lead e só volta se a gerência reativar.`,
-        authorId: currentUser?.id,
-        authorName: currentUser?.name,
-        authorAvatarUrl: currentUser?.avatarUrl,
-      });
-    } catch { /* o histórico não impede o atendimento */ }
-  }, `Você assumiu este lead; ${agentName} segue de prontidão ou foi desativado, conforme a regra do funil.`);
-  return { busy, run, assume };
+  return { busy, run };
 }
 
 /** Foto do agente; sem foto, o ícone de bot. */
@@ -174,7 +157,8 @@ const smallBtn = (color: string): React.CSSProperties => ({
 /** Faixa no topo do card do funil. Roxo cheio so quando o agente esta conversando; esperando o cliente fica pontilhado, com o card normal. */
 export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly: readOnlyProp, lastAgentAt }) => {
   const { state, agent, position, allowed, rid, clientId } = useLeadAgent(leadId, funnelId);
-  const { busy, run, assume } = useAgentAction();
+  const { busy, run } = useAgentAction();
+  const canPause = useCanPauseAgent(funnelId);
   const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, rid);
   const canManage = useCanManageAgent();
   if (!state || !agent || !allowed) return null;
@@ -197,14 +181,14 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
         </div>
         {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>
-      {!readOnly && (owned || canManage) && (
+      {!readOnly && (owned ? (clientId ? true : canPause) : canManage) && (
         <button type="button" disabled={busy} style={smallBtn(acting ? '#fff' : BOT_COLOR)}
           onClick={() => (clientId && funnelId
             ? run(() => setClientAgent(rid, clientId, funnelId, !owned), owned ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`)
             : owned
-            ? assume(rid, agent.name)
+            ? askAgentPause(rid)
             : run(() => reactivateAgent(rid), `${agent.name} voltou a atender este lead.`))}>
-          {clientId && funnelId ? (owned ? <><Pause size={10} /> Desativar</> : <><Play size={10} /> Ativar</>) : owned ? <><Pause size={10} /> Assumir</> : <><Play size={10} /> Reativar</>}
+          {clientId && funnelId ? (owned ? <><Pause size={10} /> Desativar</> : <><Play size={10} /> Ativar</>) : owned ? <><Pause size={10} /> Pausar</> : <><Play size={10} /> Reativar</>}
         </button>
       )}
     </div>
@@ -312,7 +296,8 @@ export const AgentInboxFaces: React.FC<{ leadId: string; funnelId?: string; sdr?
 /** Faixa logo acima da caixa de mensagem: foto do agente, estado (Ativo / Atuando / Precisa de humano) e parar ou reativar. */
 export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly: readOnlyProp, lastAgentAt }) => {
   const { state, agent, position, allowed, rid, clientId } = useLeadAgent(leadId, funnelId);
-  const { busy, run, assume } = useAgentAction();
+  const { busy, run } = useAgentAction();
+  const canPause = useCanPauseAgent(funnelId);
   const canIntervene = useCanInterveneAgent(funnelId, rid);
   const readOnly = readOnlyProp || !canIntervene;
   const canManage = useCanManageAgent();
@@ -320,12 +305,12 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
   const visual = agentVisualOf(state, lastAgentAt);
   const active = state?.owner === 'bot';
   const color = visual === 'acting' ? BOT_COLOR : visual === 'waiting' ? BOT_COLOR : visual === 'needs' ? NEEDS_COLOR : MUTED;
-  const title = visual === 'acting' ? `${agent.name} · ${agentStepLabel(state)}` : state?.followup_since ? `${agent.name} · em follow-up` : visual === 'waiting' ? `${agent.name} · aguardando o cliente (responsável pelo lead)` : visual === 'needs' ? `${agent.name} · aguardando atendimento humano (pediu o SDR)` : state?.state === 'standby' ? `${agent.name} · em Standby (observando a equipe)` : `${agent.name} desativado`;
+  const title = visual === 'acting' ? `${agent.name} · ${agentStepLabel(state)}` : state?.followup_since ? `${agent.name} · em follow-up` : visual === 'waiting' ? `${agent.name} · aguardando o cliente (responsável pelo lead)` : visual === 'needs' ? `${agent.name} · aguardando atendimento humano (pediu o SDR)` : state?.state === 'standby' ? `${agent.name} está em Standby` : `${agent.name} desativado`;
   const sub = !canIntervene && state ? 'Atendimento do Avatar de IA: somente visualização'
     : visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o avatar fica em Standby'
     : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O avatar é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o avatar fica em Standby')
       : visual === 'needs' ? 'Este cliente precisa de atendimento humano'
-        : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? 'Avatar parado: responde na hora quando o cliente escrever' : dueIn(state) !== null ? `Equipe atendendo · assume em ${dueIn(state)} min se a conversa parar` : 'Equipe atendendo · o prazo conta a partir da próxima mensagem')
+        : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? 'Avatar parado: responde na hora quando o cliente escrever' : state.reason === 'standby_aguardando' ? 'Os prazos voltam a contar na próxima ação da equipe no lead' : 'Se as regras do funil não forem cumpridas, assume o lead')
           : state ? 'Não responde esta conversa' : 'Não está nesta conversa';
   return (
     <div className="f5-agent-strip" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 8px', borderRadius: 10, border: visual === 'acting' ? `1px solid ${color}` : `1px dashed ${color}`, background: visual === 'acting' ? BOT_TINT : visual === 'needs' ? 'rgba(217,119,6,0.08)' : 'transparent' }}>
@@ -339,13 +324,13 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
         <span style={{ fontSize: '0.76rem', fontWeight: 800, color }}>{title}</span>
         <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}> · {sub}</span>
       </span>
-      {!readOnly && (active || canManage) && (clientId && funnelId
+      {!readOnly && (active || canManage || canPause) && (clientId && funnelId
         ? <button type="button" disabled={busy} style={{ ...smallBtn(active ? color : BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }}
             onClick={() => run(() => setClientAgent(rid, clientId, funnelId, !active), active ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`)}>
             {active ? <><Pause size={12} /> Desativar</> : <><Play size={12} /> Ativar</>}
           </button>
-        : active
-        ? <button type="button" disabled={busy} style={{ ...smallBtn(color), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => assume(rid, agent.name)}><Pause size={12} /> Assumir</button>
+        : active || (state?.state === 'standby' && canPause)
+        ? (canPause ? <button type="button" disabled={busy} style={{ ...smallBtn(color), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => askAgentPause(rid)}><Pause size={12} /> Pausar</button> : null)
         : <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => run(() => reactivateAgent(rid), `${agent.name} voltou a atender este lead.`)}><Play size={12} /> {state ? 'Reativar' : 'Ativar'}</button>)}
     </div>
   );
@@ -360,7 +345,8 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
     const clientMode = Boolean(clientId && funnelId);
     const participation = useAgentParticipation(leadId, !allowed);
     const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, leadId);
-    const { busy, run, assume } = useAgentAction();
+    const { busy, run } = useAgentAction();
+    const canPause = useCanPauseAgent(funnelId);
     const [pendingAgent, setPendingAgent] = useState('');
     const { agents } = useAgentSnapshot();
     const { scopedMasterId } = useAdminState();
@@ -395,14 +381,14 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
         <div style={rowStyle}>
           <span style={{ ...labelStyle, display: 'inline-flex', alignItems: 'center', gap: 6, width: 'auto', minWidth: labelStyle.width }}>
             Avatar
-            {!readOnly && !next && (active || canManage) && (
+            {!readOnly && !next && (active ? (clientMode || canPause) : canManage) && (
               <button type="button" disabled={busy} style={{ ...smallBtn(active ? MUTED : BOT_COLOR), padding: '1px 7px', fontSize: '0.64rem' }}
                 onClick={() => (clientMode
                   ? run(() => setClientAgent(leadId, clientId as string, funnelId as string, !active, active ? undefined : agent.id), active ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`)
                   : active
-                  ? assume(leadId, agent.name)
+                  ? askAgentPause(leadId)
                   : run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`))}>
-                {clientMode ? (active ? <><Pause size={10} /> Desativar</> : <><Play size={10} /> Ativar</>) : active ? <><Pause size={10} /> Assumir</> : <><Play size={10} /> Reativar</>}
+                {clientMode ? (active ? <><Pause size={10} /> Desativar</> : <><Play size={10} /> Ativar</>) : active ? <><Pause size={10} /> Pausar</> : <><Play size={10} /> Reativar</>}
               </button>
             )}
           </span>
@@ -524,9 +510,8 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
   const [busy, setBusy] = useState(false);
   const canManage = useCanManageAgent();
   const canIntervene = useCanInterveneAgent(funnelId);
-  const { funnels: allFunnels } = useAdminState() as any;
-  const locked = (allFunnels || []).find((f: any) => f.id === funnelId)?.agentRules?.standby_lock === true;
-  if (!canManage || !canIntervene || !agents.some(a => a.active && a.funnelIds.includes(funnelId || ''))) return null;
+  const canPause = useCanPauseAgent(funnelId);
+  if (!(canManage || canPause) || !canIntervene || !agents.some(a => a.active && a.funnelIds.includes(funnelId || ''))) return null;
   const apply = async (fn: (id: string) => Promise<void>, verb: string) => {
     setBusy(true);
     let ok = 0;
@@ -543,13 +528,13 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
       {leadIds.length > BULK_ACTIVATE_MAX
         ? <span style={{ fontSize: '0.72rem', fontWeight: 700, color: MUTED }} title="Ativar muitos leads de uma vez sobrecarrega a fila do avatar">Ativar avatar: selecione até {BULK_ACTIVATE_MAX} leads</span>
         : <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Ativar avatar" aria-label="Ativar avatar" onClick={() => apply(id => reactivateAgent(id), 'ativado')}><Play size={12} />{!compact && ' Ativar avatar'}</button>}
-      {canManage && (
+      {canPause && (
         <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Avatar em Standby" aria-label="Avatar em Standby"
           onClick={() => { if (window.confirm(`Tem certeza que deseja colocar o avatar em Standby em ${leadIds.length} lead(s)? Ele acompanha as conversas e assume se a equipe demorar.`)) apply(id => standbyAgent(id), 'em Standby'); }}>
           <Eye size={12} />{!compact && ' Standby'}
         </button>
       )}
-      {!locked && <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar avatar" aria-label="Desativar avatar" onClick={() => apply(stopAgent, 'desativado')}><Pause size={12} />{!compact && ' Desativar avatar'}</button>}
+      {canPause && <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar avatar" aria-label="Desativar avatar" onClick={() => apply(stopAgent, 'desativado')}><Pause size={12} />{!compact && ' Desativar avatar'}</button>}
     </>
   );
 };

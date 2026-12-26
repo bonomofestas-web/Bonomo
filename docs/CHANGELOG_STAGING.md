@@ -7,6 +7,37 @@
 
 ---
 
+## Acumulado a partir de 25/12/2026 (próxima release depois da v6.32.0)
+
+> Desde 25/12/2026 as atualizações são acumuladas aqui e sobem juntas quando o usuário pedir.
+> Cada item: o que mudou, arquivos principais e se há migração (staging aplicado / produção pendente).
+
+- **Plano de pagamento, editar:** a janela abre por cima da tela toda (o contrato à direita não fica mais cortado) e sem a faixa "Modo de Visualização" na edição. (`ContractPaymentsModule`, `FinanceContractModal`) — sem migração.
+- **Campos personalizados:** ficha do cliente e do comercial seguem a ordem do editor, não a de criação. (`clientFieldCatalog`, `AdminLeadInspector`) — sem migração.
+- **Ordenação "Mais recentes" na caixa de entrada do pós-venda:** usa a data da última mensagem da conversa do cliente, mesmo sem as mensagens carregadas. — sem migração.
+- **Caixa de entrada do pós-venda:** contrato com borda dourada e fundo leve; sem contrato com borda tracejada e selo "Sem contrato". — sem migração.
+- **Personalizar ficha (comercial e pós-venda):** ordem das abas (a primeira abre), adicionais "Plano de pagamento" e "App da Debutante" ligam/desligam, ordem dos blocos da ficha do cliente. Salvo no funil (`duplicate_rule_config._sheetTabs`); só Master/Gerência. (`sheet/SheetTabs.tsx`) — sem migração.
+- **Visual da ficha do cliente:** campos em linhas como no comercial e ícones nos blocos. — sem migração.
+- **Contrato padrão para qualquer negócio:** Configurações > Workspaces > Configurar contrato (bloco do evento, tipos, obrigatórios, campos a mais puxados da ficha). Base das contas atuais gravada no banco igual ao que o código tinha. — **migração `20270125100000_contrato_padrao.sql`** (staging aplicada; produção pendente).
+- **Agenda personalizável:** prazos (campo de data do contrato marcado "mostrar na agenda"), contratos fechados (desligado por padrão) e nomes das seções por negócio ("Nomes e seções"). — **migração `20270125110000_agenda_personalizavel.sql`** (staging aplicada; produção pendente).
+- **Textos:** "casa" passa a "negócio" nas telas, com a concordância corrigida (ex.: "Negócios atendidos", "Novo negócio"). — sem migração.
+- **Ficha do pós-venda igual à do comercial:** um cartão "Dados Prioritários" com grupos e "Editar ficha"; estilos num arquivo só (`sheet/sheetStyles.tsx`) usado pelas duas. — sem migração.
+- **Leitura da ficha do pós-venda:** um dado por linha, microdivisões (Pessoas, Evento, Valores) e os campos do funil passam a se chamar "Acompanhamento". — sem migração.
+- **Pausa do avatar:** botão "Pausar" com Standby ou Somente humano, só para Diretoria, Gerente geral e liberados no funil (vale no funil travado); pergunta ao passar o lead; texto de Standby sem minutos. — **migração `20270126100000_pausa_do_avatar.sql`** (staging aplicada; produção pendente).
+- **Botão "Regras" no funil:** quadro visual das regras do avatar (prazos, o que segura, etapas, horários, quem pausa), montado da configuração, para toda a equipe, com impressão. — sem migração.
+- **Duas versões do Standby:** "agora" (prazos contam já) e "na próxima ação" (só depois que a equipe mexer no lead). — **migração `20270126110000_standby_duas_versoes.sql`** (staging aplicada; produção pendente, depois da `20270126100000`).
+- **Notificações:** um som só (antes tocavam dois), mais alto e distinto para mensagem, lead novo e tarefa; respeita o som desligado; três estilos de som (Cristal, Madeira, Alerta forte) para ouvir e escolher nas preferências; vibração por tipo no Android. — sem migração.
+- **Ligação:** toque de "chamando" para quem liga. — sem migração.
+- **Um som por tipo de aviso** (ouvir em cada tipo nas preferências) e item OpenTask removido das notificações. — sem migração.
+- **Sons por situação:** resposta na conversa aberta (discreto, sem pop-up), mensagem enviada, toque de ligação recebida próprio e ligação encerrada. — sem migração.
+- **Comunicação nas preferências:** bloco próprio (mensagem, resposta, enviada, ligação, chamada, encerrada). Conversa fechada avisa só o responsável; conversa aberta toca para quem estiver nela. — sem migração.
+- **Volume dos avisos** com barra (por aparelho); "Som por tipo de aviso" removido; horário de silêncio marcado como em desenvolvimento. — sem migração.
+- **Workspaces na conta:** resumo mostra cada workspace com os negócios; "Uso da conta" conta os workspaces; o bloco do menu "Workspace" passa a se chamar "Meu dia". — sem migração.
+- **Logo do negócio:** fundo escuro ou claro conforme a cor da logo, com opção de fixar por negócio (Negócios > logo > Fundo), mais respiro e sem corte. — **migração `20270127100000_logo_fundo_por_negocio.sql`** (staging aplicada; produção pendente).
+- **Na publicação:** aplicar as duas migrações em produção, conferir a conta do Yuri (tipos, obrigatórios, seções) e só então subir o código.
+
+---
+
 ## Acumulado para Próxima Release Oficial (Pré-Deploy v2.9.0)
 
 ### Identificação Preliminar
@@ -716,3 +747,10 @@ Grande reestruturação de governança, experiência do usuário, banco de dados
 ---
 
 > **Publicado em produção como v3.0.0 (30/11/2026)** em `src/data/changelogData.ts`: Projetos (Marketing), Central de Aplicativos, agenda do dia contínua, não lidas do WhatsApp, Acesso Rápido, compartilhamento entre unidades e blindagem entre contas. O que vier daqui para baixo entra na próxima release.
+
+- Venda e contrato no primeiro acesso: passo a passo nos primeiros passos (precisa de contrato? qual modelo: Festas, Serviços ou Em branco; quando vai ao pós-venda). Sem contrato, o Ganho leva direto ao pós-venda, o menu de contratos some e a janela de Ganho não pede contrato assinado. Contas atuais contam como já configuradas. Também em Configurações, "Refazer passo a passo".
+- Configurar contrato: toda linha com o mesmo "Obrigatório" (inclui horário e o que foi vendido), opções do tipo dentro do próprio campo "Tipo", anexos no mesmo padrão.
+- Funil, etapa de Ganho: botão "Contrato no ganho" liga cada campo do contrato a um campo da ficha; a janela de Ganho mostra os campos já preenchidos para conferir.
+- Migration pendente em produção: 20270128100000_contrato_passo_a_passo.sql (aplicar depois de 20270125100000).
+
+> Publicado em produção em 26/12/2026 na v6.33.0, com as migrations 20270125100000 a 20270128100000.

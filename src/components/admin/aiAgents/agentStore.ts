@@ -179,12 +179,13 @@ function demoRpc(fn: string, args: Record<string, unknown>) {
   if (fn === 'f5_agent_stop') states.delete(leadId);
   else if (fn === 'f5_agent_take') states.set(leadId, { ...base, owner: 'human', state: 'standby', reason: 'assumido_manual' });
   else if (fn === 'f5_agent_standby') states.set(leadId, { ...base, owner: 'human', state: 'standby', reason: 'standby_equipe' });
+  else if (fn === 'f5_agent_standby_wait') states.set(leadId, { ...base, owner: 'human', state: 'standby', reason: 'standby_aguardando' });
   else states.set(leadId, { ...base, owner: 'bot', state: 'waiting', reason: null });
   emit({ states });
   if (fn === 'f5_agent_release') window.dispatchEvent(new CustomEvent('f5-demo-agent-released', { detail: { leadId } }));
 }
 
-async function rpc(fn: 'f5_agent_take' | 'f5_agent_stop' | 'f5_agent_release' | 'f5_agent_standby', args: Record<string, unknown>) {
+async function rpc(fn: 'f5_agent_take' | 'f5_agent_stop' | 'f5_agent_release' | 'f5_agent_standby' | 'f5_agent_standby_wait', args: Record<string, unknown>) {
   if (isDemoAccount) { demoRpc(fn, args); return; }
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw new Error(error.message);
@@ -225,6 +226,8 @@ export const assumeAgent = (leadId: string) => rpc('f5_agent_take', { p_lead: le
 export const stopAgent = (leadId: string) => rpc('f5_agent_stop', { p_lead: leadId });
 /** Standby (Master/Gerência): o agente fica vinculado e acompanha, sem webhook nem fila. */
 export const standbyAgent = (leadId: string, agentId?: string) => rpc('f5_agent_standby', { p_lead: leadId, p_agent: agentId || null });
+/** Standby que só começa a valer na próxima ação da equipe no lead. */
+export const standbyWaitAgent = (leadId: string) => rpc('f5_agent_standby_wait', { p_lead: leadId });
 export const reactivateAgent = (leadId: string, agentId?: string) => rpc('f5_agent_release', { p_lead: leadId, p_agent: agentId || null });
 /** Pós-venda: ativa (ou tira) o avatar do cliente por este funil; daí em diante valem as regras do funil do pós-venda. */
 export async function setClientAgent(leadId: string, clientId: string, funnelId: string, on: boolean, agentId?: string) {

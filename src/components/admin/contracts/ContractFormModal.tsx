@@ -11,17 +11,9 @@ import { maskPhoneInput } from '../../../utils/phoneFormatter';
 import { supabase } from '../../../lib/supabase';
 import type { Contract, EventShift, Proposal } from '../../../types/admin';
 import { eventTypeKey } from '../../../utils/roleLabels';
+import { eventFieldOn, eventFieldRequired, eventTypeOf, getContractForm, prefillExtra, useContractForm, type ContractExtraValues } from '../../../utils/contractForm';
+import { ContractExtraFields } from './ContractExtraFields';
 
-const EVENT_TYPES: Array<{ value: string; label: string; person: string; personPlaceholder: string }> = [
-  { value: '15_anos', label: '15 Anos', person: 'Nome da debutante', personPlaceholder: 'Quem vai ser homenageada' },
-  { value: 'casamento', label: 'Casamento', person: 'Nome dos noivos', personPlaceholder: 'Ex.: Ana e Pedro' },
-  { value: 'aniversario', label: 'Aniversário', person: 'Nome do(a) aniversariante', personPlaceholder: 'Quem faz aniversário' },
-  { value: 'infantil', label: 'Infantil', person: 'Nome do(a) aniversariante', personPlaceholder: 'Quem faz aniversário' },
-  { value: 'formatura', label: 'Formatura', person: 'Nome do(a) formando(a)', personPlaceholder: 'Quem se forma' },
-  { value: 'bodas', label: 'Bodas', person: 'Nome dos homenageados', personPlaceholder: 'Ex.: Maria e João' },
-  { value: 'corporativo', label: 'Corporativo', person: 'Nome da empresa ou evento', personPlaceholder: 'Ex.: Confraternização ACME' },
-  { value: 'outro', label: 'Outro', person: 'Nome do(a) homenageado(a)', personPlaceholder: 'Quem é homenageado' },
-];
 
 const toCurrencyInput = (n?: number) => (n && n > 0 ? n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
 const parseCurrencyInput = (v: string): number => {
@@ -33,9 +25,6 @@ const parseCurrencyInput = (v: string): number => {
 };
 const today = () => new Date().toLocaleDateString('en-CA');
 const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
-const SHIFTS: Array<{ value: EventShift; label: string }> = [
-  { value: 'manha', label: 'Manhã' }, { value: 'tarde', label: 'Tarde' }, { value: 'noite', label: 'Noite' }, { value: 'dia_inteiro', label: 'Dia inteiro' },
-];
 
 interface Props {
   mode: 'create' | 'edit';
@@ -86,7 +75,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
   // Nova proposta a partir de uma vencida: os dados vêm dela, mas é criada outra (não edita a antiga)
   const proposal = proposalProp ?? null;
   const source = proposal ?? (proposalMode ? renewFrom ?? null : null);
-  const { venues, collaborators, currentUser, addTask, markLeadWon } = useAdminState();
+  const { venues, collaborators, currentUser, addTask, markLeadWon, leads } = useAdminState();
   // Valores iniciais: do contrato (edicao) ou da proposta (edicao da proposta / conversao em contrato)
   const base: Partial<Contract> | null = contract ?? (source ? {
     venueId: source.venueId || '', eventType: source.eventType, eventDate: source.eventDate || undefined, guestCount: source.guestCount || undefined,
@@ -150,20 +139,25 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
   // Lembrete de retomada da proposta (vira tarefa de follow-up do responsavel)
   const [reminderDays, setReminderDays] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const form = useContractForm();
+  // campos adicionais: o que o contrato já tem; contrato novo começa com o que vem da ficha
+  const [extra, setExtra] = useState<ContractExtraValues>(() => contract?.extraFields || prefillExtra(getContractForm(), { lead: (leads || []).find(l => l.id === (leadRef?.leadId || proposalProp?.leadId)) }));
   const [saving, setSaving] = useState(false);
 
-  const typeMeta = EVENT_TYPES.find(t => t.value === eventType) || EVENT_TYPES[0];
+  const typeMeta = eventTypeOf(form, eventType) || form.eventTypes[0];
+  const show = (key: Parameters<typeof eventFieldOn>[1]) => eventFieldOn(form, key);
+  const lbl = (key: Parameters<typeof eventFieldOn>[1]) => form.eventBlock.fields[key].label;
 
   const validate = () => {
     const e: Record<string, string> = {};
     if (!venueId) e.venueId = 'Escolha o negócio.';
     if (!payerName.trim()) e.payerName = 'Informe o nome do contratante.';
     if (phone.replace(/\D/g, '').length < 10) e.phone = 'Informe o telefone com DDD.';
-    if (!proposalMode && !honoreeName.trim()) e.honoreeName = 'Informe o nome.';
-    if (!eventType) e.eventType = 'Escolha o tipo de evento.';
+    if (!proposalMode && eventFieldRequired(form, 'honoree') && !honoreeName.trim()) e.honoreeName = 'Informe o nome.';
+    if (eventFieldRequired(form, 'eventType') && !eventType) e.eventType = 'Escolha o tipo.';
     if (!(parseCurrencyInput(total) > 0)) e.total = 'Informe o valor da venda.';
-    if (proposalMode && !eventDate) e.eventDate = 'A proposta precisa da data da festa.';
-    if (converting && !eventDate) e.eventDate = 'Informe a data do evento para fechar a venda.';
+    if (proposalMode && show('eventDate') && !eventDate) e.eventDate = `A proposta precisa de: ${lbl('eventDate')}.`;
+    if (converting && show('eventDate') && !eventDate) e.eventDate = 'Informe a data do evento para fechar a venda.';
     if (proposalMode && (!validUntil || validUntil < today())) e.validUntil = 'Informe até quando vale a oferta.';
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -246,6 +240,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
             closerId: closerId || null,
             closerName: nameOf(closerId),
             notes,
+            extraFields: extra,
           },
         });
         if (!res.success || !res.contract) throw new Error(res.message || 'Não foi possível salvar.');
@@ -282,6 +277,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
         closerName: nameOf(closerId),
         approvalStatus: 'pending_approval',
         notes,
+        extraFields: extra,
       });
       if (!created) throw new Error('Não foi possível registrar o contrato.');
       // A proposta morre ao virar contrato: fica convertida e ligada ao contrato que nasceu dela
@@ -331,30 +327,36 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
                   {allowedVenues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </Select>
               </Field>
-              <Field label="Tipo de evento" required error={errors.eventType}>
-                <Select value={eventType} onChange={e => setEventType(e.target.value)} style={inputStyle}>
-                  {EVENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </Select>
-              </Field>
-            </div>
-            <div style={grid3}>
-              <Field label="Data da festa" required={proposalMode || converting} error={errors.eventDate}>
-                <DateField value={eventDate} onChange={e => setEventDate(e.target.value)} className="adm-input" style={inputStyle} />
-              </Field>
-              {proposalMode ? (
-                <Field label="Turno da festa">
-                  <Select value={eventShift} onChange={e => setEventShift(e.target.value as EventShift)} style={inputStyle}>
-                    {SHIFTS.map(sh => <option key={sh.value} value={sh.value}>{sh.label}</option>)}
+              {show('eventType') && (
+                <Field label={lbl('eventType')} required={eventFieldRequired(form, 'eventType')} error={errors.eventType}>
+                  <Select value={eventType} onChange={e => setEventType(e.target.value)} style={inputStyle}>
+                    {form.eventTypes.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </Select>
                 </Field>
-              ) : (
-                <Field label="Horário">
-                  <input type="time" value={eventTime} onChange={e => setEventTime(e.target.value)} style={{ ...inputStyle, colorScheme: 'light' }} />
+              )}
+            </div>
+            <div style={grid3}>
+              {show('eventDate') && (
+                <Field label={lbl('eventDate')} required={proposalMode || converting} error={errors.eventDate}>
+                  <DateField value={eventDate} onChange={e => setEventDate(e.target.value)} className="adm-input" style={inputStyle} />
                 </Field>
               )}
-              <Field label="Convidados">
-                <input type="number" min={0} value={guestCount} onChange={e => setGuestCount(e.target.value)} placeholder="0" style={inputStyle} />
-              </Field>
+              {proposalMode ? (show('eventShift') && (
+                <Field label={lbl('eventShift')}>
+                  <Select value={eventShift} onChange={e => setEventShift(e.target.value as EventShift)} style={inputStyle}>
+                    {form.shifts.map(sh => <option key={sh.value} value={sh.value}>{sh.label}</option>)}
+                  </Select>
+                </Field>
+              )) : (show('eventTime') && (
+                <Field label={lbl('eventTime')}>
+                  <input type="time" value={eventTime} onChange={e => setEventTime(e.target.value)} style={{ ...inputStyle, colorScheme: 'light' }} />
+                </Field>
+              ))}
+              {show('guestCount') && (
+                <Field label={lbl('guestCount')}>
+                  <input type="number" min={0} value={guestCount} onChange={e => setGuestCount(e.target.value)} placeholder="0" style={inputStyle} />
+                </Field>
+              )}
             </div>
             {proposalMode && (
               <div style={grid2}>
@@ -376,9 +378,11 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
               </div>
             )}
             <div style={grid2}>
-              <Field label="Pacote">
-                <input value={packageName} onChange={e => setPackageName(e.target.value)} placeholder="Ex.: Pacote Completo" style={inputStyle} />
-              </Field>
+              {form.packageField.on && (
+                <Field label={form.packageField.label}>
+                  <input value={packageName} onChange={e => setPackageName(e.target.value)} placeholder="Ex.: Pacote Completo" style={inputStyle} />
+                </Field>
+              )}
               {proposalMode ? (
                 <Field label="Arquivo da proposta (PDF ou imagem)">
                   <label style={{ ...inputStyle, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
@@ -415,11 +419,19 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
             </Field>
           </Section>
 
-          <Section icon={<PartyPopper size={15} />} title="Homenageada">
-            <Field label={typeMeta.person} required={!proposalMode} error={errors.honoreeName}>
-              <input value={honoreeName} onChange={e => setHonoreeName(e.target.value)} placeholder={typeMeta.personPlaceholder} style={inputStyle} />
-            </Field>
-          </Section>
+          {show('honoree') && (
+            <Section icon={<PartyPopper size={15} />} title={lbl('honoree')}>
+              <Field label={typeMeta.person} required={!proposalMode && eventFieldRequired(form, 'honoree')} error={errors.honoreeName}>
+                <input value={honoreeName} onChange={e => setHonoreeName(e.target.value)} placeholder={typeMeta.personPlaceholder} style={inputStyle} />
+              </Field>
+            </Section>
+          )}
+
+          {!proposalMode && form.fields.length > 0 && (
+            <Section icon={<FileText size={15} />} title="Outros dados do contrato">
+              <ContractExtraFields form={form} values={extra} onChange={setExtra} inputStyle={inputStyle} />
+            </Section>
+          )}
 
           <Section icon={<Wallet size={15} />} title="Valor" hint="Sinal, entrada e parcelas entram nas condições de pagamento, no fechamento.">
             <div style={{ maxWidth: 260 }}>

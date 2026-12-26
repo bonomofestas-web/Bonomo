@@ -380,6 +380,18 @@ export const canInterveneAgent = (
   return (rules.intervener_roles || []).some(r => jobs.has(r) || (r === 'gerencia' && (user.sectors || []).includes('gerencia')));
 };
 
+/** Pausar o avatar (Standby ou somente humano): Diretoria, Gerente geral e quem o funil libera. Mesma regra do banco. */
+export const canPauseAgent = (
+  user?: Partial<Collaborator> | null,
+  rules?: { intervener_roles?: string[]; intervener_ids?: string[] } | null,
+): boolean => {
+  if (!user) return false;
+  if (isUserDirector(user) || (user as { isDev?: boolean }).isDev || hasJobRole(user as any, 'gerencia:gerente_geral')) return true;
+  if (user.id && (rules?.intervener_ids || []).includes(user.id)) return true;
+  const jobs = new Set(user.jobRoles || []);
+  return (rules?.intervener_roles || []).some(r => jobs.has(r) || (r === 'gerencia' && (user.sectors || []).includes('gerencia')));
+};
+
 /** Desfazer uma venda ainda não aprovada (excluir o pré-contrato): Diretoria, Master e gerências */
 export const canUndoSale = (user?: Partial<Collaborator> | null): boolean => {
   if (!user) return false;

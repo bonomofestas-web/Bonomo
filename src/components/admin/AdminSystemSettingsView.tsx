@@ -19,7 +19,7 @@ interface AdminSystemSettingsViewProps {
 }
 
 const SECTIONS: Array<{ id: SystemSection; label: string; description: string; icon: React.ReactNode }> = [
-  { id: 'unidades', label: 'Negócios', get description() { return bySegment('Casas de festa, dados de contato, metas e métricas base.', 'Seus negócios, dados de contato, metas e métricas base.'); }, icon: <Building2 size={15} /> },
+  { id: 'unidades', label: 'Negócios', get description() { return bySegment('Seus negócios, dados de contato, metas e métricas base.', 'Seus negócios, dados de contato, metas e métricas base.'); }, icon: <Building2 size={15} /> },
   { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e negócios de cada pessoa.', icon: <Users size={15} /> },
   { id: 'agentes', label: 'Avatares', description: 'Avatares de IA da equipe: converse, acompanhe a esteira e escolha onde cada um atua.', icon: <Bot size={15} /> },
   { id: 'agentes_sistema', label: 'Agentes', description: 'Agentes do sistema (resumir, transcrever...): fornecidos e configurados pela equipe do F5.', icon: <Wrench size={15} /> },

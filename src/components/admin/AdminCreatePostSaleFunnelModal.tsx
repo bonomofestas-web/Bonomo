@@ -292,7 +292,7 @@ export const AdminCreatePostSaleFunnelModal: React.FC<AdminCreatePostSaleFunnelM
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Building2 size={16} color={selectedColor} />
                 <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title, #FFFFFF)', textTransform: 'uppercase' }}>
-                  {bySegment('Casas de Festas Atendidas (Multi-Casas)', 'Negócios atendidas')}
+                  {'Negócios atendidos'}
                 </span>
               </div>
               <span style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted, #94A3B8)', fontWeight: 700 }}>

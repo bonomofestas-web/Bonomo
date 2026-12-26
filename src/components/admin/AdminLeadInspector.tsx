@@ -3,7 +3,9 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { bySegment, isServices } from '../../utils/segment';
 import { LeadJourneyTimeline } from './LeadJourneyTimeline';
 import { isRealReferralLead, scheduledByNameOf } from '../../utils/leadUtils';
-import { DateField, Select, Checkbox, DropdownMenu, FieldHelp, OverflowTabs, MoneyField, LinkField } from '../ui';
+import { DateField, Select, Checkbox, DropdownMenu, FieldHelp, MoneyField, LinkField } from '../ui';
+import { SheetTabs, sheetTabsConfig, firstSheetTab } from './sheet/SheetTabs';
+import { sectionTitleStyle, cardStyle, cardRowStyle, fieldGroupStyle, fieldGroupFirstStyle, cardLabelStyle, cardValueStyle, seamlessInputStyle } from './sheet/sheetStyles';
 import { AgentResponsibleField, isAgentLead } from './aiAgents/AgentStatus';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { FollowUpOptOutRow } from './followups/FollowUpOptOutRow';
@@ -56,6 +58,7 @@ import {
   resolveSheetLayout, sheetFieldLabels, isFieldFilled, LEAD_FIELD_BY_KEY, DEFAULT_EVENT_TYPES, TEXT_COLUMNS,
   isConfiguredField, fieldTypeOf, fichaValueKey, deriveNativeValue, type SheetLayoutField,
 } from '../../utils/leadFieldCatalog';
+import { inSheetOrder } from '../../utils/clientFieldCatalog';
 import { SheetLayoutEditor } from './SheetLayoutEditor';
 import { isManagerLike, isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -917,7 +920,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       leadPhone: lead.phone,
       leadEmail: lead.email,
       venueId: venue?.id || commitment.venueId || lead.venueId,
-      venueName: venue?.name || bySegment('Casa de Festas', 'Negócio'),
+      venueName: venue?.name || 'Negócio',
       venueAddress: venue?.address || '',
       venueLogoUrl: venue?.logoUrl || (venue as any)?.logo_url,
       dateStr: commitment.date || '',
@@ -1237,6 +1240,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       funnels.find(f => (f.venueId === 'all' || f.venueId === lead.venueId) && !f.isPostSale) ||
       funnels[0];
   }, [funnels, currentFunnelId, lead.funnelId, lead.venueId, parentView]);
+
+  // Aba que abre primeiro: configuração da ficha do funil (a aba de tarefa continua na frente quando vem de uma tarefa)
+  const sheetCfgKey = (sheetTabsConfig(leadFunnel).order || []).join(',');
+  useEffect(() => {
+    if (taskPanel?.taskId || !sheetCfgKey) return; // sem personalização, mantém a aba em que a pessoa está
+    setActiveTab(firstSheetTab<typeof activeTab>(leadFunnel, isPostSale ? ['principal', 'comercial'] : ['principal', 'mql', 'origem', 'jornada', 'resumo'], 'principal'));
+  }, [lead.id, leadFunnel?.id, sheetCfgKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Se o Split Automático / Rodízio estiver ativo para a unidade deste lead, trava a seleção manual de Closer
   const isSplitActiveForLead = useMemo(() => {
@@ -2311,7 +2321,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
     if (sectionFields.length === 0) return null;
 
-    return sectionFields.map(field => renderCustomFieldRow(field));
+    return inSheetOrder(leadFunnel, sectionFields).map(field => renderCustomFieldRow(field));
   };
 
   const renderCustomFieldRow = (field: FunnelCustomField) => {
@@ -2450,94 +2460,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   };
 
   // ── Styles Compactos & Densos ──────────────────────────────────────────
-  const sectionTitleStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    padding: '0',
-    marginTop: '4px',
-    fontSize: '0.70rem',
-    fontWeight: 800,
-    color: 'var(--adm-text-muted)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.5px',
-    fontFamily: "'Plus Jakarta Sans', sans-serif",
-  };
 
-  const cardStyle: React.CSSProperties = {
-    background: 'var(--adm-bg-card)',
-    border: '1px solid var(--adm-border)',
-    borderRadius: '10px',
-    padding: '10px 12px',
-    margin: 0,
-    width: '100%',
-    boxSizing: 'border-box',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '6px',
-    fontFamily: "'Plus Jakarta Sans', sans-serif",
-    boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
-  };
 
-  const cardRowStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    fontSize: '0.80rem',
-    minHeight: '26px',
-    gap: '8px',
-    paddingTop: '2px',
-    paddingBottom: '2px',
-  };
 
   // Título de grupo dentro do card de Dados Prioritários (Responsáveis, Negócio, Evento, Perfil)
-  const fieldGroupStyle: React.CSSProperties = {
-    fontSize: '0.64rem',
-    fontWeight: 800,
-    textTransform: 'uppercase',
-    letterSpacing: '0.6px',
-    color: 'var(--adm-text-muted)',
-    padding: '10px 0 4px',
-    borderTop: '1px solid var(--adm-border)',
-    marginTop: '6px',
-  };
-  const fieldGroupFirstStyle: React.CSSProperties = { ...fieldGroupStyle, borderTop: 'none', marginTop: 0, paddingTop: '2px' };
 
-  const cardLabelStyle: React.CSSProperties = {
-    width: '108px',
-    flexShrink: 0,
-    color: 'var(--adm-text-muted)',
-    fontSize: '0.74rem',
-    fontWeight: 600,
-    paddingTop: '1px',
-  };
 
-  const cardValueStyle: React.CSSProperties = {
-    flex: 1,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    minWidth: 0,
-    wordBreak: 'break-word',
-    whiteSpace: 'normal',
-    lineHeight: '1.35',
-  };
 
-  const seamlessInputStyle: React.CSSProperties = {
-    width: '100%',
-    textAlign: 'left',
-    background: 'transparent',
-    border: 'none',
-    borderBottom: '1px solid transparent',
-    borderRadius: '0',
-    padding: '2px 0',
-    color: 'var(--adm-text-title)',
-    fontSize: '0.82rem',
-    fontWeight: 600,
-    outline: 'none',
-    boxSizing: 'border-box',
-    fontFamily: "'Plus Jakarta Sans', sans-serif",
-    transition: 'border-color 0.15s ease',
-  };
   const phoneRowStyles = { row: cardRowStyle, label: cardLabelStyle, value: cardValueStyle, input: seamlessInputStyle };
 
   const cardSelectStyle: React.CSSProperties = {
@@ -3602,7 +3531,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             }}
             title={
               canChangeLeadVenue(currentUser)
-                ? bySegment('Clique para transferir o lead para outra casa de festas', 'Clique para transferir o lead para outro negócio')
+                ? 'Clique para transferir o lead para outro negócio'
                 : 'Negócio vinculado (alteração restrita à Gerência e Master)'
             }
           >
@@ -3876,11 +3805,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
         {/* Top Tabs */}
         {isPostSale ? (
-          <OverflowTabs disabled={typeof window !== 'undefined' && window.innerWidth <= 768} style={{ marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
+          <SheetTabs funnelId={leadFunnel?.id} disabled={typeof window !== 'undefined' && window.innerWidth <= 768} style={{ marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
             {taskTabButton}
             <button
               type="button"
-              onClick={() => setActiveTab('principal')} data-label="Ficha do Cliente" data-active={activeTab === 'principal'}
+              onClick={() => setActiveTab('principal')} data-tab="principal" data-label="Ficha do Cliente" data-active={activeTab === 'principal'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -3902,7 +3831,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('comercial')} data-label="Origem" data-active={activeTab === 'comercial'}
+              onClick={() => setActiveTab('comercial')} data-tab="comercial" data-label="Origem" data-active={activeTab === 'comercial'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -3921,13 +3850,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               <Shield size={12} color={activeTab === 'comercial' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
               <span>Origem</span>
             </button>
-          </OverflowTabs>
+          </SheetTabs>
         ) : (
-          <OverflowTabs disabled={typeof window !== 'undefined' && window.innerWidth <= 768} style={{ marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
+          <SheetTabs funnelId={leadFunnel?.id} disabled={typeof window !== 'undefined' && window.innerWidth <= 768} style={{ marginTop: '4px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '2px' }}>
             {taskTabButton}
             <button
               type="button"
-              onClick={() => setActiveTab('principal')} data-label="Principal" data-active={activeTab === 'principal'}
+              onClick={() => setActiveTab('principal')} data-tab="principal" data-label="Principal" data-active={activeTab === 'principal'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -3951,7 +3880,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             {activeMqlQuestions.length > 0 && (
               <button
                 type="button"
-                onClick={() => setActiveTab('mql')} data-label="MQL" data-active={activeTab === 'mql'}
+                onClick={() => setActiveTab('mql')} data-tab="mql" data-label="MQL" data-active={activeTab === 'mql'}
                 style={{
                   background: 'transparent',
                   border: 'none',
@@ -3984,7 +3913,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('origem')} data-label="Origem" data-active={activeTab === 'origem'}
+              onClick={() => setActiveTab('origem')} data-tab="origem" data-label="Origem" data-active={activeTab === 'origem'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -4006,7 +3935,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('jornada')} data-label="Jornada" data-active={activeTab === 'jornada'}
+              onClick={() => setActiveTab('jornada')} data-tab="jornada" data-label="Jornada" data-active={activeTab === 'jornada'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -4038,7 +3967,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             {(payerInfo?.contract || (lead.tags || []).some(t => /contratante|cliente c\/ contrato/i.test(t))) && (
               <button
                 type="button"
-                onClick={() => setActiveTab('contratante')} data-label="Contratante Pagante" data-active={activeTab === 'contratante'}
+                onClick={() => setActiveTab('contratante')} data-tab="contratante" data-label="Contratante Pagante" data-active={activeTab === 'contratante'}
                 style={{
                   background: 'transparent',
                   border: 'none',
@@ -4061,7 +3990,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('resumo')} data-label="Resumo" data-active={activeTab === 'resumo'}
+              onClick={() => setActiveTab('resumo')} data-tab="resumo" data-label="Resumo" data-active={activeTab === 'resumo'}
               style={{
                 background: 'transparent',
                 border: 'none',
@@ -4080,7 +4009,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               <span>Resumo</span>
             </button>
 
-          </OverflowTabs>
+          </SheetTabs>
         )}
 
         {/* ── BARRA DE MQL (so quando o funil tem qualificacao configurada) ── */}
@@ -7304,7 +7233,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
               {activeMqlQuestions.length === 0 ? (
                 <div style={{ padding: '24px', textAlign: 'center', color: 'var(--adm-text-muted)', background: 'var(--adm-bg-input)', borderRadius: '10px' }}>
-                  {bySegment('Nenhum critério de ICP configurado para esta casa de festas.', 'Nenhum critério de ICP configurado para este negócio.')}
+                  {'Nenhum critério de ICP configurado para este negócio.'}
                 </div>
               ) : (
                 activeMqlQuestions.map((q, qIdx) => {

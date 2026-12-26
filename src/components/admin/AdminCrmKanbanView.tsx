@@ -1,4 +1,6 @@
 import { limitReached, useLimitState } from '../../services/limitService';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
+import { FunnelRulesButton } from './aiAgents/FunnelRulesButton';
 import { askUpgrade } from '../../utils/upgrade';
 import { LiveCallBadge } from './calls/CallUI';
 import { SERVICE_POST_SALE_STAGES, SERVICE_STAGES, serviceStages } from '../../utils/serviceDefaults';
@@ -2341,8 +2343,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
           <Building2 size={19} />
         </div>
         <div>
-          <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>Negócios Atendidas</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{venues.length} {bySegment('Casas', venues.length === 1 ? 'negócio' : 'negócios')}</div>
+          <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>Negócios atendidos</div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>{venues.length} {venues.length === 1 ? 'negócio' : 'negócios'}</div>
         </div>
       </div>
     </div>
@@ -2444,27 +2446,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   {group.logoUrl ? (
-                    <div style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '8px',
-                      // Logos das casas (geralmente douradas/claras) ficam legíveis sobre fundo escuro nos dois temas
-                      background: '#0F172A',
-                      border: '1px solid #0F172A',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      overflow: 'hidden',
-                      padding: '2px',
-                      boxSizing: 'border-box',
-                    }}>
-                      <img
-                        src={group.logoUrl}
-                        alt={group.venueName}
-                        style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-                      />
-                    </div>
-                  ) : (
+                      <SmartVenueLogo src={group.logoUrl} alt={group.venueName} background={venues.find(v => v.id === group.venueId)?.logoBackground} size={34} />
+                    ) : (
                     <div style={{
                       width: '32px',
                       height: '32px',
@@ -3340,6 +3323,7 @@ return (
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+        <FunnelRulesButton funnelId={currentFunnel?.id} />
         {canConfigureFunnels && (selectedFunnelId || isPostSaleView) && (
           <button
             type="button"

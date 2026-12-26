@@ -1,4 +1,5 @@
 import { DateField } from '../ui';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   Calendar, Building2, UserCheck, Users, Clock, 
@@ -460,7 +461,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
 
                 {userAllowedVenues.length === 0 ? (
                   <div style={{ padding: '16px 8px', textAlign: 'center', color: 'var(--adm-text-muted)', fontSize: '0.76rem' }}>
-                    Nenhuma casa de festa disponível para o seu usuário.
+                    Nenhum negócio disponível para o seu usuário.
                   </div>
                 ) : (
                   userAllowedVenues.map(v => {
@@ -489,9 +490,7 @@ export const AdminFilterBar: React.FC<AdminFilterBarProps> = ({
                             style={{ accentColor: '#818cf8', cursor: 'pointer' }}
                           />
                           {v.logoUrl ? (
-                            <div style={{ width: 24, height: 24, borderRadius: '6px', background: '#0F172A', border: '1px solid rgba(255, 255, 255, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
-                              <VenueLogoImage src={v.logoUrl} alt={v.name} forceBlackIfLight={false} style={{ width: 20, height: 20, objectFit: 'contain' }} />
-                            </div>
+                            <SmartVenueLogo src={v.logoUrl} alt={v.name} background={v.logoBackground} size={26} borderRadius={6} />
                           ) : (
                             <div style={{ width: 24, height: 24, borderRadius: '6px', background: 'rgba(99, 102, 241, 0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                               <Building2 size={12} color="#818cf8" />

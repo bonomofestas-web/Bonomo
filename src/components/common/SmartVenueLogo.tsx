@@ -5,6 +5,8 @@ interface SmartVenueLogoProps {
   src?: string | null;
   alt?: string;
   size?: number;
+  /** Escolha do negócio; sem valor (ou 'auto') a cor da logo decide */
+  background?: 'auto' | 'dark' | 'light';
   borderRadius?: string | number;
   style?: React.CSSProperties;
   className?: string;
@@ -23,6 +25,7 @@ export const SmartVenueLogo: React.FC<SmartVenueLogoProps> = ({
   src,
   alt = 'Casa de Festa',
   size = 28,
+  background,
   borderRadius = 8,
   style,
   className,
@@ -103,7 +106,7 @@ export const SmartVenueLogo: React.FC<SmartVenueLogoProps> = ({
     };
   }, [src]);
 
-  const isDarkBg = bgTheme === 'dark';
+  const isDarkBg = (background && background !== 'auto' ? background : bgTheme) === 'dark';
 
   if (!src) {
     return (
@@ -141,7 +144,10 @@ export const SmartVenueLogo: React.FC<SmartVenueLogoProps> = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '3px',
+        // respiro proporcional: a logo não encosta nas bordas
+        padding: Math.max(2, Math.round(size * 0.12)),
+        boxSizing: 'border-box',
+        overflow: 'hidden',
         flexShrink: 0,
         transition: 'background 0.2s ease, border-color 0.2s ease',
         ...style,

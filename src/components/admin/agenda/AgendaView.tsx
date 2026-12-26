@@ -21,7 +21,9 @@ import { AgendaItemSheet } from './AgendaItemSheet';
 import { MonthYearSwitcher } from '../../ui/MonthYearSwitcher';
 import { MONTHS, MonthView, ScheduleView, TimeGridView, YearView, addDays } from './AgendaViews';
 import { AGENDA_KIND_COLORS, KIND_LABEL, STATUS_FILTERS, TASTING_STATUS, ME_KINDS, VENUE_KINDS, type AgendaItem, type AgendaPrefs, type AgendaViewId } from './agendaTypes';
-import { useAgendaItems } from './useAgendaItems';
+import { useAgendaItems, DEFAULT_ON_KINDS } from './useAgendaItems';
+import { AgendaSectionsModal } from './AgendaSectionsModal';
+import { isUserManager, isUserMaster } from '../../../utils/accessPermissions';
 import { isServices } from '../../../utils/segment';
 import { AgendaAvailabilityConfigModal } from './AgendaAvailabilityConfigModal';
 
@@ -66,7 +68,7 @@ const loadPrefs = (userId: string): AgendaPrefs => {
 };
 
 export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tastingsOnly }) => {
-  const { collaborators, currentUser, viewingAsCollaborator, tasks, venueEvents, addTask } = useAdminState() as any;
+  const { collaborators, currentUser, viewingAsCollaborator, tasks, venueEvents, addTask, appointmentTypes } = useAdminState() as any;
   const { unitVenues: venues } = useUnitScope();
   const me = viewingAsCollaborator || currentUser;
   const userId: string = currentUser?.id || 'anon';
@@ -115,7 +117,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
     return { days: d, visibleDates: view === 'year' ? [] : vis, scheduleDates: sched };
   }, [cursor, view]);
 
-  const { items, allItems, byDate, collaborators: viewable, } = useAgendaItems(prefs, visibleDates);
+  const { items, allItems, byDate, collaborators: viewable, sections } = useAgendaItems(prefs, visibleDates);
 
   const q = query.trim().toLowerCase();
   const searchResults = useMemo(() => {
@@ -154,6 +156,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
     if (s.type === 'lead') onOpenLead(s.id);
     else if (s.type === 'task') { const t = (s as any).leadId; if (t) onOpenLead(t); else onNavigateTab('tasks'); }
     else if (s.type === 'event') onNavigateTab('venue-events');
+    else if (s.type === 'contract') onNavigateTab('contracts');
     else onNavigateTab('appointments');
   };
   const pickDay = (d: string) => { setCursor(d); updatePrefs({ view: 'day' }); };
@@ -271,6 +274,29 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
       </div>
     );
   };
+  const [sectionsFor, setSectionsFor] = useState<{ id: string; name: string } | null>(null);
+  // Seções de cada negócio: nomes e o que existe nele
+  const typeLabel = (venueId: string, key: 'visit' | 'tasting') => (appointmentTypes || []).find((t: any) => t.venueId === venueId && t.key === key)?.label;
+  const venueKindsOf = (venueId: string) => {
+    const sec = sections(venueId);
+    return VENUE_KINDS.flatMap(k => {
+      if (!canSeeKindInVenue(me, k.kind)) return [];
+      if (k.kind === 'party') return sec.events.on ? [{ ...k, label: sec.events.label }] : [];
+      if (k.kind === 'deadline') return sec.deadlines.on ? [{ ...k, label: sec.deadlines.label }] : [];
+      if (k.kind === 'closing') return sec.closings.on ? [{ ...k, label: sec.closings.label }] : [];
+      if (k.kind === 'tasting') return !isServices() || (appointmentTypes || []).some((t: any) => t.venueId === venueId && t.key === 'tasting' && t.isActive) ? [{ ...k, label: typeLabel(venueId, 'tasting') === 'Degustação' || !typeLabel(venueId, 'tasting') ? k.label : typeLabel(venueId, 'tasting')! }] : [];
+      if (k.kind === 'visit') { const name = typeLabel(venueId, 'visit'); return [{ ...k, label: !name || name === 'Visita comercial' ? k.label : name }]; }
+      return [k];
+    });
+  };
+  const venueOn = (venueId: string, kind: string) => (DEFAULT_ON_KINDS.has(kind) ? prefs.calendars[`venue:${venueId}:${kind}`] !== false : Boolean(prefs.calendars[`venue:${venueId}:${kind}`]));
+  const legend: Array<[string, string]> = (['party', 'visit', 'tasting', 'deadline', 'closing', 'appointment', 'task'] as const).flatMap(k => {
+    if (k === 'appointment' || k === 'task' || k === 'visit') return [[k, KIND_LABEL[k]] as [string, string]];
+    if (k === 'tasting') return isServices() ? [] : [[k, KIND_LABEL[k]] as [string, string]];
+    const key = k === 'party' ? 'events' : k === 'deadline' ? 'deadlines' : 'closings';
+    const found = (venues || []).map((v: any) => sections(v.id)[key]).find((x: any) => x.on);
+    return found ? [[k, k === 'party' && found.label === 'Festas' ? KIND_LABEL.party : found.label] as [string, string]] : [];
+  });
   const meKinds = ME_KINDS.filter(k => !(isServices() && k.kind === 'tasting'));
   const meKeys = meKinds.map(k => `me:${k.kind}`);
   const meOn = meKeys.filter(k => prefs.calendars[k] !== false).length;
@@ -287,17 +313,18 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
           {meKinds.map(k => k.kind === 'tasting' ? tastingRow('me:tasting', prefs.calendars['me:tasting'] !== false) : <Checkbox key={k.kind} size={14} checked={prefs.calendars[`me:${k.kind}`] !== false} onChange={e => toggleCal(`me:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
         </Section>
         {venueList.length > 1 && (() => {
-          const allKeys = venueList.flatMap((v: any) => VENUE_KINDS.filter(k => canSeeKindInVenue(me, k.kind) && !(isServices() && (k.kind === 'party' || k.kind === 'tasting'))).map(k => `venue:${v.id}:${k.kind}`));
+          const allKeys = venueList.flatMap((v: any) => venueKindsOf(v.id).map(k => `venue:${v.id}:${k.kind}`));
           const anyOn = allKeys.some(k => prefs.calendars[k]);
           return <button type="button" onClick={() => setGroup(allKeys, !anyOn)} style={{ alignSelf: 'flex-start', border: '1px solid var(--adm-border)', background: 'transparent', color: MUTED, borderRadius: '6px', padding: '3px 10px', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{anyOn ? 'Desligar todos os negócios' : 'Ligar todos os negócios'}</button>;
         })()}
         {venueList.map(v => {
-          const kinds = VENUE_KINDS.filter(k => canSeeKindInVenue(me, k.kind) && !(isServices() && (k.kind === 'party' || k.kind === 'tasting')));
+          const kinds = venueKindsOf(v.id);
           const keys = kinds.map(k => `venue:${v.id}:${k.kind}`);
-          const on = keys.filter(k => prefs.calendars[k]).length;
+          const on = kinds.filter(k => venueOn(v.id, k.kind)).length;
           return (
             <Section key={v.id} id={`venue:${v.id}`} title={<>{dot(accents.get(v.id)?.color || '#3B82F6')}<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</span></>} count={`${on}/${kinds.length}`} allOn={on > 0} onAll={want => setGroup(keys, want)}>
-              {kinds.map(k => k.kind === 'tasting' ? tastingRow(`venue:${v.id}:tasting`, Boolean(prefs.calendars[`venue:${v.id}:tasting`]), v.id) : <Checkbox key={k.kind} size={14} checked={Boolean(prefs.calendars[`venue:${v.id}:${k.kind}`])} onChange={e => toggleCal(`venue:${v.id}:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
+              {(isUserMaster(me) || isUserManager(me)) && <button type="button" onClick={() => setSectionsFor({ id: v.id, name: v.name })} style={{ alignSelf: 'flex-start', border: 'none', background: 'transparent', color: 'var(--adm-accent)', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>Nomes e seções</button>}
+              {kinds.map(k => k.kind === 'tasting' ? tastingRow(`venue:${v.id}:tasting`, Boolean(prefs.calendars[`venue:${v.id}:tasting`]), v.id) : <Checkbox key={k.kind} size={14} checked={venueOn(v.id, k.kind)} onChange={e => toggleCal(`venue:${v.id}:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
             </Section>
           );
         })}
@@ -318,7 +345,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
         </div>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', fontSize: '0.7rem', color: MUTED, padding: '0 4px' }}>
-        {(isServices() ? ['visit', 'appointment', 'task'] as const : ['party', 'visit', 'tasting', 'appointment', 'task'] as const).map(k => <span key={k} style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k])}{KIND_LABEL[k]}</span>)}
+        {legend.map(([k, label]) => <span key={k} style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k])}{label}</span>)}
       </div>
     </div>
   );
@@ -416,6 +443,7 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
         />
       )}
       {availOpen && <AgendaAvailabilityConfigModal onClose={() => setAvailOpen(false)} />}
+      {sectionsFor && <AgendaSectionsModal venueId={sectionsFor.id} venueName={sectionsFor.name} value={sections(sectionsFor.id)} onClose={() => setSectionsFor(null)} />}
       <AgendaItemSheet item={selected} mobile={mobile} venueName={venueName(selected?.venueId)} ownerNames={selected ? ownerNames(selected) : []} onClose={() => setSelected(null)} onOpenSource={openSource} onOpenLead={onOpenLead} onPickAppt={id => { const it = items.find((x: AgendaItem) => x.apptId === id); if (it) setSelected(it); }} />
     </div>
   );

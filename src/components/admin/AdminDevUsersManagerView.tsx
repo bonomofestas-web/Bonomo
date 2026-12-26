@@ -512,7 +512,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
                           color: 'var(--adm-text-body)',
                         }}>
                           <Building2 size={13} color="#14A9D7" />
-                          <span><strong>{masterVenues.length}</strong> Casas</span>
+                          <span><strong>{masterVenues.length}</strong> Negócios</span>
                         </div>
 
                         <div style={{

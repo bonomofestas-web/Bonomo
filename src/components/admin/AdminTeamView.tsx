@@ -10,7 +10,7 @@ import { useAdminState } from '../../context/AdminStateContext';
 import { canTeamChatReach, teamChatStore } from '../../services/teamChatStore';
 import { AdminCollabInviteModal } from './AdminCollabInviteModal';
 import type { Collaborator } from '../../types/admin';
-import { bySegment } from '../../utils/segment';
+
 
 const HIERARCHY_ORDER: Record<string, number> = {
   master: 1,
@@ -108,7 +108,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                 cursor: 'pointer',
               }}
             >
-              <option value="all">{bySegment('Todas as Casas de Festas', 'Todos os negócios')}</option>
+              <option value="all">{'Todos os negócios'}</option>
               {venues.map(v => (
                 <option key={v.id} value={v.id}>{v.name}</option>
               ))}

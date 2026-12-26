@@ -1,4 +1,6 @@
 import { limitReached, useLimitState } from '../../services/limitService';
+import { setOpenChat } from '../../utils/openChat';
+import { playCue } from '../../utils/notificationSound';
 import { askUpgrade } from '../../utils/upgrade';
 import { AdminPostSaleAppointmentModal } from './AdminPostSaleAppointmentModal';
 import { CallButton, LiveCallBadge, CallTimelineCard } from './calls/CallUI';
@@ -2513,11 +2515,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         });
       }
 
-      // Coleta atividades de todos os leads de familiares registrados neste contrato dentro do mesmo funil
+      // Coleta atividades de todos os leads de familiares registrados neste contrato dentro do mesmo funil (no subfunil, também no principal)
+      const parentFunnelId = funnels.find(f => f.id === c.funnelId)?.parentFunnelId;
+      const familyLeads: Lead[] = [];
       cardPhones.forEach(digits => {
-        const key = `${c.funnelId || 'default'}|${digits}`;
-        const fl = leadByFunnelPhone.get(key);
+        const fl = leadByFunnelPhone.get(`${c.funnelId || 'default'}|${digits}`) || (parentFunnelId ? leadByFunnelPhone.get(`${parentFunnelId}|${digits}`) : undefined);
         if (fl && fl.id !== c.id) {
+          familyLeads.push(fl);
           const flActs = (fl.activities || []) as LeadActivity[];
           const cachedFlActs = leadService.getActivitiesFromCache(fl.id);
           const candidateActs = [...flActs];
@@ -2541,7 +2545,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       // Subfunil: só a conversa dos números configurados nele
       const onlyHere = subfunnelMessageFilter(funnels.find(f => f.id === c.funnelId), sources || []);
       if (onlyHere) mergedActivities.splice(0, mergedActivities.length, ...mergedActivities.filter(onlyHere));
-      const previewLinked = onlyHere ? linked.filter(l => l.funnelId === c.funnelId) : linked;
+      // data e prévia vêm da linha da conversa mesmo sem as mensagens carregadas (senão "Mais recentes" não ordena)
+      const previewSource = [...linked, ...familyLeads.filter(fl => !linked.some(l => l.id === fl.id))];
+      const previewLinked = onlyHere ? previewSource.filter(l => l.funnelId === c.funnelId) : previewSource;
 
       // Extrai última mensagem agregada da família para exibição no card da lista
       const lastContactAct = [...mergedActivities].reverse().find(a => a.type === 'contact' || (a as any).type === 'whatsapp');
@@ -4863,6 +4869,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   };
 
   // Handle Send Message / Note
+  const openChatPhones = [selectedLead?.phone, ...availableRecipients.map(r => r.phone)].filter(Boolean).join(',');
+  useEffect(() => { setOpenChat(selectedLead?.id || null, openChatPhones.split(',')); return () => setOpenChat(null); }, [selectedLead?.id, openChatPhones]);
+
   const handleSendMessage = async (e?: React.FormEvent, directText?: string, isNote?: boolean) => {
     if (e) e.preventDefault();
     // Modo nota ("//"): anotação da equipe na própria conversa; nunca é enviada ao cliente
@@ -4990,6 +4999,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }).catch(() => { });
 
       try {
+        playCue('sent');
         const sendRes = await uazapiService.sendText(effectiveToken, {
           number: targetPhone,
           text: textToSend,
@@ -8307,13 +8317,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const hasSlaAlert = sla.level !== 'none' && sla.level !== 'recent';
 
               const cardAgentLead = isAgentLead(agentLeadStates.get(lead.id));
+              // null = ainda carregando: não marca nada
+              const contractMark = isPostSaleFunnel && contractClientIds && contractClientIds.size > 0
+                ? (linkedContract && contractClientIds.has(linkedContract.id) ? 'contract' : (linkedContract as any)?.noContract ? null : 'loose')
+                : null;
               const itemBg = (isMultiSelectMode && isLeadSelectedInMulti)
                 ? 'rgba(99, 102, 241, 0.12)'
                 : cardAgentLead && !hasSlaAlert
                   ? (isSelected ? 'rgba(139, 92, 246, 0.17)' : 'rgba(139, 92, 246, 0.08)')
                   : hasSlaAlert
                   ? (isSelected ? (sla.level === 'red' ? 'rgba(239, 68, 68, 0.12)' : sla.level === 'orange' ? 'rgba(249, 115, 22, 0.10)' : 'rgba(234, 179, 8, 0.08)') : sla.cardBg)
-                  : (isSelected ? 'var(--adm-accent-bg)' : 'transparent');
+                  : (isSelected ? 'var(--adm-accent-bg)' : contractMark === 'contract' ? 'rgba(212, 175, 55, 0.09)' : 'transparent');
 
               const itemBorderLeft = (isMultiSelectMode && isLeadSelectedInMulti)
                 ? '3px solid var(--adm-accent, #6366F1)'
@@ -8321,7 +8335,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   ? `3px solid ${AGENT_BOT_COLOR}`
                   : hasSlaAlert
                   ? (isSelected ? `4px solid ${sla.color}` : `3px solid ${sla.color}`)
-                  : (isSelected ? '3px solid var(--adm-accent)' : '3px solid transparent');
+                  : (isSelected ? '3px solid var(--adm-accent)' : contractMark === 'contract' ? '4px solid #D4AF37' : contractMark === 'loose' ? '3px dashed #94A3B8' : '3px solid transparent');
 
               const swipeOpen = isMobile && swipeOpenLeadId === lead.rowKey;
               return (
@@ -8749,6 +8763,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         </div>
                       )}
 
+                      {contractMark === 'loose' && (
+                        <span style={{ alignSelf: 'flex-start', fontSize: '0.58rem', fontWeight: 800, letterSpacing: '0.4px', textTransform: 'uppercase', color: '#64748B', border: '1px dashed #94A3B8', borderRadius: 999, padding: '0 6px', marginTop: 2 }}>
+                          Sem contrato
+                        </span>
+                      )}
                       {/* Contrato Vinculado exibido pequenininho logo abaixo do nome */}
                       {linkedContractTitle && (
                         <div
@@ -14216,7 +14235,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 {selectedLead && <AgentComposerStrip leadId={selectedLead.id} funnelId={(selectedLead as any).funnelId} readOnly lastAgentAt={lastAgentActivityAt(selectedLead)} />}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.8rem', color: 'var(--adm-text-title)', lineHeight: 1.45 }}>
                   <Eye size={18} color="#8B5CF6" />
-                  <span><strong style={{ color: '#8B5CF6' }}>Atendimento do Avatar de IA:</strong> somente visualização. Neste funil, só as pessoas liberadas pela gestão podem responder, assumir ou desativar o avatar.</span>
+                  <span><strong style={{ color: '#8B5CF6' }}>Atendimento do Avatar de IA:</strong> somente visualização. Peça à Diretoria, ao Gerente geral ou a quem o funil libera para colocar o avatar em Standby.</span>
                 </div>
               </div>
             ) : isLeadSpectator ? (

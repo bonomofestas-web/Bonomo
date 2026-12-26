@@ -1,5 +1,5 @@
 // Tipos da Agenda do F5 (somente leitura): um item unificado e as agendas que o agrupam.
-export type AgendaItemKind = 'task' | 'appointment' | 'visit' | 'tasting' | 'party' | 'availability';
+export type AgendaItemKind = 'task' | 'appointment' | 'visit' | 'tasting' | 'party' | 'availability' | 'deadline' | 'closing';
 export type AgendaCalendarGroup = 'personal' | 'venue' | 'collaborator';
 
 export interface AgendaItem {
@@ -19,7 +19,7 @@ export interface AgendaItem {
   /** Cancelado, remarcado ou não compareceu: continua no histórico, mas fora do caminho. */
   inactive?: boolean;
   /** Referência de origem para abrir o card existente. */
-  source: { type: 'lead' | 'task' | 'event' | 'appointment'; id: string; leadId?: string };
+  source: { type: 'lead' | 'task' | 'event' | 'appointment' | 'contract'; id: string; leadId?: string };
   statusLabel?: string;
   /** Agendamento (appointments) por trás do item e quem pode agir sobre ele. */
   /** Responsáveis mostrados como fotos no canto do item. */
@@ -64,7 +64,9 @@ export const ME_KINDS: { kind: 'task' | 'personal' | 'visit' | 'tasting' | 'appo
   { kind: 'appointment', label: 'Compromissos' },
 ];
 export type AgendaViewId = 'day' | 'month' | 'year' | 'schedule' | 'days3';
-export const VENUE_KINDS: { kind: 'party' | 'appointment' | 'tasting' | 'visit'; label: string }[] = [
+export const VENUE_KINDS: { kind: 'party' | 'appointment' | 'tasting' | 'visit' | 'deadline' | 'closing'; label: string }[] = [
+  { kind: 'deadline', label: 'Prazos' },
+  { kind: 'closing', label: 'Contratos fechados' },
   { kind: 'party', label: 'Festas' },
   { kind: 'appointment', label: 'Compromissos' },
   { kind: 'tasting', label: 'Degustações' },
@@ -85,7 +87,7 @@ export const TASTING_STATUS: { key: string; label: string; color: string }[] = [
   ...STATUS_FILTERS.slice(2),
 ];
 export const KIND_LABEL: Record<AgendaItemKind, string> = {
-  task: 'Tarefa', appointment: 'Compromisso', visit: 'Visita', tasting: 'Degustação', party: 'Festa', availability: 'Disponibilidade',
+  task: 'Tarefa', appointment: 'Compromisso', visit: 'Visita', tasting: 'Degustação', party: 'Festa', availability: 'Disponibilidade', deadline: 'Prazo', closing: 'Contrato fechado',
 };
 
 export interface AgendaCalendar {
@@ -99,6 +101,8 @@ export interface AgendaCalendar {
 
 export const AGENDA_KIND_COLORS: Record<string, string> = {
   party: '#EC4899',
+  deadline: '#EA580C',
+  closing: '#D4AF37',
   visit: '#3B82F6',
   tasting: '#8B5CF6',
   appointment: '#F59E0B',

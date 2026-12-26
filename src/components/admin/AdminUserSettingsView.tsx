@@ -3,13 +3,20 @@ import { usePhotoCrop } from '../ui/PhotoCropModal';
 import { getCaptchaToken } from '../../utils/turnstile';
 import React, { useEffect, useRef, useState } from 'react';
 import { useInboxMode } from '../../utils/inboxMode';
+import { startRingback, startRingtone } from '../../utils/ringback';
+import { getSoundVolume, setSoundVolume } from '../../utils/soundVolume';
+import { getSoundStyle, playCue, playNotificationSound, setSoundStyle, soundKindOf, SOUND_STYLES, type SoundStyle } from '../../utils/notificationSound';
 import {
   User, Lock, Moon, Sun, Bell, CheckCircle2, ShieldCheck, ArrowLeft, Save, ArrowLeftRight, LifeBuoy, Mail, Loader2,
-  Pencil, Phone, Building2, KeyRound, Send, Volume2, Clock, Music, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
+  Pencil, Phone, Building2, KeyRound, Send, Volume2, Clock, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
   PanelLeft, PanelLeftDashed, CreditCard,
+  MessageCircle, MessagesSquare, PhoneIncoming, PhoneOutgoing, PhoneOff, Layers,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PostSaleModePicker } from './PostSaleModePicker';
+import { AccountWorkspaces, useMySpaces } from './AccountWorkspaces';
+import { ContractFormSettings } from './contracts/ContractFormSettings';
+import { SaleSetupWizard } from './contracts/SaleSetupWizard';
 import { postSaleModeService, type PostSaleMode } from '../../services/postSaleModeService';
 import { spaceService, type MySpace } from '../../services/spaceService';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -148,9 +155,86 @@ const WorkspacesPanel: React.FC = () => {
               <p style={{ margin: '0 0 10px', fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>Define o que acontece quando um lead vira venda neste workspace. Vale para todos os negócios dele.</p>
               {mode ? <PostSaleModePicker value={mode} onChange={m => void changeMode(m)} disabled={busy || !isOwner} /> : <span style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>Carregando formato...</span>}
             </div>
+            <ContractFormEntry spaceId={selected.spaceId} isOwner={isOwner} />
           </div>
         )}
       </div>
+    </div>
+  );
+};
+
+/** Formulário de contrato do workspace em que a pessoa está (só o responsável principal). */
+const ContractFormEntry: React.FC<{ spaceId: string; isOwner: boolean }> = ({ spaceId, isOwner }) => {
+  const { currentUser, postSaleMode } = useAdminState();
+  const [open, setOpen] = useState(false);
+  const [wizard, setWizard] = useState(false);
+  const noContract = postSaleMode === 'client_only';
+  const here = spaceId === (currentUser?.masterId || currentUser?.id);
+  return (
+    <div>
+      <span style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-muted)', marginBottom: 6, textTransform: 'uppercase' }}>Contrato</span>
+      <p style={{ margin: '0 0 10px', fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>
+        {here && noContract ? 'Este workspace não usa contrato: ao marcar Ganho, o cliente vai direto para o pós-venda.' : 'Escolha o que o contrato pede neste workspace: dados do evento ou da execução, obrigatórios e campos a mais puxados da ficha.'}
+        {!here ? ' Entre neste workspace para configurar.' : !isOwner ? ' Só o responsável principal configura.' : ''}
+      </p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {!(here && noContract) && (
+          <button type="button" className="adm-btn-primary" disabled={!here || !isOwner} onClick={() => setOpen(true)}
+            style={{ height: 40, padding: '0 18px', borderRadius: 10, fontWeight: 800, fontSize: '0.82rem', cursor: here && isOwner ? 'pointer' : 'not-allowed', opacity: here && isOwner ? 1 : 0.55 }}>
+            Configurar contrato
+          </button>
+        )}
+        <button type="button" disabled={!here || !isOwner} onClick={() => setWizard(true)}
+          style={{ height: 40, padding: '0 18px', borderRadius: 10, fontWeight: 800, fontSize: '0.82rem', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', cursor: here && isOwner ? 'pointer' : 'not-allowed', opacity: here && isOwner ? 1 : 0.55 }}>
+          Refazer passo a passo
+        </button>
+      </div>
+      {open && <ContractFormSettings onClose={() => setOpen(false)} />}
+      {wizard && <SaleSetupWizard onClose={() => setWizard(false)} />}
+    </div>
+  );
+};
+
+/** Estilo dos sons neste aparelho, com botões para ouvir cada aviso antes de escolher. */
+const SoundStylePicker: React.FC = () => {
+  const [style, setStyle] = useState<SoundStyle>(getSoundStyle);
+  const chip: React.CSSProperties = { height: 30, padding: '0 10px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 0 2px' }}>
+      {SOUND_STYLES.map(x => {
+        const on = style === x.id;
+        return (
+          <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, border: `1.5px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}` }}>
+            <button type="button" role="radio" aria-checked={on} onClick={() => { setStyle(x.id); setSoundStyle(x.id); playNotificationSound('message', x.id); }}
+              style={{ flex: '1 1 150px', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'var(--adm-text-title)', fontFamily: 'inherit' }}>
+              <span style={{ display: 'block', fontSize: '0.84rem', fontWeight: 800 }}>{x.label}{on ? ' (em uso)' : ''}</span>
+              <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{x.hint}</span>
+            </button>
+            {([['message', 'Mensagem'], ['lead', 'Lead novo'], ['task', 'Tarefa']] as const).map(([kind, label]) => (
+              <button key={kind} type="button" style={chip} onClick={() => playNotificationSound(kind, x.id)}>{label}</button>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+/** Volume dos sons do F5 neste aparelho; ao soltar a barra toca um exemplo. */
+const VolumeControl: React.FC = () => {
+  const [value, setValue] = useState(() => Math.round(getSoundVolume() * 100));
+  const sample = () => playNotificationSound('message');
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px', borderRadius: 12, border: '1px solid var(--adm-border)' }}>
+      <Volume2 size={18} color="var(--adm-accent)" />
+      <div style={{ flex: '1 1 160px' }}>
+        <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Volume dos avisos</div>
+        <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{value === 0 ? 'Sem som' : `${value}%`}</div>
+      </div>
+      <input type="range" min={0} max={100} step={5} value={value} aria-label="Volume dos avisos"
+        onChange={e => { const v = Number(e.target.value); setValue(v); setSoundVolume(v / 100); }}
+        onPointerUp={sample} onKeyUp={sample}
+        style={{ flex: '2 1 220px', accentColor: 'var(--adm-accent)', cursor: 'pointer' }} />
     </div>
   );
 };
@@ -163,6 +247,16 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 const NOTIFICATION_TYPES = Object.keys(NOTIFICATION_META) as NotificationType[];
+
+/** Bloco "Comunicação": os sons de mensagem e de ligação, cada um com o botão de ouvir. */
+const COMMUNICATION_SOUNDS = [
+  { id: 'message', label: 'Mensagem', hint: 'Conversa fechada', Icon: MessageCircle, color: '#25D366', play: () => playNotificationSound('message') },
+  { id: 'message_open', label: 'Resposta', hint: 'Na conversa aberta', Icon: MessagesSquare, color: '#25D366', play: () => playCue('message_open') },
+  { id: 'sent', label: 'Mensagem enviada', hint: 'Ao enviar', Icon: Send, color: '#14A9D7', play: () => playCue('sent') },
+  { id: 'ringing', label: 'Ligação', hint: 'Recebendo uma ligação', Icon: PhoneIncoming, color: '#10B981', play: () => { const stop = startRingtone(); window.setTimeout(stop, 2600); } },
+  { id: 'calling', label: 'Chamada', hint: 'Enquanto você liga', Icon: PhoneOutgoing, color: '#3B82F6', play: () => { const stop = startRingback(); window.setTimeout(stop, 1600); } },
+  { id: 'call_end', label: 'Ligação encerrada', hint: 'Fim da ligação', Icon: PhoneOff, color: '#EF4444', play: () => playCue('call_end') },
+];
 
 /**
  * Minha conta: perfil (leitura primeiro, edição sob demanda), segurança, aparência, notificações
@@ -240,6 +334,8 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
       if (photoInputRef.current) photoInputRef.current.value = '';
     }
   };
+
+  const mySpaces = useMySpaces();
 
   // Uso da conta (só Master): o que a conta tem registrado. Base para planos e limites no futuro.
   const [usage, setUsage] = useState<{ contacts: number; leads: number; clients: number; contracts: number } | null>(null);
@@ -558,30 +654,9 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
               <div style={card}>
                 {sectionHeader(
                   'Resumo da conta',
-                  venues.length === 1 ? 'Você tem acesso a 1 negócio.' : `Você tem acesso a ${venues.length} negócios.`
+                  `Você tem acesso a ${mySpaces && mySpaces.length > 1 ? `${mySpaces.length} workspaces` : '1 workspace'} e, neste, a ${venues.length} ${venues.length === 1 ? 'negócio' : 'negócios'}.`
                 )}
-                {venues.length === 0 ? (
-                  <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Nenhum negócio vinculado.</div>
-                ) : (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '12px' }}>
-                    {venues.map(v => (
-                      <div key={v.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', borderRadius: '12px', background: 'var(--adm-bg-input)', minWidth: 0 }}>
-                        <img
-                          src={avatarFor(v.logoUrl, v.name)}
-                          alt={v.name}
-                          style={{ width: 40, height: 40, borderRadius: '10px', objectFit: 'cover', flexShrink: 0, background: 'var(--adm-bg-card)' }}
-                        />
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: '0.84rem', fontWeight: 800, ...ellipsis }} title={v.name}>{v.name}</div>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontWeight: 600 }}>
-                            <Building2 size={11} />
-                            <span>Negócio</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <AccountWorkspaces spaces={mySpaces} venues={venues} avatarFor={avatarFor} />
               </div>
             </>
           )}
@@ -591,6 +666,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
               {sectionHeader('Uso da conta', 'Tudo o que esta conta tem registrado hoje. Base para planos e limites no futuro.')}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px' }}>
                 {[
+                  { label: 'Workspaces', value: mySpaces ? Math.max(1, mySpaces.length) : undefined, icon: <Layers size={16} /> },
                   { label: 'Negócios', value: venues.length, icon: <Building2 size={16} /> },
                   { label: 'Colaboradores', value: (collaborators || []).filter((c: any) => c.active !== false).length, icon: <Users size={16} /> },
                   { label: 'Contatos', value: usage?.contacts, icon: <ContactIcon size={16} /> },
@@ -800,14 +876,41 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                     notifPrefs.soundEnabled ? 'Toca um som quando chega um aviso.' : 'Avisos chegam em silêncio.',
                     <Switch checked={notifPrefs.soundEnabled} onChange={e => onUpdateNotifPrefs?.({ soundEnabled: e.target.checked })} aria-label="Som das notificações" />
                   )}
+                  {notifPrefs?.soundEnabled && <SoundStylePicker />}
                 </div>
               </div>
 
               {notifPrefs && (
                 <div style={card}>
+                  {sectionHeader('Comunicação', 'Mensagens e ligações. Com a conversa fechada, o aviso vai só para o responsável; com a conversa aberta, quem estiver nela ouve a resposta.')}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
+                    {COMMUNICATION_SOUNDS.map(item => {
+                      const isMessage = item.id === 'message';
+                      const enabled = !isMessage || !notifPrefs.mutedTypes.includes('message');
+                      return toggleRow(
+                        item.id,
+                        <item.Icon size={18} color={item.color} />,
+                        item.label,
+                        isMessage && !enabled ? 'Silenciado' : item.hint,
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <button type="button" title={`Ouvir: ${item.label}`} aria-label={`Ouvir: ${item.label}`} onClick={item.play}
+                            style={{ display: 'grid', placeItems: 'center', width: 30, height: 30, borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer' }}>
+                            <Volume2 size={14} />
+                          </button>
+                          {isMessage && <Switch checked={enabled} onChange={e => toggleNotifType('message', e.target.checked)} aria-label={item.label} />}
+                        </div>,
+                        !enabled
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {notifPrefs && (
+                <div style={card}>
                   {sectionHeader('O que avisar', 'Desligue os tipos de aviso que você não quer receber. Vale para o sino, os pop-ups e o celular.')}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '10px' }}>
-                    {NOTIFICATION_TYPES.map(type => {
+                    {NOTIFICATION_TYPES.filter(t => t !== 'message').map(type => {
                       const meta = NOTIFICATION_META[type];
                       const enabled = !notifPrefs.mutedTypes.includes(type);
                       return toggleRow(
@@ -815,7 +918,13 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                         <meta.Icon size={18} color={meta.color} />,
                         meta.label,
                         enabled ? 'Ativado' : 'Silenciado',
-                        <Switch checked={enabled} onChange={e => toggleNotifType(type, e.target.checked)} aria-label={meta.label} />,
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <button type="button" title={`Ouvir o som de ${meta.label}`} aria-label={`Ouvir o som de ${meta.label}`} onClick={() => playNotificationSound(soundKindOf(type))}
+                            style={{ display: 'grid', placeItems: 'center', width: 30, height: 30, borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer' }}>
+                            <Volume2 size={14} />
+                          </button>
+                          <Switch checked={enabled} onChange={e => toggleNotifType(type, e.target.checked)} aria-label={meta.label} />
+                        </div>,
                         !enabled
                       );
                     })}
@@ -824,11 +933,10 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
               )}
 
               <div style={card}>
-                {sectionHeader('Personalização avançada', 'Mais controle sobre sons e horários dos avisos.', devBadge)}
+                {sectionHeader('Personalização avançada', 'Ajustes de som deste aparelho.')}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {toggleRow('sound-pick', <Music size={18} color="var(--adm-text-muted)" />, 'Som por tipo de aviso', 'Escolha entre Padrão, Suave e Sino para cada tipo.', <Switch checked={false} disabled aria-label="Som por tipo de aviso" />, true)}
-                  {toggleRow('volume', <Volume2 size={18} color="var(--adm-text-muted)" />, 'Volume dos avisos', 'Ajuste o volume dos sons do sistema.', <Switch checked={false} disabled aria-label="Volume dos avisos" />, true)}
-                  {toggleRow('quiet', <Clock size={18} color="var(--adm-text-muted)" />, 'Horário de silêncio', 'Sem som fora do seu horário de trabalho.', <Switch checked={false} disabled aria-label="Horário de silêncio" />, true)}
+                  <VolumeControl />
+                  {toggleRow('quiet', <Clock size={18} color="var(--adm-text-muted)" />, 'Horário de silêncio', 'Sem som fora do seu horário de trabalho.', devBadge, true)}
                 </div>
               </div>
             </>

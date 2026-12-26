@@ -66,7 +66,7 @@ export const ClientEventTypeRow: React.FC<RowProps> = ({ client, masterId, user,
   return (
     <>
       <div style={rowStyle}>
-        <span style={labelStyle}>Tipo do Evento</span>
+        <span style={labelStyle}>Tipo do evento</span>
         <div style={valueStyle}>
           {allowed ? (
             <Select

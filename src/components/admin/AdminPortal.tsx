@@ -1,5 +1,6 @@
 import { OPEN_UPGRADE_EVENT } from '../../utils/upgrade';
 import { markFirstStep } from '../../utils/firstSteps';
+import { AgentPausePrompt } from './aiAgents/AgentPausePrompt';
 import { AgentReturnPrompt } from './aiAgents/AgentStatus';
 import { accessSectorsOf, canAccessFinance, isUserDirector } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -1610,19 +1611,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             {/* Dynamic Breadcrumbs */}
             {(() => {
               const activeFunnel = funnels.find(f => f.id === activeFunnelId);
-              let category = 'Workspace';
+              let category = 'Meu dia';
               let title = 'Início';
 
               if (venues.length === 0 && isInitialSyncComplete && activeTab !== 'dev-features' && activeTab !== 'dev-users' && activeTab !== 'settings') {
                 category = 'Inicialização';
                 title = isEventsSegment(entitlements) ? 'Registrar Primeira Casa de Festas' : 'Registrar primeiro negócio';
-              } else if (!isViewEnabled(entitlements, activeTab)) { category = 'Workspace'; title = 'Início'; }
-              else if (activeTab === 'home') { category = 'Workspace'; title = 'Início'; }
-              else if (activeTab === 'agenda') { category = 'Workspace'; title = 'Agenda'; }
-              else if (activeTab === 'tasks') { category = 'Workspace'; title = 'Tarefas'; }
-              else if (activeTab === 'notifications') { category = 'Workspace'; title = 'Notificações'; }
-              else if (activeTab === 'team') { category = 'Workspace'; title = 'Equipe'; }
-              else if (activeTab === 'team-calendar') { category = 'Workspace'; title = 'Agenda'; }
+              } else if (!isViewEnabled(entitlements, activeTab)) { category = 'Meu dia'; title = 'Início'; }
+              else if (activeTab === 'home') { category = 'Meu dia'; title = 'Início'; }
+              else if (activeTab === 'agenda') { category = 'Meu dia'; title = 'Agenda'; }
+              else if (activeTab === 'tasks') { category = 'Meu dia'; title = 'Tarefas'; }
+              else if (activeTab === 'notifications') { category = 'Meu dia'; title = 'Notificações'; }
+              else if (activeTab === 'team') { category = 'Meu dia'; title = 'Equipe'; }
+              else if (activeTab === 'team-calendar') { category = 'Meu dia'; title = 'Agenda'; }
               else if (activeTab === 'contacts') { category = 'Comercial'; title = 'Central de Contatos'; }
               else if (activeTab === 'crm') { category = 'Comercial'; title = activeFunnel ? `Funil • ${activeFunnel.name}` : 'Pipeline'; }
               else if (activeTab === 'dashboard') { category = 'Comercial'; title = 'Dashboard Comercial'; }
@@ -2118,6 +2119,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     <StageRequirementsModal onFill={openLeadWorkspace} />
     <AdminLeadDetailModal isOpen={Boolean(popupLead)} lead={popupLead} onClose={() => setPopupLeadId(null)} />
     <AgentReturnPrompt />
+    <AgentPausePrompt />
       <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm'].includes(String(activeTab))} />
     </>
   );

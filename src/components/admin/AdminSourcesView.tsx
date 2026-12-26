@@ -317,7 +317,7 @@ export const AdminSourcesView: React.FC = () => {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Buscar origem, número ou casa"
+              placeholder="Buscar origem, número ou negócio"
               className="adm-input"
               style={{ width: '260px', paddingLeft: '34px', height: '36px', borderRadius: '10px', fontSize: '0.8rem' }}
             />

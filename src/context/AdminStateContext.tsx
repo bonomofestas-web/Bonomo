@@ -1,6 +1,10 @@
 import { playNotificationSound } from '../utils/notificationSound';
 import { setPhoneHidden } from '../utils/phoneFormatter';
 import { serviceCustomFields } from '../utils/serviceDefaults';
+import { setContractForm } from '../utils/contractForm';
+import { isAppOnScreen, isChatOpen } from '../utils/openChat';
+import { playCue } from '../utils/notificationSound';
+import { askAgentPause } from '../components/admin/aiAgents/agentPause';
 import { bySegment, isServices, setSegment } from '../utils/segment';
 import { proposalService } from '../services/proposalService';
 import { getCaptchaToken } from '../utils/turnstile';
@@ -954,13 +958,19 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const emitLiveAlert = (kind: 'message' | 'new_opportunity', lead: Lead, text: string, key: string) => {
     try {
       const user = currentUserRef.current;
-      if (!user || lead.isClient) return;
+      if (!user) return;
+      // conversa aberta: quem está nela ouve a resposta, seja ou não o responsável (vale para cliente do pós-venda)
+      const chatOpen = kind === 'message' && isChatOpen(lead.id, lead.phone);
+      if (chatOpen && (isAppOnScreen() || lead.isClient)) { playCue('message_open'); return; }
+      if (lead.isClient) return;
       const masterId = user.masterId || user.id;
       const collaborators = collaboratorsRef.current.filter(c => c.id === masterId || c.masterId === masterId);
       const funnel = funnelsRef.current.find(f => f.id === lead.funnelId && (!f.masterId || f.masterId === masterId));
       const stage = funnel?.stages?.find(s => s.id === lead.stage);
       const recipients = getLeadNotificationRecipientIds(funnel, stage, lead, collaborators, { masterId });
+      // conversa fechada: avisa só o responsável; aberta em segundo plano, quem não é responsável ouve o toque discreto
       if (!recipients.includes(user.id)) {
+        if (chatOpen) { playCue('message_open'); return; }
         const noTeam = recipients.length === 0 && !lead.sdrId && !lead.closerId && funnel
           && !(funnel.teamMemberIds?.length || funnel.assignedSdrIds?.length || funnel.closerIds?.length);
         logNotif('detectar', `${kind === 'message' ? 'Mensagem' : 'Lead novo'} de ${lead.name}: ${noTeam ? 'funil sem equipe configurada' : `não é para você (${recipients.length} destinatário(s))`}`);
@@ -3397,6 +3407,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [entitlements, setEntitlements] = useState<Entitlements>(ALL_ACCESS);
   useEffect(() => {
     setSegment(null);
+    setContractForm(null);
     setEntitlements(ALL_ACCESS);
     // passeio guiado: sempre a ficha padrão de empresa, sem nada de casa de festas
     if (isTourSandbox) { setSegment('servicos'); setEntitlements({ ...ALL_ACCESS, segment: 'servicos' }); return; }
@@ -3405,6 +3416,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // A conta da própria F5 (administração da plataforma) não é casa de festas: ficha sem Evento, convidados e data da festa
     const read = () => void platformService.myEntitlements().then(v => { if (!cancelled && v) { const seg = isPlatformAdmin ? 'servicos' : v.segment; setSegment(seg); setEntitlements({ ...v, segment: seg }); } });
     read();
+    // formulário de contrato da conta (sem resposta, vale a base do segmento)
+    void supabase.rpc('my_contract_form').then(({ data }) => { if (!cancelled && data) setContractForm(data); });
     // baixa, suspensão ou troca de plano valem sem precisar recarregar
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') read(); }, 10 * 60 * 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
@@ -4784,7 +4797,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const updateVenue = async (id: string, venueData: Partial<Venue>) => {
     const venue = scopedVenues.find(v => v.id === id);
     if (!venue) {
-      toast.warning('Acesso Negado: Esta casa de festa não pertence à sua rede.');
+      toast.warning('Acesso Negado: Este negócio não pertence à sua rede.');
       return;
     }
 
@@ -4801,7 +4814,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const deleteVenue = async (id: string): Promise<{ success: boolean; message?: string; activeDebutantesCount?: number }> => {
     const venue = scopedVenues.find(v => v.id === id);
     if (!venue) {
-      return { success: false, message: 'Acesso Negado: Esta casa de festa não pertence à sua rede ou não foi encontrada.' };
+      return { success: false, message: 'Acesso Negado: Este negócio não pertence à sua rede ou não foi encontrado.' };
     }
 
     // REGRA DE SEGURANÇA 1: Não podem existir debutantes com jornadas ativas vinculadas a esta casa
@@ -10431,6 +10444,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       eventType?: string;
       proposalId?: string;
       proposalCode?: string;
+      extraFields?: import('../utils/contractForm').ContractExtraValues;
     }
   ) => {
     const author = currentUser?.name || 'Administrador';
@@ -10976,6 +10990,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             sdrName: currentLead.sdrName || 'Equipe Comercial',
             ...contractSpecialist(currentLead),
             handoverNotes: handoverFormattedReport,
+            extraFields: extraOptions?.extraFields,
             notes: closerNotes || currentLead.notes || '',
             clientSnapshot: {
               name: payer,
@@ -11200,6 +11215,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const sdr = collaborators.find(c => c.id === sdrId);
     if (!sdr) { toast.error('Não encontrei esse colaborador na lista carregada. Atualize a página e tente de novo.'); return; }
     const prevSdr = (leadsRef.current.find(x => x.id === leadId) as any) || {};
+    // avatar atendendo: pergunta o que fazer com ele ao passar o lead
+    if (((leadsRef.current.find(x => x.id === leadId) as any)?.sdrId || '') !== sdrId) askAgentPause(leadId, sdr.name);
 
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
@@ -11273,6 +11290,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const closer = collaborators.find(c => c.id === closerId);
     if (!closer) { toast.error('Não encontrei esse colaborador na lista carregada. Atualize a página e tente de novo.'); return; }
     const prevCloser = (leadsRef.current.find(x => x.id === leadId) as any) || {};
+    // avatar atendendo: pergunta o que fazer com ele ao passar o lead
+    if (((leadsRef.current.find(x => x.id === leadId) as any)?.closerId || '') !== closerId) askAgentPause(leadId, closer.name);
 
     const author = currentUser?.name || 'Administrador';
     const authorId = currentUser?.id;
@@ -12553,7 +12572,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       category: categoryForType(type) as any,
       date: commitmentData.date,
       time: commitmentData.time,
-      location: (venues.find(v => v.id === (commitmentData.venueId || targetLead.venueId))?.name) || 'Casa de Festas',
+      location: (venues.find(v => v.id === (commitmentData.venueId || targetLead.venueId))?.name) || 'Negócio',
       status: 'scheduled',
       targetType: 'lead',
       leadId: targetLead.id,
