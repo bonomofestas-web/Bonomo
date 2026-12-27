@@ -408,6 +408,8 @@ export interface AdminContextType {
   leads: Lead[];
   /** Leads das unidades do usuário sem a trava de etapa: só para os totais do Dashboard. */
   dashboardLeads: Lead[];
+  /** Todos os negócios permitidos, sem o seletor do topo: telas com filtro próprio de negócios. */
+  acrossVenues: { dashboardLeads: Lead[]; funnels: CommercialFunnel[]; clients: Client[]; tasks: AdminTask[]; appointments: Appointment[] };
   templates: JourneyTemplate[];
   benefitsCatalog: BenefitCatalogItem[];
   vipCatalog: VipRewardCatalogItem[];
@@ -3521,7 +3523,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Leads do Tenant Ativo (pertencem estritamente às casas ou master do tenant)
   // Regra de visibilidade do lead. stageGate = false ignora só a trava de etapa (totais do Dashboard: mesmo número
   // para quem vê a mesma unidade). Master e unidades continuam valendo sempre.
-  const leadScope = useMemo((): ((l: Lead, stageGate: boolean) => boolean) => {
+  const leadScope = useMemo((): ((l: Lead, stageGate: boolean, anyVenue?: boolean) => boolean) => {
     if (!effectiveUser || !scopedMasterId) return () => false;
 
     // Todas as casas físicas pertencentes à rede do Master
@@ -3552,7 +3554,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ? (Array.from(userAllowedVenueIds)[0] || null)
       : activeVenueId;
 
-    return (l, stageGate) => {
+    return (l, stageGate, anyVenue) => {
       // REGRA SUPREMA E INEGOCIÁVEL: ISOLAMENTO TOTAL ENTRE MASTERS (VAZAMENTO ZERO)
       // 1. Se o lead possui masterId explícito, ele DEVE pertencer estritamente ao scopedMasterId
       if (l.masterId && l.masterId !== scopedMasterId) {
@@ -3642,7 +3644,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       // 7. Filtro por unidade ativa (effectiveActiveVenue)
-      if (effectiveActiveVenue && effectiveActiveVenue !== 'all' && effectiveActiveVenue !== 'multi') {
+      if (!anyVenue && effectiveActiveVenue && effectiveActiveVenue !== 'all' && effectiveActiveVenue !== 'multi') {
         if (!tenantVenueIds.has(effectiveActiveVenue)) return false;
 
         if (l.venueId === effectiveActiveVenue) return true;
@@ -3703,7 +3705,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Antes de tudo que filtra por funil: principal e subfunis valem como um só
   useMemo(() => registerFunnelFamilies(funnels), [funnels]);
 
-  const scopedFunnelsRaw = useMemo(() => {
+  const funnelsOf = useCallback((activeVenueId: string | null) => {
     if (!effectiveUser || !scopedMasterId) return [];
 
     const masterVenueIds = new Set(scopedVenues.map(v => v.id));
@@ -3762,7 +3764,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       return true;
     });
-  }, [funnels, funnelConnectedVenueIds, scopedMasterId, scopedVenues, activeVenueId, effectiveUser, effectiveViewingAsCollaborator]);
+  }, [funnels, funnelConnectedVenueIds, scopedMasterId, scopedVenues, effectiveUser, effectiveViewingAsCollaborator]);
+  const scopedFunnelsRaw = useMemo(() => funnelsOf(activeVenueId), [funnelsOf, activeVenueId]);
 
   // Cor do funil = cor da unidade (padronizado em todo o sistema: Kanban, caixa de entrada, selos e icones). Funil sem unidade mantem a propria.
   const scopedFunnels = useMemo(() => {
@@ -3784,7 +3787,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [debutantes, scopedVenues, activeVenueId, currentUser, scopedMasterId]);
 
   // Clientes de Pós-Venda do Tenant Ativo
-  const scopedClients = useMemo(() => {
+  const clientsOf = useCallback((activeVenueId: string | null) => {
     if (!currentUser || !scopedMasterId) return [];
     // Negócios do usuário + as que compartilham Clientes com elas (definido pelo Master)
     const allowedVenueIds = new Set(scopedVenueIdsFor('clients'));
@@ -3794,7 +3797,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return clients.filter(c => Boolean(c.venueId) && activeShared.has(c.venueId) && allowedVenueIds.has(c.venueId));
     }
     return clients.filter(c => (c.venueId && allowedVenueIds.has(c.venueId)) || (isNetworkViewer && !c.venueId && (c as any).masterId === scopedMasterId));
-  }, [clients, scopedMasterId, scopedVenueIdsFor, venueShareMembership, activeVenueId, currentUser, viewingAsCollaborator]);
+  }, [clients, scopedMasterId, scopedVenueIdsFor, venueShareMembership, currentUser, viewingAsCollaborator]);
+  const scopedClients = useMemo(() => clientsOf(activeVenueId), [clientsOf, activeVenueId]);
 
   // Origens do Tenant Ativo
   const scopedSources = useMemo(() => {
@@ -3877,7 +3881,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [vipCatalog, scopedVenues, activeVenueId, currentUser, scopedMasterId]);
 
   // Tarefas do Tenant Ativo (Estritamente isoladas por casas do tenant e master)
-  const scopedTasks = useMemo(() => {
+  const tasksOf = useCallback((activeVenueId: string | null) => {
     if (!currentUser || !scopedMasterId) return [];
     const masterVenueIds = new Set(scopedVenues.map(v => v.id));
     return tasks.filter(t => {
@@ -3910,10 +3914,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
       return t.masterId === scopedMasterId || t.createdById === currentUser.id;
     });
-  }, [tasks, scopedVenues, scopedMasterId, leads, clients, activeVenueId, currentUser]);
+  }, [tasks, scopedVenues, scopedMasterId, leads, clients, currentUser]);
+  const scopedTasks = useMemo(() => tasksOf(activeVenueId), [tasksOf, activeVenueId]);
 
   // Agendamentos / Visitas do Tenant Ativo (Vazamento zero: nunca expõe agendamentos órfãos a terceiros)
-  const scopedAppointments = useMemo(() => {
+  const appointmentsOf = useCallback((activeVenueId: string | null) => {
     if (!currentUser || !scopedMasterId) return [];
     const masterVenueIds = new Set(scopedVenues.map(v => v.id));
     return appointments.filter(a => {
@@ -3928,7 +3933,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
       return (a as any).masterId === scopedMasterId;
     });
-  }, [appointments, scopedVenues, scopedMasterId, leads, activeVenueId, currentUser]);
+  }, [appointments, scopedVenues, scopedMasterId, leads, currentUser]);
+  const scopedAppointments = useMemo(() => appointmentsOf(activeVenueId), [appointmentsOf, activeVenueId]);
+
+  // Dashboard: todos os negócios a que a pessoa tem acesso (Master e permissões valem; só o seletor do topo não)
+  const acrossVenues = useMemo(() => ({
+    dashboardLeads: leads.filter(l => leadScope(l, false, true)),
+    funnels: funnelsOf(null),
+    clients: clientsOf(null),
+    tasks: tasksOf(null),
+    appointments: appointmentsOf(null),
+  }), [leads, leadScope, funnelsOf, clientsOf, tasksOf, appointmentsOf]);
 
   // Agenda de Eventos da Negócio (Vazamento zero: isolamento estrito por master_id e unidades vinculadas)
   const scopedVenueEvents = useMemo(() => {
@@ -13363,6 +13378,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       allDebutantes: debutantes,
       leads: scopedLeads,
       dashboardLeads,
+      acrossVenues,
       templates: scopedTemplates,
       benefitsCatalog: scopedBenefitsCatalog,
       vipCatalog: scopedVipCatalog,

@@ -68,7 +68,7 @@ const BASIS: [Basis, string][] = [['created', 'Criados no período'], ['moved', 
 const BASIS_NOTE: Record<Basis, string> = {
   created: 'Base: leads que entraram no período. Cada etapa conta quem passou por ela de fato, uma vez por lead.',
   moved: 'Base: leads de qualquer data que andaram no período. Cada etapa conta só o que aconteceu dentro dele.',
-  recovered: 'Base: leads de antes do período que estavam há mais de 3 dias sem responder e voltaram. Cada etapa conta o que veio depois da volta.',
+  recovered: 'Base: leads de antes do período que estavam há 7 dias ou mais sem escrever e voltaram. Cada etapa conta o que veio depois da volta.',
 };
 const at = (v?: string | null) => (v ? Date.parse(v.length === 10 ? `${v}T12:00:00` : v) : NaN);
 

@@ -31,6 +31,23 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-27-v6-37-0',
+    version: 'v6.37.0',
+    date: '27 de Dezembro de 2026',
+    title: 'Filtro de vários negócios, offline separado de inativo e leads recuperados',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'Dashboard e Produtividade ganham um filtro para escolher vários negócios. O tempo offline passa a ser separado da inatividade, o Comparativo explica cada número e os leads recuperados passam a contar quem volta depois de 7 dias.',
+    features: [
+      { name: 'Filtro de negócios', description: 'No Dashboard e na Produtividade, escolha um, vários ou todos os negócios a que você tem acesso.', status: 'new', area: 'Equipe' },
+      { name: 'Offline e inativo', description: 'Sistema aberto e parado é inatividade; sistema fechado é offline. Em dezembro, até o dia 27, o tempo foi recalculado pelos horários registrados.', status: 'improved', area: 'Equipe' },
+      { name: 'Comparativo', description: 'Cada linha tem uma explicação, as diferenças de percentual aparecem em pontos e há uma linha de leads atendidos do período.', status: 'improved', area: 'Funil' },
+      { name: 'Leads recuperados', description: 'Conta o lead que volta a conversar depois de 7 dias ou mais.', status: 'improved', kind: 'fix', area: 'Funil' },
+      { name: 'Mensagens da equipe', description: 'Dashboard e Produtividade contam as mensagens enviadas da mesma forma.', status: 'improved', kind: 'fix', area: 'Equipe' },
+      { name: 'Ficha na caixa de entrada', description: 'Ao trocar de conversa, a ficha continua aberta ou fechada como você deixou.', status: 'improved', area: 'Conversas' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-27-v6-36-0',
     version: 'v6.36.0',
     date: '27 de Dezembro de 2026',

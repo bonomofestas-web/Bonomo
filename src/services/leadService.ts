@@ -1,3 +1,5 @@
+import { isSentMessage } from '../utils/sentMessage';
+import { productivityService } from './productivityService';
 import { isDemoMode } from '../demo/demoMode';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { isUuid, generateUuid } from '../utils/uuid';
@@ -1802,7 +1804,9 @@ export const leadService = {
   async getAuthorActivityPresence(
     authorIds: string[],
     startISO: string,
-    endISO: string
+    endISO: string,
+    /** Com um negócio escolhido, mensagens e conversas contam só as dos leads dele. */
+    scope?: { masterId: string; venueIds: string[] }
   ): Promise<{ presence: Record<string, { minutes: number; days: number; messages: number; conversations: number; leadIds?: string[] }>; truncated: boolean }> {
     const presence: Record<string, { minutes: number; days: number; messages: number; conversations: number; leadIds?: string[] }> = {};
     if (isDemoMode) return { presence: JSON.parse(localStorage.getItem('f5_demo_presence') || '{}'), truncated: false };
@@ -1810,14 +1814,13 @@ export const leadService = {
     const PAGE = 1000;
     const MAX_PAGES = 60;
     const perDay = new Map<string, { first: number; last: number }>();
-    const msgCount = new Map<string, number>();
-    const convSets = new Map<string, Set<string>>();
+    const sent: Array<{ author: string; lead: string }> = [];
     let truncated = false;
     // Páginas buscadas em ondas de 4 em paralelo (antes era uma por vez, até 60 em série)
     const WAVE = 4;
     const fetchPage = (page: number) => supabase
       .from('lead_activities')
-      .select('author_id,timestamp,type,lead_id')
+      .select('author_id,timestamp,type,title,lead_id')
       .in('author_id', authorIds)
       .gte('timestamp', startISO)
       .lte('timestamp', endISO)
@@ -1839,15 +1842,7 @@ export const leadService = {
         const cur = perDay.get(key);
         if (!cur) perDay.set(key, { first: t, last: t });
         else { cur.first = Math.min(cur.first, t); cur.last = Math.max(cur.last, t); }
-        // Mensagens enviadas ao cliente (type 'contact') e conversas distintas atendidas
-        if (row.type === 'contact') {
-          msgCount.set(row.author_id as string, (msgCount.get(row.author_id as string) || 0) + 1);
-          if (row.lead_id) {
-            const set = convSets.get(row.author_id as string) || new Set<string>();
-            set.add(row.lead_id as string);
-            convSets.set(row.author_id as string, set);
-          }
-        }
+        if (isSentMessage(row.type as string, row.title as string)) sent.push({ author: row.author_id as string, lead: (row.lead_id as string) || '' });
       });
       if (rows.length < PAGE) { reachedEnd = true; break; }
       if (page === MAX_PAGES - 1) truncated = true;
@@ -1860,10 +1855,18 @@ export const leadService = {
       row.days += 1;
       presence[id] = row;
     });
+    let counted = sent;
+    if (scope?.venueIds.length) {
+      const venueOf = await productivityService.leadVenues(scope.masterId, [...new Set(sent.map(x => x.lead).filter(Boolean))]);
+      const wanted = new Set(scope.venueIds);
+      counted = sent.filter(x => wanted.has(venueOf[x.lead]));
+    }
     Object.keys(presence).forEach(id => {
-      presence[id].messages = msgCount.get(id) || 0;
-      presence[id].conversations = convSets.get(id)?.size || 0;
-      presence[id].leadIds = [...(convSets.get(id) || [])];
+      const mine = counted.filter(x => x.author === id);
+      const leadIds = [...new Set(mine.map(x => x.lead).filter(Boolean))];
+      presence[id].messages = mine.length;
+      presence[id].conversations = leadIds.length;
+      presence[id].leadIds = leadIds;
     });
     return { presence, truncated };
   },

@@ -787,3 +787,14 @@ Grande reestruturação de governança, experiência do usuário, banco de dados
 - Produtividade: Online = entrada à saída; dias sem linha do tempo com posição estimada pelas ações; filtro por negócio (tempo é da pessoa, ações e leads do negócio).
 - Listas de pessoas e avatares respeitam o negócio escolhido (`useUnitScope` + `collaboratorsOfVenues`): equipe, agenda, tarefas, follow-ups, dashboard da gerência, chat de avatares.
 - Migração `20270201130000_online_da_entrada_a_saida.sql` (staging e produção em 27/12). Valores anteriores de `collaborator_usage_daily` salvos junto do backup.
+
+## v6.37.0 (27/12/2026)
+
+- **Recuperados (regra nova):** lead de antes do período, 7 dias ou mais sem escrever, que voltou; um por lead; só funis comerciais e sem quem já tinha fechado. Crédito: última mensagem nossa antes da volta, senão quem respondeu, senão o SDR. — **migração `20270201140000_recuperado_7_dias.sql`** (staging aplicada; produção pendente, junto com o código).
+- **Comparativo:** "?" em cada linha (`dashboard/compareHelp.ts`), média escrita ao lado da diferença, porcentagens comparadas em pontos, presença sem o avatar na média e nova linha "Leads atendidos do período". — sem migração.
+- **Caixa de entrada:** trocar de conversa não abre nem fecha mais a ficha; vale o que a pessoa deixou e a preferência de Configurações. — sem migração.
+- **Offline x inativo:** o medidor registra o sistema aberto mesmo parado (desde a 1ª ação do dia); fechado ou dormindo = offline, em cinza. Online volta a ser sistema aberto. — **migração `20270201150000_online_e_sistema_aberto.sql`** (staging; produção pendente). O tempo online de dezembro é refeito pela 20270201160000 e pelo passo manual (ver abaixo), sem precisar restaurar o backup.
+- **Mensagens e leads atendidos unificados:** dashboard e Produtividade contam só mensagem enviada e, com negócio escolhido, só as dos leads dele (`utils/sentMessage.ts`). — sem migração.
+
+- Dashboard e Produtividade: filtro próprio de negócios (um, vários ou todos). O negócio do topo vem marcado e pode ser desmarcado; vale o filtro da tela, sempre dentro do que a pessoa acessa.
+- Tempo online de 01 a 27/12: intervalo de até 15 min sem nada conta como online não produtivo; acima disso, offline (migração 20270201160000; depois rodar supabase/manual/20261227_online_contador_original.sql). Se a publicação passar de 27/12, ajustar DEDUCED_UNTIL e a data da migração.

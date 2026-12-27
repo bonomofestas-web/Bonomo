@@ -1731,14 +1731,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const isFreeMode = inboxMode === 'free';
   const [isConversationsCollapsed, setIsConversationsCollapsed] = useState<boolean>(() => isOpenedFromCrmOrKanban && Boolean(initialLeadId) && !isMobile && readInboxMode() !== 'free');
 
-  useEffect(() => {
-    // No celular a conversa abre direto (estilo WhatsApp); a ficha so abre ao tocar no nome
-    if (isOpenedFromCrmOrKanban && selectedLeadId && !isMobile && !taskPanel) {
-      if (!isFreeMode) setIsConversationsCollapsed(true);
-      setIsInspectorOpen(true);
-    }
-  }, [selectedLeadId, isOpenedFromCrmOrKanban, isMobile]);
-
   // Revezamento ficha <-> lista (conforto em telas menores): abrir a ficha recolhe a lista de conversas;
   // fechar a ficha reabre a lista, mas só se fomos nós que a recolhemos (escolha manual do usuário é respeitada).
   // Na caixa de entrada do CRM/Kanban o "modo foco" recolhe a lista junto com a ficha, então ao fechar a ficha a lista sempre volta.
@@ -3362,13 +3354,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     )
   );
   usePresenceContext(selectedLead ? { type: isSelectedLeadPostSale ? 'client' : 'lead', id: selectedLead.id, label: selectedLead.debutanteName } : null);
-
-  useEffect(() => {
-    // Modo foco (lista recolhida) so quando embutido no Kanban; no menu Mensagens a lista fica sempre aberta
-    if (isOpenedFromCrmOrKanban && !isFreeMode && (isPostSaleWorkspace || isSelectedLeadPostSale) && selectedLeadId) {
-      setIsConversationsCollapsed(true);
-    }
-  }, [selectedLeadId, isPostSaleWorkspace, isSelectedLeadPostSale, isOpenedFromCrmOrKanban]);
 
   // ── ABAS SETORIAIS DE WHATSAPP (COMERCIAL E PÓS-VENDA) ─────────────────────────────
   const isPostSaleChat = Boolean(isSelectedLeadPostSale);
@@ -8407,12 +8392,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       }
                     }
                     setSelectedLeadId(lead.id);
-                    if (isOpenedFromCrmOrKanban) {
-                      setIsInspectorOpen(true);
-                      if (!isFreeMode) setIsConversationsCollapsed(true);
-                    } else {
-                      setIsInspectorOpen(false);
-                    }
+                    // a ficha fica como a pessoa deixou; quem manda é a preferência de Configurações
                   }}
                   style={{
                     padding: isMobile ? '8px 12px' : '12px 16px',

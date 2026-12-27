@@ -4,8 +4,8 @@ import { currentPresenceEntity } from './usePresence';
 
 /**
  * Tempo de uso por pessoa.
- * - Online: sistema aberto (aba visivel ou nao), contado em passos de 10 s. Para apos 15 min sem nenhuma acao no
- *   sistema (mouse, tecla, clique, rolagem, toque) e volta na primeira. Computador dormindo nao conta.
+ * - Online: sistema aberto (aba visivel ou nao), contado em passos de 10 s, mesmo parado. So comeca depois da primeira
+ *   acao do dia (aba esquecida de ontem nao conta). Fechado, computador dormindo ou celular em segundo plano = offline.
  * - Produtivo: aba visivel e com acao nos ultimos 60 s (mouse, clique, tecla, roda do mouse, toque).
  *   Na caixa de conversas, ler tambem conta: ali a janela e de 3 min.
  * - Varias abas abertas: so a aba em uso conta (uma "licenca" curta no localStorage).
@@ -18,7 +18,8 @@ const MAX_GAP_MS = 90_000;
 const FLUSH_MS = 120_000;
 const ACTIVE_MS = 60_000;
 const READING_MS = 180_000;
-const IDLE_MS = 15 * 60_000;
+/** Parado, o envio pode ser mais espacado. */
+const IDLE_FLUSH_MS = 300_000;
 /** Ultima acao em qualquer aba do sistema. */
 const INPUT_KEY = 'f5_usage_input';
 const LEASE_KEY = 'f5_usage_lease';
@@ -102,7 +103,10 @@ export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view:
       sharedAt = lastInput;
       try { localStorage.setItem(INPUT_KEY, String(lastInput)); } catch { /* sem espaco */ }
     };
-    const lastAnywhere = () => { try { return Math.max(lastInput, Number(localStorage.getItem(INPUT_KEY)) || 0); } catch { return lastInput; } };
+    // so vale acao de verdade (mouse, tecla, toque) feita hoje, em qualquer aba
+    const usedToday = (now: number) => {
+      try { return new Date(Number(localStorage.getItem(INPUT_KEY)) || 0).toDateString() === new Date(now).toDateString(); } catch { return true; }
+    };
     const events: Array<keyof WindowEventMap> = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'touchmove'];
     events.forEach(e => window.addEventListener(e, onInput, { passive: true, capture: true }));
 
@@ -140,14 +144,14 @@ export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view:
       const now = Date.now();
       const delta = now - lastTick;
       lastTick = now;
-      // salto grande = computador dormiu ou aba congelada: nao vira tempo de uso
-      if (delta <= 0 || delta > MAX_GAP_MS || now - lastAnywhere() > IDLE_MS || !holdsLease()) return;
+      // salto grande = computador dormiu ou aba congelada: nao vira tempo de uso (offline)
+      if (delta <= 0 || delta > MAX_GAP_MS || !usedToday(now) || !holdsLease()) return;
       const visible = document.visibilityState === 'visible';
       const window_ = currentView === 'whatsapp' ? READING_MS : ACTIVE_MS;
       const productive = visible && now - lastInput < window_;
       addSegment(now - delta, now, productive);
       persist();
-      if (now - lastFlush >= FLUSH_MS) void flush();
+      if (now - lastFlush >= (productive ? FLUSH_MS : IDLE_FLUSH_MS)) void flush();
     };
 
     const onHide = () => { if (document.visibilityState === 'hidden') void flush(); };

@@ -16,6 +16,8 @@ import { AiTag } from './AiTag';
 import { EmptyHint, Panel, formatBRL, formatMinutes } from './DashboardKpi';
 import { DrillProvider, DrillTarget } from './DrillDown';
 import { Avatar } from './TeamPodiums';
+import { FieldHelp } from '../../ui/FieldHelp';
+import { COMPARE_HELP as HELP } from './compareHelp';
 
 const MIN = 2;
 const MAX = 4;
@@ -24,9 +26,9 @@ const muted: React.CSSProperties = { fontSize: '0.72rem', color: 'var(--adm-text
 const title: React.CSSProperties = { color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' };
 
 interface Entry { id: string; name: string; avatarUrl?: string; ai: boolean; cargo: string }
-interface Cell { value: number | null; text: string; sub?: string; items?: () => DrillItem[]; note?: string; locked?: boolean }
+interface Cell { value: number | null; text: string; sub?: string; items?: () => DrillItem[]; note?: string; locked?: boolean; unit?: 'money' | 'time' | 'clock' | 'pct' }
 /** better: qual lado é o melhor ('none' = só informa a diferença). */
-interface Metric { label: string; better: 'high' | 'low' | 'none'; get: (e: Entry) => Cell }
+interface Metric { label: string; better: 'high' | 'low' | 'none'; get: (e: Entry) => Cell; peopleOnly?: boolean }
 
 const shortDay = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 const int = (v: number) => v.toLocaleString('pt-BR');
@@ -84,7 +86,14 @@ interface Props {
 }
 
 export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, onOpenLead }) => {
-  const { tasks } = useAdminState();
+  const { acrossVenues, venues } = useAdminState();
+  // tarefas dos negócios escolhidos (as sem negócio contam sempre)
+  const tasks = useMemo(() => {
+    if (data.base.venueIds.length >= venues.length) return acrossVenues.tasks;
+    const wanted = new Set(data.base.venueIds);
+    const ofEntity = new Map([...acrossVenues.dashboardLeads, ...acrossVenues.clients].map(x => [x.id, x.venueId]));
+    return acrossVenues.tasks.filter(t => { const v = t.venueId || ofEntity.get(t.leadId || t.clientId || ''); return !v || wanted.has(v); });
+  }, [acrossVenues, venues.length, data.base.venueIds]);
   const { compare, base, resolved } = data;
   const current = resolved.current;
 
@@ -122,10 +131,10 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
   const events = (list: { event: (typeof compare.bookings)[number]['event'] }[], sub?: string) => count(list, eventRows(list), sub);
   const leadsCell = (leadIds: string[], detail?: string, note?: string) => count(leadIds, () => leadIds.map((id, i) => leadRow(id, detail ? { id: `${id}|${i}`, detail } : { id: `${id}|${i}` })), undefined, note);
   const salesCell = (list: typeof compare.sales) => count(list, () => list.map(base.saleItem));
-  const money = (value: number, items: () => DrillItem[], sub?: string): Cell => ({ value, text: formatBRL(value), sub, items: value ? items : undefined });
+  const money = (value: number, items: () => DrillItem[], sub?: string): Cell => ({ value, text: formatBRL(value), sub, unit: 'money', items: value ? items : undefined });
   const rate = (part: number, total: number, items: () => DrillItem[]): Cell => {
     const p = share(part, total);
-    return p === null ? none : { value: p, text: `${p}%`, sub: `${int(part)} de ${int(total)}`, items };
+    return p === null ? none : { value: p, text: `${p}%`, unit: 'pct', sub: `${int(part)} de ${int(total)}`, items };
   };
   const taskRows = (list: typeof tasks) => () => list.map(t => ({ id: t.id, name: t.title, detail: t.status === 'completed' ? 'Concluída' : 'Em aberto', when: t.completedAt || t.dueDate || t.createdAt, leadId: (t as { leadId?: string }).leadId }));
 
@@ -172,14 +181,14 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
   const pairs = (list: typeof compare.responses) => () => [...list].sort((a, b) => b.minutes - a.minutes)
     .map((p, i) => leadRow(p.leadId, { id: `${p.leadId}|${i}`, detail: `respondeu em ${formatMinutes(Math.round(p.minutes))}`, when: new Date(p.clientAt).toISOString() }));
   const time = (value: number | null, list: typeof compare.responses, humanRule: boolean): Cell => ({
-    value, text: formatMinutes(value === null ? null : Math.round(value)), items: list.length ? pairs(list) : undefined,
+    value, unit: 'time', text: formatMinutes(value === null ? null : Math.round(value)), items: list.length ? pairs(list) : undefined,
     note: humanRule ? 'Do mais demorado para o mais rápido. O número é o típico (mediana), das 8h às 20h.' : 'Do mais demorado para o mais rápido. O número é o típico (mediana), em tempo real.',
   });
   const callRows = (list: DashCall[]) => () => list.map(c => ({
     id: c.id, leadId: c.leadId || undefined, name: nameLead(c.leadId), when: c.startedAt,
     detail: `${c.direction === 'out' ? 'Realizada' : 'Recebida'} · ${c.status === 'ended' ? formatClock(c.durationSeconds) : 'sem conversa'}`,
   }));
-  const clock = (seconds: number, list: DashCall[]): Cell => ({ value: seconds, text: formatClock(seconds), items: list.length ? callRows(list) : undefined });
+  const clock = (seconds: number, list: DashCall[]): Cell => ({ value: seconds, unit: 'clock', text: formatClock(seconds), items: list.length ? callRows(list) : undefined });
 
   // o avatar fica disponível 24h: cada dia do período que já começou
   const aiDays = () => {
@@ -193,13 +202,13 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
       const days = aiDays();
       const minutes = days.reduce((a, d) => a + d.hours * 60, 0);
       const value = kind === 'daily' ? (days.length ? 24 * 60 : 0) : minutes;
-      return { value, text: kind === 'daily' ? '24h' : formatMinutes(Math.round(value)), sub: '24h por dia', items: days.length ? () => days.map(d => ({ id: d.day, name: shortDay(d.day), detail: `disponível ${formatMinutes(Math.round(d.hours * 60))}` })) : undefined };
+      return { value, unit: 'time', text: kind === 'daily' ? '24h' : formatMinutes(Math.round(value)), sub: '24h por dia', items: days.length ? () => days.map(d => ({ id: d.day, name: shortDay(d.day), detail: `disponível ${formatMinutes(Math.round(d.hours * 60))}` })) : undefined };
     }
     const p = s(e).person!;
     const value = kind === 'productive' ? p.productiveMinutes : kind === 'daily' ? (p.activeMinutes !== null && p.activeDays ? p.activeMinutes / p.activeDays : null) : p.activeMinutes;
     const days = s(e).usage;
     return {
-      value: value ?? null, text: value === null ? 'sem medição' : formatMinutes(Math.round(value)),
+      value: value ?? null, unit: 'time', text: value === null ? 'sem medição' : formatMinutes(Math.round(value)),
       items: value ? () => days.map(d => ({ id: d.day, name: shortDay(d.day), detail: `online ${d.online === null ? 'sem medição' : formatMinutes(Math.round(d.online / 60))} · produtivo ${d.productive === null ? 'sem medição' : formatMinutes(Math.round(d.productive / 60))}` })) : undefined,
     };
   };
@@ -225,6 +234,7 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
     { label: 'Leads e atendimento', metrics: [
       { label: 'Leads novos na carteira', better: 'high', get: e => leadsCell(s(e).newLeads, undefined, e.ai ? 'Criados no período e que estão com o avatar agora.' : 'Criados no período, com a pessoa como SDR ou Closer.') },
       { label: 'Leads atendidos', better: 'high', get: e => leadsCell(s(e).talked) },
+      { label: 'Leads atendidos do período', better: 'high', get: e => leadsCell(s(e).talked.filter(id => inRange(compare.leadById(id)?.createdAt, current))) },
       { label: 'Mensagens enviadas', better: 'high', get: e => { const n = s(e).messages; const list = s(e).talked; return { value: n, text: int(n), items: n && list.length ? () => list.map(id => leadRow(id)) : undefined, note: `${int(n)} mensagens nestas conversas.` }; } },
       { label: 'Mensagens por lead atendido', better: 'none', get: e => { const list = s(e).talked; if (!list.length) return none; const v = Math.round((s(e).messages / list.length) * 10) / 10; return { value: v, text: v.toLocaleString('pt-BR'), items: v ? () => list.map(id => leadRow(id)) : undefined }; } },
       { label: '1ª resposta', better: 'low', get: e => time(e.ai ? s(e).agent!.firstMinutes : s(e).person!.avgResponseMinutes, s(e).firstReply, !e.ai) },
@@ -250,7 +260,7 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
       { label: 'Vendas como SDR', better: 'high', get: e => salesCell(s(e).asSdr) },
       { label: 'Vendas em leads que atendeu', better: 'high', get: e => salesCell(s(e).touched) },
       { label: 'Valor dessas vendas', better: 'high', get: e => money(s(e).touched.reduce((a, x) => a + x.total, 0), () => s(e).touched.map(base.saleItem)) },
-      { label: 'Meta do período', better: 'high', get: e => { const p = s(e).person; if (e.ai) return locked('sem meta'); return p?.goalPct === null || p?.goalPct === undefined ? { value: null, text: 'sem meta' } : { value: p.goalPct, text: `${p.goalPct}%`, sub: p.goalDetail || undefined, items: () => (s(e).asCloser.length ? s(e).asCloser.map(base.saleItem) : eventRows(s(e).own)()) }; } },
+      { label: 'Meta do período', better: 'high', get: e => { const p = s(e).person; if (e.ai) return locked('sem meta'); return p?.goalPct === null || p?.goalPct === undefined ? { value: null, text: 'sem meta' } : { unit: 'pct', value: p.goalPct, text: `${p.goalPct}%`, sub: p.goalDetail || undefined, items: () => (s(e).asCloser.length ? s(e).asCloser.map(base.saleItem) : eventRows(s(e).own)()) }; } },
     ] },
     { label: 'Ligações', metrics: [
       { label: 'Ligações no total', better: 'high', get: e => count(s(e).calls, callRows(s(e).calls)) },
@@ -263,10 +273,10 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
       { label: 'Tempo médio de ligação', better: 'high', get: e => (s(e).answered.length ? clock(Math.round(s(e).callSeconds / s(e).answered.length), s(e).answered) : none) },
     ] },
     { label: 'Presença', metrics: [
-      { label: 'Tempo online', better: 'high', get: e => presence(e, 'online') },
-      { label: 'Tempo produtivo', better: 'high', get: e => presence(e, 'productive') },
-      { label: 'Média online por dia', better: 'high', get: e => presence(e, 'daily') },
-      { label: 'Aproveitamento (produtivo / online)', better: 'high', get: e => { if (e.ai) return { value: 100, text: '100%', sub: '24h por dia', items: presence(e, 'online').items }; const p = s(e).person!; const v = p.productiveMinutes !== null && p.activeMinutes ? Math.min(100, Math.round((p.productiveMinutes / p.activeMinutes) * 100)) : null; return v === null ? none : { value: v, text: `${v}%`, items: presence(e, 'online').items }; } },
+      { label: 'Tempo online', better: 'high', peopleOnly: true, get: e => presence(e, 'online') },
+      { label: 'Tempo produtivo', better: 'high', peopleOnly: true, get: e => presence(e, 'productive') },
+      { label: 'Média online por dia', better: 'high', peopleOnly: true, get: e => presence(e, 'daily') },
+      { label: 'Aproveitamento (produtivo / online)', better: 'high', peopleOnly: true, get: e => { if (e.ai) return { value: 100, unit: 'pct', text: '100%', sub: '24h por dia', items: presence(e, 'online').items }; const p = s(e).person!; const v = p.productiveMinutes !== null && p.activeMinutes ? Math.min(100, Math.round((p.productiveMinutes / p.activeMinutes) * 100)) : null; return v === null ? none : { value: v, unit: 'pct', text: `${v}%`, items: presence(e, 'online').items }; } },
     ] },
   ];
 
@@ -282,28 +292,39 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
     return { title: `${label}: ${chosen[i].name}`, items: cell.items(), note: cell.note, ai: chosen[i].ai, sumValue: cell.text.startsWith('R$') };
   };
 
-  /** Diferença contra a média das pessoas comparadas que têm o número. */
-  const difference = (cell: Cell, cells: Cell[], better: Metric['better']) => {
-    const values = cells.map(c => c.value).filter((v): v is number => v !== null);
+  /** Diferença contra a média de quem está na tabela e tem o número. A média aparece escrita. */
+  const difference = (cell: Cell, cells: Cell[], m: Metric, ai: boolean) => {
+    // em presença o avatar (24h) não entra na conta das pessoas
+    if (m.peopleOnly && ai) return null;
+    const values = cells.filter((_, i) => !(m.peopleOnly && chosen[i].ai)).map(c => c.value).filter((v): v is number => v !== null);
     if (cell.value === null || values.length < 2) return null;
     const mean = values.reduce((a, b) => a + b, 0) / values.length;
     if (!mean) return null;
-    const pct = Math.round(((cell.value - mean) / mean) * 100);
+    const unit = cells.find(c => c.unit)?.unit;
+    const shown = unit === 'money' ? formatBRL(mean) : unit === 'time' ? formatMinutes(Math.round(mean)) : unit === 'clock' ? formatClock(Math.round(mean))
+      : unit === 'pct' ? `${Math.round(mean)}%` : (Math.round(mean * 10) / 10).toLocaleString('pt-BR');
+    // porcentagem se compara em pontos; o resto, em porcentagem da média
+    const delta = unit === 'pct' ? Math.round(cell.value - mean) : Math.round(((cell.value - mean) / mean) * 100);
+    const { better } = m;
     const top = better === 'low' ? Math.min(...values) : Math.max(...values);
     const best = better !== 'none' && cell.value === top && values.some(v => v !== top);
-    const color = pct === 0 || better === 'none' ? '#64748B' : (better === 'low' ? pct < 0 : pct > 0) ? '#10B981' : '#EF4444';
-    const Icon = pct === 0 ? Minus : pct > 0 ? ArrowUp : ArrowDown;
+    const color = delta === 0 || better === 'none' ? '#64748B' : (better === 'low' ? delta < 0 : delta > 0) ? '#10B981' : '#EF4444';
+    const Icon = delta === 0 ? Minus : delta > 0 ? ArrowUp : ArrowDown;
+    const size = unit === 'pct' ? `${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'ponto' : 'pontos'}` : `${Math.abs(delta)}%`;
     return {
       best,
       node: (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.68rem', fontWeight: 800, color }}>
-          <Icon size={12} />{pct === 0 ? 'na média' : `${Math.abs(pct)}% ${pct > 0 ? 'acima' : 'abaixo'}`}
+        <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.68rem', fontWeight: 800, color }}>
+            <Icon size={12} />{delta === 0 ? 'na média' : `${size} ${delta > 0 ? 'acima' : 'abaixo'}`}
+          </span>
+          <span style={{ ...muted, fontSize: '0.62rem' }}>média {shown}</span>
         </span>
       ),
     };
   };
 
-  const wins = chosen.map((_, i) => rows.reduce((total, r) => total + r.metrics.filter(m => difference(m.cells[i], m.cells, m.better)?.best).length, 0));
+  const wins = chosen.map((_, i) => rows.reduce((total, r) => total + r.metrics.filter(m => difference(m.cells[i], m.cells, m, chosen[i].ai)?.best).length, 0));
   const measured = rows.reduce((total, r) => total + r.metrics.filter(m => m.better !== 'none').length, 0);
 
   const columns = `minmax(180px, 1.3fr) repeat(${chosen.length}, minmax(150px, 1fr))`;
@@ -356,10 +377,10 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
                   </div>
                   {section.metrics.map(m => (
                     <div key={m.label} style={line}>
-                      <span style={{ padding: '10px 16px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-muted)', alignSelf: 'center' }}>{m.label}</span>
+                      <span style={{ padding: '10px 16px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-muted)', alignSelf: 'center', display: 'flex', alignItems: 'center', gap: 6 }}>{m.label}<FieldHelp text={HELP[m.label]} /></span>
                       {chosen.map((e, i) => {
                         const cell = m.cells[i];
-                        const diff = difference(cell, m.cells, m.better);
+                        const diff = difference(cell, m.cells, m, e.ai);
                         if (cell.locked) return <div key={e.id} style={cellBox(e.ai)}><span style={{ ...muted, display: 'inline-flex', alignItems: 'center', gap: 5 }}><Lock size={12} />{cell.text}</span></div>;
                         return (
                           <div key={e.id} style={cellBox(e.ai)}>
@@ -379,7 +400,7 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
           </Panel>
         )}
         <span style={muted}>
-          Clique em um número para ver a lista. Acima e abaixo: contra a média de quem está na tabela. Tempo de resposta das pessoas considera das 8h às 20h.
+          Clique em um número para ver a lista. Acima e abaixo: contra a média de quem está na tabela, escrita abaixo de cada número (nas linhas de presença, só a média das pessoas). Tempo de resposta das pessoas considera das 8h às 20h.
           Mensagens e participação de pessoas contam só o que foi enviado pelo F5 (mensagem digitada direto no celular não identifica quem enviou).
         </span>
       </div>

@@ -91,6 +91,7 @@ export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (i
   const lanes: Array<{ name: string; height: number; content: React.ReactNode }> = [
     {
       name: 'Situação', height: 46, content: <>
+        {day.offline.map((s, i) => block(`o${i}`, s, STATE.off.color, duration(s.to - s.from), STATE.off.label, [day.estimated ? 'Nenhum registro no intervalo' : 'Sistema fechado ou aparelho desligado'], { outline: true }))}
         {day.work.map((s, i) => block(`w${i}`, s, STATE.work.color, duration(s.to - s.from), STATE.work.label, []))}
         {day.waiting.map((s, i) => block(`a${i}`, s, STATE.wait.color, '', 'Online sem ação', []))}
         {day.idle.map((s, i) => block(`i${i}`, s, STATE.idle.color, duration(s.to - s.from), 'Inativo', ['Passou de 5 minutos sem ação']))}
@@ -203,7 +204,7 @@ export const StateStrip: React.FC<{ day: PersonDay; from: number; to: number; he
   const Icon = CALL_ICON;
   return (
     <span style={{ position: 'relative', display: 'block', flex: 1, height, borderRadius: 6, overflow: 'hidden', background: 'var(--adm-bg-input)' }}>
-      {paint(day.work, STATE.work.color, 'w')}{paint(day.waiting, STATE.wait.color, 'a')}{paint(day.idle, STATE.idle.color, 'i')}
+      {paint(day.offline, `${STATE.off.color}55`, 'o')}{paint(day.work, STATE.work.color, 'w')}{paint(day.waiting, STATE.wait.color, 'a')}{paint(day.idle, STATE.idle.color, 'i')}
       {day.calls.filter(c => c.from >= from && c.from < to).map(c => <Icon key={c.id} size={Math.min(12, height - 4)} color="#fff" style={{ position: 'absolute', left: `${((c.from - from) / span) * 100}%`, top: '50%', transform: 'translateY(-50%)', background: CALL_COLOR, borderRadius: 3, padding: 1 }} />)}
     </span>
   );

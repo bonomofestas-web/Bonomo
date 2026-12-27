@@ -56,6 +56,12 @@ export const productivityService = {
       const { data } = await supabase.from('leads').select('id, venue_id').eq('master_id', masterId).in('id', ids.slice(i, i + 200));
       (data || []).forEach(r => { out[r.id as string] = (r.venue_id as string) || ''; });
     }
+    // conversas do pós-venda ficam no cadastro de cliente
+    const rest = ids.filter(id => out[id] === undefined);
+    for (let i = 0; i < rest.length; i += 200) {
+      const { data } = await supabase.from('clients').select('id, venue_id').eq('master_id', masterId).in('id', rest.slice(i, i + 200));
+      (data || []).forEach(r => { out[r.id as string] = (r.venue_id as string) || ''; });
+    }
     return out;
   },
 

@@ -2,9 +2,9 @@ import { supabase } from '../../lib/supabase';
 import type { DashCall } from '../../utils/dashboardToday';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Download, LayoutGrid, Pencil, SlidersHorizontal } from 'lucide-react';
-import { DateRangeField, Select } from '../ui';
+import { DateRangeField, MultiSelect, Select } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
-import { useUnitScope } from '../../hooks/useUnitScope';
+import { useUnitScope, useVenuePick } from '../../hooks/useUnitScope';
 import { useCommercialDashboardData } from '../../hooks/useCommercialDashboardData';
 import { dayStepLabel, type PeriodSelection } from '../../utils/dashboardPeriod';
 import { buildToday } from '../../utils/dashboardToday';
@@ -38,24 +38,26 @@ const filterStyle: React.CSSProperties = { height: '34px', borderRadius: '8px', 
 const ghostButton: React.CSSProperties = { ...filterStyle, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)' };
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNavigateTab, onOpenLead }) => {
-  const { venues, funnels, currentUser, dashboardLeads } = useAdminState();
+  const { venues, currentUser, acrossVenues } = useAdminState();
+  const { funnels, dashboardLeads } = acrossVenues;
   const [tab, setTab] = useState<Tab>('main');
   // um período só: escolhido no topo, vale para todas as abas
   const [period, setPeriod] = useState<PeriodSelection>({ preset: 'this_month', compareMode: 'auto' });
-  const { unitId, unitVenues } = useUnitScope();
-  const [venueFilter, setVenueScope] = useState('all');
-  const venueScope = unitId || venueFilter;
+  const { unitId } = useUnitScope();
+  // o negócio do topo vem marcado; a pessoa pode desmarcar ou somar outros, e aí vale o filtro da tela
+  const [venueIdsPicked, setVenuePick] = useVenuePick(unitId);
+  const manyVenues = venueIdsPicked.length !== 1 && venues.length > 1;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sellerId, setSellerId] = useState('');
   const [source, setSource] = useState('');
   const [funnelId, setFunnelId] = useState('');
   const [pipelineIds, setPipelineIds] = useState<string[]>([]);
   // na aba Pipeline: vazio = todas (visão geral); escolhida = detalhe das etapas. Nas outras o funil é um filtro
-  const pipelines = funnels.filter(f => !f.isPostSale && !f.parentFunnelId && !f.isHidden && (venueScope === 'all' || f.venueId === venueScope || (f.sharedVenueIds || []).includes(venueScope)));
+  const pipelines = funnels.filter(f => !f.isPostSale && !f.parentFunnelId && !f.isHidden && (!venueIdsPicked.length || venueIdsPicked.some(v => f.venueId === v || (f.sharedVenueIds || []).includes(v))));
   const chosen = pipelines.filter(f => pipelineIds.includes(f.id));
   const pipeline = chosen.length === 1 ? chosen[0] : undefined; // uma só: etapas dela; várias ou nenhuma: visão geral
   const scopeFunnelId = tab === 'pipeline' ? chosen.map(f => f.id).join(',') : funnelId;
-  const data = useCommercialDashboardData(period, venueScope, { sellerId: tab === 'compare' ? '' : sellerId, source, funnelId: scopeFunnelId });
+  const data = useCommercialDashboardData(period, venueIdsPicked, { sellerId: tab === 'compare' ? '' : sellerId, source, funnelId: scopeFunnelId });
   const { resolved, base } = data;
   const masterId = currentUser?.masterId || currentUser?.id || '';
 
@@ -113,12 +115,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
     () => [...new Set(dashboardLeads.filter(l => !l.venueId || scopeKey.includes(l.venueId)).map(l => String(l.source || 'nao_informada')))].sort((a, b) => sourceLabel(a).localeCompare(sourceLabel(b))),
     [dashboardLeads, scopeKey],
   );
-  // trocar a unidade do topo zera o que era de outra unidade
-  useEffect(() => { setSellerId(''); setSource(''); setPipelineIds([]); }, [unitId]);
+  // trocar os negócios zera o que era de outra unidade
+  useEffect(() => { setSellerId(''); setSource(''); setPipelineIds([]); }, [venueIdsPicked.join(',')]);
   // Principal e Comparativo não comparam contra outro período
   const comparesPeriods = tab !== 'main' && tab !== 'compare';
-  const filterCount = [!unitId && venueFilter !== 'all', tab !== 'pipeline' && funnelId, tab !== 'compare' && sellerId, source, comparesPeriods && period.compareMode !== 'auto'].filter(Boolean).length;
-  const clearFilters = () => { setVenueScope('all'); setFunnelId(''); setSellerId(''); setSource(''); setPeriod({ ...period, compareMode: 'auto' }); };
+  const filterCount = [tab !== 'pipeline' && funnelId, tab !== 'compare' && sellerId, source, comparesPeriods && period.compareMode !== 'auto'].filter(Boolean).length;
+  const clearFilters = () => { setFunnelId(''); setSellerId(''); setSource(''); setPeriod({ ...period, compareMode: 'auto' }); };
   const canSetGoals = Boolean(currentUser && (currentUser.role === 'master' || isUserManager(currentUser as any)));
 
   /** Planilha com os números da tela (abre no Excel). */
@@ -167,6 +169,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               options={PRESETS.map(([id, label]) => [id, id === 'today' && period.preset === 'today' ? dayStepLabel(period.dayOffset) : label] as const)}
               stepper={{ id: 'today', onStep: delta => setPeriod({ ...period, dayOffset: (period.dayOffset || 0) + delta }) }}
               onChange={id => setPeriod({ ...period, preset: id as PeriodSelection['preset'], dayOffset: 0 })} />
+            {venues.length > 1 && (
+              <div style={{ width: 210 }}>
+                <MultiSelect label="Negócios" allLabel="Todos os negócios" value={venueIdsPicked} onChange={setVenuePick}
+                  options={venues.map(v => ({ id: v.id, label: v.name }))} />
+              </div>
+            )}
             {period.preset === 'custom' && (
               <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.customStart || ''} end={period.customEnd || ''}
                 onChange={(x, z) => setPeriod({ ...period, customStart: x, customEnd: z })} aria-label="Período" />
@@ -200,16 +208,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.compareStart || ''} end={period.compareEnd || ''}
                 onChange={(x, z) => setPeriod({ ...period, compareStart: x, compareEnd: z })} aria-label="Período de comparação" />
             )}
-            {!unitId && venues.length > 1 && (
-              <Select className="adm-input" value={venueFilter} onChange={e => setVenueScope(e.target.value)} aria-label="Negócio" style={filterStyle}>
-                <option value="all">Todos os negócios</option>
-                {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-              </Select>
-            )}
             {tab !== 'pipeline' && funnelOptions.length > 0 && (
               <Select className="adm-input" value={funnelId} onChange={e => setFunnelId(e.target.value)} aria-label="Funil" style={filterStyle}>
                 <option value="">Todos os funis</option>
-                {funnelOptions.map(f => <option key={f.id} value={f.id}>{unitVenues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name}</option>)}
+                {funnelOptions.map(f => <option key={f.id} value={f.id}>{manyVenues ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name}</option>)}
               </Select>
             )}
             {tab !== 'compare' && (
@@ -255,7 +257,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
         ) : (
           tab === 'pipeline' ? (
             <PipelineTab funnel={pipeline} selected={chosen.map(f => f.id)} onSelect={setPipelineIds}
-              pipelines={pipelines.map(f => ({ id: f.id, name: unitVenues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name }))}
+              pipelines={pipelines.map(f => ({ id: f.id, name: manyVenues ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name }))}
               data={data} today={today} masterId={masterId} onOpenLead={onOpenLead} />
           ) : <AnalysisTab view={tab === 'team' ? 'team' : 'analysis'}
             data={data} masterId={masterId} venueIds={base.venueIds} sellerId={sellerId} today={today} funnel={activeFunnel}

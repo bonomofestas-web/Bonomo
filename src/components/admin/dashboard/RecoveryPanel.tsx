@@ -20,13 +20,13 @@ const Num: React.FC<{ value: number; k: string; label: string; color?: string }>
   </div>
 );
 
-/** Recuperação: lead parado há mais de 72 horas que voltou a conversar, e o que aconteceu com ele depois. */
+/** Recuperação: lead de antes do período, parado há 7 dias ou mais, que voltou a conversar, e o que aconteceu depois. */
 export const RecoveryPanel: React.FC<{ data: RecoveryData }> = ({ data }) => (
   <Panel>
-    <SectionTitle hint="Recuperação = lead que estava há mais de 72 horas sem falar conosco e voltou a conversar. Quem recuperou = quem enviou a última mensagem nas 24 horas antes da volta">
+    <SectionTitle hint="Recuperado = lead de antes do período, 7 dias ou mais sem escrever, que voltou a conversar. O crédito é de quem mandou a última mensagem antes da volta ou, se ninguém mandou, de quem respondeu">
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}><RotateCcw size={16} /> Recuperações</span>
     </SectionTitle>
-    {data.total === 0 ? <EmptyHint>Nenhum lead voltou a conversar depois de 72 horas parado neste período.</EmptyHint> : (
+    {data.total === 0 ? <EmptyHint>Nenhum lead de antes do período voltou a conversar depois de 7 dias parado.</EmptyHint> : (
       <>
         <div style={{ display: 'flex', gap: '28px', flexWrap: 'wrap', marginBottom: '16px' }}>
           <Num value={data.total} k="rec|all" label="Retornos no período" />

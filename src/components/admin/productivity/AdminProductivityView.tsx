@@ -5,11 +5,11 @@ import { useAdminState } from '../../../context/AdminStateContext';
 import { productivityService, type DayData } from '../../../services/productivityService';
 import { usageService, type UsageDay } from '../../../services/usageService';
 import { formatClock } from '../../../services/callService';
-import { DateField } from '../../ui';
+import { DateField, MultiSelect } from '../../ui';
 import { Avatar } from '../dashboard/TeamPodiums';
 import { collaboratorsOfVenues } from '../../../utils/accessPermissions';
-import { useUnitScope } from '../../../hooks/useUnitScope';
-import { buildPersonDay, productiveByView, viewLabel, type PersonDay, type Span } from './model';
+import { useUnitScope, useVenuePick } from '../../../hooks/useUnitScope';
+import { GAP_MAX_MS, buildPersonDay, productiveByView, viewLabel, type PersonDay, type Span } from './model';
 import { Columns, Donut, Legend } from './charts';
 import { StateStrip, Timeline } from './Timeline';
 import { CALL_COLOR, CALL_ICON, KINDS, SCREEN_GROUPS, STATE, actionKind, card, chip, clock, duration, muted, screenGroup, title } from './theme';
@@ -18,7 +18,7 @@ const HOUR = 3_600_000;
 const iconButton: React.CSSProperties = { border: '1px solid var(--adm-border)', borderRadius: 8, background: 'transparent', color: 'var(--adm-text-title)', cursor: 'pointer', height: 34, width: 34, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' };
 const isoDay = (d: Date) => d.toLocaleDateString('sv-SE');
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
-const stateSlices = (d: PersonDay) => [[STATE.work, d.productive], [STATE.wait, d.waitTotal], [STATE.idle, d.idleTotal]].map(([s, v]) => {
+const stateSlices = (d: PersonDay) => (d.estimated ? [[STATE.work, d.productive], [STATE.wait, d.waitTotal]] : [[STATE.work, d.productive], [STATE.wait, d.waitTotal], [STATE.idle, d.idleTotal]]).map(([s, v]) => {
   const state = s as { color: string; label: string };
   return { label: state.label, color: state.color, value: v as number, text: duration(v as number) };
 });
@@ -26,8 +26,11 @@ const journeyShare = (d: PersonDay) => pct(d.productive, d.online);
 const hasHours = (d: PersonDay) => d.hasTimeline || d.estimated;
 
 export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => void }> = ({ onOpenLead }) => {
-  const { currentUser, collaborators, leads, clients } = useAdminState();
+  const { currentUser, collaborators, leads, venues } = useAdminState();
   const { unitId } = useUnitScope();
+  const [venueIds, setVenueIds] = useVenuePick(unitId);
+  // tudo marcado ou nada marcado = sem filtro
+  const filtering = venueIds.length > 0 && venueIds.length < venues.length;
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const [day, setDay] = useState(() => isoDay(new Date()));
   const [personId, setPersonId] = useState('');
@@ -40,7 +43,7 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
 
   // demonstração: só no ambiente local, com dados fictícios (o arquivo nem entra na versão publicada)
   const [demo, setDemo] = useState<typeof import('./demoDay') | null>(null);
-  const people = useMemo(() => demo ? demo.DEMO_PEOPLE : collaboratorsOfVenues(collaborators.filter(c => c.active && !(c as { isAgent?: boolean }).isAgent), unitId), [collaborators, demo, unitId]);
+  const people = useMemo(() => demo ? demo.DEMO_PEOPLE : collaboratorsOfVenues(collaborators.filter(c => c.active && !(c as { isAgent?: boolean }).isAgent), filtering ? venueIds : undefined), [collaborators, demo, filtering, venueIds]);
   const idsKey = people.map(c => c.id).sort().join(',');
   const key = `${demo ? 'demo' : masterId}|${day}|${idsKey}`;
   const start = useMemo(() => new Date(`${day}T00:00:00`), [day]);
@@ -58,12 +61,11 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
 
   const ready = data?.key === key;
   useEffect(() => {
-    if (!unitId || demo || !data) return;
+    if (!filtering || demo || !data) return;
     const ids = [...new Set([...data.actions.map(a => a.leadId), ...data.calls.map(c => c.leadId), ...data.segments.map(s => (s.entityType === 'lead' || s.entityType === 'client' ? s.entityId : ''))])].filter(Boolean);
     void productivityService.leadVenues(masterId, ids).then(setLeadVenues);
-  }, [unitId, demo, data, masterId]);
-  const unitClients = useMemo(() => new Set(clients.filter(c => c.venueId === unitId).map(c => c.id)), [clients, unitId]);
-  const keepLead = useMemo(() => (unitId && !demo ? (id: string) => leadVenues[id] === unitId || unitClients.has(id) : undefined), [unitId, demo, leadVenues, unitClients]);
+  }, [filtering, demo, data, masterId]);
+  const keepLead = useMemo(() => (filtering && !demo ? (id: string) => venueIds.includes(leadVenues[id]) : undefined), [filtering, venueIds, demo, leadVenues]);
 
   const days = useMemo(() => new Map(people.map(p => [p.id, buildPersonDay(
     (data?.segments || []).filter(s => s.collaboratorId === p.id),
@@ -71,7 +73,9 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
     (data?.calls || []).filter(c => c.collaboratorId === p.id),
     data?.usage.find(u => u.collaboratorId === p.id),
     keepLead,
-  )])), [people, data, keepLead]);
+    // só conta como dia deduzido o que veio do banco (a demonstração tem os intervalos prontos)
+    demo ? undefined : day,
+  )])), [people, data, keepLead, demo, day]);
 
   const loaded = useMemo(() => new Map(leads.map(l => [l.id, l.debutanteName || ''])), [leads]);
   const person = people.find(p => p.id === personId);
@@ -89,13 +93,18 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
       <button type="button" aria-label="Dia anterior" onClick={() => step(-1)} style={iconButton}><ChevronLeft size={16} /></button>
       <DateField value={day} onChange={e => e.target.value && setDay(e.target.value)} clearable={false} className="adm-input" style={{ height: 34, minWidth: 150 }} aria-label="Dia" />
       <button type="button" aria-label="Próximo dia" onClick={() => step(1)} style={iconButton}><ChevronRight size={16} /></button>
+      {venues.length > 1 && !demo && (
+        <div style={{ width: 210 }}>
+          <MultiSelect label="Negócios" allLabel="Todos os negócios" value={venueIds} onChange={setVenueIds} options={venues.map(v => ({ id: v.id, label: v.name }))} />
+        </div>
+      )}
       {import.meta.env.DEV && (
         <button type="button" onClick={() => { setPersonId(''); setSelected(null); if (demo) setDemo(null); else void import('./demoDay').then(setDemo); }}
           style={{ ...iconButton, width: 'auto', padding: '0 12px', fontFamily: 'inherit', fontSize: '0.76rem', fontWeight: 800 }}>
           {demo ? 'Voltar aos dados reais' : 'Ver demonstração'}
         </button>
       )}
-      <span style={{ marginLeft: 'auto' }}><Legend items={[STATE.work, STATE.wait, STATE.idle, { label: 'Ligação', color: CALL_COLOR }]} /></span>
+      <span style={{ marginLeft: 'auto' }}><Legend items={[STATE.work, STATE.wait, STATE.idle, STATE.off, { label: 'Ligação', color: CALL_COLOR }]} /></span>
     </div>
   );
 
@@ -122,6 +131,7 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
     );
     const events = range ? [
       ...d.segments.filter(s => inRange(s.from, s.to) && s.productive).map((s, i) => ({ key: `s${i}`, at: s.from, end: s.to, color: screenGroup(s.view).color, icon: null as React.ReactNode, node: <>{viewLabel(s.view)}{s.entityLabel && (!keepLead || !(s.entityType === 'lead' || s.entityType === 'client') || keepLead(s.entityId)) ? <> · {s.entityType === 'lead' || s.entityType === 'client' ? link(s.entityId) : s.entityLabel}</> : null}{s.mobile && <span style={muted}> <Smartphone size={11} /> celular</span>}</> })),
+      ...d.offline.filter(s => inRange(s.from, s.to) && s.to - s.from >= 60_000).map((s, i) => ({ key: `o${i}`, at: s.from, end: s.to, color: STATE.off.color, icon: null, node: <span style={muted}>Offline por {duration(s.to - s.from)}</span> })),
       ...d.idle.filter(s => inRange(s.from, s.to)).map((s, i) => ({ key: `i${i}`, at: s.from, end: s.to, color: STATE.idle.color, icon: null, node: <strong>Inativo por {duration(s.to - s.from)}</strong> })),
       ...d.calls.filter(c => inRange(c.from, c.to)).map(c => ({ key: c.id, at: c.from, end: c.to, color: CALL_COLOR, icon: <CALL_ICON size={12} />, node: <>{c.direction === 'out' ? 'Ligou para' : 'Recebeu ligação de'} {link(c.leadId) || 'contato'} <span style={muted}>{c.status === 'ended' ? formatClock(Math.round((c.to - c.from) / 1000)) : 'sem conversa'}</span></> })),
       ...d.actions.filter(a => inRange(a.at)).map(a => {
@@ -158,7 +168,7 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
             </button>
           ))}
         </div>
-        {d.estimated && <div style={{ ...card, ...muted }}>Posição estimada: neste dia a entrada, a saída e o tempo produtivo são reais, mas os horários em verde e vermelho vêm das ações gravadas. Leitura de conversa sem ação aparece como parada.</div>}
+        {d.estimated && <div style={{ ...card, ...muted }}>Dia calculado pelos horários registrados: intervalo de até {GAP_MAX_MS / 60_000} minutos sem nada conta como tempo online não produtivo; acima disso, como offline. Uso sem ação registrada (leitura, navegação) entra nos totais pelo contador da época, mas não aparece na linha do tempo.</div>}
         {!hasHours(d) && d.start !== null && <div style={{ ...card, ...muted }}>Sem registro de entrada e saída neste dia. Abaixo, as ações registradas.</div>}
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {hasHours(d) && (
@@ -177,10 +187,11 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
           <div style={{ flex: 1, minWidth: 300, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
             {stat('Começou', d.start === null ? '—' : clock(d.start))}
             {stat('Última atividade', d.lastWork === null ? '—' : clock(d.lastWork))}
-            {stat('Online', hasHours(d) ? duration(d.online) : '—', undefined, 'da entrada à saída')}
+            {stat('Online', hasHours(d) ? duration(d.online) : '—', undefined, d.estimated ? 'calculado pelos horários' : 'sistema aberto')}
+            {stat('Offline', hasHours(d) ? duration(d.offlineTotal) : '—', STATE.off.color, 'entre a entrada e a saída')}
             {stat('Maior inatividade', longest ? duration(longest.to - longest.from) : '—', longest ? STATE.idle.color : undefined, longest ? `${clock(longest.from)} às ${clock(longest.to)} · ${d.idle.length} no dia` : undefined)}
             {stat('Mensagens', d.messages.toLocaleString('pt-BR'), KINDS.message.color)}
-            {stat('Leads trabalhados', d.leads.toLocaleString('pt-BR'), '#4a3aa7')}
+            {stat('Leads atendidos', d.attended.toLocaleString('pt-BR'), '#4a3aa7', `${d.leads.toLocaleString('pt-BR')} com alguma ação ou tela aberta`)}
             {stat('Ligações', d.calls.length, '#1baf7a', d.calls.length ? `${d.calls.filter(c => c.status === 'ended').length} atendidas` : undefined)}
             {stat('Marcos', kinds.filter(k => k.id !== 'message').reduce((a, k) => a + k.count, 0), KINDS.visit.color)}
           </div>
@@ -271,6 +282,7 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
           {stat('Tempo produtivo da equipe', duration(sum(d => d.productive)), STATE.work.color)}
           {stat('Online sem ação', duration(sum(d => d.waitTotal)), STATE.wait.color)}
           {stat('Inatividade', duration(sum(d => d.idleTotal)), STATE.idle.color)}
+          {stat('Offline', duration(sum(d => d.offlineTotal)), STATE.off.color)}
           {stat('Mensagens', sum(d => d.messages).toLocaleString('pt-BR'), KINDS.message.color)}
           {stat('Ligações', sum(d => d.calls.length), '#1baf7a')}
         </div>

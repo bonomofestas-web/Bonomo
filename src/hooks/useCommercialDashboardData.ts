@@ -452,11 +452,12 @@ const clientLeadKey =(c: Client): string | undefined => c.commercialLeadId || c.
 
 /* ───────────── Hook ───────────── */
 
-export const useCommercialDashboardData = (selection: PeriodSelection, venueScope: string = 'all', filters: DashboardFilters = {}): CommercialDashboardData => {
+export const useCommercialDashboardData = (selection: PeriodSelection, venueScope: string[] = [], filters: DashboardFilters = {}): CommercialDashboardData => {
   const sellerId = filters.sellerId || '';
   const sourceFilter = filters.source || '';
   const funnelFilter = filters.funnelId || '';
-  const { dashboardLeads: liveLeads, clients: liveClients, appointments, collaborators, funnels, venues, activeVenueId, currentUser, isInitialSyncComplete, hasCachedData } = useAdminState();
+  const { acrossVenues, collaborators, venues, currentUser, isInitialSyncComplete, hasCachedData } = useAdminState();
+  const { dashboardLeads: liveLeads, clients: liveClients, appointments, funnels } = acrossVenues;
   // Cálculos pesados com prioridade baixa: o carregamento das conversas em segundo plano (que atualiza leads a cada lote)
   // não trava mais a tela do Dashboard; ela recalcula quando o navegador está livre.
   const leads = useDeferredValue(liveLeads);
@@ -464,15 +465,13 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   const masterId = currentUser?.masterId || currentUser?.id || '';
 
   // Venues no escopo: dados de `venues` ja vem isolados por Master no contexto.
-  // venueScope ('all' | id) e o filtro proprio do dashboard; dentro dele vale tambem o activeVenueId global.
+  // venueScope e o filtro proprio do dashboard (vazio = todos os permitidos) e vale por cima do seletor do topo.
+  const scopeIdsKey = venueScope.join(',');
   const venueIds = useMemo(() => {
     const all = venues.map(v => v.id);
-    const base = !activeVenueId || activeVenueId === 'all' || activeVenueId === 'multi' || !all.includes(activeVenueId)
-      ? all
-      : [activeVenueId];
-    if (venueScope && venueScope !== 'all' && base.includes(venueScope)) return [venueScope];
-    return base;
-  }, [venues, activeVenueId, venueScope]);
+    const picked = all.filter(id => scopeIdsKey.split(',').includes(id));
+    return picked.length ? picked : all;
+  }, [venues, scopeIdsKey]);
 
   // Metricas base das casas (comparacao "Base da unidade")
   const [baselines, setBaselines] = useState<VenueBaseline[]>([]);
@@ -647,7 +646,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     }
     setLoadingPresence(true);
     leadService
-      .getAuthorActivityPresence(ids, new Date(presenceStart).toISOString(), new Date(presenceEnd).toISOString())
+      .getAuthorActivityPresence(ids, new Date(presenceStart).toISOString(), new Date(presenceEnd).toISOString(),
+        // com todos os negócios não precisa filtrar
+        venueIdsKey && venueIdsKey.split(',').length < venues.length ? { masterId, venueIds: venueIdsKey.split(',') } : undefined)
       .then(r => {
         if (cancelled) return;
         setPresence(r.presence);
@@ -656,17 +657,24 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       .catch(() => { if (!cancelled) { setPresence({}); setPresenceTruncated(false); } })
       .finally(() => { if (!cancelled) setLoadingPresence(false); });
     return () => { cancelled = true; };
-  }, [masterId, collabIdsKey, presenceStart, presenceEnd]);
+  }, [masterId, collabIdsKey, presenceStart, presenceEnd, venueIdsKey, venues.length]);
 
-  // Recuperacoes (volta de quem estava ha mais de 72 h sem falar): vem do banco, escopado pelo Master e pelas unidades
-  const [recRows, setRecRows] = useState<Array<{ lead_id: string; returned_at: string; gap_hours: number; by_id: string | null; by_name: string | null; moved_after: boolean }>>([]);
+  // Recuperados (lead de antes do periodo, sem escrever ha 7 dias ou mais, que voltou): vem do banco, escopado pelo Master e pelas unidades
+  const [recRows, setRecRows] = useState<Array<{ lead_id: string; returned_at: string; gap_hours: number; by_id: string | null; by_name: string | null; moved_after: boolean; prompted: boolean }>>([]);
   useEffect(() => {
     let cancelled = false;
     if (!masterId || !isSupabaseConfigured) { setRecRows([]); return; }
     const ids = venueIdsKey ? venueIdsKey.split(',') : [];
-    Promise.resolve(supabase.rpc('f5_recoveries', { p_from: new Date(presenceStart).toISOString(), p_to: new Date(presenceEnd).toISOString(), p_venues: ids.length ? ids : null, p_gap_hours: 72 }))
-      .then(({ data, error }) => { if (!cancelled) setRecRows(error ? [] : (data || [])); })
-      .catch(() => { if (!cancelled) setRecRows([]); });
+    void (async () => {
+      const rows: typeof recRows = [];
+      for (let at = 0; at < 20_000; at += 1000) { // o banco devolve no maximo 1000 por vez
+        const { data, error } = await supabase.rpc('f5_recoveries', { p_from: new Date(presenceStart).toISOString(), p_to: new Date(presenceEnd).toISOString(), p_venues: ids.length ? ids : null, p_gap_hours: 168 }).range(at, at + 999);
+        if (error) { console.error('[dashboard] recuperados', error); break; }
+        rows.push(...((data || []) as typeof recRows));
+        if ((data?.length || 0) < 1000) break;
+      }
+      if (!cancelled) setRecRows(rows);
+    })().catch(() => { if (!cancelled) setRecRows([]); });
     return () => { cancelled = true; };
   }, [masterId, venueIdsKey, presenceStart, presenceEnd]);
 
@@ -1636,7 +1644,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         case 'rec': {
           // rec|<todos, equipe, sozinho, andou, agendou, ganho, perdido, aberto, pessoa:<id>>
           const pickers: Record<string, [string, (r: (typeof recDetail)[number]) => boolean]> = {
-            all: ['Leads recuperados no período', () => true], team: ['Recuperados com mensagem da equipe ou do avatar', r => !!r.byId], alone: ['Voltaram sem mensagem recente nossa', r => !r.byId],
+            all: ['Leads recuperados no período', () => true], team: ['Voltaram depois de mensagem nossa', r => r.prompted], alone: ['Voltaram por conta própria', r => !r.prompted],
             moved: ['Recuperados que andaram no funil', r => r.moved_after], sched: ['Recuperados que agendaram', r => r.scheduledAfter],
             won: ['Recuperados que fecharam', r => r.status === 'won'], lost: ['Recuperados que foram para perdido', r => r.status === 'lost'], open: ['Recuperados ainda em aberto', r => r.status === 'open'],
           };
@@ -1806,7 +1814,8 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const l = allLeadById.get(r.lead_id);
       const scheduledAfter = (apptByLead.get(r.lead_id) || []).some(t => t >= r.returned_at);
       const status: 'won' | 'lost' | 'open' = l ? (isClosed(l) ? 'won' : isLost(l) ? 'lost' : 'open') : 'open';
-      return { ...r, lead: l, scheduledAfter, status, byId: r.by_id || '' };
+      // ninguem escreveu antes nem depois: o lead conta para o SDR dele
+      return { ...r, lead: l, scheduledAfter, status, byId: r.by_id || (l?.sdrId ? creditFor(l.id, l.sdrId) : '') };
     }).filter(r => r.lead && (!(sellerId || sourceFilter) || scopedLeadIds.has(r.lead_id)));
     const rankMap = new Map<string, RecoveryData['ranking'][number]>();
     recDetail.forEach(r => {
@@ -1817,7 +1826,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     });
     const recovery: RecoveryData = {
       total: recDetail.length, leads: new Set(recDetail.map(r => r.lead_id)).size,
-      byTeam: recDetail.filter(r => r.byId).length, alone: recDetail.filter(r => !r.byId).length,
+      byTeam: recDetail.filter(r => r.prompted).length, alone: recDetail.filter(r => !r.prompted).length,
       advanced: recDetail.filter(r => r.moved_after).length, scheduled: recDetail.filter(r => r.scheduledAfter).length,
       won: recDetail.filter(r => r.status === 'won').length, lost: recDetail.filter(r => r.status === 'lost').length, open: recDetail.filter(r => r.status === 'open').length,
       ranking: [...rankMap.values()].sort((a, b) => b.recoveries - a.recoveries).slice(0, 12),

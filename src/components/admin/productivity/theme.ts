@@ -6,6 +6,7 @@ export const STATE = {
   work: { color: '#0ca30c', label: 'Produtivo' },
   wait: { color: '#fab219', label: 'Online sem ação (até 5 min)' },
   idle: { color: '#d03b3b', label: 'Inativo (passou de 5 min)' },
+  off: { color: '#94A3B8', label: 'Offline' }
 } as const;
 export const CALL_COLOR = '#2a78d6';
 
