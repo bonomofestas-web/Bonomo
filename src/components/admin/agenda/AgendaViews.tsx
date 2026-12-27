@@ -30,12 +30,14 @@ type OnOpen = (it: AgendaItem) => void;
 
 // Situação sempre visível (selo colorido), em vez de risco no título
 const STATUS_COLOR: Record<string, string> = { scheduled: '#2563EB', confirmed: '#0D9488', completed: '#16A34A', rescheduled: '#9333EA', cancelled: '#DC2626', no_show: '#EA580C' };
+const TASK_COLOR: Record<string, string> = { 'A fazer': '#2563EB', 'Em andamento': '#D97706', Atrasada: '#DC2626', 'Concluída': '#16A34A' };
 const statusOf = (it: AgendaItem): { label: string; color: string } | null => {
   const key = it.statusKey || (it.done ? 'completed' : '');
   let label = it.statusLabel || (it.done ? 'Concluído' : '');
   if (!label) return null;
   // Visita e degustação: quem foi "compareceu"; quem não foi "faltou"
   if (it.kind === 'visit' || it.kind === 'tasting') { if (key === 'completed') label = 'Compareceu'; else if (key === 'no_show') label = 'Faltou'; }
+  if (it.kind === 'task' && TASK_COLOR[label]) return { label, color: TASK_COLOR[label] };
   return { label, color: STATUS_COLOR[key] || (it.done ? STATUS_COLOR.completed : it.color) };
 };
 const StatusPill: React.FC<{ it: AgendaItem; small?: boolean }> = ({ it, small }) => {

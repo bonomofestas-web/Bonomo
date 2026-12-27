@@ -171,6 +171,8 @@ Seção recolhível que lembra (por aparelho, `localStorage`) se ficou aberta. U
 <CollapsibleSection title="Informações principais" storageKey="client_main_info" actions={<button>Editar</button>}>...</CollapsibleSection>
 ```
 
+A lista do `Select` nunca fica menor que o botão e cresce até o texto das opções (até 440px).
+
 ### `MoneyField`, `LinkField`, `LongTextField` e `Linkify`
 Campos dos tipos "Dinheiro (R$)" e "Link" das variáveis de funil. `MoneyField` mostra formatado em reais e grava o número ao sair; `LinkField` grava o endereço; preenchido, é o próprio link azul clicável, com um lápis para editar. `LongTextField` (tipo "Texto longo") mostra 4 linhas e "Ver tudo", que abre uma janela para ler e editar. `Linkify` torna clicáveis os endereços dentro de um texto.
 ```tsx

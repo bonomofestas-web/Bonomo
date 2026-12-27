@@ -511,6 +511,32 @@ export const uazapiService = {
     return await res.json();
   },
 
+  /** Botões, lista, enquete, carrossel e chave PIX (rota e corpo vêm de utils/interactiveMessage). */
+  async sendInteractive(instanceToken: string, number: string, request: { path: string; body: Record<string, unknown> }): Promise<UazapiSendMessageResponse> {
+    await ensureMessagingEnabled(); // pausa geral de mensagens
+    const baseUrl = this.getServerUrl();
+    if (!baseUrl) throw new Error('URL do servidor UAZAPI não configurada.');
+    if (!instanceToken) throw new Error('Token da instância não fornecido.');
+
+    const digits = number.trim().replace(/@.*$/, '').replace(/\D/g, '');
+    let finalNumber = normalizeWhatsAppNumber(digits);
+    if (number.includes('@lid') || (digits.length >= 14 && digits.startsWith('15'))) {
+      const contact = await this.fetchChatContactInfo(instanceToken, digits);
+      finalNumber = contact.realPhone && contact.realPhone.length <= 13 ? normalizeWhatsAppNumber(contact.realPhone) : `${digits}@lid`;
+    }
+
+    const res = await sendFetch(`${baseUrl}${request.path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'token': instanceToken },
+      body: JSON.stringify({ ...request.body, number: finalNumber }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || out?.error) {
+      throw new Error(friendlySendError(String(out?.message_ptbr || out?.error || out?.message || `Falha ao enviar mensagem (HTTP ${res.status})`)));
+    }
+    return out;
+  },
+
   /**
    * Envia uma mídia (imagem, vídeo, áudio/voz PTT, documento)
    */

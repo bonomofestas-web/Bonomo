@@ -1182,6 +1182,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // mensagem de anúncio pode chegar sem texto: não descartar (é a origem do lead)
         if (!text && adReferral) text = adReferral.body || adReferral.title || adReferral.description || 'Mensagem enviada a partir de um anúncio';
 
+        // Toque em botão, opção de lista ou voto em enquete: sem texto, a resposta do cliente se perderia
+        if (!text && !mediaUrl) {
+          const m = msg.message || {};
+          text = String(msg.vote || m.buttonsResponseMessage?.selectedDisplayText || m.listResponseMessage?.title || m.templateButtonReplyMessage?.selectedDisplayText || msg.buttonOrListid || '').trim();
+        }
+
         // Fiore Construtor: o toque no botão pode chegar só com o id da escolha
         if (fioreInst) {
           const choice = String(msg.buttonOrListid || msg.message?.buttonsResponseMessage?.selectedButtonId || msg.message?.templateButtonReplyMessage?.selectedId || '');

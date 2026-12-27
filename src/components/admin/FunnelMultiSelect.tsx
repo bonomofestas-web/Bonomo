@@ -68,7 +68,7 @@ export const FunnelMultiSelect: React.FC<Props> = ({
 
       {open && (
         <div style={{
-          position: 'absolute', zIndex: 50, left: 0, right: 0, top: 'calc(100% + 6px)', maxHeight: '320px', display: 'flex', flexDirection: 'column',
+          position: 'absolute', zIndex: 50, left: 0, width: 'max-content', minWidth: '100%', maxWidth: 'min(440px, 90vw)', top: 'calc(100% + 6px)', maxHeight: '320px', display: 'flex', flexDirection: 'column',
           background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', boxShadow: '0 12px 28px rgba(0,0,0,0.25)', overflow: 'hidden',
         }}>
           {options.length > searchThreshold && (

@@ -162,7 +162,7 @@ export const Select: React.FC<SelectProps> = ({
         <ChevronDown size={14} color="var(--adm-text-muted)" style={{ flexShrink: 0, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
       </button>
 
-      <PopoverPanel anchorRef={anchorRef} open={open} onClose={close} minWidth={menuMinWidth} maxHeight={320}>
+      <PopoverPanel anchorRef={anchorRef} open={open} onClose={close} minWidth={menuMinWidth ?? (searchable ? 200 : 160)} maxHeight={320}>
         {searchable && (
           <div style={{ padding: '8px', borderBottom: '1px solid var(--adm-border)', position: 'relative' }}>
             <Search size={13} style={{ position: 'absolute', left: '18px', top: '50%', transform: 'translateY(-50%)', color: 'var(--adm-text-muted)' }} />

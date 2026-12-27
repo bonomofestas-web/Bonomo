@@ -22,6 +22,8 @@ import { MonthYearSwitcher } from '../../ui/MonthYearSwitcher';
 import { MONTHS, MonthView, ScheduleView, TimeGridView, YearView, addDays } from './AgendaViews';
 import { AGENDA_KIND_COLORS, KIND_LABEL, STATUS_FILTERS, TASTING_STATUS, ME_KINDS, VENUE_KINDS, type AgendaItem, type AgendaPrefs, type AgendaViewId } from './agendaTypes';
 import { useAgendaItems, DEFAULT_ON_KINDS } from './useAgendaItems';
+import { AgendaBusinessTree, type TreeVenue } from './AgendaBusinessTree';
+import { collaboratorsOfVenues } from '../../../utils/accessPermissions';
 import { AgendaSectionsModal } from './AgendaSectionsModal';
 import { isUserManager, isUserMaster } from '../../../utils/accessPermissions';
 import { isServices } from '../../../utils/segment';
@@ -68,7 +70,7 @@ const loadPrefs = (userId: string): AgendaPrefs => {
 };
 
 export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tastingsOnly }) => {
-  const { collaborators, currentUser, viewingAsCollaborator, tasks, venueEvents, addTask, appointmentTypes } = useAdminState() as any;
+  const { collaborators, currentUser, viewingAsCollaborator, tasks, venueEvents, addTask, appointmentTypes, funnels } = useAdminState() as any;
   const { unitVenues: venues } = useUnitScope();
   const me = viewingAsCollaborator || currentUser;
   const userId: string = currentUser?.id || 'anon';
@@ -92,9 +94,9 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
     return next;
   });
   const toggleCal = (key: string, on: boolean) => updatePrefs({ calendars: { ...prefs.calendars, [key]: on } });
-  // Minha agenda e unidades abrem por padrão; colaboradores ficam recolhidos.
-  const isOpen = (key: string) => prefs.open?.[key] ?? key !== 'collabs';
-  const toggleOpen = (key: string) => updatePrefs({ open: { ...(prefs.open || {}), [key]: !isOpen(key) } });
+  // Minha agenda e negócios abrem por padrão; pessoas ficam recolhidas.
+  const isOpen = (key: string, fallback = true) => prefs.open?.[key] ?? fallback;
+  const toggleOpen = (key: string, fallback = true) => updatePrefs({ open: { ...(prefs.open || {}), [key]: !isOpen(key, fallback) } });
   const setGroup = (keys: string[], on: boolean) => updatePrefs({ calendars: { ...prefs.calendars, ...Object.fromEntries(keys.map(k => [k, on])) } });
 
   const [cursor, setCursor] = useState(() => toLocalDateStr());
@@ -118,10 +120,6 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
   }, [cursor, view]);
 
   const { items, allItems, byDate, collaborators: viewable, avatars, sections } = useAgendaItems(prefs, visibleDates);
-  // quantas tarefas cada avatar tem no período que está na tela
-  const avatarCount = (id: string) => { const shown = new Set(view === 'schedule' ? scheduleDates : visibleDates); return allItems.filter(it => it.agentId === id && shown.has(it.date)).length; };
-  const avatarsOn = avatars.filter(a => prefs.calendars[`collab:${a.id}`]).length;
-
   const q = query.trim().toLowerCase();
   const searchResults = useMemo(() => {
     if (!q) return null;
@@ -303,7 +301,18 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
   const meKinds = ME_KINDS.filter(k => !(isServices() && k.kind === 'tasting'));
   const meKeys = meKinds.map(k => `me:${k.kind}`);
   const meOn = meKeys.filter(k => prefs.calendars[k] !== false).length;
-  const collabOn = viewable.filter((col: any) => prefs.calendars[`collab:${col.id}`]).length;
+  // um bloco por negócio: agendas, colaboradores e avatares dele
+  const periodShown = new Set(view === 'schedule' ? scheduleDates : visibleDates);
+  const treeVenues: TreeVenue[] = (venues || []).map((v: any) => ({
+    id: v.id, name: v.name, color: accents.get(v.id)?.color || '#3B82F6',
+    kinds: (venueList.length ? venueKindsOf(v.id) : []).map(k => {
+      const key = `venue:${v.id}:${k.kind}`;
+      return { key, on: venueOn(v.id, k.kind), node: k.kind === 'tasting' ? tastingRow(key, Boolean(prefs.calendars[key]), v.id) : <Checkbox size={14} checked={venueOn(v.id, k.kind)} onChange={e => toggleCal(key, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} /> };
+    }),
+    people: collaboratorsOfVenues(viewable as any[], v.id).map((c: any) => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl })),
+    avatars: avatars.filter(a => a.funnelIds.some(id => (funnels || []).some((f: any) => f.id === id && f.venueId === v.id)))
+      .map(a => ({ id: a.id, name: a.name, avatarUrl: a.avatarUrl, count: allItems.filter(it => it.agentId === a.id && it.venueId === v.id && periodShown.has(it.date)).length })),
+  })).filter((v: TreeVenue) => v.kinds.length || v.people.length || v.avatars.length);
 
   const sidebar = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.82rem' }}>
@@ -315,32 +324,9 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
           <Checkbox size={14} checked={meOn === meKinds.length} indeterminate={meOn > 0 && meOn < meKinds.length} onChange={e => setGroup(meKeys, e.target.checked)} label="Tudo" />
           {meKinds.map(k => k.kind === 'tasting' ? tastingRow('me:tasting', prefs.calendars['me:tasting'] !== false) : <Checkbox key={k.kind} size={14} checked={prefs.calendars[`me:${k.kind}`] !== false} onChange={e => toggleCal(`me:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
         </Section>
-        {venueList.length > 1 && (() => {
-          const allKeys = venueList.flatMap((v: any) => venueKindsOf(v.id).map(k => `venue:${v.id}:${k.kind}`));
-          const anyOn = allKeys.some(k => prefs.calendars[k]);
-          return <button type="button" onClick={() => setGroup(allKeys, !anyOn)} style={{ alignSelf: 'flex-start', border: '1px solid var(--adm-border)', background: 'transparent', color: MUTED, borderRadius: '6px', padding: '3px 10px', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{anyOn ? 'Desligar todos os negócios' : 'Ligar todos os negócios'}</button>;
-        })()}
-        {venueList.map(v => {
-          const kinds = venueKindsOf(v.id);
-          const keys = kinds.map(k => `venue:${v.id}:${k.kind}`);
-          const on = kinds.filter(k => venueOn(v.id, k.kind)).length;
-          return (
-            <Section key={v.id} id={`venue:${v.id}`} title={<>{dot(accents.get(v.id)?.color || '#3B82F6')}<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.name}</span></>} count={`${on}/${kinds.length}`} allOn={on > 0} onAll={want => setGroup(keys, want)}>
-              {(isUserMaster(me) || isUserManager(me)) && <button type="button" onClick={() => setSectionsFor({ id: v.id, name: v.name })} style={{ alignSelf: 'flex-start', border: 'none', background: 'transparent', color: 'var(--adm-accent)', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>Nomes e seções</button>}
-              {kinds.map(k => k.kind === 'tasting' ? tastingRow(`venue:${v.id}:tasting`, Boolean(prefs.calendars[`venue:${v.id}:tasting`]), v.id) : <Checkbox key={k.kind} size={14} checked={venueOn(v.id, k.kind)} onChange={e => toggleCal(`venue:${v.id}:${k.kind}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center' }}>{dot(AGENDA_KIND_COLORS[k.kind])}{k.label}</span>} />)}
-            </Section>
-          );
-        })}
-        {viewable.length > 0 && (
-          <Section id="collabs" title="Colaboradores" count={collabOn ? `${collabOn} ligado${collabOn > 1 ? 's' : ''}` : `${viewable.length}`} allOn={collabOn > 0} onAll={on => setGroup(viewable.map((c: any) => `collab:${c.id}`), on)}>
-            {viewable.map((col: any) => <Checkbox key={col.id} size={14} checked={Boolean(prefs.calendars[`collab:${col.id}`])} onChange={e => toggleCal(`collab:${col.id}`, e.target.checked)} label={col.name} />)}
-          </Section>
-        )}
-        {avatars.length > 0 && (
-          <Section id="avatars" title="Avatares de IA" count={avatarsOn ? `${avatarsOn} ligado${avatarsOn > 1 ? 's' : ''}` : `${avatars.length}`} allOn={avatarsOn > 0} onAll={on => setGroup(avatars.map(a => `collab:${a.id}`), on)}>
-            {avatars.map(a => <Checkbox key={a.id} size={14} checked={Boolean(prefs.calendars[`collab:${a.id}`])} onChange={e => toggleCal(`collab:${a.id}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{dot('#7C3AED')}{a.name}<span style={{ color: MUTED, fontSize: '0.7rem' }}>{avatarCount(a.id)} no período</span></span>} />)}
-          </Section>
-        )}
+        <AgendaBusinessTree venues={treeVenues} calendars={prefs.calendars} isOpen={isOpen} toggleOpen={toggleOpen}
+          setCalendars={patch => updatePrefs({ calendars: { ...prefs.calendars, ...patch } })}
+          settings={(isUserMaster(me) || isUserManager(me)) ? (id, name) => <button type="button" onClick={() => setSectionsFor({ id, name })} style={{ alignSelf: 'flex-start', border: 'none', background: 'transparent', color: 'var(--adm-accent)', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>Nomes e seções</button> : undefined} />
         <Section id="status" title="Situação dos agendamentos" count="">
           {STATUS_FILTERS.map(f => {
             const on = prefs.statuses ? prefs.statuses[f.key] !== false : !(prefs.showCanceled === false && ['cancelled', 'rescheduled', 'no_show'].includes(f.key));

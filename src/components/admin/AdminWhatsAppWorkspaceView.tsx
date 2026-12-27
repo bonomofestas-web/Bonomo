@@ -44,6 +44,7 @@ import {
   Bot,
   CalendarCheck,
   Trophy,
+  LayoutList,
 } from 'lucide-react';
 import { setListPresence, getListPresence, subscribeListPresence, clearListPresence } from '../../utils/waListPresenceStore';
 import { WA_LABEL, documentLabel, labelKind, isAudioLabel, isStickerLabel, isDefaultMediaCaption, stripLabelEmoji } from '../../utils/whatsappMediaLabels';
@@ -60,6 +61,9 @@ import { WhatsAppBrandIcon } from './WhatsAppBrandIcon';
 import { SafeAvatar } from './SafeAvatar';
 import { WhatsAppAudioMessage } from './WhatsAppAudioMessage';
 import { WhatsAppDocumentMessage } from './WhatsAppDocumentMessage';
+import { InteractiveMessageContent } from './whatsapp/InteractiveMessageContent';
+import { InteractiveMessageModal } from './whatsapp/InteractiveMessageModal';
+import { buildInteractiveRequest, interactiveSummary, KIND_NAME, type InteractiveSpec } from '../../utils/interactiveMessage';
 import { WhatsAppContactMessage, parseContactMessageInfo } from './WhatsAppContactMessage';
 import { AdminPostSaleChannelModal } from './AdminPostSaleChannelModal';
 
@@ -5794,6 +5798,39 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           }).catch(() => { });
         }
       });
+  };
+
+  const [isInteractiveOpen, setIsInteractiveOpen] = useState(false);
+  // Mensagem com botões, lista, enquete, carrossel ou PIX: grava na conversa e dispara pelo número do funil
+  const handleSendInteractive = async (spec: InteractiveSpec): Promise<boolean> => {
+    if (!ensureSenderReady()) return false;
+    const targetPhone = selectedRecipientPhone || selectedLead?.phone;
+    if (!selectedLead || isLeadSpectator || !targetPhone || !activeSenderToken) return false;
+    const summary = interactiveSummary(spec);
+    const lastActTime = (selectedLead.activities || []).reduce((max, a) => Math.max(max, new Date(a.timestamp || 0).getTime()), 0);
+    const timestamp = new Date(Math.max(Date.now(), lastActTime + 1000)).toISOString();
+    try {
+      const res = await uazapiService.sendInteractive(activeSenderToken, targetPhone, buildInteractiveRequest(spec));
+      const messageId = res?.messageid || (res as any)?.id || (res as any)?.key?.id;
+      const activity = {
+        id: generateUuid(), leadId: selectedLead.id, timestamp, type: 'contact', title: 'Mensagem enviada via WhatsApp', text: summary,
+        authorName: currentUser?.name || 'Equipe Comercial', authorId: currentUser?.id, authorAvatarUrl: currentUser?.avatarUrl,
+        status: 'sent', messageId: messageId || undefined, metadata: { ...getAppSenderMetadata(), interactive: spec, isOptimistic: true },
+      } as any as LeadActivity;
+      const preview = `${KIND_NAME[spec.kind]}: ${summary}`.slice(0, 200);
+      updateLeadData(selectedLead.id, {
+        activities: mergeAndSortActivities(selectedLead.activities || [], [activity], selectedLead.id),
+        updatedAt: timestamp.split('T')[0], lastInteractionAt: timestamp, lastMessageDirection: 'outgoing', lastMessageText: preview, lastMessageAt: timestamp, unreadCount: 0,
+      });
+      if (isSupabaseConfigured) {
+        leadService.addActivity(selectedLead.id, activity).catch(err => console.error('Erro ao salvar mensagem no Supabase:', err));
+        leadService.update(selectedLead.id, { unreadCount: 0, lastMessageDirection: 'outgoing', lastMessageText: preview, lastMessageAt: timestamp }).catch(() => { });
+      }
+      return true;
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível enviar a mensagem.');
+      return false;
+    }
   };
 
   const handleShareContact = async (name: string, phone: string, extra?: { organization?: string; email?: string; url?: string }) => {
@@ -11738,6 +11775,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       {renderSendTick(act.status, isFailedMsg, 13)}
                                     </div>
                                   </div>
+                                ) : (act.metadata as any)?.interactive ? (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                    <InteractiveMessageContent spec={(act.metadata as any).interactive} isDarkMode={isDarkMode} />
+                                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px' }}>
+                                      <span style={{ fontSize: '0.62rem', color: isDarkMode ? '#8696a0' : '#667781' }}>{formattedTime}</span>
+                                      {renderSendTick(act.status, isFailedMsg, 13)}
+                                    </div>
+                                  </div>
                                 ) : isAudioMsg ? (
                                   <WhatsAppAudioMessage
                                     src={effectiveMediaUrl}
@@ -16116,6 +16161,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             <span>Áudio</span>
                           </button>
 
+                          <button
+                            type="button"
+                            onClick={() => { setIsAttachmentMenuOpen(false); setIsInteractiveOpen(true); }}
+                            style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 14px', borderRadius: '10px', background: 'transparent', border: 'none', color: isDarkMode ? '#e9edef' : '#111b21', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
+                            onMouseEnter={(e) => e.currentTarget.style.background = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'}
+                            onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                          >
+                            <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#e11d77', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
+                              <LayoutList size={15} />
+                            </div>
+                            <span>Botões e formatos</span>
+                          </button>
+
                           {/* 4. Contato (Verde Esmeralda) */}
                           <button
                             type="button"
@@ -18185,6 +18243,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       />
 
       {/* ── MODAL: COMPARTILHAR CONTATO (vCard) ── */}
+      {isInteractiveOpen && selectedLead && (
+        <InteractiveMessageModal masterId={scopedMasterId || ''} recipientName={selectedLead.name} isDarkMode={isDarkMode}
+          onClose={() => setIsInteractiveOpen(false)} onSend={handleSendInteractive} />
+      )}
       {isShareContactModalOpen && (
         <div
           style={{

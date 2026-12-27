@@ -7,7 +7,7 @@ import { addCardNote, adjustPaymentPlan, attachCardDocument, contractSheetForLea
 import { bookAppointment, cancelAppointment, rescheduleAppointment, getAvailableSlots, getEventDates, sendAppointmentReceipt } from './agent-agenda.js';
 import {
   AgentError, agentRulesOf, audit, db, getFieldGuide, resolveAgentByKey, type AgentCtx,
-  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, returnToTeam, getProfilePhoto, getAd, listNumbers, listTeam, createTask, updateTask, reassignTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, getMediaUploadLink, endTurn, completeTurn, handoffToHuman, takeOver, addLeadContact,
+  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, returnToTeam, getProfilePhoto, getAd, listNumbers, listTeam, createTask, updateTask, reassignTask, cancelTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, sendWhatsAppInteractive, getMediaUploadLink, endTurn, completeTurn, handoffToHuman, takeOver, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -67,6 +67,7 @@ const TOOLS: ToolDef[] = [
         'Sem follow-up da equipe no tempo do funil: chega "lead.follow_up" (faça o follow-up; o lead segue com a SDR) ou "lead.auto_assumed" com reason "followup_pendente" (o lead passa a ser seu). "funnel.rules_updated" traz as regras atuais do funil em rules_text: siga-as.',
         'Trava da esteira: o funil pode exigir dados para o lead SAIR de uma etapa ou ENTRAR em outra. O pacote do aviso e o get_lead trazem stage_gate (o que falta e o que fazer). Colete esses dados na conversa, grave com update_lead e só então mova com move_lead_stage; o F5 recusa o movimento sem eles. Etapas: só mova o lead para as etapas liberadas a você no funil (whoami.agent_rules.takeover_stages) ou para perdido.',
         'Mídias do cliente (foto, áudio, voz, vídeo, documento) chegam com o link em media.url; áudios podem vir com media.transcription. Para mandar mídia use send_whatsapp_media com um link https público; pode mandar o arquivo em url ou base64 que o F5 guarda, anexa na conversa e dispara.',
+        'Formatos especiais: send_whatsapp_interactive manda botões, lista, enquete, carrossel e chave PIX. Bom para recuperar cliente parado, apresentar ofertas e pedir uma escolha.',
         'Se não conseguir conduzir (falta contexto, análise, pedido fora do seu alcance), use handoff_to_human. NUNCA diga ao cliente que vai transferir ou chamar outra pessoa.',
       ],
       limits: { max_messages_per_hour: Number(ctx.config.max_messages_per_hour) > 0 ? Number(ctx.config.max_messages_per_hour) : 30 },
@@ -337,7 +338,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_task',
-    description: 'Cria uma tarefa vinculada ao lead. Escreva um título curto e uma descrição detalhada (contexto da conversa, o que precisa ser feito, dados do cliente, prazo e próximos passos). Responsáveis: sem nenhum a tarefa fica com você; assign_sdr marca o SDR do lead; assign_closer marca o closer do lead (use em tarefa de venda); assign_to_ids marca outras pessoas de list_team. type: call, meeting, tasting, followup, document, general. priority: low, normal, medium, high, urgent.',
+    description: 'Cria uma tarefa vinculada ao lead. Escreva um título curto e uma descrição detalhada (contexto da conversa, o que precisa ser feito, dados do cliente, prazo e próximos passos). Responsáveis: sem nenhum a tarefa fica com você. type followup (retomar contato com o cliente) é SEMPRE sua, mesmo com assign_sdr ou assign_closer: informe due_date e due_time para o F5 te acordar. Para pedir algo à equipe use outro type; assign_sdr marca o SDR do lead; assign_closer marca o closer do lead (use em tarefa de venda); assign_to_ids marca outras pessoas de list_team. type: call, meeting, tasting, followup, document, general. priority: low, normal, medium, high, urgent.',
     scope: 'tasks:write',
     inputSchema: obj({
       lead: leadRef, title: { type: 'string' }, description: { type: 'string' },
@@ -365,6 +366,13 @@ const TOOLS: ToolDef[] = [
       assign_sdr: { type: 'boolean' }, assign_closer: { type: 'boolean' }, reason: { type: 'string', description: 'Por que trocou (vai para o histórico).' },
     }, ['task_id']),
     run: (ctx, a) => reassignTask(ctx, a.task_id, { assignToIds: a.assign_to_ids, assignSdr: a.assign_sdr === true, assignCloser: a.assign_closer === true, reason: a.reason }),
+  },
+  {
+    name: 'cancel_task',
+    description: 'Cancela uma tarefa em aberto que você criou ou que está só com você (task_id de open_tasks em get_lead), informando reason. A tarefa fica no histórico como cancelada. Prefira cancelar a apagar quando o contato não faz mais sentido (cliente respondeu, desistiu ou pediu para não ser chamado).',
+    scope: 'tasks:write',
+    inputSchema: obj({ task_id: { type: 'string' }, reason: { type: 'string', maxLength: 500 } }, ['task_id', 'reason']),
+    run: (ctx, a) => cancelTask(ctx, a.task_id, a.reason),
   },
   {
     name: 'delete_task',
@@ -549,6 +557,13 @@ const TOOLS: ToolDef[] = [
     run: (ctx, a) => sendWhatsAppMedia(ctx, a.lead, { type: a.type, url: a.url, base64: a.base64, caption: a.caption, fileName: a.file_name, contentType: a.content_type, numberId: a.number_id }),
   },
   {
+    name: 'send_whatsapp_interactive',
+    description: 'Envia uma mensagem REAL em formato especial, para recuperar cliente, ofertar ou facilitar a resposta. message.kind: "buttons" {text, footer?, media?: {url, type: image|video|document, name?}, buttons: [{type: reply|url|call|copy, label (até 25), value}]} com até 3 botões, só respostas OU só link/ligar/copiar (nunca misturados); "list" {text, listButton, sections: [{title?, items: [{title (até 24), description?}]}]} até 10 opções; "poll" {text (pergunta), options: [2 a 12], multiple?}; "carousel" {text, cards: [{text, image (link https), buttons}]} de 2 a 10 cartões; "pix" {pixKey, pixType: CPF|CNPJ|PHONE|EMAIL|EVP, pixName?} só com chave que está nas suas orientações ou informada pela equipe. O clique do cliente chega como mensagem com o nome do botão ou da opção. O WhatsApp pode não mostrar botões em alguns aparelhos: escreva o texto de modo que dê para responder digitando. Use com moderação, uma por vez.',
+    scope: 'whatsapp:send',
+    inputSchema: obj({ lead: leadRef, message: { type: 'object', description: 'o formato e o conteúdo (ver descrição)' }, number_id: { type: 'string', description: 'opcional: número de envio (ids em list_numbers)' } }, ['lead', 'message']),
+    run: (ctx, a) => sendWhatsAppInteractive(ctx, a.lead, a.message, a.number_id),
+  },
+  {
     name: 'get_media_upload_link',
     description: 'Só para arquivo acima de 25 MB: devolve um upload_url (PUT, 2 h) no armazenamento do F5. Envie o arquivo nele e depois chame send_whatsapp_media com o "url" devolvido.',
     scope: 'whatsapp:send',
@@ -610,13 +625,13 @@ async function handleMessage(ctx: AgentCtx, msg: any): Promise<Json | null> {
       try {
         const out = await tool.run(ctx, args);
         // Não grava o texto das mensagens na auditoria, só o tamanho
-        const auditArgs = name === 'send_whatsapp_text' ? { lead: args.lead, length: String(args.text || '').length } : name === 'send_whatsapp_media' ? { lead: args.lead, type: args.type, mode: args.base64 ? 'base64' : 'url', file_name: args.file_name } : args;
+        const auditArgs = name === 'send_whatsapp_text' ? { lead: args.lead, length: String(args.text || '').length } : name === 'send_whatsapp_media' ? { lead: args.lead, type: args.type, mode: args.base64 ? 'base64' : 'url', file_name: args.file_name } : name === 'send_whatsapp_interactive' ? { lead: args.lead, format: args.message?.kind } : args;
         await audit(ctx, name, auditArgs, 'ok', undefined, (out as any)?.lead_id || leadId);
         return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(out) }] } };
       } catch (err: any) {
         const message = err instanceof AgentError ? err.message : 'Erro interno ao executar a ferramenta.';
         if (!(err instanceof AgentError)) console.error('[mcp] tool error', name, err);
-        await audit(ctx, name, name === 'send_whatsapp_text' || name === 'send_whatsapp_media' ? { lead: args.lead } : args, 'error', message, leadId);
+        await audit(ctx, name, name.startsWith('send_whatsapp_') ? { lead: args.lead } : args, 'error', message, leadId);
         return { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: message }] } };
       }
     }

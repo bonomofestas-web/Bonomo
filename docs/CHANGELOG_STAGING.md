@@ -7,6 +7,18 @@
 
 ---
 
+## v6.41.0 (publicada em 27/12/2026)
+
+- **Conversa, "+" > "Botões e formatos":** mensagem com botões (resposta, ou link/ligar/copiar, com imagem, vídeo ou PDF), lista de opções, enquete, carrossel e chave PIX, com prévia. O balão mostra o formato enviado. — sem migração.
+- **Avatares:** `cancel_task` cancela, com motivo, a tarefa que o avatar criou ou que está com ele (antes só podia apagar).
+- **Avatares:** ferramenta nova `send_whatsapp_interactive` (mesmas travas e limite do texto).
+- **Resposta do cliente:** toque em botão, opção ou enquete que chegue sem texto passa a ser gravado com o nome escolhido.
+- **Tarefa de avatar:** follow-up criado pelo avatar fica com ele (marcar SDR ou closer não tira), para o F5 avisá-lo no horário.
+- **Agenda:** a seção do avatar mostra só o que está com ele; a tarefa que ele criou para uma pessoa aparece com a pessoa. Etiquetas A fazer, Em andamento, Atrasada e Concluída. Na agenda da pessoa, o que um avatar pediu a ela fica roxo.
+- **Agenda, barra lateral:** organizada por negócio, com as agendas, os colaboradores e os avatares dentro de cada um. Traço = marcado em parte. Em cada pessoa, "Feito por" e "Criado por". — sem migração.
+- **Detalhe da tarefa:** dá para trocar o responsável e passar a um avatar de IA que atende o funil do lead (Master, Diretoria e Gerência); ele executa no horário. — sem migração.
+- **Listas suspensas:** em botões estreitos, a lista cresce para mostrar o nome inteiro das opções (todas as telas).
+
 ## v6.40.0 (publicada em 27/12/2026)
 
 - **Ficha do cliente, plano de pagamento:** saíram o botão de travar/editar e a caixa de juros e multa. No topo, "Configuração do plano de pagamento" abre a tela plano + contrato, com o plano em texto e o botão para editar.

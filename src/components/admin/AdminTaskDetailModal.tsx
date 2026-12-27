@@ -2,6 +2,7 @@ import { DateField, Select } from '../ui';
 import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { usePresenceContext } from '../../hooks/usePresence';
+import { useAvatars } from '../../hooks/useAvatars';
 import { toast } from 'sonner';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
@@ -30,6 +31,7 @@ import type {
 import { useAdminState } from '../../context/AdminStateContext';
 import { taskService } from '../../services/taskService';
 import { AdminConfirmModal } from './AdminConfirmModal';
+import { SafeAvatar } from './SafeAvatar';
 import { getLeadStageLabel } from '../../utils/leadUtils';
 import { getUserTaskSectors, taskTypesForUser } from '../../utils/taskSector';
 import { TASK_PRIORITY_OPTIONS, getTaskPriorityConfig } from '../../utils/taskColors';
@@ -597,19 +599,18 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
     }
   };
 
+  // Avatar executa sozinho: ele fica como único responsável; escolher uma pessoa tira o avatar
+  const setAssignees = (nextIds: string[]) => {
+    setAssignedToIds(nextIds);
+    if (task) updateTask(task.id, { assignedToIds: nextIds });
+  };
   const toggleAssignee = (collabId: string) => {
     if (!isManagerOrAdmin && currentUser?.id && collabId === currentUser.id && assignedToIds.includes(collabId)) {
       toast.warning('Colaboradores não podem remover a si mesmos como responsáveis desta tarefa.');
       return;
     }
-    const nextIds = assignedToIds.includes(collabId)
-      ? assignedToIds.filter(id => id !== collabId)
-      : [...assignedToIds, collabId];
-    
-    setAssignedToIds(nextIds);
-    if (task) {
-      updateTask(task.id, { assignedToIds: nextIds });
-    }
+    const people = assignedToIds.filter(id => !avatars.some(a => a.id === id));
+    setAssignees(assignedToIds.includes(collabId) ? assignedToIds.filter(id => id !== collabId) : [...people, collabId]);
   };
 
   const handleDeleteProperty = async (propId: string) => {
@@ -904,11 +905,12 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
   };
 
   // Assigned collaborators list
+  const avatars = useAvatars();
   const assignedCollabs = useMemo<Collaborator[]>(() => {
     return assignedToIds
-      .map(id => collaborators.find(c => c.id === id))
+      .map(id => collaborators.find(c => c.id === id) || (avatars.find(a => a.id === id) as unknown as Collaborator | undefined))
       .filter((c): c is Collaborator => Boolean(c));
-  }, [assignedToIds, collaborators]);
+  }, [assignedToIds, collaborators, avatars]);
 
   const sdrCollaborators = useMemo(() => {
     // só quem é da unidade do lead da tarefa
@@ -2624,7 +2626,13 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                         alt={collab.name || 'Colaborador'}
                         style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }}
                       />
-                      <span>{collab.name}</span>
+                      <span>{collab.name}{avatars.some(a => a.id === collab.id) ? ' (IA)' : ''}</span>
+                      {canEditTask && (
+                        <button type="button" aria-label={`Tirar ${collab.name}`} title="Tirar" onClick={() => toggleAssignee(collab.id)}
+                          style={{ display: 'inline-flex', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--adm-text-muted)' }}>
+                          <X size={12} />
+                        </button>
+                      )}
                     </div>
                   ))}
 
@@ -2684,6 +2692,35 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                         }}
                       />
                       <div style={{ maxHeight: '180px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        {(() => {
+                          // só Master, Diretoria e Gerência delegam, e só a avatar que atende o funil do lead
+                          if (!isManagerOrAdmin && userRole !== 'diretor') return null;
+                          const lead = leads.find(l => l.id === selectedLeadId);
+                          const list = lead ? avatars.filter(a => a.active && a.funnelIds.includes(lead.funnelId || '') && a.name.toLowerCase().includes(collabSearchTerm.toLowerCase())) : [];
+                          if (!list.length) return null;
+                          return (
+                            <>
+                              <span style={{ fontSize: '0.62rem', fontWeight: 800, textTransform: 'uppercase', color: '#7C3AED', padding: '2px 8px' }}>Agentes de IA deste lead</span>
+                              {list.map(a => (
+                                <button key={a.id} type="button"
+                                  onClick={() => {
+                                    const on = assignedToIds.includes(a.id);
+                                    setAssignees(on ? [] : [a.id]);
+                                    setShowCollabPicker(false);
+                                    if (!on) toast.info(`${a.name} vai executar no horário da tarefa e falar com o cliente. Se o horário já passou, em instantes (entre 8h e 22h).`);
+                                  }}
+                                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: assignedToIds.includes(a.id) ? 'rgba(124, 58, 237, 0.12)' : 'transparent', border: 'none', borderRadius: '6px', padding: '6px 8px', cursor: 'pointer', width: '100%' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <SafeAvatar src={a.avatarUrl} name={a.name} size={20} />
+                                    <span style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)', fontWeight: 600 }}>{a.name}</span>
+                                  </div>
+                                  {assignedToIds.includes(a.id) && <UserCheck size={14} color="#7C3AED" />}
+                                </button>
+                              ))}
+                              <span style={{ fontSize: '0.62rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--adm-text-muted)', padding: '6px 8px 2px' }}>Pessoas</span>
+                            </>
+                          );
+                        })()}
                         {collaborators
                           .filter(c => (c?.name || '').toLowerCase().includes(collabSearchTerm.toLowerCase()))
                           .map(c => {

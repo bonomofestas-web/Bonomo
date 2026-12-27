@@ -489,7 +489,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
           return c || 0;
         };
         const [sent, booked, handoffs] = await Promise.all([
-          countTool(['send_whatsapp_text', 'send_whatsapp_media']), countTool(['book_appointment']), countTool(['handoff_to_human']),
+          countTool(['send_whatsapp_text', 'send_whatsapp_media', 'send_whatsapp_interactive']), countTool(['book_appointment']), countTool(['handoff_to_human']),
         ]);
         return send(res, 200, {
           queue: (queue || []).map((q: any) => ({ ...q, ...info(q.lead_id) })),

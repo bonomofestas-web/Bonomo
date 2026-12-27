@@ -5,11 +5,11 @@ import { useAvatars } from '../../../hooks/useAvatars';
 import { useMemo } from 'react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { useUnitScope } from '../../../hooks/useUnitScope';
-import { collaboratorsOfVenues } from '../../../utils/accessPermissions';
 import { AGENDA_KIND_COLORS, type AgendaItem, type AgendaPrefs } from './agendaTypes';
 import { canSeeKindInVenue } from './agendaAccess';
 import { useAgendaExtras } from './agendaSections';
 import { buildAvailabilityBlocks } from './agendaBlocks';
+import { personOn } from './agendaPeople';
 import { viewableAgendaCollaborators } from '../../../utils/accessPermissions';
 import { buildVenueAccentMap } from '../../../utils/venueColors';
 import { formatEventType } from '../../../utils/roleLabels';
@@ -36,7 +36,7 @@ const uniq = (ids: Array<string | undefined>) => [...new Set(ids.filter(Boolean)
 export const DEFAULT_ON_KINDS = new Set(['deadline', 'closing']);
 
 export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
-  const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs, appointmentTypeLabel, funnels } = useAdminState() as any;
+  const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs, appointmentTypeLabel } = useAdminState() as any;
   const me = viewingAsCollaborator || currentUser;
   const meId: string | undefined = me?.id;
   const { unitId } = useUnitScope();
@@ -95,7 +95,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       // o SDR do agendamento tambem enxerga (cancelados e remarcados saem so por aqui)
       const owners = uniq([a.responsibleCollaboratorId, a.sdrId]);
       items.push({
-        id: `appt:${a.id}`, kind, title: a.title || 'Compromisso', subtitle: a.category ? (cat.startsWith('tipo:') ? (appointmentTypeLabel?.(cat.slice(5), a.venueId) || cat.slice(5)) : String(a.category)) : undefined,
+        id: `appt:${a.id}`, kind, creatorId: a.createdById || undefined, title: a.title || 'Compromisso', subtitle: a.category ? (cat.startsWith('tipo:') ? (appointmentTypeLabel?.(cat.slice(5), a.venueId) || cat.slice(5)) : String(a.category)) : undefined,
         date: a.date, startTime: a.time || undefined, endTime: addMinutes(a.time, 60),
         allDay: !a.time, venueId: a.venueId, ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${a.venueId}`,
         color: AGENDA_KIND_COLORS[kind], done: a.status === 'completed',
@@ -114,15 +114,19 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
         if (seenSlots.has(`${t.leadId}|${t.dueDate}|${t.dueTime || ''}|${k}`)) continue;
       }
       const owners: string[] = t.assignedToIds || [];
-      // avatar de IA: o que ele tem para fazer ou o que ele mesmo criou
-      const agentId = avatarIds.has(owners[0]) ? owners[0] : avatarIds.has(t.createdById) ? t.createdById : undefined;
+      // tarefa de avatar é a que está COM ele; a que ele criou para uma pessoa é da pessoa
+      const agentId = avatarIds.has(owners[0]) ? owners[0] : undefined;
+      // pedida por um avatar a uma pessoa: fica roxa na agenda dela, mas não entra na agenda do avatar
+      const fromAvatar = !agentId && avatarIds.has(t.createdById);
+      const overdue = !['completed', 'no_result', 'no_show'].includes(t.status)
+        && `${t.dueDate}T${(t.dueTime || '23:59').slice(0, 5)}` < new Date().toLocaleString('sv-SE').slice(0, 16).replace(' ', 'T');
       const personal = Boolean(t.customProperties?.personal) || (!t.leadId && !t.clientId && !t.debutanteId && owners.length === 1 && owners[0] === meId && t.createdById === meId);
       items.push({
-        id: `task:${t.id}`, kind: 'task', personal, title: t.title, subtitle: personal ? 'Tarefa pessoal' : 'Tarefa',
+        id: `task:${t.id}`, kind: 'task', creatorId: t.createdById || undefined, personal, title: t.title, subtitle: personal ? 'Tarefa pessoal' : fromAvatar ? 'Tarefa pedida por avatar' : 'Tarefa',
         date: t.dueDate, endDate: t.endDate, startTime: t.dueTime, endTime: t.endTime,
         allDay: !t.dueTime, venueId: t.venueId, ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${t.venueId}`,
-        agentId, color: agentId ? '#7C3AED' : personal ? AGENDA_KIND_COLORS.personal : AGENDA_KIND_COLORS.task, done: t.status === 'completed', statusLabel: TASK_STATUS[t.status],
-        details: compact([['Prioridade', PRIORITY[t.priority]], ['Lead', t.leadName], ['Cliente', t.clientName], ['Responsável', avatars.find(a => a.id === owners[0])?.name || t.assignedToName], ['Criada por', t.createdByName], ['Descrição', t.description ? String(t.description).slice(0, 160) : undefined]]),
+        agentId, color: agentId || fromAvatar ? '#7C3AED' : personal ? AGENDA_KIND_COLORS.personal : AGENDA_KIND_COLORS.task, done: t.status === 'completed', statusLabel: overdue ? 'Atrasada' : TASK_STATUS[t.status],
+        details: compact([['Prioridade', PRIORITY[t.priority]], ['Lead', t.leadName], ['Cliente', t.clientName], ['Responsável', avatars.find(a => a.id === owners[0])?.name || t.assignedToName], [fromAvatar ? 'Solicitada pelo avatar' : 'Criada por', t.createdByName], ['Descrição', t.description ? String(t.description).slice(0, 160) : undefined]]),
         source: { type: 'task', id: t.id, leadId: t.leadId },
       });
     }
@@ -165,7 +169,12 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
 
   const visible = useMemo(() => {
     const cal = prefs.calendars;
-    const allowedCollabs = new Set(viewable.map((c: any) => c.id).filter((id: string) => cal[`collab:${id}`]));
+    const allowed = new Set<string>(viewable.map((c: any) => c.id));
+    if (seesAvatars) for (const a of avatars) allowed.add(a.id);
+    const venueIds: string[] = (venues || []).map((v: any) => v.id);
+    // marcação por negócio; item sem negócio aparece se a pessoa estiver marcada em algum
+    const marked = (it: AgendaItem, id: string, mode: 'done' | 'made') =>
+      allowed.has(id) && (it.venueId ? personOn(cal, it.venueId, id, mode) : venueIds.some(v => personOn(cal, v, id, mode)));
     return all.filter(it => {
       if (it.done && !prefs.showCompleted) return false;
       // Negócio escolhida no topo: some tudo que é de outra unidade (inclusive tarefas dos colaboradores); sem unidade fica
@@ -181,11 +190,13 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       const venueKey = `venue:${it.venueId}:${it.kind}`;
       const venueOn = DEFAULT_ON_KINDS.has(it.kind) ? cal[venueKey] !== false : cal[venueKey];
       if (it.venueId && it.kind !== 'task' && venueOn && !off(venueKey) && canSeeKindInVenue(me, it.kind)) return true;
-      if (!it.personal && kindsWithOwner.has(it.kind) && it.ownerIds.some(o => allowedCollabs.has(o))) return true;
-      if (it.agentId && seesAvatars && cal[`collab:${it.agentId}`]) return true;
+      if (it.personal || !kindsWithOwner.has(it.kind)) return false;
+      if (it.ownerIds.some(o => marked(it, o, 'done'))) return true;
+      // "criado por": quem não é gestor só vê o que é de quem ele já pode ver
+      if (it.creatorId && marked(it, it.creatorId, 'made') && (seesAvatars || it.ownerIds.every(o => o === meId || allowed.has(o)))) return true;
       return false;
     });
-  }, [all, prefs, me, viewable, unitId, seesAvatars]);
+  }, [all, prefs, me, meId, viewable, unitId, seesAvatars, avatars, venues]);
 
   const blocks = useMemo(() => {
     const out: AgendaItem[] = [];
@@ -215,7 +226,5 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     return map;
   }, [visible, blocks]);
 
-  // com um negócio escolhido, a lista mostra só quem é dele (os nomes nos compromissos continuam completos)
-  const unitAvatars = unitId ? avatars.filter(a => a.funnelIds.some(id => (funnels || []).some((f: any) => f.id === id))) : avatars;
-  return { items: visible, allItems: all, blocks, byDate, collaborators: collaboratorsOfVenues(viewable as any[], unitId), avatars: seesAvatars ? unitAvatars : [], sections };
+  return { items: visible, allItems: all, blocks, byDate, collaborators: viewable, avatars: seesAvatars ? avatars : [], sections };
 };

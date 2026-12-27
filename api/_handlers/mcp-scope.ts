@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
 import { assignLead, cardClientIdOf, clientContractsOf, finishTurn, funnelRules, leadRules, handoffLead, leadPackage, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
 import { leadMissingForStage, leadMissingToLeave } from '../../src/utils/leadFieldCatalog.js';
+import { buildInteractiveRequest, interactiveSummary, parseInteractive, InteractiveError, KIND_NAME, type InteractiveSpec } from '../../src/utils/interactiveMessage.js';
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { openAd } from './agent-ad.js';
 import { activeFollowup, audience, campaignContext, CampaignError, followupSent, loadCampaign, saveDraft, SKIP_LABELS } from './followup-engine.js';
@@ -890,11 +891,13 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
   const wanted: string[] = [];
   if (t.assignToId) wanted.push(String(t.assignToId));
   for (const id of Array.isArray(t.assignToIds) ? t.assignToIds.slice(0, 10) : []) wanted.push(String(id));
-  if (t.assignSdr) {
+  // retomar contato é trabalho do próprio avatar: marcar o SDR ou o closer deixava a tarefa parada, sem ninguém avisar o avatar
+  const ownFollowup = t.type === 'followup' && !wanted.length;
+  if (t.assignSdr && !ownFollowup) {
     if (!lead.sdr_id) throw new AgentError('Este lead ainda não tem SDR. Defina com update_lead (sdr_id) ou tire assign_sdr.');
     wanted.push(lead.sdr_id);
   }
-  if (t.assignCloser) {
+  if (t.assignCloser && !ownFollowup) {
     if (!lead.closer_id) throw new AgentError('Este lead ainda não tem closer. Ele é definido no agendamento (ou por update_lead quando não há split). Tire assign_closer.');
     wanted.push(lead.closer_id);
   }
@@ -942,7 +945,7 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
       body: title, entity_type: 'task', entity_id: id, payload: { taskId: id, leadId: lead.id }, dedupe_key: `task:${id}`,
     }, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
   }
-  return { task_id: id, lead_id: lead.id, assigned_to: assignees, wakes_you: wakes, ...(wakes ? { cancel_on: cancelOn } : {}) };
+  return { task_id: id, lead_id: lead.id, assigned_to: assignees, ...(ownFollowup && (t.assignSdr || t.assignCloser) ? { note: 'Tarefa de follow-up fica com você: assign_sdr/assign_closer foram ignorados. Para pedir algo à equipe use outro type.' } : {}), wakes_you: wakes, ...(wakes ? { cancel_on: cancelOn } : {}) };
 }
 
 /** Tarefa criada por ESTE agente, de lead do funil dele e do mesmo Master. Tarefas de pessoas ou de outros agentes não são tocadas. */
@@ -956,6 +959,28 @@ async function ownTask(ctx: AgentCtx, taskId: unknown) {
   const { data: lead } = await (leadScope(ctx, db().from('leads').select('id').eq('id', task.lead_id).eq('master_id', ctx.masterId) as any) as any).maybeSingle();
   if (!lead) throw new AgentError('Tarefa não encontrada.');
   return task;
+}
+
+/** Cancela (como na tela, com motivo) uma tarefa em aberto que o agente criou ou que está só com ele. Fica no histórico. */
+export async function cancelTask(ctx: AgentCtx, taskId: string, reason: unknown) {
+  const id = String(taskId || '').trim();
+  if (!UUID.test(id)) throw new AgentError('task_id inválido. Veja open_tasks em get_lead.');
+  const why = String(reason || '').trim().slice(0, 500);
+  if (why.length < 3) throw new AgentError('Informe reason: por que a tarefa está sendo cancelada.');
+  const { data: task } = await db().from('admin_tasks').select('id, title, lead_id, status, created_by_id, assigned_to_ids, custom_properties')
+    .eq('id', id).eq('master_id', ctx.masterId).maybeSingle();
+  if (!task || !task.lead_id) throw new AgentError('Tarefa não encontrada.');
+  const mine = task.created_by_id === ctx.agentId || (task.assigned_to_ids?.length === 1 && task.assigned_to_ids[0] === ctx.agentId);
+  if (!mine) throw new AgentError('Você só cancela tarefas que criou ou que estão com você.');
+  const { data: lead } = await (leadScope(ctx, db().from('leads').select('id').eq('id', task.lead_id).eq('master_id', ctx.masterId) as any) as any).maybeSingle();
+  if (!lead) throw new AgentError('Tarefa não encontrada.');
+  if (!['todo', 'in_progress', 'waiting'].includes(task.status)) throw new AgentError('Esta tarefa já foi encerrada.');
+  const { error } = await db().from('admin_tasks').update({
+    status: 'cancelled', agent_wake: false, mandatory_feedback: why, custom_properties: { ...(task.custom_properties || {}), resolution: why },
+  }).eq('id', task.id).eq('master_id', ctx.masterId);
+  if (error) throw new AgentError('Falha ao cancelar a tarefa.');
+  await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa cancelada pelo Avatar de IA', text: `${task.title}. Motivo: ${why}`, metadata: { taskId: task.id } });
+  return { task_id: task.id, cancelled: true };
 }
 
 export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: string; description?: string | null }) {
@@ -1069,7 +1094,7 @@ export function normalizeNumber(phone: string): string {
 
 export async function countRecentSends(ctx: AgentCtx): Promise<number> {
   const { count } = await db().from('agent_audit_log').select('id', { count: 'exact', head: true })
-    .eq('master_id', ctx.masterId).eq('collaborator_id', ctx.agentId).in('tool', ['send_whatsapp_text', 'send_whatsapp_media']).eq('result_status', 'ok')
+    .eq('master_id', ctx.masterId).eq('collaborator_id', ctx.agentId).in('tool', ['send_whatsapp_text', 'send_whatsapp_media', 'send_whatsapp_interactive']).eq('result_status', 'ok')
     .gte('created_at', new Date(Date.now() - 3600_000).toISOString());
   return count || 0;
 }
@@ -1239,6 +1264,33 @@ export async function sendWhatsAppText(ctx: AgentCtx, leadRef: string, text: str
   if (followup) await followupSent(ctx.masterId, followup.targetId, body);
   await recordSend(ctx, lead, source, { text: body, preview: body, messageId, followup: isFollowup });
   return { lead_id: lead.id, sent: true, message_id: messageId || null, via: source.name };
+}
+
+/**
+ * Mensagem em formato especial (botões, lista, enquete, carrossel, chave PIX). Mesmas travas do texto.
+ * Imagens e arquivos passam pelo nosso armazenamento, para continuarem abrindo na conversa.
+ */
+export async function sendWhatsAppInteractive(ctx: AgentCtx, leadRef: string, message: unknown, numberId?: string) {
+  let spec: InteractiveSpec;
+  try { spec = parseInteractive(message); }
+  catch (e) { throw e instanceof InteractiveError ? new AgentError(e.message) : e; }
+  const { lead, source, number, followup, isFollowup } = await prepareSend(ctx, leadRef, numberId);
+  const summary = interactiveSummary(spec);
+  if (followup?.simulate) return simulateSend(ctx, lead.id, followup.targetId, summary);
+  const keep = async (url: string) => {
+    if (isOurStorageUrl(url)) return url;
+    try { return (await storeAgentMedia(db(), source.id, { url })).url; }
+    catch (e) { throw asAgentError(e); }
+  };
+  if (spec.kind === 'buttons' && spec.media) spec.media.url = await keep(spec.media.url);
+  if (spec.kind === 'carousel') for (const card of spec.cards) card.image = await keep(card.image);
+  const req = buildInteractiveRequest(spec);
+  const messageId = await postUazapi(ctx, lead.id, source, req.path, {
+    ...req.body, number, readchat: true, delay: 2000, track_source: 'f5_system', track_id: `agent_${Date.now()}`,
+  });
+  if (followup) await followupSent(ctx.masterId, followup.targetId, summary);
+  await recordSend(ctx, lead, source, { text: summary, preview: `${KIND_NAME[spec.kind]}: ${summary}`, messageId, metadata: { interactive: spec }, followup: isFollowup });
+  return { lead_id: lead.id, sent: true, format: spec.kind, message_id: messageId || null, via: source.name };
 }
 
 const MEDIA_TYPES = ['image', 'video', 'audio', 'voice', 'document'] as const;

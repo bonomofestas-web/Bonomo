@@ -13,6 +13,8 @@ export interface AgendaItem {
   allDay: boolean;
   venueId?: string;
   ownerIds: string[];
+  /** Quem criou (tarefa ou agendamento). */
+  creatorId?: string;
   calendarId: string;
   color: string;
   done?: boolean;

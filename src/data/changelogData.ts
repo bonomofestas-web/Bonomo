@@ -31,6 +31,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-27-v6-41-0',
+    version: 'v6.41.0',
+    date: '27 de Dezembro de 2026',
+    title: 'Mensagens com botões e formatos, Agenda por negócio e tarefas dos avatares',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'A conversa ganha mensagens com botões, lista, enquete, carrossel e chave PIX, também para os avatares, e a Agenda passa a ser organizada por negócio.',
+    features: [
+      { name: 'Botões e formatos', description: 'No botão de mais da conversa: mensagem com botões, lista de opções, enquete, carrossel e chave PIX, com prévia antes de enviar.', status: 'new', area: 'Conversas' },
+      { name: 'Formatos pelos avatares', description: 'Os avatares também enviam essas mensagens, e a resposta do cliente chega na conversa.', status: 'new', area: 'Avatares' },
+      { name: 'Agenda por negócio', description: 'A barra lateral mostra, dentro de cada negócio, as agendas, os colaboradores e os avatares, com marcação parcial e as opções Feito por e Criado por.', status: 'improved', area: 'Agenda' },
+      { name: 'Situação das tarefas', description: 'A fazer, Em andamento, Atrasada e Concluída aparecem na Agenda, e o que um avatar pede a uma pessoa fica em roxo.', status: 'improved', area: 'Agenda' },
+      { name: 'Responsável da tarefa', description: 'Dá para trocar o responsável no detalhe da tarefa e passá-la a um avatar que atende o funil do lead.', status: 'new', area: 'Tarefas' },
+      { name: 'Follow-up do avatar', description: 'O follow-up criado pelo avatar fica com ele, para ser avisado no horário, e ele pode cancelar tarefas com o motivo.', status: 'improved', kind: 'fix', area: 'Avatares' },
+      { name: 'Listas suspensas', description: 'Os nomes das opções aparecem inteiros mesmo em campos estreitos.', status: 'improved', kind: 'fix', area: 'Sistema' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-27-v6-40-0',
     version: 'v6.40.0',
     date: '27 de Dezembro de 2026',

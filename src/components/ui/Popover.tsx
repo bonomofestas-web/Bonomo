@@ -7,7 +7,7 @@ interface PopoverPanelProps {
   anchorRef: React.RefObject<HTMLElement | null>;
   open: boolean;
   onClose: () => void;
-  /** Largura minima do painel (por padrao, a do gatilho). */
+  /** Largura minima do painel. A lista nunca fica menor que o gatilho e cresce para caber o texto das opcoes. */
   minWidth?: number;
   /** Largura fixa do painel (ex.: calendario). */
   width?: number;
@@ -29,13 +29,15 @@ export const PopoverPanel: React.FC<PopoverPanelProps> = ({
   // Celular: o painel vira folha inferior (bottom sheet) com alvos de toque maiores
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; minWidth: number; maxHeight: number } | null>(null);
 
   const place = useCallback(() => {
     const anchor = anchorRef.current;
     if (!anchor) return;
     const r = anchor.getBoundingClientRect();
-    const panelW = width ?? Math.max(r.width, minWidth ?? 0);
+    // sem largura fixa, o painel cresce até o texto das opções (gatilho estreito não corta os nomes)
+    const floor = Math.min(Math.max(r.width, minWidth ?? 0), window.innerWidth - 16);
+    const panelW = width ?? Math.max(floor, panelRef.current?.offsetWidth ?? 0);
     const spaceBelow = window.innerHeight - r.bottom - 12;
     const spaceAbove = r.top - 12;
     const panelH = panelRef.current?.offsetHeight ?? maxHeight;
@@ -46,7 +48,7 @@ export const PopoverPanel: React.FC<PopoverPanelProps> = ({
     setPos({
       top: openUp ? Math.max(8, r.top - Math.min(panelH, avail) - 6) : r.bottom + 6,
       left,
-      width: panelW,
+      minWidth: floor,
       maxHeight: avail,
     });
   }, [anchorRef, width, minWidth, maxHeight, align]);
@@ -98,7 +100,7 @@ export const PopoverPanel: React.FC<PopoverPanelProps> = ({
       role="presentation"
       className="f5-pop-in"
       style={{
-        position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.width, maxHeight: pos?.maxHeight,
+        position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: width ?? 'max-content', minWidth: width ? undefined : pos?.minWidth, maxWidth: 'min(440px, calc(100vw - 16px))', maxHeight: pos?.maxHeight,
         zIndex: 100500, background: 'var(--adm-bg-card, #FFFFFF)', border: '1px solid var(--adm-border, #CBD5E1)',
         borderRadius: '12px', boxShadow: '0 18px 40px -6px rgba(0,0,0,0.35)', overflow: 'hidden',
         display: 'flex', flexDirection: 'column', opacity: pos ? 1 : 0,
