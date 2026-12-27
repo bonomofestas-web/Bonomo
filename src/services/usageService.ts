@@ -16,14 +16,18 @@ export interface UsageDay {
  * - online: ate 19/12 a aba esquecida aberta contava (ha registros desde 00h) e a aba em segundo plano perdia tempo;
  *   as regras atuais (parada de 15 min, aba em segundo plano) foram ao ar em 19/12 as 14h20, entao o 1o dia inteiro e 20/12.
  */
+/** Intervalo de uso: f/t = início e fim (ISO), p = produtivo, v = tela, et/ei/el = registro aberto. */
+export interface ActivitySegment { f: string; t: string; p: boolean; v: string; et: string; ei: string | null; el: string | null }
+
 export const USAGE_PRODUCTIVE_FROM = '2026-12-14';
 export const USAGE_ONLINE_FROM = '2026-12-20';
 
 /** Tempo de uso: gravacao so pela funcao do banco (usa o usuario logado); leitura filtrada pelo Master. */
 export const usageService = {
-  async add(view: string, onlineSeconds: number, productiveSeconds: number): Promise<boolean> {
-    if (!isSupabaseConfigured || onlineSeconds <= 0) return true;
-    const { error } = await supabase.rpc('f5_usage_add', { p_online: Math.round(onlineSeconds), p_productive: Math.round(productiveSeconds), p_view: view });
+  /** O banco soma no total do dia so o pedaco que nenhum outro aparelho da pessoa ja contou. */
+  async addSegments(segments: ActivitySegment[], device: string, me: string): Promise<boolean> {
+    if (!isSupabaseConfigured || !segments.length) return true;
+    const { error } = await supabase.rpc('f5_activity_add', { p_segments: segments, p_device: device, p_now: new Date().toISOString(), p_me: me });
     return !error;
   },
 

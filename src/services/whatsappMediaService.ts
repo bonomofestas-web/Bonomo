@@ -550,7 +550,9 @@ export const whatsappMediaService = {
    * permitindo que todos os operadores futuros tenham acesso permanente à mídia.
    */
   async syncMediaUrlToR2(url: string, mediaType: string = 'media', phone: string = 'chat', originalFileName?: string): Promise<string> {
-    if (!url || url.includes('r2.cloudflarestorage.com') || url.includes('r2.dev') || url.includes('/storage/v1/object/public/media-fallback/') || url.includes('/storage/v1/object/public/media/') || url.startsWith('blob:')) {
+    if (!url || url.includes('r2.cloudflarestorage.com') || url.includes('r2.dev') || url.includes('/storage/v1/object/public/media-fallback/') || url.includes('/storage/v1/object/public/media/') || url.startsWith('blob:')
+      // link assinado é arquivo privado (ex.: gravação de ligação): nunca vira cópia pública
+      || url.includes('/storage/v1/object/sign/')) {
       return url;
     }
     const cleanNumber = phone.replace(/\D/g, '') || 'general';

@@ -97,12 +97,12 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
 
   useEffect(() => { void load(); }, [load]);
 
-  // primeira medição quando ainda não existe (o servidor usa cache)
+  // atualiza ao abrir: o servidor devolve o cache se ainda for recente e só mede de novo quando venceu
   useEffect(() => {
     if (loading) return;
-    if (!r2) void platformService.measureR2(false).then(v => v && setR2(v));
-    if (!sb) void platformService.measureSupabase(false).then(v => v && setSb(v));
-    if (!vercel) void platformService.measureVercel(false).then(v => v && setVercel(v));
+    void platformService.measureR2(false).then(v => v && setR2(v));
+    void platformService.measureSupabase(false).then(v => v && setSb(v));
+    void platformService.measureVercel(false).then(v => v && setVercel(v));
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // online e usuários ao vivo enquanto a Central está aberta

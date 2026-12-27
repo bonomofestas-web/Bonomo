@@ -7,6 +7,24 @@
 
 ---
 
+## v6.35.0 (publicada em 27/12/2026)
+
+- **Dashboard, aba Comparativo:** de 2 a 4 pessoas ou avatares de IA lado a lado (participação em agendamentos, atendimento, vendas, ligações e presença), com acima/abaixo da média; colunas de IA em roxo. (`dashboard/CompareTab.tsx`, `useCommercialDashboardData`) — sem migração.
+- **Dashboard, "Hoje":** setas para andar dia a dia (Ontem, Hoje, Amanhã ou a data). (`dashboardPeriod`, `dashboardToday`, `AnalysisBlocks`) — sem migração.
+- **Diretoria > Produtividade (nova):** o dia de cada pessoa em gráficos (linha do tempo com zoom, roscas, ações por hora; online sem ação vai até 5 min e o que passar é inatividade), com a tela e o lead de cada horário e as ações feitas. Só Master e Diretoria; guarda 90 dias. — **migração `20270131100000_produtividade_linha_do_tempo.sql`** (staging e produção aplicadas em 27/12).
+- **Tempo de uso único entre aparelhos:** computador e celular ao mesmo tempo contam uma vez só (online e produtivo); se um parar e o outro seguir, continua contando. O total do dia passa a ser calculado pelo banco a partir dos intervalos. — **migração `20270131110000_tempo_de_uso_um_so_por_pessoa.sql`** (staging e produção aplicadas em 27/12). Também a **`20270131120000_produtividade_indice_das_acoes.sql`** (índice sem o qual a tela estoura o tempo do banco). Dias já gravados em dobro não são recalculados.
+- **Revisão da captura de produtividade:** rolagem automática da conversa e "mensagem visualizada" não contam como ação; "Conversa Encerrada" não conta como mensagem; o que não foi enviado sobrevive ao fechar o navegador e nunca entra em outro login; aba antiga não soma em dobro depois da publicação; a janela em uso é a que mede.
+- **Tarefa de avatar fecha sozinha:** quando o avatar aceita o aviso, o F5 marca como concluída (antes ficavam todas abertas). — **migração `20270201110000_fechar_tarefas_antigas_dos_avatares.sql`** fecha o passado e limpa diariamente; aplicar em produção **depois** do código.
+- **Avatares de IA na Agenda:** seção própria, tarefas em roxo e quantidade por avatar no período (Master, Diretoria e Gerência).
+- **Tarefa para avatar:** na barra de follow-up do lead, o seletor de responsável (foto) mostra os avatares de IA para Master, Diretoria e Gerência; o F5 avisa o avatar no prazo, ele envia a mensagem. — **migração `20270201100000_tarefa_delegada_ao_avatar.sql`** (staging e produção aplicadas em 27/12; o envio pelo avatar depende de publicar o código). A mesma migração faz o relógio acordar o avatar por tarefa vencida.
+- **Tarefas no lead:** "Ver" abre o bloco de notas da tarefa; aparece quem criou (etiqueta roxa para avatar). A lista de tarefas passou a ser carregada em páginas (acima de 1.000 as mais novas sumiriam).
+- **Crédito do SDR de apoio:** ele só leva o lead que atendeu sozinho ou que o avatar passou para a equipe; se o avatar atendeu e não passou, o mérito é do avatar. Vale no dashboard, nas metas e na previsão de ganhos. (`utils/supportCredit.ts`, `hooks/useSupportCredit.ts`) — sem migração. Falta: Modo TV e Fiore (servidor) ainda usam a regra antiga.
+- **Comparativo completo e clicável:** agendamentos (com e sem participação de IA), leads e atendimento, vendas, ligações e presença; todo número diferente de zero abre a lista. O agente resumidor deixou de aparecer como avatar. — sem migração.
+- **Ligações do lead:** divisor por data (Hoje, Ontem, dia da semana ou data). — sem migração.
+- **Áudio (correção e segurança):** o primeiro play não engasga mais; gravação de ligação não é mais copiada para o armazenamento público; no iPhone o áudio toca como mídia. (`WhatsAppAudioMessage`, `whatsappMediaService`) — sem migração. Pendente: apagar em produção as 12 cópias já feitas em `media/whatsapp/general/`.
+- **Central de Gestão:** as medições de infraestrutura são atualizadas ao abrir, quando o cache venceu (antes ficava o número antigo). — sem migração.
+- **Pós-venda, conversa duplicada (correção, já em produção):** mensagem no número de um subfunil (ex.: Financeiro) criava uma segunda ficha para quem já tinha contrato. A ficha agora nasce vinculada ao card do contrato e as existentes (32) foram vinculadas. — **migração `20270201120000_pos_venda_numero_do_contrato_no_mesmo_card.sql`** (staging e produção aplicadas em 27/12).
+
 ## Acumulado a partir de 25/12/2026 (próxima release depois da v6.32.0)
 
 > Desde 25/12/2026 as atualizações são acumuladas aqui e sobem juntas quando o usuário pedir.

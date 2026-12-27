@@ -85,10 +85,12 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const current = resolved.current;
+  // dia escolhido em "Hoje" (as setas mudam o dia); as metas continuam olhando o mês real
+  const refDay = selection.preset === 'today' ? current.start : today;
 
   // Em "Hoje", o comparado é a média diária dos 30 dias anteriores: mostra se o time está acima do próprio normal
   const daily = selection.preset === 'today' && selection.compareMode === 'auto';
-  const previous: DateRange = daily ? { start: addDays(today, -30), end: endOfDay(addDays(today, -1)) } : resolved.compared;
+  const previous: DateRange = daily ? { start: addDays(refDay, -30), end: endOfDay(addDays(refDay, -1)) } : resolved.compared;
   const div = daily ? 30 : 1;
   const comparedLabel = daily ? 'média diária dos últimos 30 dias' : resolved.comparedLabel;
 
@@ -129,7 +131,7 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const dayRange = (d: Date): DateRange => ({ start: d, end: endOfDay(d) });
   const dayLabel = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
   // últimos 14 dias de cada número, para o mini gráfico do cartão
-  const last14 = Array.from({ length: 14 }, (_, i) => dayRange(addDays(today, i - 13)));
+  const last14 = Array.from({ length: 14 }, (_, i) => dayRange(addDays(refDay, i - 13)));
   const sparks: Record<string, number[]> = {
     leads: last14.map(r => newLeads(r).length), booked: last14.map(r => booked(r).length), attendance: last14.map(r => attendance(r) ?? 0),
     quotes: last14.map(r => quotes(r).length), sales: last14.map(r => sold(r).length),
@@ -179,7 +181,7 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   };
   // movimento por dia: o período escolhido quando dá para ler (7 a 62 dias); senão os últimos 30
   const span = Math.round((current.end.getTime() - current.start.getTime()) / DAY);
-  const chartStart = span >= 7 && span <= 62 ? current.start : addDays(today, -29);
+  const chartStart = span >= 7 && span <= 62 ? current.start : addDays(refDay, -29);
   const chartDays = span >= 7 && span <= 62 ? span : 30;
   const daily_: DayPoint[] = Array.from({ length: chartDays }, (_, i) => addDays(chartStart, i)).filter(d => d <= today)
     .map(d => ({ label: dayLabel(d), leads: newLeads(dayRange(d)).length, booked: booked(dayRange(d)).length, sales: sold(dayRange(d)).length }));
@@ -251,7 +253,8 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
   const lastTouch = (l: Lead) => new Date(l.lastInteractionAt || l.updatedAt || l.createdAt).getTime();
   const waitingSince = (l: Lead) => l.awaitingReplySince ? new Date(l.awaitingReplySince).getTime()
     : l.lastMessageDirection === 'incoming' ? lastTouch(l) : 0;
-  const allPending = selection.preset === 'today';
+  // pendências "em aberto agora" só fazem sentido no dia de hoje; em outro dia vale o próprio dia
+  const allPending = selection.preset === 'today' && !selection.dayOffset;
   const inPeriod = (t: number) => t >= current.start.getTime() && t <= current.end.getTime();
   const waiting = open.filter(l => { const t = waitingSince(l); return t > 0 && (allPending ? now.getTime() - t < 30 * DAY : inPeriod(t)); })
     .sort((a, b) => waitingSince(a) - waitingSince(b));
@@ -281,7 +284,7 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
 
   /* ───── Funil e origens (leads que entraram no período; em "Hoje", nos últimos 30 dias) ───── */
   const funnelUsesLast30 = selection.preset === 'today';
-  const cohortRange: DateRange = funnelUsesLast30 ? { start: addDays(today, -29), end: endOfDay(today) } : current;
+  const cohortRange: DateRange = funnelUsesLast30 ? { start: addDays(refDay, -29), end: endOfDay(refDay) } : current;
   const cohort = newLeads(cohortRange);
   const byLead = <T extends { leadId: string }>(list: T[]) => new Set(list.map(x => x.leadId));
   const eventLeads = byLead(events.filter(e => e.booked || e.done));

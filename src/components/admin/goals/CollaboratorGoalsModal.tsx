@@ -4,6 +4,7 @@ import { Check, Search, Sparkles } from 'lucide-react';
 import { GOAL_GROUPS, GOAL_METRICS, periodTarget, suggestedMetrics, type CollaboratorGoal, type GoalPeriod } from '../../../services/goalPlanService';
 import { computeGoalActuals, collaboratorActual, type GoalMetricKey } from '../../../utils/goalActuals';
 import { useAdminState } from '../../../context/AdminStateContext';
+import { useSupportCredit } from '../../../hooks/useSupportCredit';
 import { toISO } from '../../../services/goalPlanService';
 import type { Collaborator, Venue } from '../../../types/admin';
 import type { FunnelMemberRoles } from '../../../utils/funnelResponsibility';
@@ -67,12 +68,13 @@ export const CollaboratorGoalsModal: React.FC<Props> = ({ venue, collaborators, 
 
   // Histórico da pessoa (3 meses fechados antes do período): base para a conta de viabilidade
   const { leads = [], clients = [], funnels = [], collaborators: allCollabs = [], appointments = [] } = useAdminState();
+  const { resolve: credit } = useSupportCredit();
   const history = useMemo(() => {
     if (!collab || !period.venueId) return null;
     const start = new Date(`${period.startsOn}T12:00:00`);
     const a = new Date(start.getFullYear(), start.getMonth() - 3, 1);
     const b = new Date(start.getFullYear(), start.getMonth(), 0);
-    const act = computeGoalActuals({ leads, clients, funnels, collaborators: allCollabs, appointments }, period.venueId, toISO(a), toISO(b));
+    const act = computeGoalActuals({ leads, clients, funnels, collaborators: allCollabs, appointments, credit }, period.venueId, toISO(a), toISO(b));
     const unit = act.venue;
     const rev = collaboratorActual(act, collab.id, 'revenue') || 0;
     const clo = collaboratorActual(act, collab.id, 'closings') || 0;

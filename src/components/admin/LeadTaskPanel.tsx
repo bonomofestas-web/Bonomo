@@ -2,6 +2,8 @@ import React, { createContext, useContext } from 'react';
 import { Check, CheckCircle2, CalendarDays, User, Flag, PenLine } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { DateField } from '../ui';
+import { TaskAuthor } from './TaskAuthor';
+import { useAvatars } from '../../hooks/useAvatars';
 import { getTaskPriorityConfig, isTaskOverdue } from '../../utils/taskColors';
 import { toLocalDateStr } from '../../utils/dateUtils';
 
@@ -43,6 +45,7 @@ const Row: React.FC<{ icon: React.ReactNode; name: string; children: React.React
 
 export const LeadTaskPanel: React.FC = () => {
   const panel = useTaskPanel();
+  const avatars = useAvatars();
   const { tasks, collaborators, currentUser, updateTask } = useAdminState();
   const task = tasks.find(t => t.id === panel?.taskId);
   if (!panel || !task) return null;
@@ -55,7 +58,7 @@ export const LeadTaskPanel: React.FC = () => {
     : task.dueDate === today ? { text: 'Para hoje', color: '#D97706' }
     : { text: 'Agendada', color: '#0284C7' };
   const priority = getTaskPriorityConfig(task.priority);
-  const assignees = (task.assignedToIds || []).map(id => collaborators.find(c => c.id === id)?.name || (currentUser?.id === id ? currentUser.name : '')).filter(Boolean).join(', ');
+  const assignees = (task.assignedToIds || []).map(id => collaborators.find(c => c.id === id)?.name || avatars.find(a => a.id === id)?.name || (currentUser?.id === id ? currentUser.name : '')).filter(Boolean).join(', ');
   const description = (task.content || task.description || '').trim();
   const chip = (text: string, color: string) => (
     <span style={{ fontSize: '0.66rem', fontWeight: 800, color, background: `color-mix(in srgb, ${color} 12%, transparent)`, borderRadius: 999, padding: '3px 10px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{text}</span>
@@ -87,7 +90,7 @@ export const LeadTaskPanel: React.FC = () => {
           </div>
         </Row>
         <Row icon={<User size={14} />} name="Responsável">{assignees || 'Sem responsável'}</Row>
-        <Row icon={<PenLine size={14} />} name="Criada por">{task.createdByName || 'Sistema'}</Row>
+        <Row icon={<PenLine size={14} />} name="Criada por">{task.createdByName && task.createdByName !== 'Sistema' ? <TaskAuthor task={task} style={{ fontSize: '0.8rem', color: 'var(--adm-text-title)' }} /> : 'Sistema'}</Row>
         {task.completedAt && done && <Row icon={<Flag size={14} />} name="Concluída">{new Date(task.completedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</Row>}
       </div>
 

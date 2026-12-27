@@ -6,7 +6,7 @@ import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing,
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
-import {
+import { Activity,
   Tv,
   LayoutDashboard, Building2, Users, Target, SquareKanban, Trophy,
   CheckSquare, Home, DollarSign, SlidersHorizontal,
@@ -36,6 +36,7 @@ import { fioreService } from '../../services/fioreService';
 
 export type AdminTabType =
   | 'home'
+  | 'produtividade'
   | 'agenda'
   | 'tasks'
   | 'quick-messages'
@@ -426,6 +427,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // 7. Diretoria: central de Aplicativos (ativar e configurar apps por unidade). Só o Master.
   const directorateItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'diretoria', label: 'Aplicativos', icon: <LayoutGrid size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] },
+    { id: 'produtividade', label: 'Produtividade', icon: <Activity size={15} />, roles: ['master', 'diretor', 'diretoria'] },
     { id: 'finance-calendar', label: 'Calendário financeiro', icon: <CalendarDays size={15} />, roles: ['master', 'diretor', 'diretoria'] },
     { id: 'finance-settings', label: 'Saídas fixas', icon: <Repeat size={15} />, roles: ['master', 'diretor', 'diretoria'] },
   ];

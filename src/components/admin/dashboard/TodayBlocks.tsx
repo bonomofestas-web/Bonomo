@@ -103,19 +103,19 @@ export const KpiRow: React.FC<{ data: TodayData; style?: KpiStyle; slots?: KpiSl
   </div>
 );
 
-export const WorkLine: React.FC<{ data: TodayData; isToday: boolean; appts: { done: number; pending: number; noShow: number }; show?: string[] }> = ({ data, isToday, appts, show }) => {
+export const WorkLine: React.FC<{ data: TodayData; isToday: boolean; dayLabel?: string; appts: { done: number; pending: number; noShow: number }; show?: string[] }> = ({ data, isToday, dayLabel = 'Hoje', appts, show }) => {
   const on = (id: string) => !show || show.includes(id);
   const all: [string, React.ReactNode, string, React.ReactNode][] = [
     ['messages', <MessageCircle size={15} key="m" />, 'Mensagens enviadas', data.work.messages.toLocaleString('pt-BR')],
     ['conversations', <UserPlus size={15} key="c" />, 'Conversas atendidas', data.work.conversations.toLocaleString('pt-BR')],
     ['response', <Clock size={15} key="r" />, '1ª resposta', <DrillTarget key="d" k={data.work.responseMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.responseMinutes)}</DrillTarget>],
     ['reply', <Clock size={15} key="t" />, 'Tempo de resposta', <DrillTarget key="t" k={data.work.replyMinutes === null ? undefined : 'response'}>{formatMinutes(data.work.replyMinutes)}</DrillTarget>],
-    ['appointments', <CalendarCheck size={15} key="a" />, 'Compromissos de hoje', `${appts.done} feitos · ${appts.pending} por vir · ${appts.noShow} ${appts.noShow === 1 ? 'falta' : 'faltas'}`],
+    ['appointments', <CalendarCheck size={15} key="a" />, `Compromissos ${dayLabel.match(/^\d/) ? `de ${dayLabel}` : `de ${dayLabel.toLowerCase()}`}`, `${appts.done} feitos · ${appts.pending} por vir · ${appts.noShow} ${appts.noShow === 1 ? 'falta' : 'faltas'}`],
   ];
   const items = all.filter(([id]) => on(id)).map(([, icon, label, value]) => [icon, label, value] as [React.ReactNode, string, React.ReactNode]);
   return (
     <Panel style={{ padding: '12px 18px', display: 'flex', gap: '12px 32px', flexWrap: 'wrap', alignItems: 'center' }}>
-      <strong style={{ ...title, fontSize: '0.84rem' }}>{isToday ? 'Hoje o time trabalhou' : 'O time trabalhou no período'}</strong>
+      <strong style={{ ...title, fontSize: '0.84rem' }}>{!isToday ? 'O time trabalhou no período' : dayLabel === 'Amanhã' ? 'Programado para amanhã' : dayLabel.match(/^\d/) ? `Em ${dayLabel} o time trabalhou` : `${dayLabel} o time trabalhou`}</strong>
       {items.map(([icon, label, value]) => (
         <span key={label} style={{ ...muted, display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
           {icon}{label} <strong style={{ ...title, fontSize: '0.9rem' }}>{value}</strong>

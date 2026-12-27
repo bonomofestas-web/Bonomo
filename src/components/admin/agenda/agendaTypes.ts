@@ -38,6 +38,8 @@ export interface AgendaItem {
   personal?: boolean;
   /** Item que me diz respeito (responsável, SDR/Closer, tarefa atribuída). */
   mine?: boolean;
+  /** Tarefa de um avatar de IA (dele para fazer ou criada por ele). */
+  agentId?: string;
   /** Só em blocos de disponibilidade. */
   blockOf?: 'visit' | 'tasting' | 'blocked';
   occupancy?: string;

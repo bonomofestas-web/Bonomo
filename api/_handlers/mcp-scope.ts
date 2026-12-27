@@ -222,7 +222,18 @@ async function sweepOpen(ctx: AgentCtx, leadId: string): Promise<boolean> {
  * allowStandby: organizar a ficha com a equipe atendendo. allowSweep: também vale na varredura fora do expediente.
  * claimFollowup: no envio, o agente pode pegar um follow-up vencido.
  */
+async function delegatedNow(ctx: AgentCtx, leadId: string): Promise<boolean> {
+  const { data } = await db().from('agent_queue').select('status, finished_at, task_id')
+    .eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).eq('lead_id', leadId).eq('kind', 'task_due').in('status', ['active', 'done'])
+    .order('started_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  if (!data?.task_id || (data.status === 'done' && Date.now() - Date.parse(data.finished_at || '') > 10 * 60_000)) return false;
+  const { data: task } = await db().from('admin_tasks').select('delegated_by, cancel_reason').eq('id', data.task_id).eq('master_id', ctx.masterId).maybeSingle();
+  return Boolean(task?.delegated_by && !task.cancel_reason);
+}
+
 export async function assertOwnership(ctx: AgentCtx, leadId: string, allowTeamFollowup = false, allowStandby = false, allowSweep = allowStandby, claimFollowup = false) {
+  // tarefa delegada por um gestor, em execução agora: libera o envio e a nota neste lead, sem mudar quem está com ele
+  if (allowTeamFollowup && await delegatedNow(ctx, leadId)) return;
   const state = await assignLead(leadId);
   if (state && state.agent_id !== ctx.agentId) throw new AgentError('Este lead é atendido por outro agente deste funil.');
   // Um agente por lead: enquanto o resumidor trabalha no lead, nenhum outro agente opera nele
@@ -809,7 +820,7 @@ export async function addNote(ctx: AgentCtx, leadRef: string, text: string) {
   const clean = String(text || '').trim().slice(0, 4000);
   if (!clean) throw new AgentError('Nota vazia.');
   const lead = await loadLead(ctx, leadRef);
-  await assertOwnership(ctx, lead.id, false, true);
+  await assertOwnership(ctx, lead.id, true, true);
   await insertActivity(ctx, lead.id, { type: 'note', title: 'Nota do Avatar de IA', text: clean });
   return { lead_id: lead.id, saved: true };
 }

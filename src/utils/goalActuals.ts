@@ -2,6 +2,7 @@ import type { Client, Collaborator, CommercialFunnel, Lead } from '../types/admi
 import type { Appointment } from '../types';
 import { buildCommercialEvents, commitmentType, type EventRow } from './commercialEvents';
 import { buildJourneyCohort, journeyRates, pctOf } from './leadJourney';
+import { keepCredit, type CreditResolver } from './supportCredit';
 
 /** Metas comerciais: resultado, esteira (taxas), fechamento e atendimento. Marketing (leads captados) fica de fora. */
 export type GoalMetricKey =
@@ -20,6 +21,8 @@ export interface ActualsInput {
   funnels: CommercialFunnel[];
   collaborators: (Pick<Collaborator, 'id' | 'role'> & { isAgent?: boolean })[];
   appointments?: Appointment[];
+  /** Regra do SDR de apoio (useSupportCredit). */
+  credit?: CreditResolver;
 }
 
 /** Resumo de tempo de resposta (so comercial) da janela, vindo de responseTimeService. */
@@ -77,6 +80,7 @@ export const computeGoalActuals = (
   response?: ResponseSummaryInput,
 ): GoalActuals => {
   const { start, end } = windowBounds(startsOn, endsOn);
+  const credit = input.credit || keepCredit;
   // Uma unidade ou varias (visao de gestao soma as casas)
   const venueSet = new Set(Array.isArray(venueIdOrIds) ? venueIdOrIds : [venueIdOrIds]);
 
@@ -115,7 +119,8 @@ export const computeGoalActuals = (
       venueRow.revenue += value;
       venueRow.closings += 1;
       // Closer conta faturamento e fechamento; SDR conta a participacao no fechamento
-      [l.closerId, l.sdrId && l.sdrId !== l.closerId ? l.sdrId : undefined].filter(Boolean).forEach(id => {
+      const sdr = l.sdrId ? credit(l.id, l.sdrId, closedDate(l)) : '';
+      [l.closerId, sdr && sdr !== l.closerId ? sdr : undefined].filter(Boolean).forEach(id => {
         const r = ensure(id as string);
         r.revenue += value;
         r.closings += 1;
@@ -133,7 +138,7 @@ export const computeGoalActuals = (
   });
   buildCommercialEvents(rows, scoped.map(l => ({ id: l.id, sdrId: l.sdrId, visit: l.visitCommitment, tasting: l.tastingCommitment }))).forEach(e => {
     if (!e.finished || !inWindow(e.date, start, end)) return;
-    const creditId = e.bookedById && agentIds.has(e.bookedById) ? e.bookedById : e.sdrId;
+    const creditId = e.bookedById && agentIds.has(e.bookedById) ? e.bookedById : credit(e.leadId, e.sdrId, e.createdAt || e.date);
     const own = creditId ? ensure(creditId) : null;
     venueRow.finished += 1;
     if (own) own.finished += 1;
@@ -149,7 +154,8 @@ export const computeGoalActuals = (
   const bySdr = new Map<string, Lead[]>();
   const byCloser = new Map<string, Lead[]>();
   cohort.forEach(l => {
-    if (l.sdrId) bySdr.set(l.sdrId, [...(bySdr.get(l.sdrId) || []), l]);
+    const sdr = l.sdrId ? credit(l.id, l.sdrId) : '';
+    if (sdr) bySdr.set(sdr, [...(bySdr.get(sdr) || []), l]);
     if (l.closerId) byCloser.set(l.closerId, [...(byCloser.get(l.closerId) || []), l]);
   });
 

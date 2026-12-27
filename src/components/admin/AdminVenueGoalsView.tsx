@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { HeaderActions } from './HeaderActions';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useSupportCredit } from '../../hooks/useSupportCredit';
 import { goalsService } from '../../services/goalsService';
 import {
   GOAL_KIND_LABEL, GOAL_METRICS, GOAL_METRIC_LABEL, PERIOD_FIELD, endForKind, fromISO, goalMetricDef, goalPlanService, periodTarget, todayISO, toISO,
@@ -45,6 +46,7 @@ export interface AdminVenueGoalsViewProps {
 
 export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initialTab = 'unidade' }) => {
   const { venues, activeVenueId, leads, clients, funnels, collaborators, appointments, currentUser, systemSlaConfig, updateSystemSlaConfig } = useAdminState();
+  const { resolve: credit } = useSupportCredit();
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const canEdit = currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || isUserDirector(currentUser);
   const actor = useMemo(() => ({ id: currentUser?.id, name: currentUser?.name }), [currentUser]);
@@ -186,9 +188,9 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
 
   const actuals = useMemo(
     () => (period && period.status === 'active'
-      ? computeGoalActuals({ leads, clients, funnels, collaborators, appointments }, venueId, period.startsOn, period.endsOn, response || undefined)
+      ? computeGoalActuals({ leads, clients, funnels, collaborators, appointments, credit }, venueId, period.startsOn, period.endsOn, response || undefined)
       : null),
-    [period, leads, clients, funnels, collaborators, appointments, venueId, response],
+    [period, leads, clients, funnels, collaborators, appointments, venueId, response, credit],
   );
 
   // "Todas as unidades": periodo ativo de cada unidade e o realizado dele
@@ -201,7 +203,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
       return {
         venue: v,
         period: p,
-        actuals: p ? computeGoalActuals({ leads, clients, funnels, collaborators, appointments }, v.id, p.startsOn, p.endsOn) : null,
+        actuals: p ? computeGoalActuals({ leads, clients, funnels, collaborators, appointments, credit }, v.id, p.startsOn, p.endsOn) : null,
       };
     });
   }, [scopeAll, venues, periods, leads, clients, funnels, collaborators, appointments]);

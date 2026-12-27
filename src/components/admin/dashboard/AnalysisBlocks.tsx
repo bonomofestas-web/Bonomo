@@ -2,6 +2,7 @@
 import { CallStatsPanel } from './CallStatsPanel';
 import { formatClock } from '../../../services/callService';
 import React, { useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ApptKind, CommercialDashboardData } from '../../../hooks/useCommercialDashboardData';
 import { pctDelta } from '../../../utils/dashboardPeriod';
@@ -339,15 +340,29 @@ const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWi
   );
 };
 
-const Segmented: React.FC<{ value: string; onChange: (v: string) => void; options: readonly (readonly [string, string])[] }> = ({ value, onChange, options }) => (
+const stepButton: React.CSSProperties = { border: 0, background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', padding: '0 3px', borderRadius: 7, color: 'var(--adm-text-title)', fontFamily: 'inherit' };
+
+const Segmented: React.FC<{
+  value: string; onChange: (v: string) => void; options: readonly (readonly [string, string])[];
+  /** Setas em volta da opção marcada (ex.: andar dia a dia em "Hoje"). */
+  stepper?: { id: string; onStep: (delta: number) => void };
+}> = ({ value, onChange, options, stepper }) => (
   <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignSelf: 'flex-start', padding: '3px', gap: '2px', borderRadius: '10px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
     {options.map(([id, label]) => {
       const on = value === id;
-      return (
+      const button = (
         <button key={id} type="button" aria-pressed={on} onClick={() => onChange(id)} style={{
           border: `1px solid ${on ? 'var(--adm-border)' : 'transparent'}`, borderRadius: '8px', padding: '5px 14px', cursor: 'pointer', fontFamily: 'inherit',
           fontSize: '0.78rem', fontWeight: 800, background: on ? 'var(--adm-bg-card)' : 'transparent', color: on ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
         }}>{label}</button>
+      );
+      if (!on || stepper?.id !== id) return button;
+      return (
+        <span key={id} style={{ display: 'inline-flex', alignItems: 'stretch', gap: '1px' }}>
+          <button type="button" aria-label="Dia anterior" title="Dia anterior" onClick={() => stepper.onStep(-1)} style={stepButton}><ChevronLeft size={15} /></button>
+          {button}
+          <button type="button" aria-label="Próximo dia" title="Próximo dia" onClick={() => stepper.onStep(1)} style={stepButton}><ChevronRight size={15} /></button>
+        </span>
       );
     })}
   </div>

@@ -59,6 +59,7 @@ const ModuleSkeleton: React.FC = () => (
   </div>
 );
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
+const AdminProductivityView = lazyNamed(() => import('./productivity/AdminProductivityView'), 'AdminProductivityView');
 const AdminTvView = lazyWithReload(() => import('./tv/AdminTvView'));
 const PlatformConsole = lazyNamed(() => import('./platform/PlatformConsole'), 'PlatformConsole');
 // Telas mais usadas: baixadas com o navegador ocioso, para a primeira troca ser imediata
@@ -131,7 +132,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'produtividade', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -966,7 +967,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       (activeTab === 'marketing-ads' && !canUseMarketing(accessUser)) ||
       (activeTab === 'marketplace' && !isAccountOwner) ||
       (activeTab === 'usage' && !isAccountOwner) ||
-      (activeTab === 'diretoria' && !(isAccountOwner || isUserDirector(accessUser as any)));
+      ((activeTab === 'diretoria' || activeTab === 'produtividade') && !(isAccountOwner || isUserDirector(accessUser as any)));
     if (blockedForUser) {
       return (
         <AdminHomeView
@@ -995,6 +996,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             <h1 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: '0 0 8px' }}>Anúncios</h1>
             <p style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)', margin: 0 }}>Em breve: campanhas e resultados dos anúncios.</p>
           </div>
+        );
+      case 'produtividade':
+        return (
+          <React.Suspense fallback={<ModuleSkeleton />}>
+            <AdminProductivityView onOpenLead={openLeadWorkspace} />
+          </React.Suspense>
         );
       case 'diretoria':
         return (
@@ -1640,6 +1647,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
               else if (activeTab === 'marketing-ads') { category = 'Marketing'; title = 'Anúncios'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }
+              else if (activeTab === 'produtividade') { category = 'Diretoria'; title = 'Produtividade'; }
               else if (activeTab === 'agentes-ia') { category = 'Configurações'; title = 'Avatares'; }
               else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Negócios, Colaboradores e Avatares'; }
               else if (activeTab === 'collaborators') { category = 'Configurações'; title = 'Colaboradores'; }

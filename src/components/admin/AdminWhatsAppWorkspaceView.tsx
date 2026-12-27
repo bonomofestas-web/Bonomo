@@ -114,6 +114,8 @@ import { AdminNewLeadModal } from './AdminNewLeadModal';
 import { CloseDealValueModal } from './CloseDealValueModal';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminTaskDetailModal, renderTaskTypeLucideIcon } from './AdminTaskDetailModal';
+import { TaskAuthor } from './TaskAuthor';
+import { useAvatars } from '../../hooks/useAvatars';
 import { AdminTaskCompletionModal } from './AdminTaskCompletionModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
@@ -2032,6 +2034,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [, setQuickTypeTouched] = useState(false);
   const [, setQuickDateTouched] = useState(false);
   const [quickAssigneeId, setQuickAssigneeId] = useState<string>('');
+  const avatars = useAvatars();
   const [isQuickAssigneeOpen, setIsQuickAssigneeOpen] = useState(false);
 
   const [isQuickDatePickerOpen, setIsQuickDatePickerOpen] = useState(false);
@@ -4327,6 +4330,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const initialStatus: TaskStatus = 'todo';
     const customStatusId = isFuture ? 'st_scheduled' : 'st_todo';
 
+    // tarefa de avatar: ele precisa saber o que fazer e quando
+    if (avatars.some(a => a.id === quickAssigneeId)) {
+      if (!quickFollowupNote.trim()) { toast.warning('Escreva o que o avatar deve fazer.'); return; }
+      if (!quickFollowupTime || new Date(`${quickFollowupDate}T${quickFollowupTime}:00`).getTime() < Date.now()) { toast.warning('Escolha um dia e horário no futuro para o avatar.'); return; }
+    }
+
     if (addTask) {
       addTask({
         leadId: selectedLead.id,
@@ -4358,6 +4367,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     setQuickTypeTouched(false);
     setQuickDateTouched(false);
     setIsQuickAssigneeOpen(false);
+    setQuickAssigneeId('');
   };
 
   // Instancias disponiveis para responder: as do FUNIL ATUAL do lead/contrato, com envio habilitado (check do funil).
@@ -12544,7 +12554,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         // Responsável é quem foi designado (assignedToIds), nunca quem criou a tarefa
                         const assigneeIds: string[] = task.assignedToIds?.length ? task.assignedToIds : [(task as any).assignedToId].filter(Boolean);
                         const assigneeNames = assigneeIds
-                          .map((id: string) => (collaborators || []).find(c => c.id === id)?.name || (currentUser?.id === id ? currentUser.name : ''))
+                          .map((id: string) => (collaborators || []).find(c => c.id === id)?.name || avatars.find(a => a.id === id)?.name || (currentUser?.id === id ? currentUser.name : ''))
                           .filter(Boolean)
                           .join(', ');
                         const collabLabel = assigneeNames || (task as any).assignedToName || (assigneeIds.length ? 'Equipe' : 'Sem responsável');
@@ -12746,15 +12756,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   </div>
                                 </div>
 
-                                {/* Ação: Botão Ver para abrir a Ficha do Cliente no CRM */}
+                                <TaskAuthor task={task} style={{ marginTop: 6 }} />
+
+                                {/* Ação: abre o bloco de notas inteligente da tarefa */}
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    if (selectedLead) {
-                                      setIsInspectorOpen(true);
-                                    }
-                                  }}
-                                  title="Ver Ficha do Cliente no CRM"
+                                  onClick={() => setSelectedTaskForDetail((tasks || []).find(t => t.id === task.id) || (task as AdminTask))}
+                                  title="Abrir a tarefa"
                                   style={{
                                     background: 'var(--adm-bg-input)',
                                     border: '1px solid var(--adm-border)',
@@ -14995,7 +15003,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         {(() => {
                           const meId = currentUser?.id || '';
                           const selId = quickAssigneeId || meId;
-                          const selCollab = (collaborators || []).find(c => c.id === selId) || (selId === meId ? (currentUser as any) : null);
+                          const leadAvatars = isManagerOrMaster || isUserDirector(effectiveUser) ? avatars.filter(a => a.active && selectedLead?.funnelId && a.funnelIds.includes(selectedLead.funnelId)) : [];
+                          const selCollab: { name?: string; avatarUrl?: string } | null | undefined = (collaborators || []).find(c => c.id === selId) || leadAvatars.find(a => a.id === selId) || (selId === meId ? (currentUser as any) : null);
                           const canPick = isManagerOrMaster || isUserDirector(effectiveUser);
                           const options = canPick
                             ? (collaborators || []).filter(c => c.active !== false && (!selectedLead?.venueId || selectedLead.venueId === 'all' || !c.venueIds?.length || c.venueIds.includes(selectedLead.venueId)))
@@ -15026,6 +15035,20 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         <SafeAvatar src={c.avatarUrl} name={c.name} size={30} />
                                         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.id === meId ? `${c.name} (você)` : c.name}</span>
                                         {c.id === selId && <Check size={16} />}
+                                      </button>
+                                    ))}
+                                    {leadAvatars.length > 0 && <div style={{ padding: '8px 10px 4px', fontSize: '0.74rem', fontWeight: 800, color: '#7C3AED', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Avatares de IA</div>}
+                                    {leadAvatars.map(a => (
+                                      <button
+                                        key={a.id}
+                                        type="button"
+                                        onClick={() => { setQuickAssigneeId(a.id); setIsQuickAssigneeOpen(false); }}
+                                        style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 48, padding: '6px 10px', border: 'none', borderRadius: 10, background: a.id === selId ? 'rgba(124,58,237,0.14)' : 'transparent', color: 'var(--adm-text-title)', fontSize: '0.92rem', fontWeight: a.id === selId ? 800 : 600, textAlign: 'left', cursor: 'pointer' }}
+                                      >
+                                        <SafeAvatar src={a.avatarUrl} name={a.name} size={30} />
+                                        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
+                                        <span style={{ fontSize: '0.64rem', fontWeight: 800, color: '#7C3AED', background: 'rgba(124,58,237,0.12)', borderRadius: 999, padding: '2px 7px' }}>IA</span>
+                                        {a.id === selId && <Check size={16} />}
                                       </button>
                                     ))}
                                   </div>

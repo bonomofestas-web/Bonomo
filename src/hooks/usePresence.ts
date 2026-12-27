@@ -12,6 +12,9 @@ interface EntityCtx { type: PresenceEntityType; id?: string | null; label?: stri
 let currentEntity: EntityCtx = { type: 'none' };
 const listeners = new Set<() => void>();
 
+/** Registro aberto agora (lead, contrato, tarefa), para a linha do tempo de produtividade. */
+export const currentPresenceEntity = (): EntityCtx => currentEntity;
+
 /** Chamado pelas telas que abrem um lead/contrato/tarefa. Limpa ao desmontar. */
 export const usePresenceContext = (ctx: EntityCtx | null) => {
   const type = ctx?.type;

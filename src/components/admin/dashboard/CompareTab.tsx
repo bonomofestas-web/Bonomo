@@ -1,0 +1,388 @@
+// Aba Comparativo: de 2 a 4 pessoas (ou avatares de IA) lado a lado, no formato de tabela de planos.
+// Cada número é calculado a partir de uma lista, e clicar nele abre exatamente essa lista.
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Check, Lock, Minus } from 'lucide-react';
+import type { CommercialDashboardData } from '../../../hooks/useCommercialDashboardData';
+import { useAdminState } from '../../../context/AdminStateContext';
+import type { DashCall } from '../../../utils/dashboardToday';
+import type { DashboardProposal } from '../../../services/proposalService';
+import type { DrillItem, DrillResult } from '../../../utils/dashboardDrill';
+import { inRange } from '../../../utils/dashboardPeriod';
+import { isServices } from '../../../utils/segment';
+import { formatClock } from '../../../services/callService';
+import { supabase, isSupabaseConfigured } from '../../../lib/supabase';
+import { BOT_COLOR } from '../aiAgents/AgentStatus';
+import { AiTag } from './AiTag';
+import { EmptyHint, Panel, formatBRL, formatMinutes } from './DashboardKpi';
+import { DrillProvider, DrillTarget } from './DrillDown';
+import { Avatar } from './TeamPodiums';
+
+const MIN = 2;
+const MAX = 4;
+const DAY = 86_400_000;
+const muted: React.CSSProperties = { fontSize: '0.72rem', color: 'var(--adm-text-muted)', fontVariantNumeric: 'tabular-nums' };
+const title: React.CSSProperties = { color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' };
+
+interface Entry { id: string; name: string; avatarUrl?: string; ai: boolean; cargo: string }
+interface Cell { value: number | null; text: string; sub?: string; items?: () => DrillItem[]; note?: string; locked?: boolean }
+/** better: qual lado é o melhor ('none' = só informa a diferença). */
+interface Metric { label: string; better: 'high' | 'low' | 'none'; get: (e: Entry) => Cell }
+
+const shortDay = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+const int = (v: number) => v.toLocaleString('pt-BR');
+const share = (part: number, total: number) => (total ? Math.round((part / total) * 100) : null);
+const none: Cell = { value: null, text: '—' };
+const locked = (why: string): Cell => ({ value: null, text: why, locked: true });
+
+/** Quando cada um escreveu pela primeira vez em cada lead (`autor|lead`) e as passagens de avatar para a equipe. */
+function useConversationFacts(masterId: string, authorIds: string[], leadIds: string[], from: number, to: number) {
+  const [state, setState] = useState<{ first: Map<string, number>; handoffs: { leadId: string; agentId: string; at: string }[]; key: string }>({ first: new Map(), handoffs: [], key: '' });
+  const key = `${masterId}#${[...authorIds].sort().join(',')}#${[...leadIds].sort().join(',')}#${from}#${to}`;
+  useEffect(() => {
+    let cancelled = false;
+    const [master, a, l, start, end] = key.split('#');
+    const authors = a ? a.split(',') : [];
+    const leads = l ? l.split(',') : [];
+    const first = new Map<string, number>();
+    const handoffs: { leadId: string; agentId: string; at: string }[] = [];
+    if (!isSupabaseConfigured || !master) { setState({ first, handoffs, key }); return; }
+    void (async () => {
+      for (let i = 0; authors.length && i < leads.length; i += 100) {
+        for (let at = 0; ; at += 1000) {
+          const { data, error } = await supabase.from('lead_activities')
+            .select('lead_id, author_id, timestamp, end:metadata->>isSessionEnd')
+            .in('lead_id', leads.slice(i, i + 100)).in('author_id', authors).eq('type', 'contact')
+            .order('timestamp', { ascending: true }).order('id', { ascending: true }).range(at, at + 999);
+          if (cancelled || error) break;
+          (data || []).forEach((r: any) => {
+            const k = `${r.author_id}|${r.lead_id}`;
+            if (!r.end && !first.has(k)) first.set(k, new Date(r.timestamp).getTime());
+          });
+          if ((data?.length || 0) < 1000) break;
+        }
+        if (cancelled) return;
+      }
+      for (let at = 0; at < 10_000; at += 1000) {
+        const { data } = await supabase.from('lead_activities').select('lead_id, author_id, timestamp')
+          .eq('master_id', master).eq('type', 'note').eq('title', 'Agente passou para a equipe')
+          .gte('timestamp', new Date(Number(start)).toISOString()).lte('timestamp', new Date(Number(end)).toISOString())
+          .order('timestamp', { ascending: false }).order('id').range(at, at + 999);
+        if (cancelled) return;
+        (data || []).forEach((r: any) => handoffs.push({ leadId: r.lead_id, agentId: r.author_id || '', at: r.timestamp }));
+        if ((data?.length || 0) < 1000) break;
+      }
+      setState({ first, handoffs, key });
+    })().catch(() => { if (!cancelled) setState({ first, handoffs, key }); });
+    return () => { cancelled = true; };
+  }, [key]);
+  return { first: state.first, handoffs: state.handoffs, loading: state.key !== key };
+}
+
+interface Props {
+  data: CommercialDashboardData; calls: DashCall[]; proposals: DashboardProposal[];
+  masterId: string; onOpenLead?: (leadId: string) => void;
+}
+
+export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, onOpenLead }) => {
+  const { tasks } = useAdminState();
+  const { compare, base, resolved } = data;
+  const current = resolved.current;
+
+  // avatares primeiro, os que mais trabalharam no período na frente
+  const entries = useMemo<Entry[]>(() => [
+    ...[...data.agents].sort((a, b) => (b.all.total + b.leadsTalked) - (a.all.total + a.leadsTalked))
+      .map(a => ({ id: a.id, name: a.name, avatarUrl: a.avatarUrl, ai: true, cargo: 'Avatar de IA' })),
+    ...data.collaborators.filter(c => !c.isAgent && !data.agents.some(a => a.id === c.id))
+      .map(c => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl, ai: false, cargo: c.cargo })),
+  ], [data.agents, data.collaborators]);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const suggestion = useMemo(() => {
+    const ai = entries.filter(e => e.ai).slice(0, 1);
+    return [...ai, ...entries.filter(e => !e.ai)].slice(0, MIN).map(e => e.id);
+  }, [entries]);
+  const ids = (picked || suggestion).filter(id => entries.some(e => e.id === id));
+  const chosen = entries.filter(e => ids.includes(e.id)).sort((a, b) => Number(b.ai) - Number(a.ai));
+  const toggle = (id: string) => setPicked(ids.includes(id) ? ids.filter(x => x !== id) : ids.length < MAX ? [...ids, id] : ids);
+
+  const factLeads = useMemo(() => [...new Set([...compare.bookings.map(b => b.leadId), ...compare.sales.map(s => s.leadId).filter(Boolean)])], [compare]);
+  const { first, handoffs, loading } = useConversationFacts(masterId, ids, factLeads, current.start.getTime(), current.end.getTime());
+
+  /* ───── listas ───── */
+  const nameLead = (leadId: string | null) => { const l = leadId ? compare.leadById(leadId) : undefined; return l ? base.leadLabel(l) : 'Sem lead vinculado'; };
+  const leadRow = (leadId: string, extra: Partial<DrillItem> = {}): DrillItem => {
+    const l = compare.leadById(leadId);
+    return l ? base.leadItem(l, extra) : { id: leadId, name: 'Lead não encontrado', ...extra };
+  };
+  const eventRows = (list: { event: (typeof compare.bookings)[number]['event'] }[]) => () => list.map(x => {
+    const item = base.eventItem(x.event);
+    const status = x.event.done ? 'compareceu' : x.event.status === 'no_show' ? 'não compareceu' : /cancel/i.test(x.event.status) ? 'cancelado' : /resched/i.test(x.event.status) ? 'remarcado' : 'sem resultado';
+    return { ...item, detail: `${item.detail} · ${status}` };
+  });
+  const count = (list: unknown[], items: () => DrillItem[], sub?: string, note?: string): Cell => ({ value: list.length, text: int(list.length), sub, note, items: list.length ? items : undefined });
+  const events = (list: { event: (typeof compare.bookings)[number]['event'] }[], sub?: string) => count(list, eventRows(list), sub);
+  const leadsCell = (leadIds: string[], detail?: string, note?: string) => count(leadIds, () => leadIds.map((id, i) => leadRow(id, detail ? { id: `${id}|${i}`, detail } : { id: `${id}|${i}` })), undefined, note);
+  const salesCell = (list: typeof compare.sales) => count(list, () => list.map(base.saleItem));
+  const money = (value: number, items: () => DrillItem[], sub?: string): Cell => ({ value, text: formatBRL(value), sub, items: value ? items : undefined });
+  const rate = (part: number, total: number, items: () => DrillItem[]): Cell => {
+    const p = share(part, total);
+    return p === null ? none : { value: p, text: `${p}%`, sub: `${int(part)} de ${int(total)}`, items };
+  };
+  const taskRows = (list: typeof tasks) => () => list.map(t => ({ id: t.id, name: t.title, detail: t.status === 'completed' ? 'Concluída' : 'Em aberto', when: t.completedAt || t.dueDate || t.createdAt, leadId: (t as { leadId?: string }).leadId }));
+
+  const stats = (e: Entry) => {
+    const id = e.id;
+    const agent = e.ai ? data.agents.find(a => a.id === id) : undefined;
+    const person = e.ai ? undefined : data.collaborators.find(c => c.id === id);
+    const wrote = (leadId: string, until: number) => (first.get(`${id}|${leadId}`) ?? Infinity) <= until;
+    const own = compare.bookings.filter(b => b.creditId === id);
+    const helped = compare.bookings.filter(b => b.creditId !== id && (b.bookedById === id || wrote(b.leadId, b.createdAt + 300_000)));
+    const inWindow = (iso?: string) => inRange(iso, current);
+    const mineCalls = calls.filter(c => c.collaboratorId === id && inWindow(c.startedAt));
+    const answered = mineCalls.filter(c => c.status === 'ended');
+    const closerAttended = [...new Set(base.events.filter(ev => ev.done && inWindow(ev.date) && compare.leadById(ev.leadId)?.closerId === id).map(ev => ev.leadId))];
+    const soldIds = new Set(compare.sales.map(s => s.leadId));
+    const myTasks = tasks.filter(t => (t.assignedToIds || []).includes(id));
+    const today = new Date().toLocaleDateString('sv-SE');
+    return {
+      agent, person, own, helped, all: [...own, ...helped],
+      canceled: compare.canceled.filter(x => x.creditId === id),
+      rebooked: compare.rebooked.filter(x => x.creditId === id),
+      newLeads: compare.newLeads.filter(n => (e.ai ? n.botId === id : n.sdrId === id || n.closerId === id)).map(n => n.lead.id),
+      talked: compare.leadsTalked[id] || [],
+      messages: agent ? agent.messages : person?.messages ?? 0,
+      firstReply: compare.responses.filter(p => p.responderId === id && p.isFirst),
+      replies: compare.responses.filter(p => p.responderId === id),
+      recovered: compare.recoveries.filter(r => r.byId === id),
+      passed: handoffs.filter(h => h.agentId === id),
+      received: handoffs.filter(h => { const l = compare.leadById(h.leadId); return l?.sdrId === id || l?.closerId === id; }),
+      tasksDone: myTasks.filter(t => t.status === 'completed' && inWindow(t.completedAt)),
+      tasksLate: myTasks.filter(t => t.status !== 'completed' && t.status !== 'cancelled' && !!t.dueDate && t.dueDate < today),
+      proposals: proposals.filter(p => (p.closerId === id || p.sdrId === id) && inWindow(p.createdAt)),
+      closerAttended, closerSold: closerAttended.filter(x => soldIds.has(x)),
+      asCloser: compare.sales.filter(s => s.closerId === id),
+      asSdr: compare.sales.filter(s => s.sdrId === id && s.closerId !== id),
+      touched: compare.sales.filter(s => wrote(s.leadId, compare.until) || compare.bookings.some(b => b.leadId === s.leadId && (b.creditId === id || b.bookedById === id))),
+      calls: mineCalls, answered, callSeconds: answered.reduce((a, c) => a + c.durationSeconds, 0),
+      usage: compare.usageDays[id] || [],
+    };
+  };
+  const cache = new Map<string, ReturnType<typeof stats>>();
+  const s = (e: Entry) => cache.get(e.id) || cache.set(e.id, stats(e)).get(e.id)!;
+
+  const pairs = (list: typeof compare.responses) => () => [...list].sort((a, b) => b.minutes - a.minutes)
+    .map((p, i) => leadRow(p.leadId, { id: `${p.leadId}|${i}`, detail: `respondeu em ${formatMinutes(Math.round(p.minutes))}`, when: new Date(p.clientAt).toISOString() }));
+  const time = (value: number | null, list: typeof compare.responses, humanRule: boolean): Cell => ({
+    value, text: formatMinutes(value === null ? null : Math.round(value)), items: list.length ? pairs(list) : undefined,
+    note: humanRule ? 'Do mais demorado para o mais rápido. O número é o típico (mediana), das 8h às 20h.' : 'Do mais demorado para o mais rápido. O número é o típico (mediana), em tempo real.',
+  });
+  const callRows = (list: DashCall[]) => () => list.map(c => ({
+    id: c.id, leadId: c.leadId || undefined, name: nameLead(c.leadId), when: c.startedAt,
+    detail: `${c.direction === 'out' ? 'Realizada' : 'Recebida'} · ${c.status === 'ended' ? formatClock(c.durationSeconds) : 'sem conversa'}`,
+  }));
+  const clock = (seconds: number, list: DashCall[]): Cell => ({ value: seconds, text: formatClock(seconds), items: list.length ? callRows(list) : undefined });
+
+  // o avatar fica disponível 24h: cada dia do período que já começou
+  const aiDays = () => {
+    const end = Math.min(Date.now(), current.end.getTime());
+    const days: { day: string; hours: number }[] = [];
+    for (let t = current.start.getTime(); t <= end && days.length < 400; t += DAY) days.push({ day: new Date(t).toLocaleDateString('sv-SE'), hours: Math.min(24, (end - t) / 3_600_000) });
+    return days;
+  };
+  const presence = (e: Entry, kind: 'online' | 'productive' | 'daily'): Cell => {
+    if (e.ai) {
+      const days = aiDays();
+      const minutes = days.reduce((a, d) => a + d.hours * 60, 0);
+      const value = kind === 'daily' ? (days.length ? 24 * 60 : 0) : minutes;
+      return { value, text: kind === 'daily' ? '24h' : formatMinutes(Math.round(value)), sub: '24h por dia', items: days.length ? () => days.map(d => ({ id: d.day, name: shortDay(d.day), detail: `disponível ${formatMinutes(Math.round(d.hours * 60))}` })) : undefined };
+    }
+    const p = s(e).person!;
+    const value = kind === 'productive' ? p.productiveMinutes : kind === 'daily' ? (p.activeMinutes !== null && p.activeDays ? p.activeMinutes / p.activeDays : null) : p.activeMinutes;
+    const days = s(e).usage;
+    return {
+      value: value ?? null, text: value === null ? 'sem medição' : formatMinutes(Math.round(value)),
+      items: value ? () => days.map(d => ({ id: d.day, name: shortDay(d.day), detail: `online ${d.online === null ? 'sem medição' : formatMinutes(Math.round(d.online / 60))} · produtivo ${d.productive === null ? 'sem medição' : formatMinutes(Math.round(d.productive / 60))}` })) : undefined,
+    };
+  };
+  const isItself = 'é a própria IA';
+  const services = isServices();
+
+  const sections: { label: string; metrics: Metric[] }[] = [
+    { label: 'Agendamentos', metrics: [
+      { label: 'Agendamentos marcados (crédito)', better: 'high', get: e => events(s(e).own) },
+      { label: 'Visitas marcadas', better: 'high', get: e => events(s(e).own.filter(b => b.event.type === 'visit')) },
+      ...(services ? [] : [{ label: 'Degustações marcadas', better: 'high' as const, get: (e: Entry) => events(s(e).own.filter(b => b.event.type === 'tasting')) }]),
+      { label: 'Agendamentos com participação de IA', better: 'none', get: e => { if (e.ai) return locked(isItself); const list = s(e).all.filter(b => b.withAi); const p = share(list.length, s(e).all.length); return events(list, p === null ? undefined : `${p}% dos que participou`); } },
+      { label: 'Agendamentos sem IA (só da pessoa)', better: 'high', get: e => (e.ai ? locked(isItself) : events(s(e).own.filter(b => !b.withAi))) },
+      { label: 'Ajudou em agendamento de outros', better: 'high', get: e => events(s(e).helped) },
+      { label: 'Participação em agendamentos (total)', better: 'high', get: e => { const p = share(s(e).all.length, compare.bookings.length); return events(s(e).all, p === null ? undefined : `${p}% de ${int(compare.bookings.length)} marcados`); } },
+      { label: 'Compareceram', better: 'high', get: e => events(s(e).own.filter(b => b.event.done)) },
+      { label: 'Não compareceram', better: 'low', get: e => events(s(e).own.filter(b => b.event.status === 'no_show')) },
+      { label: 'Ainda sem resultado', better: 'none', get: e => events(s(e).own.filter(b => !b.event.done && b.event.status !== 'no_show')) },
+      { label: 'Taxa de comparecimento', better: 'high', get: e => { const list = s(e).own.filter(b => b.event.done || b.event.status === 'no_show'); return rate(list.filter(b => b.event.done).length, list.length, eventRows(list)); } },
+      { label: 'Faltas remarcadas', better: 'high', get: e => events(s(e).rebooked) },
+      { label: 'Cancelados e remarcados', better: 'low', get: e => events(s(e).canceled) },
+    ] },
+    { label: 'Leads e atendimento', metrics: [
+      { label: 'Leads novos na carteira', better: 'high', get: e => leadsCell(s(e).newLeads, undefined, e.ai ? 'Criados no período e que estão com o avatar agora.' : 'Criados no período, com a pessoa como SDR ou Closer.') },
+      { label: 'Leads atendidos', better: 'high', get: e => leadsCell(s(e).talked) },
+      { label: 'Mensagens enviadas', better: 'high', get: e => { const n = s(e).messages; const list = s(e).talked; return { value: n, text: int(n), items: n && list.length ? () => list.map(id => leadRow(id)) : undefined, note: `${int(n)} mensagens nestas conversas.` }; } },
+      { label: 'Mensagens por lead atendido', better: 'none', get: e => { const list = s(e).talked; if (!list.length) return none; const v = Math.round((s(e).messages / list.length) * 10) / 10; return { value: v, text: v.toLocaleString('pt-BR'), items: v ? () => list.map(id => leadRow(id)) : undefined }; } },
+      { label: '1ª resposta', better: 'low', get: e => time(e.ai ? s(e).agent!.firstMinutes : s(e).person!.avgResponseMinutes, s(e).firstReply, !e.ai) },
+      { label: 'Tempo de resposta', better: 'low', get: e => time(e.ai ? s(e).agent!.replyMinutes : s(e).person!.avgReplyMinutes, s(e).replies, !e.ai) },
+      { label: 'Leads recuperados (voltaram a conversar)', better: 'high', get: e => leadsCell(s(e).recovered.map(r => r.leadId)) },
+      { label: 'Recuperados que agendaram', better: 'high', get: e => leadsCell(s(e).recovered.filter(r => r.scheduled).map(r => r.leadId)) },
+      { label: 'Recuperados que fecharam', better: 'high', get: e => leadsCell(s(e).recovered.filter(r => r.won).map(r => r.leadId)) },
+      { label: 'Leads assumidos pelo avatar por demora', better: 'low', get: e => (e.ai ? locked(isItself) : leadsCell((compare.lostToAgent[e.id] || []).map(l => l.id))) },
+      { label: 'Recebidos do avatar', better: 'none', get: e => (e.ai ? locked(isItself) : leadsCell(s(e).received.map(h => h.leadId), 'o avatar passou para a equipe')) },
+      { label: 'Passados para a equipe', better: 'none', get: e => (e.ai ? leadsCell(s(e).passed.map(h => h.leadId), 'passado para a equipe') : locked('só avatar')) },
+      { label: 'Tarefas concluídas', better: 'high', get: e => count(s(e).tasksDone, taskRows(s(e).tasksDone)) },
+      { label: 'Tarefas atrasadas (hoje)', better: 'low', get: e => count(s(e).tasksLate, taskRows(s(e).tasksLate)) },
+    ] },
+    { label: 'Vendas', metrics: [
+      { label: 'Orçamentos enviados', better: 'high', get: e => { const list = s(e).proposals; return count(list, () => list.map(p => ({ id: p.id, leadId: p.leadId || undefined, name: p.title || nameLead(p.leadId), detail: nameLead(p.leadId), when: p.createdAt, value: p.total }))); } },
+      { label: 'Valor orçado', better: 'high', get: e => { const list = s(e).proposals; return money(list.reduce((a, p) => a + p.total, 0), () => list.map(p => ({ id: p.id, leadId: p.leadId || undefined, name: p.title || nameLead(p.leadId), when: p.createdAt, value: p.total }))); } },
+      { label: 'Atendidos que compareceram (closer)', better: 'high', get: e => leadsCell(s(e).closerAttended) },
+      { label: 'Desses, compraram', better: 'high', get: e => leadsCell(s(e).closerSold) },
+      { label: 'Conversão de quem compareceu', better: 'high', get: e => rate(s(e).closerSold.length, s(e).closerAttended.length, () => s(e).closerAttended.map(id => leadRow(id, { detail: s(e).closerSold.includes(id) ? 'comprou' : 'não comprou' }))) },
+      { label: 'Vendas como closer', better: 'high', get: e => salesCell(s(e).asCloser) },
+      { label: 'Faturamento como closer', better: 'high', get: e => money(s(e).asCloser.reduce((a, x) => a + x.total, 0), () => s(e).asCloser.map(base.saleItem)) },
+      { label: 'Ticket médio', better: 'high', get: e => { const list = s(e).asCloser; return list.length ? money(list.reduce((a, x) => a + x.total, 0) / list.length, () => list.map(base.saleItem)) : none; } },
+      { label: 'Vendas como SDR', better: 'high', get: e => salesCell(s(e).asSdr) },
+      { label: 'Vendas em leads que atendeu', better: 'high', get: e => salesCell(s(e).touched) },
+      { label: 'Valor dessas vendas', better: 'high', get: e => money(s(e).touched.reduce((a, x) => a + x.total, 0), () => s(e).touched.map(base.saleItem)) },
+      { label: 'Meta do período', better: 'high', get: e => { const p = s(e).person; if (e.ai) return locked('sem meta'); return p?.goalPct === null || p?.goalPct === undefined ? { value: null, text: 'sem meta' } : { value: p.goalPct, text: `${p.goalPct}%`, sub: p.goalDetail || undefined, items: () => (s(e).asCloser.length ? s(e).asCloser.map(base.saleItem) : eventRows(s(e).own)()) }; } },
+    ] },
+    { label: 'Ligações', metrics: [
+      { label: 'Ligações no total', better: 'high', get: e => count(s(e).calls, callRows(s(e).calls)) },
+      { label: 'Ligações feitas', better: 'high', get: e => { const l = s(e).calls.filter(c => c.direction === 'out'); return count(l, callRows(l)); } },
+      { label: 'Ligações recebidas', better: 'high', get: e => { const l = s(e).calls.filter(c => c.direction === 'in'); return count(l, callRows(l)); } },
+      { label: 'Ligações atendidas', better: 'high', get: e => count(s(e).answered, callRows(s(e).answered)) },
+      { label: 'Sem conversa', better: 'low', get: e => { const l = s(e).calls.filter(c => c.status !== 'ended'); return count(l, callRows(l)); } },
+      { label: 'Taxa de atendimento', better: 'high', get: e => rate(s(e).answered.length, s(e).calls.length, callRows(s(e).calls)) },
+      { label: 'Tempo total em ligação', better: 'high', get: e => clock(s(e).callSeconds, s(e).answered) },
+      { label: 'Tempo médio de ligação', better: 'high', get: e => (s(e).answered.length ? clock(Math.round(s(e).callSeconds / s(e).answered.length), s(e).answered) : none) },
+    ] },
+    { label: 'Presença', metrics: [
+      { label: 'Tempo online', better: 'high', get: e => presence(e, 'online') },
+      { label: 'Tempo produtivo', better: 'high', get: e => presence(e, 'productive') },
+      { label: 'Média online por dia', better: 'high', get: e => presence(e, 'daily') },
+      { label: 'Aproveitamento (produtivo / online)', better: 'high', get: e => { if (e.ai) return { value: 100, text: '100%', sub: '24h por dia', items: presence(e, 'online').items }; const p = s(e).person!; const v = p.productiveMinutes !== null && p.activeMinutes ? Math.min(100, Math.round((p.productiveMinutes / p.activeMinutes) * 100)) : null; return v === null ? none : { value: v, text: `${v}%`, items: presence(e, 'online').items }; } },
+    ] },
+  ];
+
+  const ready = chosen.length >= MIN;
+  const rows = ready && !loading ? sections.map(sec => ({ label: sec.label, metrics: sec.metrics.map(m => ({ ...m, cells: chosen.map(m.get) })) })) : [];
+
+  // detalhe de cada número: `linha|pessoa`
+  const drill = (key: string): DrillResult | null => {
+    const [label, id] = key.split('|');
+    const i = chosen.findIndex(e => e.id === id);
+    const cell = rows.flatMap(r => r.metrics).find(m => m.label === label)?.cells[i];
+    if (!cell?.items) return null;
+    return { title: `${label}: ${chosen[i].name}`, items: cell.items(), note: cell.note, ai: chosen[i].ai, sumValue: cell.text.startsWith('R$') };
+  };
+
+  /** Diferença contra a média das pessoas comparadas que têm o número. */
+  const difference = (cell: Cell, cells: Cell[], better: Metric['better']) => {
+    const values = cells.map(c => c.value).filter((v): v is number => v !== null);
+    if (cell.value === null || values.length < 2) return null;
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    if (!mean) return null;
+    const pct = Math.round(((cell.value - mean) / mean) * 100);
+    const top = better === 'low' ? Math.min(...values) : Math.max(...values);
+    const best = better !== 'none' && cell.value === top && values.some(v => v !== top);
+    const color = pct === 0 || better === 'none' ? '#64748B' : (better === 'low' ? pct < 0 : pct > 0) ? '#10B981' : '#EF4444';
+    const Icon = pct === 0 ? Minus : pct > 0 ? ArrowUp : ArrowDown;
+    return {
+      best,
+      node: (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.68rem', fontWeight: 800, color }}>
+          <Icon size={12} />{pct === 0 ? 'na média' : `${Math.abs(pct)}% ${pct > 0 ? 'acima' : 'abaixo'}`}
+        </span>
+      ),
+    };
+  };
+
+  const wins = chosen.map((_, i) => rows.reduce((total, r) => total + r.metrics.filter(m => difference(m.cells[i], m.cells, m.better)?.best).length, 0));
+  const measured = rows.reduce((total, r) => total + r.metrics.filter(m => m.better !== 'none').length, 0);
+
+  const columns = `minmax(180px, 1.3fr) repeat(${chosen.length}, minmax(150px, 1fr))`;
+  const line: React.CSSProperties = { display: 'grid', gridTemplateColumns: columns, borderTop: '1px solid var(--adm-border)' };
+  const cellBox = (ai: boolean): React.CSSProperties => ({ padding: '10px 12px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textAlign: 'center', background: ai ? `${BOT_COLOR}14` : 'transparent', borderLeft: `1px solid ${ai ? `${BOT_COLOR}40` : 'var(--adm-border)'}` });
+
+  return (
+    <DrillProvider drill={drill} onOpenLead={onOpenLead}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Panel style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span style={muted}>Escolha de {MIN} a {MAX} para comparar ({chosen.length} selecionados)</span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {entries.map(e => {
+              const on = ids.includes(e.id);
+              const accent = e.ai ? BOT_COLOR : 'var(--adm-accent)';
+              const blocked = !on && ids.length >= MAX;
+              return (
+                <button key={e.id} type="button" aria-pressed={on} disabled={blocked} onClick={() => toggle(e.id)} style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 12px 5px 6px', borderRadius: 999, fontFamily: 'inherit', fontSize: '0.78rem', fontWeight: 800,
+                  cursor: blocked ? 'not-allowed' : 'pointer', opacity: blocked ? 0.45 : 1, color: 'var(--adm-text-title)',
+                  border: `1.5px solid ${on ? accent : e.ai ? `${BOT_COLOR}55` : 'var(--adm-border)'}`, background: e.ai ? `${BOT_COLOR}14` : on ? 'var(--adm-bg-input)' : 'transparent',
+                }}>
+                  <Avatar name={e.name} url={e.avatarUrl} size={24} />
+                  {e.name}{e.ai && <AiTag />}
+                  {on && <Check size={14} color={e.ai ? BOT_COLOR : 'var(--adm-accent)'} />}
+                </button>
+              );
+            })}
+          </div>
+        </Panel>
+        {!ready ? <Panel><EmptyHint>Selecione pelo menos {MIN} para comparar.</EmptyHint></Panel> : loading ? <Panel><EmptyHint>Calculando a participação...</EmptyHint></Panel> : (
+          <Panel style={{ padding: 0, overflowX: 'auto' }}>
+            <div style={{ minWidth: 180 + chosen.length * 150 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: columns }}>
+                <span />
+                {chosen.map((e, i) => (
+                  <div key={e.id} style={{ ...cellBox(e.ai), gap: 6, padding: '18px 12px 14px', justifyContent: 'flex-start' }}>
+                    <Avatar name={e.name} url={e.avatarUrl} size={64} ring={e.ai ? BOT_COLOR : undefined} />
+                    <span style={{ ...title, fontSize: '0.92rem', fontWeight: 800 }}>{e.name}</span>
+                    {e.ai ? <AiTag label="Avatar de IA" block /> : e.cargo && <span style={muted}>{e.cargo}</span>}
+                    <span style={{ ...muted, fontWeight: 800 }}>lidera {wins[i]} de {measured}</span>
+                  </div>
+                ))}
+              </div>
+              {rows.map(section => (
+                <React.Fragment key={section.label}>
+                  <div style={line}>
+                    <span style={{ ...title, padding: '14px 16px 8px', fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{section.label}</span>
+                    {chosen.map(e => <span key={e.id} style={cellBox(e.ai)} />)}
+                  </div>
+                  {section.metrics.map(m => (
+                    <div key={m.label} style={line}>
+                      <span style={{ padding: '10px 16px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-muted)', alignSelf: 'center' }}>{m.label}</span>
+                      {chosen.map((e, i) => {
+                        const cell = m.cells[i];
+                        const diff = difference(cell, m.cells, m.better);
+                        if (cell.locked) return <div key={e.id} style={cellBox(e.ai)}><span style={{ ...muted, display: 'inline-flex', alignItems: 'center', gap: 5 }}><Lock size={12} />{cell.text}</span></div>;
+                        return (
+                          <div key={e.id} style={cellBox(e.ai)}>
+                            <span style={{ fontSize: diff?.best ? '1.15rem' : '1rem', fontWeight: 800, color: diff?.best ? (e.ai ? BOT_COLOR : '#10B981') : title.color, fontVariantNumeric: 'tabular-nums' }}>
+                              <DrillTarget k={cell.items ? `${m.label}|${e.id}` : undefined}>{cell.text}</DrillTarget>
+                            </span>
+                            {cell.sub && <span style={{ ...muted, fontSize: '0.66rem' }}>{cell.sub}</span>}
+                            {diff?.node}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </React.Fragment>
+              ))}
+            </div>
+          </Panel>
+        )}
+        <span style={muted}>
+          Clique em um número para ver a lista. Acima e abaixo: contra a média de quem está na tabela. Tempo de resposta das pessoas considera das 8h às 20h.
+          Mensagens e participação de pessoas contam só o que foi enviado pelo F5 (mensagem digitada direto no celular não identifica quem enviou).
+        </span>
+      </div>
+    </DrillProvider>
+  );
+};

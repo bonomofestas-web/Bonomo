@@ -2391,12 +2391,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (payload?.new?.id && (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE')) {
           emitNotifications(ctx => buildTaskNotifications(payload.new, ctx));
         }
-        const updated = await taskService.getAll();
-        if (isMounted) {
-          const filtered = updated.filter(t => !deletedTaskIdsRef.current.has(t.id));
-          setTasks(filtered);
-          safeLocalStorageSet(STORAGE_KEY_TASKS, JSON.stringify(filtered));
-        }
+        // várias tarefas mudando juntas recarregam a lista uma vez só
+        triggerDebouncedSync(async () => {
+          const updated = await taskService.getAll();
+          if (isMounted) {
+            const filtered = updated.filter(t => !deletedTaskIdsRef.current.has(t.id));
+            setTasks(filtered);
+            safeLocalStorageSet(STORAGE_KEY_TASKS, JSON.stringify(filtered));
+          }
+        }, 'tasks', 800);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'lead_activities' }, async (payload: any) => {
         if (!isMounted) return;

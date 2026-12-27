@@ -2,6 +2,7 @@
 // (por unidade, faixas por casa, níveis, bônus ao bater meta, bônus por gatilho). É PREVISÃO: não gera conta a pagar.
 import type { Client, CommercialFunnel, Lead } from '../types/admin';
 import { windowBounds } from './goalActuals';
+import { keepCredit, type CreditResolver } from './supportCredit';
 
 export type EarningMetric =
   | 'scheduled' | 'attendances' | 'closings' | 'revenue' | 'entries'
@@ -21,10 +22,11 @@ const blank = (): Record<EarningMetric, number> => ({ scheduled: 0, attendances:
 const inWin = (iso: string | null | undefined, s: number, e: number) => { if (!iso) return false; const t = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).getTime(); return !Number.isNaN(t) && t >= s && t <= e; };
 
 export function computeEarningActuals(
-  input: { leads: Lead[]; clients: Client[]; funnels: CommercialFunnel[] },
+  input: { leads: Lead[]; clients: Client[]; funnels: CommercialFunnel[]; credit?: CreditResolver },
   collaboratorId: string, venueIds: string[], startsOn: string, endsOn: string,
 ): EarningActuals {
   const { start, end } = windowBounds(startsOn, endsOn);
+  const credit = input.credit || keepCredit;
   const venues = new Set(venueIds);
   const total = blank();
   const byVenue = new Map<string, Record<EarningMetric, number>>();
@@ -42,11 +44,10 @@ export function computeEarningActuals(
 
   for (const l of input.leads) {
     if (!venues.has(l.venueId) || l.isRemovedFromFunnel) continue;
-    const mine = l.sdrId === collaboratorId || l.closerId === collaboratorId;
     // agendamentos e comparecimentos (SDR do lead)
-    if (l.sdrId === collaboratorId) {
+    if (l.sdrId) {
       [l.visitCommitment, l.tastingCommitment].forEach(c => {
-        if (!c) return;
+        if (!c || credit(l.id, l.sdrId, c.scheduledAt || c.date) !== collaboratorId) return;
         if (c.status !== 'cancelled' && inWin(c.scheduledAt || c.date, start, end)) add(l.venueId, 'scheduled', 1);
         if (c.status === 'completed' && inWin(c.completedAt || c.date, start, end)) add(l.venueId, 'attendances', 1);
       });
@@ -60,6 +61,7 @@ export function computeEarningActuals(
       const entry = Number((c as any)?.contractDownPayment ?? 0);
       add(l.venueId, 'team_revenue', value);
       add(l.venueId, 'team_closings', 1);
+      const mine = l.closerId === collaboratorId || (!!l.sdrId && credit(l.id, l.sdrId, when) === collaboratorId);
       if (mine) { add(l.venueId, 'revenue', value); add(l.venueId, 'closings', 1); add(l.venueId, 'entries', entry); }
     }
   }

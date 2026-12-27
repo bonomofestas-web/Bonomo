@@ -345,6 +345,13 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
   const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', { ...(payload as Record<string, unknown>), ...context, ...(pack ? { package: pack.package } : {}), ...(triage ? { triage } : {}), priority: { percent: prio, level: priorityLevel(prio) } }, item.id);
   if (res.ok && pack?.cursor) await db().from('agent_lead_state').update({ read_through_at: pack.cursor }).eq('lead_id', item.lead_id).eq('master_id', masterId);
   const paused = await record(hook, res, item.lead_id);
+  // o avatar aceitou o aviso da tarefa: quem a fecha é o F5, não ele
+  if (res.ok && item.kind === 'task_due' && item.task_id) {
+    const { error } = await db().from('admin_tasks')
+      .update({ status: 'completed', custom_status_id: 'st_completed', completed_at: new Date().toISOString(), mandatory_feedback: 'Executada: aviso entregue ao avatar.' })
+      .eq('id', item.task_id).eq('master_id', masterId).in('status', ['todo', 'in_progress']);
+    if (error) console.error('[agent-queue] fechar tarefa', item.task_id, error.message);
+  }
   if (res.ok) return; // fica em atendimento até o bot responder, encerrar a vez ou estourar o tempo
   if (!paused && item.attempts < MAX_DELIVERY_ATTEMPTS) {
     const { error } = await db().from('agent_queue').update({ status: 'queued', started_at: null, error: res.error || null, available_at: new Date(Date.now() + 60_000 * item.attempts).toISOString() }).eq('id', item.id);
@@ -354,12 +361,30 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
     await closeItem(item.id, 'failed', res.error);
     await followupNotSent(masterId, item.target_id, 'fail', res.error);
     if (paused) await releaseAgentLeads(masterId, agentId, 'bot_fora');
+  } else if (item.kind === 'task_due' && await isDelegatedTask(item.task_id)) {
+    // o lead não muda de mãos: a tarefa fica aberta e quem pediu é avisado
+    await closeItem(item.id, 'failed', res.error);
+    await warnDelegator(masterId, item.task_id, res.error);
   } else {
     await closeItem(item.id, 'failed', res.error);
     await handoffLead({ masterId, agentId, leadId: item.lead_id, reason: 'bot_com_erro', summary: `O Avatar de IA está sem comunicação (${res.error || 'erro'}). Continue o atendimento.` });
     if (paused) await releaseAgentLeads(masterId, agentId, 'bot_fora');
   }
   if (depth < 3) await pump(masterId, agentId, depth + 1);
+}
+
+const isDelegatedTask = async (taskId: string | null) => {
+  if (!taskId) return false;
+  const { data } = await db().from('admin_tasks').select('delegated_by').eq('id', taskId).maybeSingle();
+  return Boolean(data?.delegated_by);
+};
+async function warnDelegator(masterId: string, taskId: string, error?: string) {
+  const { data: t } = await db().from('admin_tasks').select('delegated_by, venue_id, lead_id, title').eq('id', taskId).eq('master_id', masterId).maybeSingle();
+  if (!t?.delegated_by) return;
+  await db().from('notifications').upsert({
+    master_id: masterId, venue_id: t.venue_id, recipient_id: t.delegated_by, type: 'task', title: 'O avatar não foi avisado da tarefa',
+    body: `${t.title} (${error || 'sem comunicação'})`, entity_type: 'task', entity_id: taskId, payload: { taskId, leadId: t.lead_id }, dedupe_key: `task-fail:${taskId}`,
+  }, { onConflict: 'recipient_id,dedupe_key', ignoreDuplicates: true });
 }
 
 /** Encerra a vez do bot neste lead (respondeu ou não há o que responder) e chama o próximo. */
@@ -728,9 +753,12 @@ export async function leadPackage(masterId: string, leadId: string, agentId: str
 /** Tarefa vencida que acordou o agente (id, título, descrição e prazo). */
 async function dueTaskOf(masterId: string, leadId: string, taskId: string | null) {
   if (!taskId) return null;
-  const { data } = await db().from('admin_tasks').select('id, title, description, due_date, due_time, type, priority')
+  const { data } = await db().from('admin_tasks').select('id, title, description, due_date, due_time, type, priority, delegated_by, created_by_name')
     .eq('id', taskId).eq('master_id', masterId).eq('lead_id', leadId).maybeSingle();
-  return data ? { ...data, next: 'A tarefa que você criou venceu. Use o pacote (package) do lead e faça o que ela pede; ao terminar, crie a próxima tarefa se houver.' } : null;
+  if (!data) return null;
+  const { delegated_by, created_by_name, ...task } = data;
+  if (delegated_by) return { ...task, delegated_by: created_by_name, next: `${created_by_name} (gestão) pediu que você faça o que está em "description" para este lead. Use o pacote (package) do lead, confira a conversa e envie UMA mensagem natural. O lead pode estar com a equipe: não mova de etapa, não troque o responsável e não use return_to_team. A tarefa já fica concluída no F5 quando você recebe este aviso. Se não fizer sentido enviar, não envie: registre o motivo com add_note.` };
+  return { ...task, next: 'A tarefa que você criou venceu. Use o pacote (package) do lead e faça o que ela pede; ao terminar, crie a próxima tarefa se houver.' };
 }
 
 const BR_HM = () => {
@@ -749,7 +777,7 @@ export async function wakeDueTasks(): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const today = BR_DATE(), now = BR_HM();
   const { data: tasks } = await db().from('admin_tasks')
-    .select('id, master_id, lead_id, created_by_id, created_at, due_date, due_time, cancel_on')
+    .select('id, master_id, lead_id, created_by_id, created_at, due_date, due_time, cancel_on, delegated_by, assigned_to_ids')
     .eq('agent_wake', true).is('agent_notified_at', null).in('status', ['todo', 'in_progress']).not('lead_id', 'is', null)
     .lte('due_date', today).order('due_date').limit(100);
   const cancel = async (id: string, reason: string) => {
@@ -763,6 +791,16 @@ export async function wakeDueTasks(): Promise<Map<string, string>> {
       const { data: st } = await db().from('agent_lead_state').select('owner, agent_id, followup_streak').eq('lead_id', lead.id).eq('master_id', t.master_id).maybeSingle();
       const on: string[] = Array.isArray(t.cancel_on) ? t.cancel_on : [];
       if (on.includes('opt_out') && lead.followup_opt_out_at) { await cancel(t.id, 'pediu_para_parar'); continue; }
+      // delegada por gestor: não depende de quem está com o lead; só respeita a janela de envio do funil
+      if (t.delegated_by) {
+        const agentId = (t.assigned_to_ids || [])[0] as string | undefined;
+        if (!agentId) continue;
+        const window_ = (await funnelRules(t.master_id, lead.funnel_id)).followup_window;
+        if (now < (window_?.from || '09:00') || now >= (window_?.to || '21:00')) continue;
+        const { data: queued } = await db().rpc('f5_agent_enqueue_delegated', { p_task: t.id });
+        if (queued) out.set(agentId, t.master_id);
+        continue;
+      }
       if (on.includes('closed') && FINAL_STAGES.includes(lead.stage)) { await cancel(t.id, 'lead_ganho_ou_perdido'); continue; }
       if (on.includes('taken') && (!st || st.owner !== 'bot' || st.agent_id !== t.created_by_id)) { await cancel(t.id, 'equipe_assumiu'); continue; }
       if (on.includes('replied')) {

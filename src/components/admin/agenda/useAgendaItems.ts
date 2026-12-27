@@ -1,3 +1,5 @@
+import { isUserManager, isUserMaster } from '../../../utils/accessPermissions';
+import { useAvatars } from '../../../hooks/useAvatars';
 // Junta as fontes da Agenda (tarefas, compromissos do lead, agendamentos, festas) em AgendaItem,
 // deduplica visita/degustação (lead + appointment + tarefa do mural) e agrupa por data.
 import { useMemo } from 'react';
@@ -39,6 +41,9 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
   const { unitId } = useUnitScope();
   const viewable = useMemo(() => viewableAgendaCollaborators(me, collaborators || []), [me, collaborators]);
   const { sections, milestones } = useAgendaExtras(currentUser?.masterId || currentUser?.id);
+  const avatars = useAvatars();
+  const avatarIds = useMemo(() => new Set(avatars.map(a => a.id)), [avatars]);
+  const seesAvatars = isUserMaster(me) || isUserManager(me);
 
   const all = useMemo(() => {
     const items: AgendaItem[] = [];
@@ -108,13 +113,15 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
         if (seenSlots.has(`${t.leadId}|${t.dueDate}|${t.dueTime || ''}|${k}`)) continue;
       }
       const owners: string[] = t.assignedToIds || [];
+      // avatar de IA: o que ele tem para fazer ou o que ele mesmo criou
+      const agentId = avatarIds.has(owners[0]) ? owners[0] : avatarIds.has(t.createdById) ? t.createdById : undefined;
       const personal = Boolean(t.customProperties?.personal) || (!t.leadId && !t.clientId && !t.debutanteId && owners.length === 1 && owners[0] === meId && t.createdById === meId);
       items.push({
         id: `task:${t.id}`, kind: 'task', personal, title: t.title, subtitle: personal ? 'Tarefa pessoal' : 'Tarefa',
         date: t.dueDate, endDate: t.endDate, startTime: t.dueTime, endTime: t.endTime,
         allDay: !t.dueTime, venueId: t.venueId, ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${t.venueId}`,
-        color: personal ? AGENDA_KIND_COLORS.personal : AGENDA_KIND_COLORS.task, done: t.status === 'completed', statusLabel: TASK_STATUS[t.status],
-        details: compact([['Prioridade', PRIORITY[t.priority]], ['Lead', t.leadName], ['Cliente', t.clientName], ['Responsável', t.assignedToName], ['Descrição', t.description ? String(t.description).slice(0, 160) : undefined]]),
+        agentId, color: agentId ? '#7C3AED' : personal ? AGENDA_KIND_COLORS.personal : AGENDA_KIND_COLORS.task, done: t.status === 'completed', statusLabel: TASK_STATUS[t.status],
+        details: compact([['Prioridade', PRIORITY[t.priority]], ['Lead', t.leadName], ['Cliente', t.clientName], ['Responsável', avatars.find(a => a.id === owners[0])?.name || t.assignedToName], ['Criada por', t.createdByName], ['Descrição', t.description ? String(t.description).slice(0, 160) : undefined]]),
         source: { type: 'task', id: t.id, leadId: t.leadId },
       });
     }
@@ -147,13 +154,13 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       });
     }
 
-    const collabById = new Map<string, any>((collaborators || []).map((c: any) => [c.id, c] as [string, any]));
+    const collabById = new Map<string, any>([...(collaborators || []), ...avatars].map((c: any) => [c.id, c] as [string, any]));
     for (const it of items) {
       it.owners = it.ownerIds.map(id => collabById.get(id)).filter(Boolean).map((c: any) => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }));
       if (it.venueId) { const a = accents.get(it.venueId); if (a) { it.venueColor = a.color; it.venueName = a.label; } }
     }
     return items;
-  }, [tasks, appointments, venueEvents, leads, meId, venues, collaborators, sections, milestones]);
+  }, [tasks, appointments, venueEvents, leads, meId, venues, collaborators, sections, milestones, avatars, avatarIds]);
 
   const visible = useMemo(() => {
     const cal = prefs.calendars;
@@ -174,9 +181,10 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
       const venueOn = DEFAULT_ON_KINDS.has(it.kind) ? cal[venueKey] !== false : cal[venueKey];
       if (it.venueId && it.kind !== 'task' && venueOn && !off(venueKey) && canSeeKindInVenue(me, it.kind)) return true;
       if (!it.personal && kindsWithOwner.has(it.kind) && it.ownerIds.some(o => allowedCollabs.has(o))) return true;
+      if (it.agentId && seesAvatars && cal[`collab:${it.agentId}`]) return true;
       return false;
     });
-  }, [all, prefs, me, viewable, unitId]);
+  }, [all, prefs, me, viewable, unitId, seesAvatars]);
 
   const blocks = useMemo(() => {
     const out: AgendaItem[] = [];
@@ -206,5 +214,5 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     return map;
   }, [visible, blocks]);
 
-  return { items: visible, allItems: all, blocks, byDate, collaborators: viewable as any[], sections };
+  return { items: visible, allItems: all, blocks, byDate, collaborators: viewable as any[], avatars: seesAvatars ? avatars : [], sections };
 };

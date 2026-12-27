@@ -8,6 +8,7 @@ export interface DateRange {
 
 export interface PeriodSelection {
   preset: PeriodPreset;
+  dayOffset?: number;    // preset 'today': dias a partir de hoje (-1 = ontem, 1 = amanhã)
   customStart?: string;  // YYYY-MM-DD (preset 'custom')
   customEnd?: string;
   compareMode: CompareMode;
@@ -73,9 +74,11 @@ export const resolvePeriod = (sel: PeriodSelection, now: Date = new Date()): Res
   let current: DateRange;
 
   switch (sel.preset) {
-    case 'today':
-      current = { start: today, end: endOfDay(today) };
+    case 'today': {
+      const day = addDays(today, sel.dayOffset || 0);
+      current = { start: day, end: endOfDay(day) };
       break;
+    }
     case '7d':
       current = { start: addDays(today, -6), end: endOfDay(today) };
       break;
@@ -142,6 +145,14 @@ export const resolvePeriod = (sel: PeriodSelection, now: Date = new Date()): Res
       ? 'base do negócio'
       : sel.compareMode === 'custom' || sel.preset !== 'this_month' ? labelOf(compared) : fmtMonth(compared.start),
   };
+};
+
+/** Nome do dia escolhido no filtro "Hoje": Ontem, Hoje, Amanhã ou a data. */
+export const dayStepLabel = (offset = 0, now: Date = new Date()): string => {
+  if (offset === 0) return 'Hoje';
+  if (offset === -1) return 'Ontem';
+  if (offset === 1) return 'Amanhã';
+  return addDays(startOfDay(now), offset).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 };
 
 export const inRange = (iso: string | undefined | null, range: DateRange): boolean => {

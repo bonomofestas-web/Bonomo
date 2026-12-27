@@ -1,6 +1,7 @@
 import type { Client, Collaborator, CommercialFunnel, Lead } from '../types/admin';
 import type { Appointment } from '../types';
 import { computeGoalActuals, type GoalActuals } from './goalActuals';
+import type { CreditResolver } from './supportCredit';
 import { contractValue, isActiveContract, type AssetSummary, type ProfileKind } from './collaboratorAssets';
 
 /**
@@ -67,6 +68,7 @@ interface Input {
   funnels: CommercialFunnel[];
   collaborators: Collaborator[];
   appointments?: Appointment[];
+  credit?: CreditResolver;
   /** Resumo de ativos por pessoa (collaboratorAssets.summarizeAssets). */
   assets: Map<string, AssetSummary>;
   /** Pessoas do comercial e do pos-venda nas casas (ids). */
@@ -83,7 +85,7 @@ const toVenueResult = (venueId: string, name: string, a: GoalActuals): VenueResu
 export const computeManagerResults = (input: Input): ManagerResultSet => {
   const period = managerRange(input.period);
   const venueIds = input.venues.map(v => v.id);
-  const actualsInput = { leads: input.leads, clients: input.clients, funnels: input.funnels, collaborators: input.collaborators, appointments: input.appointments };
+  const actualsInput = { leads: input.leads, clients: input.clients, funnels: input.funnels, collaborators: input.collaborators, appointments: input.appointments, credit: input.credit };
 
   const showCommercial = input.kind === 'gerente_geral' || input.kind === 'gerente_comercial';
   const showPostSale = input.kind === 'gerente_geral' || input.kind === 'gerente_pos_venda';

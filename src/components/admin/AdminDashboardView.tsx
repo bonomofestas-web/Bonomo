@@ -6,7 +6,7 @@ import { DateRangeField, Select } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useUnitScope } from '../../hooks/useUnitScope';
 import { useCommercialDashboardData } from '../../hooks/useCommercialDashboardData';
-import { type PeriodSelection } from '../../utils/dashboardPeriod';
+import { dayStepLabel, type PeriodSelection } from '../../utils/dashboardPeriod';
 import { buildToday } from '../../utils/dashboardToday';
 import { proposalService, type DashboardProposal } from '../../services/proposalService';
 import { isUserManager } from '../../utils/accessPermissions';
@@ -17,6 +17,7 @@ import { ClosersPodium, SdrsPodium } from './dashboard/TeamPodiums';
 import { AnalysisTab, Segmented } from './dashboard/AnalysisBlocks';
 import { CustomDashboard } from './dashboard/CustomDashboard';
 import { PipelineTab } from './dashboard/PipelineTab';
+import { CompareTab } from './dashboard/CompareTab';
 import { defaultBlocks, viewDrill, BUILTIN_BLOCKS, type DashBlock } from '../../utils/dashboardViews';
 import { useDashPref } from '../../hooks/useDashPref';
 import { DashEditProvider } from './dashboard/DashEdit';
@@ -28,7 +29,7 @@ interface AdminDashboardViewProps {
   onOpenLead?: (leadId: string) => void;
 }
 
-type Tab = 'main' | 'analysis' | 'team' | 'pipeline';
+type Tab = 'main' | 'analysis' | 'team' | 'compare' | 'pipeline';
 
 const PRESETS = [['today', 'Hoje'], ['7d', '7 dias'], ['30d', '30 dias'], ['this_month', 'Este mês'], ['this_year', 'Este ano'], ['custom', 'Personalizado']] as const;
 const COMPARE = [['auto', 'Contra o período anterior'], ['custom', 'Contra outro período'], ['baseline', 'Contra a base do negócio']] as const;
@@ -54,7 +55,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const chosen = pipelines.filter(f => pipelineIds.includes(f.id));
   const pipeline = chosen.length === 1 ? chosen[0] : undefined; // uma só: etapas dela; várias ou nenhuma: visão geral
   const scopeFunnelId = tab === 'pipeline' ? chosen.map(f => f.id).join(',') : funnelId;
-  const data = useCommercialDashboardData(period, venueScope, { sellerId, source, funnelId: scopeFunnelId });
+  const data = useCommercialDashboardData(period, venueScope, { sellerId: tab === 'compare' ? '' : sellerId, source, funnelId: scopeFunnelId });
   const { resolved, base } = data;
   const masterId = currentUser?.masterId || currentUser?.id || '';
 
@@ -96,7 +97,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const [hiddenPipeline, setHiddenPipeline] = useDashPref<string[]>(masterId, userId, 'pipeline', []);
   const [hiddenTeam, setHiddenTeam] = useDashPref<string[]>(masterId, userId, 'team', []);
   const editState = {
-    editing: editing && tab !== 'main',
+    editing: editing && tab !== 'main' && tab !== 'compare',
     hidden: (tab === 'team' ? hiddenTeam : tab === 'pipeline' ? hiddenPipeline : hiddenAnalysis) || [],
     setHidden: (next: string[]) => (tab === 'team' ? setHiddenTeam(next) : tab === 'pipeline' ? setHiddenPipeline(next) : setHiddenAnalysis(next)),
   };
@@ -114,7 +115,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   );
   // trocar a unidade do topo zera o que era de outra unidade
   useEffect(() => { setSellerId(''); setSource(''); setPipelineIds([]); }, [unitId]);
-  const filterCount = [!unitId && venueFilter !== 'all', tab !== 'pipeline' && funnelId, sellerId, source, tab !== 'main' && period.compareMode !== 'auto'].filter(Boolean).length;
+  // Principal e Comparativo não comparam contra outro período
+  const comparesPeriods = tab !== 'main' && tab !== 'compare';
+  const filterCount = [!unitId && venueFilter !== 'all', tab !== 'pipeline' && funnelId, tab !== 'compare' && sellerId, source, comparesPeriods && period.compareMode !== 'auto'].filter(Boolean).length;
   const clearFilters = () => { setVenueScope('all'); setFunnelId(''); setSellerId(''); setSource(''); setPeriod({ ...period, compareMode: 'auto' }); };
   const canSetGoals = Boolean(currentUser && (currentUser.role === 'master' || isUserManager(currentUser as any)));
 
@@ -151,7 +154,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
         ) : (<>
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', borderBottom: '1px solid var(--adm-border)' }}>
         <div role="tablist" data-tour="dashboard-tabs" style={{ display: 'flex', gap: '20px' }}>
-          {([['main', 'Principal'], ['analysis', 'Agendamentos'], ['pipeline', 'Pipeline'], ['team', 'Equipe']] as [Tab, string][]).map(([id, label]) => (
+          {([['main', 'Principal'], ['analysis', 'Agendamentos'], ['pipeline', 'Pipeline'], ['team', 'Equipe'], ['compare', 'Comparativo']] as [Tab, string][]).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{
               border: 0, background: 'transparent', padding: '0 0 8px', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.86rem', fontWeight: 800,
               color: tab === id ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
@@ -160,7 +163,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           ))}
         </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', marginLeft: 'auto', paddingBottom: '10px' }}>
-            <Segmented value={period.preset} options={PRESETS} onChange={id => setPeriod({ ...period, preset: id as PeriodSelection['preset'] })} />
+            <Segmented value={period.preset}
+              options={PRESETS.map(([id, label]) => [id, id === 'today' && period.preset === 'today' ? dayStepLabel(period.dayOffset) : label] as const)}
+              stepper={{ id: 'today', onStep: delta => setPeriod({ ...period, dayOffset: (period.dayOffset || 0) + delta }) }}
+              onChange={id => setPeriod({ ...period, preset: id as PeriodSelection['preset'], dayOffset: 0 })} />
             {period.preset === 'custom' && (
               <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.customStart || ''} end={period.customEnd || ''}
                 onChange={(x, z) => setPeriod({ ...period, customStart: x, customEnd: z })} aria-label="Período" />
@@ -173,7 +179,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             )}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+        {tab !== 'compare' && <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
           <button type="button" onClick={() => setEditing(true)} style={ghostButton}>
             <LayoutGrid size={14} /> Personalizar
           </button>
@@ -182,15 +188,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               <Download size={14} /> Exportar
             </button>
           )}
-        </div>
+        </div>}
         {filtersOpen && (
           <div role="group" aria-label="Filtros" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', padding: '12px', border: '1px solid var(--adm-border)', borderRadius: '10px', background: 'var(--adm-bg-card)' }}>
-            {tab !== 'main' && (
+            {comparesPeriods && (
               <Select className="adm-input" value={period.compareMode} onChange={e => setPeriod({ ...period, compareMode: e.target.value as PeriodSelection['compareMode'] })} aria-label="Comparar com" style={filterStyle}>
                 {COMPARE.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               </Select>
             )}
-            {tab !== 'main' && period.compareMode === 'custom' && (
+            {comparesPeriods && period.compareMode === 'custom' && (
               <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.compareStart || ''} end={period.compareEnd || ''}
                 onChange={(x, z) => setPeriod({ ...period, compareStart: x, compareEnd: z })} aria-label="Período de comparação" />
             )}
@@ -206,10 +212,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
                 {funnelOptions.map(f => <option key={f.id} value={f.id}>{unitVenues.length > 1 ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name}</option>)}
               </Select>
             )}
-            <Select className="adm-input" value={sellerId} onChange={e => setSellerId(e.target.value)} aria-label="Vendedor" style={filterStyle}>
-              <option value="">Todo o time</option>
-              {base.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </Select>
+            {tab !== 'compare' && (
+              <Select className="adm-input" value={sellerId} onChange={e => setSellerId(e.target.value)} aria-label="Vendedor" style={filterStyle}>
+                <option value="">Todo o time</option>
+                {base.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+            )}
             <Select className="adm-input" value={source} onChange={e => setSource(e.target.value)} aria-label="Origem" style={filterStyle}>
               <option value="">Todas as origens</option>
               {sourceOptions.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
@@ -226,7 +234,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             render={block => {
               switch (block.id) {
                 case 'kpis': return <KpiRow data={today} style={block.style} slots={block.slots} />;
-                case 'work': return <WorkLine data={today} isToday={period.preset === 'today'} appts={data.appts.all.today} show={block.items} />;
+                case 'work': return <WorkLine data={today} isToday={period.preset === 'today'} dayLabel={dayStepLabel(period.dayOffset)} appts={data.appts.all.today} show={block.items} />;
                 case 'pace': return <PaceChart data={today} />;
                 case 'goals': return <MonthGoals data={today} onConfigure={canSetGoals && !source && !funnelId && onNavigateTab ? () => onNavigateTab('venue-goals') : undefined} />;
                 case 'funnel': return <LossFunnel data={today} />;
@@ -242,6 +250,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               }
             }}
           />
+        ) : tab === 'compare' ? (
+          <CompareTab data={data} calls={calls} proposals={proposals} masterId={masterId} onOpenLead={onOpenLead} />
         ) : (
           tab === 'pipeline' ? (
             <PipelineTab funnel={pipeline} selected={chosen.map(f => f.id)} onSelect={setPipelineIds}

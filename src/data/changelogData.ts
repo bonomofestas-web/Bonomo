@@ -31,6 +31,27 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-27-v6-35-0',
+    version: 'v6.35.0',
+    date: '27 de Dezembro de 2026',
+    title: 'Produtividade da equipe, comparativo no dashboard e tarefas para avatares de IA',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'A Diretoria ganha a tela Produtividade, com o dia de cada pessoa em gráficos. O dashboard compara pessoas e avatares lado a lado e passa a andar dia a dia. Tarefas de follow-up podem ser passadas para um avatar de IA.',
+    features: [
+      { name: 'Produtividade', description: 'Em Diretoria, o dia de cada pessoa em linha do tempo, com tempo online, produtivo, inatividade e as ações feitas. Para Master e Diretoria.', status: 'new', area: 'Equipe' },
+      { name: 'Tempo de uso único', description: 'Computador e celular abertos ao mesmo tempo contam uma vez só.', status: 'improved', kind: 'fix', area: 'Equipe' },
+      { name: 'Comparativo', description: 'De 2 a 4 pessoas ou avatares de IA lado a lado, com os números clicáveis.', status: 'new', area: 'Dashboard' },
+      { name: 'Hoje, dia a dia', description: 'Setas para ver ontem, amanhã ou outra data.', status: 'improved', area: 'Dashboard' },
+      { name: 'Crédito do SDR de apoio', description: 'O lead conta para quem atendeu sozinho ou assumiu a pedido do avatar.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+      { name: 'Tarefa para avatar de IA', description: 'Na tarefa de follow-up do lead, a Gerência e a Direção podem escolher um avatar como responsável. Ele é avisado no prazo.', status: 'new', area: 'Avatares' },
+      { name: 'Tarefas dos avatares', description: 'A tarefa é concluída quando o avatar recebe o aviso, sem ficar acumulada.', status: 'improved', kind: 'fix', area: 'Avatares' },
+      { name: 'Agenda dos avatares e autor da tarefa', description: 'A agenda mostra os compromissos dos avatares e cada tarefa mostra quem a criou. O botão Ver abre o bloco de notas.', status: 'improved', area: 'Agenda' },
+      { name: 'Conversa duplicada no pós-venda', description: 'Mensagem de um número com contrato fica no card do contrato, sem abrir uma segunda conversa.', status: 'improved', kind: 'fix', area: 'Conversas' },
+      { name: 'Áudios e ligações', description: 'O áudio toca sem engasgar no primeiro play e no iPhone, e as ligações do lead aparecem separadas por data.', status: 'improved', kind: 'fix', area: 'Ligações' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-26-v6-34-0',
     version: 'v6.34.0',
     date: '26 de Dezembro de 2026',

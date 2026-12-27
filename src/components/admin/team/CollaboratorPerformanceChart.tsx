@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Client, Collaborator, CommercialFunnel, Lead } from '../../../types/admin';
 import { computeGoalActuals } from '../../../utils/goalActuals';
+import { useSupportCredit } from '../../../hooks/useSupportCredit';
 import { contractValue, isActiveContract, upsellSalesOf, type ProfileKind } from '../../../utils/collaboratorAssets';
 
 /**
@@ -26,6 +27,7 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 export const CollaboratorPerformanceChart: React.FC<Props> = ({ collaborator, kind, venueIds, leads, clients, funnels, collaborators, appointments: agenda }) => {
   const isCommercial = kind === 'sdr' || kind === 'closer' || kind === 'sdr_closer';
   const isPostSale = kind === 'pos_venda';
+  const { resolve: credit } = useSupportCredit();
 
   const rows = useMemo(() => {
     const now = new Date();
@@ -36,7 +38,7 @@ export const CollaboratorPerformanceChart: React.FC<Props> = ({ collaborator, ki
       const label = first.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
       let appointments = 0; let closings = 0; let revenue = 0;
       if (isCommercial && venueIds.length > 0) {
-        const a = computeGoalActuals({ leads, clients, funnels, collaborators, appointments: agenda }, venueIds, iso(first), iso(last));
+        const a = computeGoalActuals({ leads, clients, funnels, collaborators, appointments: agenda, credit }, venueIds, iso(first), iso(last));
         const r = a.byCollaborator.get(collaborator.id);
         appointments = r?.appointments ?? 0; closings = r?.closings ?? 0; revenue = r?.revenue ?? 0;
       }
@@ -49,7 +51,7 @@ export const CollaboratorPerformanceChart: React.FC<Props> = ({ collaborator, ki
       out.push({ label: label.charAt(0).toUpperCase() + label.slice(1), Agendamentos: appointments, Contratos: closings, Faturamento: revenue, Vendas: sales, Valor: salesValue });
     }
     return out;
-  }, [collaborator.id, isCommercial, isPostSale, venueIds, leads, clients, funnels, collaborators, agenda]);
+  }, [collaborator.id, isCommercial, isPostSale, venueIds, leads, clients, funnels, collaborators, agenda, credit]);
 
   const hasData = rows.some(r => r.Agendamentos || r.Contratos || r.Faturamento || r.Vendas || r.Valor);
   const activeContracts = useMemo(() => clients.filter(c => c.assignedSuccessManagerId === collaborator.id && isActiveContract(c)), [clients, collaborator.id]);

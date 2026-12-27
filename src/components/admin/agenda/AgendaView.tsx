@@ -117,7 +117,10 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
     return { days: d, visibleDates: view === 'year' ? [] : vis, scheduleDates: sched };
   }, [cursor, view]);
 
-  const { items, allItems, byDate, collaborators: viewable, sections } = useAgendaItems(prefs, visibleDates);
+  const { items, allItems, byDate, collaborators: viewable, avatars, sections } = useAgendaItems(prefs, visibleDates);
+  // quantas tarefas cada avatar tem no período que está na tela
+  const avatarCount = (id: string) => { const shown = new Set(view === 'schedule' ? scheduleDates : visibleDates); return allItems.filter(it => it.agentId === id && shown.has(it.date)).length; };
+  const avatarsOn = avatars.filter(a => prefs.calendars[`collab:${a.id}`]).length;
 
   const q = query.trim().toLowerCase();
   const searchResults = useMemo(() => {
@@ -331,6 +334,11 @@ export const AgendaView: React.FC<Props> = ({ onOpenLead, onNavigateTab, tasting
         {viewable.length > 0 && (
           <Section id="collabs" title="Colaboradores" count={collabOn ? `${collabOn} ligado${collabOn > 1 ? 's' : ''}` : `${viewable.length}`} allOn={collabOn > 0} onAll={on => setGroup(viewable.map((c: any) => `collab:${c.id}`), on)}>
             {viewable.map((col: any) => <Checkbox key={col.id} size={14} checked={Boolean(prefs.calendars[`collab:${col.id}`])} onChange={e => toggleCal(`collab:${col.id}`, e.target.checked)} label={col.name} />)}
+          </Section>
+        )}
+        {avatars.length > 0 && (
+          <Section id="avatars" title="Avatares de IA" count={avatarsOn ? `${avatarsOn} ligado${avatarsOn > 1 ? 's' : ''}` : `${avatars.length}`} allOn={avatarsOn > 0} onAll={on => setGroup(avatars.map(a => `collab:${a.id}`), on)}>
+            {avatars.map(a => <Checkbox key={a.id} size={14} checked={Boolean(prefs.calendars[`collab:${a.id}`])} onChange={e => toggleCal(`collab:${a.id}`, e.target.checked)} label={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{dot('#7C3AED')}{a.name}<span style={{ color: MUTED, fontSize: '0.7rem' }}>{avatarCount(a.id)} no período</span></span>} />)}
           </Section>
         )}
         <Section id="status" title="Situação dos agendamentos" count="">

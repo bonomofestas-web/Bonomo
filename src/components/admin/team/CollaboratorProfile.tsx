@@ -14,6 +14,7 @@ import { teamChatStore } from '../../../services/teamChatStore';
 import { Select } from '../../ui';
 import { SafeAvatar } from '../SafeAvatar';
 import { CollaboratorPerformanceChart } from './CollaboratorPerformanceChart';
+import { useSupportCredit } from '../../../hooks/useSupportCredit';
 import { collaboratorHistoryService, type CollaboratorHistoryEntry } from '../../../services/collaboratorHistoryService';
 import {
   RoleChip, SECTOR_META, SectorChip, StatusChip, VenueLogos, getVenueDisplay, whatsappLink,
@@ -83,6 +84,7 @@ export const CollaboratorProfile: React.FC<Props> = ({
   collaborator: c, collaborators, kind, perms, jobLabels, venues, leads, clients, tasks, appointments, funnels, assets, kindOf, actions,
   presence, masterId, sendingInviteEmail, onBack,
 }) => {
+  const { resolve: credit } = useSupportCredit();
   const manager = isManagerKind(kind);
   const [tab, setTab] = useState<Tab>('overview');
   const [period, setPeriod] = useState<ManagerPeriod>('this_month');
@@ -125,10 +127,10 @@ export const CollaboratorProfile: React.FC<Props> = ({
       if (k === 'pos_venda') post.add(p.id);
     });
     return computeManagerResults({
-      kind, venues: scoped.map(v => ({ id: v.id, name: v.name })), period, leads, clients, funnels, collaborators, appointments, assets,
+      kind, venues: scoped.map(v => ({ id: v.id, name: v.name })), period, leads, clients, funnels, collaborators, appointments, assets, credit,
       commercialTeamIds: comm, postSaleTeamIds: post,
     });
-  }, [manager, kind, venueInfo.list, venueFilter, period, leads, clients, funnels, collaborators, appointments, assets, kindOf, venues]);
+  }, [manager, kind, venueInfo.list, venueFilter, period, leads, clients, funnels, collaborators, appointments, assets, kindOf, venues, credit]);
 
   const mine = assets.get(c.id) || { leads: 0, contracts: 0, tasks: 0, overdueTasks: 0, appointments: 0 };
   const showLeads = !manager && kind !== 'pos_venda' && kind !== 'marketing' && kind !== 'financeiro' && kind !== 'outro';

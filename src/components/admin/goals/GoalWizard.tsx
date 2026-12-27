@@ -7,6 +7,7 @@ import {
 } from '../../../services/goalPlanService';
 import { computeGoalActuals, venueActual, type GoalMetricKey } from '../../../utils/goalActuals';
 import { useAdminState } from '../../../context/AdminStateContext';
+import { useSupportCredit } from '../../../hooks/useSupportCredit';
 import type { Venue } from '../../../types/admin';
 import {
   MetricChip, MetricPickerCard, Modal, Toggle, UnitBadge, eyebrow, formatMetricValue, unitSuffix,
@@ -79,6 +80,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
 
   const venue = venues.find(v => v.id === venueId);
   const { leads = [], clients = [], funnels = [], collaborators = [], appointments = [] } = useAdminState();
+  const { resolve: credit } = useSupportCredit();
 
   const period = useMemo(() => {
     if (editing) return { kind: editing.kind, startsOn: editing.startsOn, endsOn: editing.endsOn };
@@ -95,7 +97,7 @@ export const GoalWizard: React.FC<Props> = ({ venues, lockedVenueId, editing, di
     const months = [1, 2, 3].map(i => {
       const a = new Date(start.getFullYear(), start.getMonth() - i, 1);
       const b = new Date(start.getFullYear(), start.getMonth() - i + 1, 0);
-      return computeGoalActuals({ leads, clients, funnels, collaborators, appointments }, venueId, toISO(a), toISO(b));
+      return computeGoalActuals({ leads, clients, funnels, collaborators, appointments, credit }, venueId, toISO(a), toISO(b));
     });
     const out: Partial<Record<GoalMetricKey, { avg: number; best: number; n: number }>> = {};
     GOAL_METRICS.forEach(m => {

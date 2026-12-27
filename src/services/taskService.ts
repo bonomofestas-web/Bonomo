@@ -16,14 +16,21 @@ export const taskService = {
   async getAll(): Promise<AdminTask[]> {
     if (!isSupabaseConfigured) return [];
     try {
-      const { data, error } = await supabase
-        .from('admin_tasks')
-        .select('*')
-        .order('due_date', { ascending: true });
-
-      if (error) {
-        console.error('Erro ao buscar tarefas:', error);
-        return [];
+      // em páginas: o banco devolve no máximo 1.000 por consulta, e as tarefas mais novas ficavam de fora
+      const data: any[] = [];
+      for (let from = 0; from < 20_000; from += 1000) {
+        const { data: page, error } = await supabase
+          .from('admin_tasks')
+          .select('*')
+          .order('due_date', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, from + 999);
+        if (error) {
+          console.error('Erro ao buscar tarefas:', error);
+          return [];
+        }
+        data.push(...(page || []));
+        if ((page || []).length < 1000) break;
       }
 
       // BLINDAGEM DE EGRESS: Busca comentários recentes com projeção restrita (evita download de histórico ilimitado)

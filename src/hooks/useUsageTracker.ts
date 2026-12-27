@@ -1,14 +1,16 @@
 import { useEffect } from 'react';
-import { usageService } from '../services/usageService';
+import { usageService, type ActivitySegment } from '../services/usageService';
+import { currentPresenceEntity } from './usePresence';
 
 /**
  * Tempo de uso por pessoa.
  * - Online: sistema aberto (aba visivel ou nao), contado em passos de 10 s. Para apos 15 min sem nenhuma acao no
  *   sistema (mouse, tecla, clique, rolagem, toque) e volta na primeira. Computador dormindo nao conta.
- * - Produtivo: aba visivel e com acao nos ultimos 60 s (mouse, clique, tecla, rolagem, toque).
+ * - Produtivo: aba visivel e com acao nos ultimos 60 s (mouse, clique, tecla, roda do mouse, toque).
  *   Na caixa de conversas, ler tambem conta: ali a janela e de 3 min.
- * - Varias abas abertas: so a aba em uso conta (uma "licenca" curta no localStorage), para nao dobrar o tempo.
- * - Envia a cada 2 min, em lote por tela, e guarda o que sobrar ao recarregar (sessionStorage).
+ * - Varias abas abertas: so a aba em uso conta (uma "licenca" curta no localStorage).
+ * - Computador e celular ao mesmo tempo: cada aparelho envia os seus intervalos e o banco conta o periodo uma vez so.
+ * - Envia a cada 2 min e guarda o que sobrar ao recarregar ou fechar (localStorage).
  */
 const STEP_MS = 10_000;
 /** Aba em segundo plano: o navegador atrasa o relogio para ~1 passo por minuto. Acima disso e computador dormindo. */
@@ -20,12 +22,50 @@ const IDLE_MS = 15 * 60_000;
 /** Ultima acao em qualquer aba do sistema. */
 const INPUT_KEY = 'f5_usage_input';
 const LEASE_KEY = 'f5_usage_lease';
-const BUFFER_KEY = 'f5_usage_buffer';
+const BUFFER_KEY = 'f5_usage_segments';
+const DEVICE_KEY = 'f5_usage_device';
 
-type Buffer = Record<string, { on: number; pr: number }>;
+const parse = (raw: string | null): ActivitySegment[] => {
+  try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v as ActivitySegment[] : []; } catch { return []; }
+};
 
-const readBuffer = (): Buffer => {
-  try { return JSON.parse(sessionStorage.getItem(BUFFER_KEY) || '{}') as Buffer; } catch { return {}; }
+/**
+ * O que ainda não foi enviado fica por pessoa e por aba, e sobrevive ao fechar o navegador. Sobra de aba fechada há mais
+ * de 5 min é adotada. Reenviar não duplica: o banco só conta o período ainda não coberto.
+ */
+const restoreSegments = (prefix: string, own: string): ActivitySegment[] => {
+  try {
+    const out = parse(localStorage.getItem(own));
+    for (const key of Object.keys(localStorage)) {
+      if (key === own || !key.startsWith(prefix)) continue;
+      const list = parse(localStorage.getItem(key));
+      if (list.length && Date.now() - Date.parse(list[list.length - 1].t) < 5 * 60_000) continue;
+      out.push(...list);
+      localStorage.removeItem(key);
+    }
+    return out.filter(s => Date.now() - Date.parse(s.f) < 24 * 3_600_000).slice(-200);
+  } catch { return []; }
+};
+
+const tabId = (): string => {
+  const fresh = Math.random().toString(36).slice(2, 10);
+  try {
+    const saved = sessionStorage.getItem('f5_usage_tab');
+    if (saved) return saved;
+    sessionStorage.setItem('f5_usage_tab', fresh);
+  } catch { /* sem espaco */ }
+  return fresh;
+};
+
+/** Identifica o aparelho (m = celular ou tablet, d = computador), sem dado nenhum sobre ele. */
+const deviceId = (): string => {
+  const fresh = `${window.matchMedia('(pointer: coarse)').matches ? 'm' : 'd'}-${Math.random().toString(36).slice(2, 10)}`;
+  try {
+    const saved = localStorage.getItem(DEVICE_KEY);
+    if (saved) return saved;
+    localStorage.setItem(DEVICE_KEY, fresh);
+  } catch { /* sem espaco */ }
+  return fresh;
 };
 
 export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view: string }) => {
@@ -38,18 +78,32 @@ export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view:
     let lastInput = Date.now();
     let lastTick = Date.now();
     let lastFlush = Date.now();
-    let buffer: Buffer = readBuffer();
     let flushing = false;
+    const prefix = `${BUFFER_KEY}:${userId}:`;
+    const ownKey = `${prefix}${tabId()}`;
+    let segments: ActivitySegment[] = restoreSegments(prefix, ownKey);
+    const device = deviceId();
+    const addSegment = (from: number, to: number, productive: boolean) => {
+      const ent = currentPresenceEntity();
+      const entity = ent.type === 'none' ? { et: 'none', ei: null, el: null } : { et: ent.type, ei: ent.id ? String(ent.id) : null, el: ent.label || null };
+      const last = segments[segments.length - 1];
+      if (last && last.p === productive && last.v === currentView && last.ei === entity.ei && from - new Date(last.t).getTime() < 1000
+        && to - new Date(last.f).getTime() <= 10 * 60_000) { last.t = new Date(to).toISOString(); return; }
+      segments.push({ f: new Date(from).toISOString(), t: new Date(to).toISOString(), p: productive, v: currentView, ...entity });
+      if (segments.length > 200) segments = segments.slice(-200);
+    };
 
     let sharedAt = 0;
     const onInput = () => {
       lastInput = Date.now();
+      // a janela em que a pessoa está mexendo passa a ser a que mede (duas janelas visíveis, por exemplo)
+      if (document.visibilityState === 'visible') { try { localStorage.setItem(LEASE_KEY, JSON.stringify({ id: me, ts: lastInput, hidden: false })); } catch { /* sem espaco */ } }
       if (lastInput - sharedAt < 5_000) return;
       sharedAt = lastInput;
       try { localStorage.setItem(INPUT_KEY, String(lastInput)); } catch { /* sem espaco */ }
     };
     const lastAnywhere = () => { try { return Math.max(lastInput, Number(localStorage.getItem(INPUT_KEY)) || 0); } catch { return lastInput; } };
-    const events: Array<keyof WindowEventMap> = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'scroll'];
+    const events: Array<keyof WindowEventMap> = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'touchmove'];
     events.forEach(e => window.addEventListener(e, onInput, { passive: true, capture: true }));
 
     const holdsLease = (): boolean => {
@@ -63,24 +117,22 @@ export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view:
       } catch { return true; }
     };
 
-    const persist = () => { try { sessionStorage.setItem(BUFFER_KEY, JSON.stringify(buffer)); } catch { /* sem espaco */ } };
+    const persist = () => {
+      try { if (segments.length) localStorage.setItem(ownKey, JSON.stringify(segments)); else localStorage.removeItem(ownKey); } catch { /* sem espaco */ }
+    };
 
     const flush = async () => {
-      if (flushing) return;
-      const entries = Object.entries(buffer).filter(([, v]) => v.on > 0);
-      if (entries.length === 0) return;
+      if (flushing || !segments.length) return;
       flushing = true;
       lastFlush = Date.now();
-      const sending = buffer;
-      buffer = {};
+      const batch = segments;
+      segments = [];
       persist();
+      const restore = () => { segments = [...batch, ...segments].slice(-200); };
       try {
-        for (const [v, t] of entries) {
-          const ok = await usageService.add(v, t.on, t.pr);
-          if (!ok) { const keep = buffer[v] || { on: 0, pr: 0 }; buffer[v] = { on: keep.on + t.on, pr: keep.pr + t.pr }; }
-        }
+        if (!await usageService.addSegments(batch, device, userId)) restore();
       } catch {
-        Object.entries(sending).forEach(([v, t]) => { const keep = buffer[v] || { on: 0, pr: 0 }; buffer[v] = { on: keep.on + t.on, pr: keep.pr + t.pr }; });
+        restore();
       } finally { flushing = false; persist(); }
     };
 
@@ -90,12 +142,10 @@ export const useUsageTracker = (opts: { enabled: boolean; userId?: string; view:
       lastTick = now;
       // salto grande = computador dormiu ou aba congelada: nao vira tempo de uso
       if (delta <= 0 || delta > MAX_GAP_MS || now - lastAnywhere() > IDLE_MS || !holdsLease()) return;
-      const step = delta / 1000;
       const visible = document.visibilityState === 'visible';
       const window_ = currentView === 'whatsapp' ? READING_MS : ACTIVE_MS;
       const productive = visible && now - lastInput < window_;
-      const cur = buffer[currentView] || { on: 0, pr: 0 };
-      buffer[currentView] = { on: cur.on + step, pr: cur.pr + (productive ? step : 0) };
+      addSegment(now - delta, now, productive);
       persist();
       if (now - lastFlush >= FLUSH_MS) void flush();
     };

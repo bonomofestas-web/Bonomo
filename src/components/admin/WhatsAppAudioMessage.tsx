@@ -40,6 +40,12 @@ const WAVEFORM_BARS = [
 // Cache global em memória para ondas e duração decodificadas de áudio (Elimina reprocessamento e flickering)
 const AUDIO_PEAKS_CACHE = new Map<string, { peaks: number[]; duration?: number }>();
 
+/** Safari/iOS: trata como mídia (sai no alto-falante, mesmo com o botão de silencioso ligado). */
+const setAudioSession = (type: 'playback' | 'auto') => {
+  const session = (navigator as any).audioSession;
+  if (session && session.type !== 'play-and-record') { try { session.type = type; } catch { /* sem suporte */ } }
+};
+
 const cleanAudioSrc = (raw?: string): string | undefined => {
   if (!raw) return undefined;
   const trimmed = raw.trim();
@@ -81,6 +87,17 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
   const [activeSrc, setActiveSrc] = useState<string | undefined>(normalizedSrc);
   const [showMenu, setShowMenu] = useState(false);
   const hasSyncedRef = useRef(false);
+  const pendingUrlRef = useRef<string | null>(null);
+
+  // trocar o arquivo recarrega o player: só troca com o áudio parado no começo, para não cortar quem está ouvindo
+  const applyPendingUrl = () => {
+    const url = pendingUrlRef.current;
+    const audio = audioRef.current;
+    if (!url || (audio && !audio.paused && !audio.ended) || (audio && audio.currentTime > 0 && !audio.ended)) return;
+    pendingUrlRef.current = null;
+    setActiveSrc(url);
+    onSyncR2Url?.(url);
+  };
 
   useEffect(() => {
     setActiveSrc(cleanAudioSrc(src));
@@ -118,17 +135,15 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
 
     let isCancelled = false;
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      // contexto "offline" só decodifica: não abre saída de som nem gasta o limite de contextos do celular
+      const AudioCtx = window.OfflineAudioContext || (window as any).webkitOfflineAudioContext;
       if (AudioCtx) {
         fetch(activeSrc)
           .then(res => res.arrayBuffer())
           .then(buf => {
-            const ctx = new AudioCtx();
+            const ctx: OfflineAudioContext = new AudioCtx(1, 1, 44100);
             return ctx.decodeAudioData(buf).then(decoded => {
-              if (isCancelled) {
-                ctx.close().catch(() => {});
-                return;
-              }
+              if (isCancelled) return;
               const validDuration = (decoded.duration && isFinite(decoded.duration) && decoded.duration > 0) ? decoded.duration : undefined;
               if (validDuration) {
                 setDuration(validDuration);
@@ -172,8 +187,6 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
                   }
                 }
               } catch {}
-
-              ctx.close().catch(() => {});
             });
           })
           .catch(() => {});
@@ -202,8 +215,12 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
       }
     };
 
+    // pausa vinda do celular (ligação, outro áudio, fone) também atualiza o botão
+    const handlePause = () => { setIsPlaying(false); setAudioSession('auto'); };
+    const handlePlaying = () => setIsPlaying(true);
     const handleEnded = () => {
       setIsPlaying(false);
+      applyPendingUrl();
       setCurrentTime(0);
       if (audio.currentTime > 0) {
         setDuration(d => Math.max(d, audio.currentTime));
@@ -213,6 +230,8 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
     audio.addEventListener('loadedmetadata', handleLoadedMetadata);
     audio.addEventListener('timeupdate', handleTimeUpdate);
     audio.addEventListener('ended', handleEnded);
+    audio.addEventListener('pause', handlePause);
+    audio.addEventListener('playing', handlePlaying);
     const handleError = () => onBroken?.();
     audio.addEventListener('error', handleError);
 
@@ -221,6 +240,8 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
       audio.removeEventListener('timeupdate', handleTimeUpdate);
       audio.removeEventListener('ended', handleEnded);
+      audio.removeEventListener('pause', handlePause);
+      audio.removeEventListener('playing', handlePlaying);
     };
   }, [activeSrc, duration, onBroken]);
 
@@ -232,6 +253,7 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
       audio.pause();
       setIsPlaying(false);
     } else {
+      setAudioSession('playback');
       audio.play().then(() => {
         setIsPlaying(true);
         if (!hasSyncedRef.current && activeSrc && !activeSrc.includes('r2.cloudflarestorage.com') && !activeSrc.startsWith('blob:') && !activeSrc.startsWith('data:')) {
@@ -239,8 +261,8 @@ export const WhatsAppAudioMessage: React.FC<WhatsAppAudioMessageProps> = ({
           whatsappMediaService.syncMediaUrlToR2(activeSrc, 'audio')
             .then(r2Url => {
               if (r2Url && r2Url !== activeSrc) {
-                setActiveSrc(r2Url);
-                onSyncR2Url?.(r2Url);
+                pendingUrlRef.current = r2Url;
+                applyPendingUrl();
               }
             })
             .catch(() => {});
