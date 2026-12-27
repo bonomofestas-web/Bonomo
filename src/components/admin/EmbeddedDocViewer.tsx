@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, FileText, Download } from 'lucide-react';
+import { PdfPages } from './PdfPages';
 
 export interface EmbeddedDoc { name: string; url: string; kind?: string }
 
@@ -44,6 +45,7 @@ export const EmbeddedDocViewer: React.FC<Props> = ({ docs, initialIndex = 0, emp
       <div style={{ flex: 1, minHeight: 0, background: 'var(--adm-bg-surface, #F1F5F9)' }}>
         {isImage(cur.url)
           ? <img src={cur.url} alt={cur.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          : /\.pdf(\?|#|$)/i.test(cur.url) ? <PdfPages key={cur.url} url={cur.url} title={cur.name} />
           : <iframe key={cur.url} src={cur.url} title={cur.name} style={{ width: '100%', height: '100%', border: 'none' }} />}
       </div>
     </div>

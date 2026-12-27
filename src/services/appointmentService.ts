@@ -66,7 +66,7 @@ export const appointmentService = {
         scheduledById: a.scheduled_by_id || undefined,
         scheduledByName: a.scheduled_by_name || undefined,
         id: a.id,
-        debutanteId: a.debutante_id || undefined,
+        debutanteId: a.debutante_id || a.client_id || undefined,
         leadId: a.lead_id || undefined,
         venueId: a.venue_id || undefined,
         title: a.title,
@@ -149,7 +149,7 @@ export const appointmentService = {
       const freshAppointments: (Appointment & { debutanteId?: string; leadId?: string; venueId?: string })[] = (data || []).map(a => ({
         id: a.id,
         participantIds: Array.isArray(a.participant_ids) && a.participant_ids.length ? a.participant_ids : undefined,
-        debutanteId: a.debutante_id || undefined,
+        debutanteId: a.debutante_id || a.client_id || undefined,
         leadId: a.lead_id || undefined,
         venueId: a.venue_id || undefined,
         title: a.title,
@@ -355,6 +355,15 @@ export const appointmentService = {
         .select()
         .single();
 
+      // Card do pós-venda não é debutante: o vínculo vai na coluna própria do cliente
+      if (error && error.code === '23503' && payload.debutante_id) {
+        payload.client_id = payload.debutante_id;
+        delete payload.debutante_id;
+        const again = await supabase.from('appointments').insert([payload]).select().single();
+        inserted = again.data;
+        error = again.error;
+      }
+
       // Fallback gracioso se as novas colunas (pax, lead_id, target_type) ainda não tiverem sido aplicadas via SQL
       if (error && (error.code === '42703' || error.message?.includes('does not exist'))) {
         console.warn('[appointmentService.create] Coluna não encontrada. Retentando sem campos novos...');
@@ -408,7 +417,7 @@ export const appointmentService = {
         responsiblePhone: inserted.responsible_phone || undefined,
         venueId: inserted.venue_id || undefined,
         leadId: inserted.lead_id || data.leadId,
-        debutanteId: inserted.debutante_id || data.debutanteId,
+        debutanteId: inserted.debutante_id || inserted.client_id || data.debutanteId,
         pax: inserted.pax !== undefined && inserted.pax !== null ? Number(inserted.pax) : paxVal,
         targetType: inserted.target_type || (data.leadId ? 'lead' : 'client'),
       };

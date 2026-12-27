@@ -1,46 +1,38 @@
 // Agentes de IA do PÓS-VENDA: cliente do lead, compromisso do cliente (setor de compromissos, não a ficha), venda de upsell
 // e plano de pagamento (somente leitura). Tudo escopado ao Master e ao funil do agente. Só entram para agentes de pós-venda.
-import { extrasSoldOf } from './agent-queue.js';
+import { cardClientIdOf, cardOf, contractSheetOf, extrasSoldOf } from './agent-queue.js';
 import { randomUUID } from 'crypto';
+import { storeAgentMedia } from './agent-files.js';
 import { AgentError, assertOwnership, db, insertActivity, loadLead, type AgentCtx } from './mcp-scope.js';
 
+const METHODS = ['pix', 'boleto', 'transferencia', 'dinheiro', 'cartao_credito'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const todayBr = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const digits = (s: unknown) => String(s || '').replace(/\D/g, '');
 
-/** O cliente do lead: vínculo direto (commercial_lead_id) e, na falta, o mesmo telefone na mesma conta. */
+/** O cliente do lead é o CARD que o avatar recebeu (ver cardClientIdOf): nunca outro. */
 async function clientOfLead(ctx: AgentCtx, lead: any) {
   const cols = 'id, name, venue_id, venue_name, event_date, event_type, guest_count, deal_value, contract_id, funnel_id, stage, upsell_sales, payer_phone, payer_name, birthday_person_name';
-  // cliente em que o avatar foi ativado no pós-venda (automação da etapa ou Ativar da ficha)
-  const { data: st } = await db().from('agent_lead_state').select('postsale_client_id').eq('lead_id', lead.id).eq('master_id', ctx.masterId).maybeSingle();
-  if (st?.postsale_client_id) {
-    const { data } = await db().from('clients').select(cols).eq('master_id', ctx.masterId).eq('id', st.postsale_client_id).maybeSingle();
+  const { clientId, thrown } = await cardClientIdOf(ctx.masterId, lead.id);
+  if (clientId) {
+    const { data } = await db().from('clients').select(cols).eq('master_id', ctx.masterId).eq('id', clientId).maybeSingle();
     if (data) return data as any;
   }
-  const direct = await db().from('clients').select(cols).eq('master_id', ctx.masterId).eq('commercial_lead_id', lead.id).limit(1).maybeSingle();
-  if (direct.data) return direct.data as any;
-  // conversa do contato do contrato (no pós-venda cada funil tem a sua ficha de conversa do cliente)
-  if (lead.contact_id) {
-    const { data: ct } = await db().from('contracts').select('client_id').eq('master_id', ctx.masterId).eq('contact_id', lead.contact_id)
-      .not('client_id', 'is', null).in('approval_status', ['approved', 'completed']).order('created_at', { ascending: false }).limit(1).maybeSingle();
-    if (ct?.client_id) {
-      const { data } = await db().from('clients').select(cols).eq('master_id', ctx.masterId).eq('id', ct.client_id).maybeSingle();
-      if (data) return data as any;
-    }
-  }
-  const phone = digits(lead.phone);
-  if (phone.length >= 10) {
-    const { data } = await db().from('clients').select(cols).eq('master_id', ctx.masterId).ilike('payer_phone', `%${phone.slice(-9)}%`).limit(1).maybeSingle();
-    if (data) return data as any;
-  }
-  throw new AgentError('Não encontrei o cliente (contrato) deste lead no pós-venda.');
+  throw new AgentError(thrown ? 'O card que você recebeu não existe mais. Passe para a equipe (handoff_to_human).' : 'Não encontrei o cliente (contrato) deste lead no pós-venda.');
 }
 
 async function leadAndClient(ctx: AgentCtx, leadRef: string) {
   const lead = await loadLead(ctx, leadRef, 'id, name, phone, venue_id, contact_id');
   await assertOwnership(ctx, lead.id, false, true);
   return { lead, client: await clientOfLead(ctx, lead) };
+}
+
+/** A ficha do contrato do lead, para acompanhar a ficha individual em get_lead. */
+export async function contractSheetForLead(ctx: AgentCtx, leadRef: string) {
+  const lead = await loadLead(ctx, leadRef, 'id, name, phone, venue_id, contact_id');
+  const client = await clientOfLead(ctx, lead).catch(() => null);
+  return client ? contractSheetOf(ctx.masterId, client.id) : null;
 }
 
 export async function getClient(ctx: AgentCtx, leadRef: string) {
@@ -52,6 +44,8 @@ export async function getClient(ctx: AgentCtx, leadRef: string) {
       venue: client.venue_name, event_type: client.event_type, event_date: client.event_date, guests: client.guest_count,
       total_value: Number(client.deal_value || 0), contract_id: client.contract_id || null, stage: client.stage,
     },
+    contract_sheet: await contractSheetOf(ctx.masterId, client.id),
+    card: await cardOf(ctx.masterId, client.id),
     upsell_sales: (client.upsell_sales || []).map((u: any) => ({ id: u.id, title: u.title, category: u.category, value: u.value, date: u.saleDate, payment_status: u.paymentStatus || null })),
   };
 }
@@ -69,7 +63,8 @@ export async function getClientContract(ctx: AgentCtx, leadRef: string) {
   let q = db().from('contracts').select(cols).eq('master_id', ctx.masterId).not('approval_status', 'in', '(canceled,rejected)');
   q = client.contract_id ? q.eq('id', client.contract_id) : q.eq('client_id', client.id);
   const { data: c } = await q.order('created_at', { ascending: false }).limit(1).maybeSingle();
-  if (!c) return { lead_id: lead.id, client_id: client.id, has_contract: false, message: 'O cliente não tem contrato disponível no sistema.' };
+  const contractSheet = await contractSheetOf(ctx.masterId, client.id);
+  if (!c) return { lead_id: lead.id, client_id: client.id, has_contract: false, contract_sheet: contractSheet, message: 'O cliente não tem contrato disponível no sistema.' };
   const snap: any = c.client_snapshot || {};
   const files = [
     ...(c.contract_file_url ? [{ name: 'Contrato', url: c.contract_file_url }] : []),
@@ -87,6 +82,7 @@ export async function getClientContract(ctx: AgentCtx, leadRef: string) {
     lead_id: lead.id,
     client_id: client.id,
     has_contract: true,
+    contract_sheet: contractSheet,
     extras_sold: [...extras.values()].flat(),
     other_contracts: (rest || []).map((o: any) => ({
       code: o.contract_code, title: o.contract_title, venue: o.venue?.name || null, event_date: o.event_date, package: o.package_name,
@@ -109,7 +105,7 @@ export async function getClientContract(ctx: AgentCtx, leadRef: string) {
       additional_fields: Object.values((c as any).extra_fields || {}).map((v: any) => ({ label: v.label, value: v.value })),
     },
     files,
-    next: 'Antes de ofertar qualquer coisa, leia o arquivo do contrato (files) e confira package, additional_fields, extras_sold e other_contracts: nunca ofereça o que o cliente já tem. O link é para você consultar; não envie o arquivo nem o link ao cliente. Confira os valores e as condições combinadas com get_payment_plan. Achou diferença? Não corrija nem cobre por conta própria: anote (add_note) e passe para o financeiro com handoff_to_human, explicando o que não bate.',
+    next: 'Links, cobranças e o que a equipe anotou estão em contract_sheet (a ficha do contrato), não na ficha do lead; um link de pagamento dali pode ir ao cliente quando a cobrança pedir. Antes de ofertar qualquer coisa, leia o arquivo do contrato (files) e confira package, additional_fields, extras_sold e other_contracts: nunca ofereça o que o cliente já tem. O link é para você consultar; não envie o arquivo nem o link ao cliente. Confira os valores e as condições combinadas com get_payment_plan. Achou diferença? Não corrija nem cobre por conta própria: anote (add_note) e passe para o financeiro com handoff_to_human, explicando o que não bate.',
   };
 }
 
@@ -134,18 +130,18 @@ export async function bookPostSaleCommitment(ctx: AgentCtx, leadRef: string, p: 
   const first = participants[0];
   const { data: appt, error } = await db().from('appointments').insert({
     title, category: String(p.type || '').trim() || 'Compromisso', date, time, location: venue.name || '', address: venue.address || null,
-    status: 'scheduled', debutante_id: client.id, lead_id: lead.id, venue_id: venue.id, target_type: 'client', notes,
+    status: 'scheduled', client_id: client.id, lead_id: lead.id, venue_id: venue.id, target_type: 'client', notes,
     responsible_collaborator_id: first?.id || null, responsible_name: first?.name || null,
     scheduled_by_name: `Agente ${ctx.agentName}`, scheduled_by_id: ctx.agentId,
   }).select('id').single();
-  if (error || !appt) throw new AgentError('Falha ao gravar o compromisso.');
+  if (error || !appt) { console.error('[agent] compromisso', error?.message); throw new AgentError('Falha ao gravar o compromisso.'); }
   if (participants.length) await db().from('appointments').update({ participant_ids: participants.map(x => x.id) }).eq('id', appt.id).then(() => undefined, () => undefined);
   await insertActivity(ctx, lead.id, { type: 'note', title: `${ctx.agentName} (Compromisso)`, text: `Compromisso "${title}" marcado para ${date.split('-').reverse().join('/')} às ${time}${participants.length ? ` com ${participants.map(x => x.name).join(', ')}` : ''}.`, metadata: { appointmentId: appt.id, postSale: true } });
   return { lead_id: lead.id, client_id: client.id, appointment_id: appt.id, scheduled: true, title, date, time };
 }
 
 /** Registra uma venda de upsell no cliente (mesmo formato da tela: clients.upsell_sales). */
-export async function registerUpsell(ctx: AgentCtx, leadRef: string, p: { title: unknown; value: unknown; category?: unknown; payment_method?: unknown; payment_status?: unknown; installments?: unknown; notes?: unknown }) {
+export async function registerUpsell(ctx: AgentCtx, leadRef: string, p: { title: unknown; value: unknown; category?: unknown; payment_method?: unknown; payment_status?: unknown; installments?: unknown; notes?: unknown; first_due_date?: unknown; entry_amount?: unknown; entry_date?: unknown }) {
   const { lead, client } = await leadAndClient(ctx, leadRef);
   const title = String(p.title || '').trim().slice(0, 120);
   const value = Number(p.value);
@@ -160,11 +156,153 @@ export async function registerUpsell(ctx: AgentCtx, leadRef: string, p: { title:
     paymentStatus: status, installmentsCount: p.installments ? Math.max(1, Math.min(60, Number(p.installments) || 1)) : undefined,
     responsibleId: ctx.agentId, responsibleName: `Agente ${ctx.agentName}`, notes: p.notes ? String(p.notes).slice(0, 500) : undefined, createdAt: now.toISOString(),
   };
+  // plano de pagamento: entrada (opcional) e parcelas mensais a partir do primeiro vencimento
+  if (status !== 'pago') {
+    const firstDue = String(p.first_due_date || '');
+    if (!DATE.test(firstDue)) throw new AgentError('Venda a receber: informe first_due_date (AAAA-MM-DD), a data do primeiro pagamento combinado.');
+    const entry = Math.round(Number(p.entry_amount || 0) * 100);
+    const total = Math.round(sale.value * 100);
+    if (entry < 0 || entry >= total) throw new AgentError('entry_amount deve ser menor que o valor da venda.');
+    const n = Math.max(1, sale.installmentsCount || 1);
+    const each = Math.round((total - entry) / n);
+    const method = ['pix', 'boleto', 'transferencia', 'dinheiro', 'cartao_credito'].find(m => String(p.payment_method || '').toLowerCase().startsWith(m.slice(0, 4))) || 'pix';
+    const addMonths = (iso: string, m: number) => { const [y, mo, d] = iso.split('-').map(Number); const x = new Date(Date.UTC(y, mo - 1 + m, 1)); x.setUTCDate(Math.min(d, new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate())); return x.toISOString().slice(0, 10); };
+    const entryDate = DATE.test(String(p.entry_date || '')) ? String(p.entry_date) : todayBr();
+    Object.assign(sale, {
+      firstDueDate: entry ? entryDate : firstDue,
+      schedule: [
+        ...(entry ? [{ kind: 'entrada', seq: 1, totalSeq: 1, dueDate: entryDate, amount: entry / 100, paymentMethod: method }] : []),
+        ...Array.from({ length: n }, (_, i) => ({ kind: 'parcela', seq: i + 1, totalSeq: n, dueDate: addMonths(firstDue, i), amount: (i === n - 1 ? total - entry - each * (n - 1) : each) / 100, paymentMethod: method })),
+      ],
+    });
+  }
   const next = [...(Array.isArray(client.upsell_sales) ? client.upsell_sales : []), sale];
   const { error } = await db().from('clients').update({ upsell_sales: next, updated_at: now.toISOString() }).eq('id', client.id).eq('master_id', ctx.masterId);
   if (error) throw new AgentError('Falha ao registrar a venda de upsell.');
   await insertActivity(ctx, lead.id, { type: 'note', title: `${ctx.agentName} (Upsell)`, text: `Venda de upsell registrada: ${title}, R$ ${sale.value.toFixed(2).replace('.', ',')} (${status}).`, metadata: { upsellId: sale.id, postSale: true } });
   return { lead_id: lead.id, client_id: client.id, upsell_id: sale.id, registered: true, title, value: sale.value, payment_status: status };
+}
+
+/** Anota no histórico do CARD (é o que a equipe lê ao abrir o contrato ou o cliente). */
+export async function addCardHistory(ctx: AgentCtx, clientId: string, type: string, title: string, text: string) {
+  const { data, error } = await db().from('clients').select('activities').eq('id', clientId).eq('master_id', ctx.masterId).maybeSingle();
+  if (error || !data) throw new AgentError('Não consegui abrir o histórico do card.');
+  const now = new Date().toISOString();
+  const entry = { id: randomUUID(), clientId, type, title, text, description: text, authorName: ctx.agentName, authorId: ctx.agentId, createdBy: ctx.agentName, createdAt: now, timestamp: now, metadata: { via: 'ai_agent' } };
+  const { error: up } = await db().from('clients').update({ activities: [entry, ...(Array.isArray((data as any).activities) ? (data as any).activities : [])], updated_at: now }).eq('id', clientId).eq('master_id', ctx.masterId);
+  if (up) throw new AgentError('Não consegui gravar no histórico do card.');
+}
+
+export async function addCardNote(ctx: AgentCtx, leadRef: string, text: unknown) {
+  const clean = String(text || '').trim().slice(0, 4000);
+  if (!clean) throw new AgentError('Nota vazia.');
+  const { lead, client } = await leadAndClient(ctx, leadRef);
+  await addCardHistory(ctx, client.id, 'note', 'Nota do Avatar de IA', clean);
+  return { lead_id: lead.id, client_id: client.id, saved: true };
+}
+
+/** Anexa um arquivo ao card (aba Documentos). Com upsell_id, o arquivo é o aditivo daquela venda e conclui a tarefa. */
+export async function attachCardDocument(ctx: AgentCtx, leadRef: string, p: { title?: unknown; url?: unknown; base64?: unknown; file_name?: unknown; content_type?: unknown; kind?: unknown; upsell_id?: unknown }) {
+  const { lead, client } = await leadAndClient(ctx, leadRef);
+  const title = String(p.title || p.file_name || '').trim().slice(0, 160);
+  if (!title) throw new AgentError('Informe o título do documento (title).');
+  const { data: source } = await db().from('leads').select('source_id').eq('id', lead.id).eq('master_id', ctx.masterId).maybeSingle();
+  let stored;
+  try {
+    stored = await storeAgentMedia(db(), String(source?.source_id || ctx.masterId), { url: p.url ? String(p.url) : undefined, base64: p.base64 ? String(p.base64) : undefined, fileName: p.file_name ? String(p.file_name) : undefined, contentType: p.content_type ? String(p.content_type) : undefined });
+  } catch (e: any) { throw new AgentError(e?.message || 'Não consegui guardar o arquivo.'); }
+  const { data, error } = await db().from('clients').select('documents, upsell_sales').eq('id', client.id).eq('master_id', ctx.masterId).maybeSingle();
+  if (error || !data) throw new AgentError('Não consegui abrir os documentos do card.');
+  const now = new Date().toISOString();
+  const sales = Array.isArray((data as any).upsell_sales) ? (data as any).upsell_sales : [];
+  const upsellId = p.upsell_id ? String(p.upsell_id) : '';
+  if (upsellId && !sales.some((s: any) => s.id === upsellId)) throw new AgentError('Venda adicional não encontrada neste card (upsell_id). Use get_client.');
+  const kind = upsellId ? 'amendment' : ['contract', 'amendment', 'receipt', 'id_document'].includes(String(p.kind)) ? String(p.kind) : 'other';
+  const doc = { id: randomUUID(), clientId: client.id, title, name: title, type: kind, fileUrl: stored.url, url: stored.url, uploadedAt: now.slice(0, 10), sizeBytes: stored.sizeBytes };
+  const patch: Record<string, unknown> = { documents: [doc, ...(Array.isArray((data as any).documents) ? (data as any).documents : [])], updated_at: now };
+  if (upsellId) patch.upsell_sales = sales.map((s: any) => (s.id === upsellId ? { ...s, additive: { name: title, url: stored.url, uploadedAt: now, byName: ctx.agentName } } : s));
+  const { error: up } = await db().from('clients').update(patch).eq('id', client.id).eq('master_id', ctx.masterId);
+  if (up) throw new AgentError('Falha ao anexar o documento.');
+  await addCardHistory(ctx, client.id, 'document_uploaded', 'Documento anexado', `Documento anexado: ${title}`);
+  return { lead_id: lead.id, client_id: client.id, attached: true, document: { title, type: kind, url: stored.url }, ...(upsellId ? { upsell_id: upsellId, addendum: true } : {}) };
+}
+
+/**
+ * Ajuste do plano de pagamento: troca data/forma de parcelas em aberto, ou renegocia um grupo delas em novas parcelas com a
+ * MESMA soma. Parcela com qualquer pagamento não é tocada, o total do contrato não muda e tudo fica auditado.
+ */
+export async function adjustPaymentPlan(ctx: AgentCtx, leadRef: string, p: { reason?: unknown; changes?: unknown; replace_ids?: unknown; new_installments?: unknown }) {
+  const { lead, client } = await leadAndClient(ctx, leadRef);
+  if (!client.contract_id) throw new AgentError('O cliente não tem contrato vinculado.');
+  const reason = String(p.reason || '').trim().slice(0, 500);
+  if (!reason) throw new AgentError('Informe o motivo do ajuste (reason): o que foi combinado e com quem.');
+  const { data, error } = await db().from('fin_receivables').select('*').eq('master_id', ctx.masterId).eq('contract_id', client.contract_id);
+  if (error) throw new AgentError('Não consegui ler o plano de pagamento.');
+  const rows = (data || []) as any[];
+  const { data: paidTx } = await db().from('fin_transactions').select('receivable_id').eq('master_id', ctx.masterId).eq('contract_id', client.contract_id);
+  const touched = new Set((paidTx || []).map((t: any) => t.receivable_id));
+  const editable = (id: unknown) => {
+    const r = rows.find(x => x.id === String(id));
+    if (!r) throw new AgentError('Parcela não encontrada neste contrato. Use get_payment_plan.');
+    if (!['pendente', 'a_avaliar'].includes(r.status) || Number(r.paid_amount) > 0 || touched.has(r.id)) throw new AgentError(`A parcela ${r.kind} ${r.seq}/${r.total_seq} já tem pagamento ou não está em aberto: não pode ser alterada.`);
+    return r;
+  };
+  const method = (v: unknown) => { if (v === undefined || v === null || v === '') return undefined; if (!METHODS.includes(String(v))) throw new AgentError(`method inválido. Use: ${METHODS.join(', ')}.`); return String(v); };
+  const futureDate = (v: unknown) => { const d = String(v || ''); if (!DATE.test(d) || d < todayBr()) throw new AgentError('Informe o novo vencimento (AAAA-MM-DD), de hoje em diante.'); return d; };
+  const audit = (entityId: string, before: unknown, after: unknown) => db().from('fin_audit_log').insert({ master_id: ctx.masterId, entity: 'fin_receivable', entity_id: entityId, action: 'ajuste_plano', before_data: before, after_data: { ...(after as object), reason, via: 'ai_agent' }, by_id: null, by_name: `Agente ${ctx.agentName}` }).then(() => undefined, () => undefined);
+  const br = (d: string) => String(d).slice(0, 10).split('-').reverse().join('/');
+  const money = (n: number) => `R$ ${n.toFixed(2).replace('.', ',')}`;
+  const done: string[] = [];
+
+  const changes = Array.isArray(p.changes) ? p.changes as any[] : [];
+  const replaceIds = Array.isArray(p.replace_ids) ? [...new Set((p.replace_ids as unknown[]).map(String))] : [];
+  const fresh = Array.isArray(p.new_installments) ? p.new_installments as any[] : [];
+  if (!changes.length && !replaceIds.length) throw new AgentError('Informe changes (nova data ou forma) ou replace_ids com new_installments (renegociação).');
+  if (changes.length && replaceIds.length) throw new AgentError('Faça uma coisa por vez: changes OU replace_ids com new_installments.');
+
+  if (changes.length) {
+    const plan = changes.slice(0, 60).map(c => {
+      const r = editable(c.installment_id);
+      const patch: Record<string, unknown> = {};
+      if (c.due_date) patch.due_date = futureDate(c.due_date);
+      if (method(c.method)) patch.payment_method = method(c.method);
+      if (!Object.keys(patch).length) throw new AgentError('Cada item de changes precisa de due_date ou method.');
+      return { r, patch };
+    });
+    for (const { r, patch } of plan) {
+      const { error: e } = await db().from('fin_receivables').update({ ...patch, ...(patch.due_date ? { status: 'pendente', due_rule: null } : {}) }).eq('id', r.id).eq('master_id', ctx.masterId);
+      if (e) throw new AgentError(`Falha ao ajustar a parcela ${r.kind} ${r.seq}/${r.total_seq}. Confira com get_payment_plan o que já mudou.`);
+      await audit(r.id, { due_date: r.due_date, payment_method: r.payment_method }, patch);
+      done.push(`${r.kind} ${r.seq}/${r.total_seq}: ${patch.due_date ? `vencimento ${br(r.due_date)} para ${br(patch.due_date as string)}` : `forma ${patch.payment_method}`}`);
+    }
+  } else {
+    const old = replaceIds.map(editable);
+    const group = old[0];
+    if (old.some(r => (r.source || '') !== (group.source || '') || (r.notes || '') !== (group.notes || ''))) throw new AgentError('Renegocie juntas só parcelas da mesma origem (as do contrato, ou as de uma mesma venda adicional).');
+    if (!fresh.length || fresh.length > 60) throw new AgentError('Informe new_installments (1 a 60), cada uma com due_date e amount.');
+    const cents = fresh.map(i => Math.round(Number(i.amount) * 100));
+    if (cents.some(c => !(c > 0))) throw new AgentError('Cada nova parcela precisa de amount maior que zero.');
+    const was = old.reduce((a, r) => a + Math.round(Number(r.amount) * 100), 0);
+    const now = cents.reduce((a, c) => a + c, 0);
+    if (was !== now) throw new AgentError(`A soma das novas parcelas (${money(now / 100)}) precisa ser igual à das substituídas (${money(was / 100)}). Desconto, juros ou acréscimo são com o financeiro.`);
+    const base = Math.max(0, ...rows.filter(r => r.kind === 'parcela' && !replaceIds.includes(r.id)).map(r => Number(r.seq) || 0));
+    const inserts = fresh.map((i, k) => ({
+      id: randomUUID(), master_id: ctx.masterId, venue_id: group.venue_id, contract_id: group.contract_id, client_id: group.client_id, contact_id: group.contact_id,
+      kind: 'parcela', seq: base + k + 1, total_seq: base + fresh.length, due_date: futureDate(i.due_date), amount: cents[k] / 100, paid_amount: 0, status: 'pendente',
+      payment_method: method(i.method) || group.payment_method, competence_date: group.competence_date, notes: group.notes, source: group.source,
+      import_key: group.source === 'upsell' && group.import_key ? `${String(group.import_key).split(':').slice(0, 2).join(':')}:${randomUUID()}` : null,
+    }));
+    const { error: insErr } = await db().from('fin_receivables').insert(inserts);
+    if (insErr) throw new AgentError('Falha ao criar as novas parcelas. Nada foi alterado.');
+    const { error: delErr } = await db().from('fin_receivables').delete().eq('master_id', ctx.masterId).in('id', replaceIds);
+    if (delErr) { await db().from('fin_receivables').delete().eq('master_id', ctx.masterId).in('id', inserts.map(x => x.id)); throw new AgentError('Falha ao substituir as parcelas. Nada foi alterado.'); }
+    await audit(group.id, { replaced: old.map(r => ({ id: r.id, due_date: r.due_date, amount: r.amount })) }, { created: inserts.map(r => ({ id: r.id, due_date: r.due_date, amount: r.amount })) });
+    done.push(`${old.length} parcela(s) renegociada(s) em ${inserts.length}: ${inserts.map(r => `${br(r.due_date)} ${money(r.amount)}`).join('; ')}`);
+  }
+  const text = `Plano de pagamento ajustado. ${done.join(' | ')}. Motivo: ${reason}`.slice(0, 4000);
+  await addCardHistory(ctx, client.id, 'note', 'Plano de pagamento ajustado', text);
+  await insertActivity(ctx, lead.id, { type: 'note', title: `${ctx.agentName} (Plano de pagamento)`, text, metadata: { postSale: true } });
+  return { lead_id: lead.id, adjusted: true, summary: done };
 }
 
 /** Plano de pagamento aprovado do contrato: só leitura (baixa fica com a equipe). */
@@ -186,7 +324,6 @@ export async function getPaymentPlan(ctx: AgentCtx, leadRef: string) {
 
 const toCents = (v: number) => Math.round(v * 100);
 const fromCents = (c: number) => c / 100;
-const METHODS = ['pix', 'boleto', 'transferencia', 'dinheiro', 'cartao_credito'];
 
 /**
  * Dá baixa numa parcela do plano aprovado do contrato do cliente (mesmo efeito da baixa pela tela: lançamento em fin_transactions,

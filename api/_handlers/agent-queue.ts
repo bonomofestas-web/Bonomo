@@ -223,6 +223,99 @@ export async function extrasSoldOf(masterId: string, clientIds: Array<string | n
   return out;
 }
 
+/**
+ * Ficha do contrato no pós-venda (clients.funnel_field_values): os campos que a equipe preenche no funil e nos subfunis
+ * (link de pagamento, dívida etc.). Não é a ficha do lead. Só campos preenchidos, mais os vazios do funil em questão.
+ */
+export async function contractSheetOf(masterId: string, clientId: string | null | undefined, funnelId?: string | null) {
+  if (!clientId) return null;
+  const { data: client } = await db().from('clients').select('funnel_id, funnel_field_values').eq('id', clientId).eq('master_id', masterId).maybeSingle();
+  if (!client) return null;
+  const { data: funnels, error } = await db().from('commercial_funnels').select('id, name, parent_funnel_id, custom_fields').eq('master_id', masterId).eq('is_post_sale', true);
+  if (error) throw new Error(error.message);
+  const values = ((client as any).funnel_field_values || {}) as Record<string, Record<string, unknown>>;
+  const current = new Set([(client as any).funnel_id, funnelId].filter(Boolean) as string[]);
+  for (const f of (funnels || []) as any[]) if (current.has(f.id) && f.parent_funnel_id) current.add(f.parent_funnel_id);
+  const people = new Map<string, string>();
+  const list = ((funnels || []) as any[]).filter(f => values[f.id] || current.has(f.id)).map(f => {
+    const fields: any[] = (Array.isArray(f.custom_fields) ? f.custom_fields : []).filter((c: any) => c.section !== 'origin' && c.source !== 'contract');
+    const has = (c: any) => { const v = values[f.id]?.[c.id]; return v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length); };
+    return {
+      funnel: f.name as string,
+      fields: fields.filter(has).map((c: any) => ({ label: c.label as string, type: c.type as string, value: values[f.id][c.id] as unknown })),
+      empty_fields: fields.filter((c: any) => !has(c) && !String(c.id).startsWith('kommo_')).map((c: any) => c.label as string),
+    };
+  }).filter(b => b.fields.length || b.empty_fields.length);
+  // responsável: o valor guardado é o id da pessoa
+  const ids = list.flatMap(b => b.fields.filter(x => x.type === 'person').map(x => String(x.value)));
+  if (ids.length) {
+    const { data } = await db().from('collaborators').select('id, name').eq('master_id', masterId).in('id', ids);
+    for (const p of (data || []) as any[]) people.set(p.id, p.name);
+  }
+  return list.map(b => ({
+    funnel: b.funnel,
+    fields: b.fields.map(x => ({ label: x.label, value: typeof x.value === 'boolean' ? (x.value ? 'Sim' : 'Não') : Array.isArray(x.value) ? x.value.join(', ') : people.get(String(x.value)) || x.value })),
+    ...(b.empty_fields.length ? { empty_fields: b.empty_fields } : {}),
+  }));
+}
+
+/**
+ * O CARD que este lead representa no pós-venda (contrato ou cliente solto). Regra máxima: se o avatar foi ativado num card,
+ * é sempre aquele; nunca se troca por outro parecido. Só quando não há card ativado é que se procura pelo vínculo do contato.
+ */
+export async function cardClientIdOf(masterId: string, leadId: string): Promise<{ clientId: string | null; thrown: boolean }> {
+  const ps = await postSaleOf(masterId, leadId);
+  if (ps?.clientId) {
+    const { data } = await db().from('clients').select('id').eq('master_id', masterId).eq('id', ps.clientId).maybeSingle();
+    return { clientId: (data?.id as string) || null, thrown: true };
+  }
+  const { data: lead } = await db().from('leads').select('phone, contact_id, funnel_id, custom_field_values').eq('id', leadId).eq('master_id', masterId).maybeSingle();
+  if (!lead) return { clientId: null, thrown: false };
+  const found = (id?: unknown) => ({ clientId: (id as string) || null, thrown: false });
+  const linked = String((lead as any).custom_field_values?.linkedClientId || '');
+  if (/^[0-9a-f-]{36}$/i.test(linked)) {
+    const { data } = await db().from('clients').select('id').eq('master_id', masterId).eq('id', linked).maybeSingle();
+    if (data) return found(data.id);
+  }
+  const { data: direct } = await db().from('clients').select('id, funnel_id').eq('master_id', masterId).eq('commercial_lead_id', leadId).limit(10);
+  if (direct?.length) return found((direct.find((c: any) => c.funnel_id === lead.funnel_id) || direct[0]).id);
+  if (lead.contact_id) {
+    const { data: ct } = await db().from('contracts').select('client_id').eq('master_id', masterId).eq('contact_id', lead.contact_id)
+      .not('client_id', 'is', null).in('approval_status', ['approved', 'completed']).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (ct?.client_id) return found(ct.client_id);
+  }
+  const phone = String(lead.phone || '').replace(/\D/g, '');
+  if (phone.length >= 10) {
+    const { data } = await db().from('clients').select('id, funnel_id').eq('master_id', masterId).ilike('payer_phone', `%${phone.slice(-9)}%`).limit(10);
+    if (data?.length) return found((data.find((c: any) => c.funnel_id === lead.funnel_id) || data[0]).id);
+  }
+  return found(null);
+}
+
+/** O card como a equipe o vê: identificação, funil e etapa, histórico, documentos, tarefas e compromissos. */
+export async function cardOf(masterId: string, clientId: string) {
+  const { data: c } = await db().from('clients').select('id, name, contract_id, funnel_id, stage, activities, documents, notes').eq('id', clientId).eq('master_id', masterId).maybeSingle();
+  if (!c) return null;
+  const { data: funnel } = (c as any).funnel_id ? await db().from('commercial_funnels').select('name, stages').eq('id', (c as any).funnel_id).eq('master_id', masterId).maybeSingle() : { data: null };
+  const { data: tasks } = await db().from('admin_tasks').select('id, title, description, due_date, due_time, status, assigned_to_ids')
+    .eq('master_id', masterId).or(`custom_properties->>clientId.eq.${clientId},custom_properties->>leadId.eq.${clientId}`).order('created_at', { ascending: false }).limit(30);
+  const { data: appointments } = await db().from('appointments').select('id, title, category, date, time, status, notes, responsible_name').or(`client_id.eq.${clientId},debutante_id.eq.${clientId}`).order('date', { ascending: false }).limit(20);
+  const history = (Array.isArray((c as any).activities) ? (c as any).activities : [])
+    .map((a: any) => ({ type: a.type, title: a.title || null, text: a.text || a.description || '', by: a.authorName || a.createdBy || null, at: a.timestamp || a.createdAt || null }))
+    .sort((a: any, b: any) => String(b.at).localeCompare(String(a.at))).slice(0, 40);
+  return {
+    type: (c as any).contract_id ? 'contrato' : 'cliente',
+    id: c.id, name: (c as any).name,
+    funnel: (funnel as any)?.name || null,
+    stage: (Array.isArray((funnel as any)?.stages) ? (funnel as any).stages : []).find((s: any) => s?.id === (c as any).stage)?.name || (c as any).stage || null,
+    history,
+    notes: typeof (c as any).notes === 'string' ? (c as any).notes || null : null,
+    documents: (Array.isArray((c as any).documents) ? (c as any).documents : []).map((d: any) => ({ title: d.title || d.name, type: d.type || null, url: d.fileUrl || d.url || null, uploaded_at: d.uploadedAt || null })),
+    tasks: tasks || [],
+    appointments: appointments || [],
+  };
+}
+
 /** Resumo curto de cliente para o aviso de mensagem: a pessoa ja tem contrato com a casa? */
 async function clientSummary(masterId: string, leadId: string) {
   const { data: l } = await db().from('leads').select('id, contact_id, phone, venue_id').eq('id', leadId).eq('master_id', masterId).maybeSingle();
@@ -359,7 +452,12 @@ export async function pump(masterId: string, agentId: string, depth = 0): Promis
   const pack = followup ? null : await leadPackage(masterId, item.lead_id, agentId).catch(e => { console.error('[agent-queue] pacote', e?.message); return null; });
   const leadStage = (pack?.package as any)?.lead?.stage as string | undefined;
   const triage = followup ? null : triageOf((payload as any).message?.text ?? (payload as any).last_message?.text, leadStage, await funnelRules(masterId, (payload as any).lead?.funnel_id || (await db().from('leads').select('funnel_id').eq('id', item.lead_id).maybeSingle()).data?.funnel_id || null));
-  const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', { ...(payload as Record<string, unknown>), ...context, ...(pack ? { package: pack.package } : {}), ...(triage ? { triage } : {}), priority: { percent: prio, level: priorityLevel(prio) } }, item.id);
+  // pós-venda: a ficha do contrato vai no aviso (a do lead, que vem no pacote, é a ficha individual)
+  const ps = await postSaleOf(masterId, item.lead_id);
+  const cardId = ps?.clientId || null;
+  const card = cardId ? await cardOf(masterId, cardId).catch(e => { console.error('[agent-queue] card', e?.message); return null; }) : null;
+  const contractSheet = cardId ? await contractSheetOf(masterId, cardId, ps?.funnelId).catch(e => { console.error('[agent-queue] ficha do contrato', e?.message); return null; }) : null;
+  const res = await attempt(hook, followup ? 'followup.requested' : leadEvent || 'message.received', { ...(payload as Record<string, unknown>), ...context, ...(pack ? { package: pack.package } : {}), ...(card ? { card } : {}), ...(contractSheet ? { contract_sheet: contractSheet } : {}), ...(triage ? { triage } : {}), priority: { percent: prio, level: priorityLevel(prio) } }, item.id);
   if (res.ok && pack?.cursor) await db().from('agent_lead_state').update({ read_through_at: pack.cursor }).eq('lead_id', item.lead_id).eq('master_id', masterId);
   const paused = await record(hook, res, item.lead_id);
   // o avatar aceitou o aviso da tarefa: quem a fecha é o F5, não ele

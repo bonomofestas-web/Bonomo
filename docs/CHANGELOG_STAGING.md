@@ -841,3 +841,13 @@ Grande reestruturação de governança, experiência do usuário, banco de dados
 - Correção: salvar tarefa ligada a cliente do pós-venda não é mais recusado pelo banco.
 
 Publicado em produção como v6.38.0 em 27/12/2026 (tudo acima).
+
+## Correção pendente de publicação (v6.38.1)
+- Avatares do pós-venda passam a receber a ficha do contrato (campos do funil e subfunis, como link de pagamento e dívida) no aviso, em get_lead, get_client e get_client_contract. Antes só viam a ficha do lead.
+- O avatar do pós-venda trabalha sempre no card que recebeu (contrato ou cliente) e ganhou histórico, documentos, tarefas e compromissos do card, anexar documento, venda adicional com entrada e vencimento e ajuste do plano de pagamento (parcelas em aberto, mesma soma, auditado). Orientações em docs/PROMPT_AGENTE_POS_VENDA.md.
+- Correção: compromisso de card do pós-venda era recusado pelo banco (migração 20270201210000).
+- Aba Escala removida da conversa e da ficha.
+- Seta das abas no fim do grupo, com animação e o número de abas escondidas.
+- PDF dentro do sistema é desenhado pelo próprio F5, sem depender do leitor do navegador.
+
+Publicado em produção como v6.39.0 em 27/12/2026 (tudo acima, a partir da correção v6.38.1).

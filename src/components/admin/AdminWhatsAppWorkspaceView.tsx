@@ -8,7 +8,6 @@ import { askUpgrade } from '../../utils/upgrade';
 import { AdminPostSaleAppointmentModal } from './AdminPostSaleAppointmentModal';
 import { CallButton, LiveCallBadge, CallTimelineCard } from './calls/CallUI';
 import { LeadCallsPanel } from './calls/LeadCallsPanel';
-import { PartyScalePanel } from './PartyScalePanel';
 import { InstanceDateBadge } from './whatsapp/InstanceDateBadge';
 import { COMPOSER_CHIP, COMPOSER_ROW, composerButton, composerPill, composerText } from './whatsapp/composerStyles';
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
@@ -18,7 +17,7 @@ import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { leadSearchScore } from '../../utils/leadSearch';
 import { useMessageSearch } from '../../hooks/useMessageSearch';
 import { useAgentSnapshot } from './aiAgents/agentStore';
-import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, DropdownMenu, OverflowTabs } from '../ui';
+import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, DropdownMenu } from '../ui';
 import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, FormFillingLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
@@ -146,9 +145,14 @@ import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVen
 import { buildVenueAccentMap } from '../../utils/venueColors';
 import type { Client, Lead, LeadActivity, CrmStage, ClientStage, AdminTask, TaskStatus, ClientUpsellSale, ClientDocument, PostSaleChannelConfig, LeadEventType } from '../../types/admin';
 import { splitByContact, phoneTail, personByTail } from '../../utils/inboxContactRows';
-import { bySegment, isServices } from '../../utils/segment';
+import { bySegment } from '../../utils/segment';
 import { isDemoAccount } from '../../demo/demoMode';
-const TAB_LABELS: Record<string, string> = { notes: 'Histórico', tasks: 'Tarefas', appointments: 'Agendamentos', upsell: 'Vendas & Upsell', documents: 'Documentos & Anexos', scale: 'Escala' };
+/** Aba que desliza para dentro e para fora quando a seta troca o grupo mostrado. */
+const TabSlide: React.FC<{ show: boolean; children: React.ReactNode }> = ({ show, children }) => (
+  <span style={{ display: 'inline-flex', flexShrink: 0, overflow: 'hidden', maxWidth: show ? 240 : 0, opacity: show ? 1 : 0, marginLeft: show ? 0 : -6, visibility: show ? 'visible' : 'hidden', transition: 'max-width 0.35s ease, opacity 0.25s ease, margin-left 0.35s ease, visibility 0.35s' }}>{children}</span>
+);
+
+const TAB_LABELS: Record<string, string> = { notes: 'Histórico', tasks: 'Tarefas', appointments: 'Agendamentos', upsell: 'Vendas & Upsell', documents: 'Documentos & Anexos' };
 
 export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): string => {
   if (!timestamp) return '';
@@ -205,7 +209,7 @@ interface AdminWhatsAppWorkspaceViewProps {
   hideConversationList?: boolean;
   /** Numero obrigatorio de envio e de leitura (ex.: conexao fixa do Financeiro): so ele aparece e so ele envia */
   forcedSourceId?: string;
-  initialComposerTab?: 'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents' | 'scale';
+  initialComposerTab?: 'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents';
   isPostSale?: boolean;
   onOpenDebutanteApp?: (slug: string) => void;
   onOpenClientFullProfile?: (clientId: string) => void;
@@ -1772,7 +1776,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [filterTemperature, setFilterTemperature] = useState<string>('all');
 
   // Composer Mode: 'whatsapp' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents'
-  const [composerTab, setComposerTab] = useState<'whatsapp' | 'calls' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents' | 'scale'>(initialComposerTab || 'whatsapp');
+  const [composerTab, setComposerTab] = useState<'whatsapp' | 'calls' | 'notes' | 'tasks' | 'appointments' | 'upsell' | 'documents'>(initialComposerTab || 'whatsapp');
   // Abas do rodapé da conversa escondidas pela unidade (botão direito > Esconder); vale para todo o time da unidade
   const [tabMenu, setTabMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [postSaleApptOpen, setPostSaleApptOpen] = useState(false);
@@ -3206,20 +3210,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return sourceLeads.find(l => l.id === selectedLeadId) || null;
   }, [sourceLeads, selectedLeadId]);
 
-  // Abas escondidas da unidade do card aberto. Fora de festas, a Escala nasce escondida ('!scale' = a gestão decidiu mostrar).
+  // Abas escondidas da unidade do card aberto
   const tabVenue = venues.find(v => v.id === (selectedLead as any)?.venueId);
-  const hiddenTabs: string[] = useMemo(() => {
-    const saved = (tabVenue?.hiddenChatTabs || []).filter(t => t !== '!scale');
-    if (isServices() && !(tabVenue?.hiddenChatTabs || []).includes('!scale') && !saved.includes('scale')) saved.push('scale');
-    return saved.filter(t => t !== 'whatsapp');
-  }, [tabVenue?.hiddenChatTabs]);
+  const hiddenTabs: string[] = useMemo(() => (tabVenue?.hiddenChatTabs || []).filter(t => t !== 'whatsapp' && t !== 'scale' && t !== '!scale'), [tabVenue?.hiddenChatTabs]);
   const canHideTabs = canManageCommercial(viewingAsCollaborator || currentUser);
   const setTabHidden = (id: string, hide: boolean) => {
     if (!tabVenue || !canHideTabs) { toast.info('Só a gestão pode esconder ou mostrar abas.'); return; }
-    const base = (tabVenue.hiddenChatTabs || []).filter(t => t !== id && t !== '!scale');
+    const base = (tabVenue.hiddenChatTabs || []).filter(t => t !== id);
     const next = hide ? [...base, id] : base;
-    if (id === 'scale') { if (!hide && isServices()) next.push('!scale'); }
-    else if (isServices() && (tabVenue.hiddenChatTabs || []).includes('!scale')) next.push('!scale');
     void updateVenue(tabVenue.id, { hiddenChatTabs: next });
     if (hide && composerTab === id) setComposerTab('whatsapp');
   };
@@ -3298,9 +3296,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   // barra de abas em duas partes: a seta recolhe as do dia a dia e mostra as demais
   const [moreTabs, setMoreTabs] = useState(false);
   useEffect(() => {
-    if (['upsell', 'documents', 'scale'].includes(composerTab)) setMoreTabs(true);
+    if (['upsell', 'documents'].includes(composerTab)) setMoreTabs(true);
     else if (composerTab !== 'whatsapp') setMoreTabs(false);
   }, [composerTab]);
+
+  const hasCardTabs = Boolean(isPostSaleFunnel || (selectedLead as any)?.isClient);
+  const hiddenExtraTabs = ['upsell', 'documents'].filter(id => !hiddenTabs.includes(id)).length;
+  const hiddenMainTabs = 1 + ['notes', 'tasks', ...(hasCardTabs ? ['appointments'] : [])].filter(id => !hiddenTabs.includes(id)).length;
+  const hasMoreTabs = hasCardTabs && hiddenExtraTabs > 0;
+  const paged = hasMoreTabs && moreTabs;
 
   // Contrato Mestre de Pós-Venda associado ao lead selecionado (estritamente quando NÃO está em funil comercial)
   const targetContractClient = useMemo(() => {
@@ -5299,7 +5303,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const combinedLeadTasks = useMemo(() => {
     if (!selectedLead) return [];
     const fromLead = selectedLead.tasks || [];
-    const fromGlobal = (tasks || []).filter(t => t.leadId === selectedLead.id || t.customProperties?.leadId === selectedLead.id);
+    const fromGlobal = (tasks || []).filter(t => t.leadId === selectedLead.id || t.customProperties?.leadId === selectedLead.id || t.customProperties?.clientId === selectedLead.id);
     const map = new Map<string, any>();
     fromLead.forEach(t => map.set(t.id, t));
     fromGlobal.forEach(t => {
@@ -13761,9 +13765,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 <LeadCallsPanel leadId={selectedLead.id} isDark={isDarkMode} />
               )}
 
-              {composerTab === 'scale' && selectedLead && (
-                <PartyScalePanel cardId={selectedLead.id} masterId={currentUser?.masterId || currentUser?.id || ''} venueId={selectedLead.venueId} readOnly={isReadOnlyForPosVenda || isLeadSpectator} />
-              )}
+
 
               {/* 5. ABA DOCUMENTOS & ANEXOS */}
               {composerTab === 'documents' && (
@@ -14256,7 +14258,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   overflowX: isMobile ? 'auto' : 'visible',
                   scrollbarWidth: 'none',
                 }}>
-                  <OverflowTabs key={moreTabs ? 'mais' : 'principais'} disabled={isMobile} gap={6} style={{ flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, overflowX: 'auto', scrollbarWidth: 'none' }}>
                   {/* 1. WhatsApp */}
                   <button
                     type="button"
@@ -14281,7 +14283,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <span>Mensagem</span>
                   </button>
 
-                  <button
+                  <TabSlide show={!paged}><button
                     type="button"
                     onClick={() => setComposerTab('calls')} data-label="Ligações" data-active={composerTab === 'calls'}
                     style={{
@@ -14290,15 +14292,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       border: composerTab === 'calls' ? '1px solid var(--adm-accent)' : '1px solid transparent',
                       color: composerTab === 'calls' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
                       fontSize: '0.74rem', fontWeight: composerTab === 'calls' ? 800 : 600, cursor: 'pointer',
-                      display: moreTabs ? 'none' : 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
+                      display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
                     }}
                   >
                     <Phone size={13} />
                     <span>Ligações</span>
-                  </button>
+                  </button></TabSlide>
 
                   {/* 2. Histórico (Anotações & Auditoria) */}
-                  <button
+                  <TabSlide show={!paged}><button
                     type="button"
                     onClick={() => setComposerTab('notes')} data-label={TAB_LABELS['notes'] || 'notes'} data-active={composerTab === 'notes'}
                       onContextMenu={(e) => openTabMenu(e, 'notes')}
@@ -14311,7 +14313,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       fontSize: '0.74rem',
                       fontWeight: composerTab === 'notes' ? 800 : 600,
                       cursor: 'pointer',
-                      display: moreTabs || hiddenTabs.includes('notes') ? 'none' : 'flex',
+                      display: hiddenTabs.includes('notes') ? 'none' : 'flex',
                       alignItems: 'center',
                       gap: '5px',
                       whiteSpace: 'nowrap',
@@ -14332,10 +14334,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         {notesCount}
                       </span>
                     )}
-                  </button>
+                  </button></TabSlide>
 
                   {/* 3. Follow-ups (Leads) ou Tarefas & Agendamentos (Clientes) */}
-                  <button
+                  <TabSlide show={!paged}><button
                     type="button"
                     onClick={() => setComposerTab('tasks')} data-label={TAB_LABELS['tasks'] || 'tasks'} data-active={composerTab === 'tasks'}
                       onContextMenu={(e) => openTabMenu(e, 'tasks')}
@@ -14348,7 +14350,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       fontSize: '0.74rem',
                       fontWeight: composerTab === 'tasks' ? 800 : 600,
                       cursor: 'pointer',
-                      display: moreTabs || hiddenTabs.includes('tasks') ? 'none' : 'flex',
+                      display: hiddenTabs.includes('tasks') ? 'none' : 'flex',
                       alignItems: 'center',
                       gap: '5px',
                       whiteSpace: 'nowrap',
@@ -14367,11 +14369,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     }}>
                       {combinedLeadTasks.length}
                     </span>
-                  </button>
+                  </button></TabSlide>
 
                   {/* Agendamentos (Pós-Venda / Clientes) */}
                   {(isPostSaleFunnel || (selectedLead as any).isClient) && (
-                    <button
+                    <TabSlide show={!paged}><button
                       type="button"
                       onClick={() => setComposerTab('appointments')} data-label={TAB_LABELS['appointments'] || 'appointments'} data-active={composerTab === 'appointments'}
                       onContextMenu={(e) => openTabMenu(e, 'appointments')}
@@ -14384,7 +14386,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: composerTab === 'appointments' ? 800 : 600,
                         cursor: 'pointer',
-                        display: moreTabs || hiddenTabs.includes('appointments') ? 'none' : 'flex',
+                        display: hiddenTabs.includes('appointments') ? 'none' : 'flex',
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
@@ -14403,12 +14405,20 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       }}>
                         {clientAppointments.length}
                       </span>
-                    </button>
+                    </button></TabSlide>
                   )}
 
+                  {hasMoreTabs && (
+                    <button type="button" onClick={() => setMoreTabs(v => !v)} aria-expanded={paged}
+                      title={paged ? 'Voltar: Ligações, Histórico, Tarefas e Agendamentos' : 'Ver Vendas e Documentos'} aria-label={paged ? 'Voltar às abas principais' : 'Ver mais abas'}
+                      style={{ flexShrink: 0, height: 28, padding: '0 7px', display: 'inline-flex', alignItems: 'center', gap: 2, borderRadius: 8, border: '1px solid var(--adm-accent)', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer' }}>
+                      {paged ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+                      <span>{paged ? hiddenMainTabs : hiddenExtraTabs}</span>
+                    </button>
+                  )}
                   {/* 4. Vendas & Upsell (Exclusivo Pós-Venda / Clientes) */}
                   {(isPostSaleFunnel || (selectedLead as any).isClient) && (
-                    <button
+                    <TabSlide show={paged}><button
                       type="button"
                       onClick={() => setComposerTab('upsell')} data-label={TAB_LABELS['upsell'] || 'upsell'} data-active={composerTab === 'upsell'}
                       onContextMenu={(e) => openTabMenu(e, 'upsell')}
@@ -14421,7 +14431,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: composerTab === 'upsell' ? 800 : 600,
                         cursor: 'pointer',
-                        display: !moreTabs || hiddenTabs.includes('upsell') ? 'none' : 'flex',
+                        display: hiddenTabs.includes('upsell') ? 'none' : 'flex',
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
@@ -14440,12 +14450,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       }}>
                         {clientUpsells.length}
                       </span>
-                    </button>
+                    </button></TabSlide>
                   )}
 
                   {/* 5. Documentos & Anexos (Exclusivo Pós-Venda / Clientes) */}
                   {(isPostSaleFunnel || (selectedLead as any).isClient) && (
-                    <button
+                    <TabSlide show={paged}><button
                       type="button"
                       onClick={() => setComposerTab('documents')} data-label={TAB_LABELS['documents'] || 'documents'} data-active={composerTab === 'documents'}
                       onContextMenu={(e) => openTabMenu(e, 'documents')}
@@ -14458,7 +14468,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: composerTab === 'documents' ? 800 : 600,
                         cursor: 'pointer',
-                        display: !moreTabs || hiddenTabs.includes('documents') ? 'none' : 'flex',
+                        display: hiddenTabs.includes('documents') ? 'none' : 'flex',
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
@@ -14477,36 +14487,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       }}>
                         {clientDocuments.length}
                       </span>
-                    </button>
+                    </button></TabSlide>
                   )}
 
-                  {/* 6. Escala da festa (Exclusivo Pós-Venda / Clientes) */}
-                  {(isPostSaleFunnel || (selectedLead as any).isClient) && (
-                    <button
-                      type="button"
-                      onClick={() => setComposerTab('scale')} data-label={TAB_LABELS['scale'] || 'scale'} data-active={composerTab === 'scale'}
-                      onContextMenu={(e) => openTabMenu(e, 'scale')}
-                      style={{
-                        padding: '5px 11px', borderRadius: '8px',
-                        background: composerTab === 'scale' ? 'rgba(6, 182, 212, 0.15)' : 'transparent',
-                        border: composerTab === 'scale' ? '1px solid #06B6D4' : '1px solid transparent',
-                        color: composerTab === 'scale' ? '#06B6D4' : 'var(--adm-text-muted)',
-                        fontSize: '0.74rem', fontWeight: composerTab === 'scale' ? 800 : 600, cursor: 'pointer',
-                        display: !moreTabs || hiddenTabs.includes('scale') ? 'none' : 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
-                      }}
-                    >
-                      <Users size={13} />
-                      <span>Escala</span>
-                    </button>
-                  )}
-                  </OverflowTabs>
-                  {(isPostSaleFunnel || (selectedLead as any).isClient) && ['upsell', 'documents', 'scale'].some(id => !hiddenTabs.includes(id)) && (
-                    <button type="button" onClick={() => setMoreTabs(v => !v)} aria-expanded={moreTabs}
-                      title={moreTabs ? 'Voltar às abas principais' : 'Ver vendas, documentos e escala'} aria-label={moreTabs ? 'Voltar às abas principais' : 'Ver mais abas'}
-                      style={{ flexShrink: 0, height: 28, width: 30, display: 'grid', placeItems: 'center', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', cursor: 'pointer' }}>
-                      {moreTabs ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-                    </button>
-                  )}
+                  </div>
                   {/* Abas escondidas: seta que mostra as que o negócio escondeu */}
                   {hiddenTabs.length > 0 && (
                     <div style={{ position: 'relative', flexShrink: 0 }}>
@@ -14590,12 +14574,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       <span>+ Registrar Venda Adicional</span>
                     </button>
                   </div>
-                ) : composerTab === 'calls' ? null : composerTab === 'scale' ? (
-                  <div style={{ padding: '8px 12px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '10px', fontSize: '0.78rem', color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Users size={15} color="#06B6D4" />
-                    <span>Quem trabalha nesta festa, por setor: cozinha, salão, recepção, cerimonial</span>
-                  </div>
-                ) : composerTab === 'documents' ? (
+                ) : composerTab === 'calls' ? null : composerTab === 'documents' ? (
                   <div style={{
                     display: 'flex',
                     alignItems: 'center',

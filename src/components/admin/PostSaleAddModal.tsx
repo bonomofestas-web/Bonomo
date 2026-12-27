@@ -101,7 +101,7 @@ export const PostSaleAddModal: React.FC<Props> = ({ funnel, postSaleFunnels, onP
   const choices: Array<{ icon: React.ReactNode; title: string; detail: string; run: () => void }> = [
     { icon: <UserPlus size={18} color="#10B981" />, title: 'Cliente', detail: 'Pessoa sem contrato, fica neste funil.', run: onPickClient },
     { icon: <Briefcase size={18} color="#B45309" />, title: 'Fornecedor', detail: 'Para pedidos, solicitações e orçamentos.', run: () => setKind('supplier') },
-    { icon: <HardHat size={18} color="#0EA5E9" />, title: 'Colaborador', detail: 'Para montar a escala das festas.', run: () => setKind('collaborator') },
+    { icon: <HardHat size={18} color="#0EA5E9" />, title: 'Colaborador', detail: 'Pessoa da equipe ou prestador da casa.', run: () => setKind('collaborator') },
     { icon: <FileText size={18} color="#6366F1" />, title: 'Contrato', detail: 'Cadastro completo, entra em todos os funis do pós-venda.', run: () => setContractOpen(true) },
   ];
 

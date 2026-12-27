@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import { waitUntil } from '@vercel/functions';
-import { assignLead, clientContractsOf, finishTurn, funnelRules, leadRules, handoffLead, leadPackage, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
+import { assignLead, cardClientIdOf, clientContractsOf, finishTurn, funnelRules, leadRules, handoffLead, leadPackage, pump, HANDOFF_TARGETS, type HandoffKind } from './agent-queue.js';
 import { leadMissingForStage, leadMissingToLeave } from '../../src/utils/leadFieldCatalog.js';
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { openAd } from './agent-ad.js';
@@ -904,6 +904,7 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
     for (const id of wanted) if (!team.some(m => m.id === id)) throw new AgentError('Responsável fora da equipe do seu funil. Use list_team.');
     assignees = Array.from(new Set(wanted));
   }
+  const cardId = ctx.mode === 'pos_venda' ? (await cardClientIdOf(ctx.masterId, lead.id)).clientId : null;
   const assignee = assignees[0];
   const types = ['call', 'meeting', 'tasting', 'followup', 'document', 'general'];
   const priorities = ['none', 'low', 'normal', 'medium', 'high', 'urgent'];
@@ -929,7 +930,8 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
     created_by_id: ctx.agentId,
     created_by_name: ctx.agentName,
     assigned_to_ids: assignees,
-    custom_properties: { masterId: ctx.masterId, createdVia: 'ai_agent' },
+    // pós-venda: a tarefa aparece dentro do card que o avatar recebeu
+    custom_properties: { masterId: ctx.masterId, createdVia: 'ai_agent', ...(cardId ? { clientId: cardId, leadId: cardId } : {}) },
   });
   if (error) throw new AgentError('Falha ao criar a tarefa.');
   await insertActivity(ctx, lead.id, { type: 'task_created', title: 'Tarefa criada', text: title, metadata: { taskId: id } });

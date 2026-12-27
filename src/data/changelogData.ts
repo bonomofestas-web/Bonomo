@@ -31,6 +31,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-27-v6-39-0',
+    version: 'v6.39.0',
+    date: '27 de Dezembro de 2026',
+    title: 'Avatar do pós-venda trabalha no card recebido e PDF abre dentro do sistema',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'O avatar do pós-venda passa a ver o contrato ou cliente que recebeu, com a ficha, o histórico e o plano de pagamento, e pode operar dentro dele. O PDF abre dentro do sistema e o menu da conversa ficou mais claro.',
+    features: [
+      { name: 'Card recebido pelo avatar', description: 'O avatar vê a ficha do contrato, o histórico, os documentos, as tarefas e os compromissos do card que recebeu, e trabalha só nele.', status: 'improved', area: 'Atendimento' },
+      { name: 'O que o avatar pode fazer', description: 'Anotar no histórico, criar tarefa, marcar compromisso, registrar venda adicional com entrada e parcelas e anexar documento.', status: 'new', area: 'Atendimento' },
+      { name: 'Plano de pagamento pelo avatar', description: 'Com autorização, muda o vencimento e renegocia parcelas em aberto mantendo a soma. Parcela com pagamento não é alterada.', status: 'new', area: 'Financeiro' },
+      { name: 'PDF dentro do sistema', description: 'O documento é mostrado pelo próprio sistema, sem depender do leitor do navegador.', status: 'improved', kind: 'fix', area: 'Contratos' },
+      { name: 'Menu da conversa', description: 'A seta fica no fim das abas, anima a troca e mostra quantas estão escondidas.', status: 'improved', area: 'Conversas' },
+      { name: 'Compromissos do pós-venda', description: 'Corrige a gravação de compromisso ligado a um cliente.', status: 'improved', kind: 'fix', area: 'Pós-venda' },
+      { name: 'Escala', description: 'A aba Escala foi retirada enquanto não está pronta.', status: 'deprecated', area: 'Pós-venda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-27-v6-38-0',
     version: 'v6.38.0',
     date: '27 de Dezembro de 2026',

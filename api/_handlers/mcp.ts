@@ -3,7 +3,7 @@ import mcpAdmin from './mcp-admin.js';
 import { tick } from './agent-queue.js';
 import { resolveSummarizerByKey, summaryMcp } from './agent-summary.js';
 import { tickFiore } from './fiore.js';
-import { getClient, bookPostSaleCommitment, registerUpsell, getPaymentPlan, getClientContract, registerPayment, markInstallmentUnpaid } from './agent-postsale.js';
+import { addCardNote, adjustPaymentPlan, attachCardDocument, contractSheetForLead, getClient, bookPostSaleCommitment, registerUpsell, getPaymentPlan, getClientContract, registerPayment, markInstallmentUnpaid } from './agent-postsale.js';
 import { bookAppointment, cancelAppointment, rescheduleAppointment, getAvailableSlots, getEventDates, sendAppointmentReceipt } from './agent-agenda.js';
 import {
   AgentError, agentRulesOf, audit, db, getFieldGuide, resolveAgentByKey, type AgentCtx,
@@ -47,7 +47,7 @@ const TOOLS: ToolDef[] = [
       // regras do agente por funil: prazo de Standby (quem assume é o F5) e para quem pode pedir ajuda
       agent_rules: await agentRulesOf(ctx),
       memory: (await getKnowledge(ctx)).map((k: any) => ({ id: k.id, title: k.title })),
-      ...(ctx.mode === 'pos_venda' ? { post_sale: 'Você é do PÓS-VENDA: o cliente é o contrato do lead. Antes de ofertar serviço extra, nutrir ou recuperar o cliente, chame get_client_contract e leia o arquivo: nunca ofereça o que ele já contratou. Use get_client (ficha e upsells), get_client_contract (o contrato: valores, condições de pagamento, o que foi contratado e o arquivo), book_post_sale_commitment (compromisso no setor de compromissos, não visita nem degustação), register_upsell (venda de item extra, só após o cliente confirmar) e get_payment_plan (parcelas e atrasos) e register_payment (baixa de parcela com pagamento confirmado). As ferramentas de agenda comercial (visita, degustação) não existem para você.' } : {}),
+      ...(ctx.mode === 'pos_venda' ? { post_sale: 'Você é do PÓS-VENDA: o cliente é o contrato do lead. Antes de ofertar serviço extra, nutrir ou recuperar o cliente, chame get_client_contract e leia o arquivo: nunca ofereça o que ele já contratou. REGRA MÁXIMA: você trabalha no CARD que recebeu (card no aviso e no get_client: contrato ou cliente, com funil, etapa, histórico, documentos, tarefas e compromissos); nunca em outro. Dentro dele você pode, conforme suas orientações: anotar no histórico (add_note), criar tarefa (create_task), marcar compromisso (book_post_sale_commitment), vender adicional (register_upsell), anexar documento (attach_document), ver e ajustar o plano (get_payment_plan, adjust_payment_plan). A FICHA DO CONTRATO (contract_sheet, também no aviso) é a fonte de links, cobranças e acompanhamento; get_lead é só a ficha individual da pessoa. Use get_client (ficha do contrato e upsells), get_client_contract (o contrato: valores, condições de pagamento, o que foi contratado e o arquivo), book_post_sale_commitment (compromisso no setor de compromissos, não visita nem degustação), register_upsell (venda de item extra, só após o cliente confirmar) e get_payment_plan (parcelas e atrasos) e register_payment (baixa de parcela com pagamento confirmado). As ferramentas de agenda comercial (visita, degustação) não existem para você.' } : {}),
       field_guide: 'Chame get_field_guide para ler o que significa cada campo da ficha (descrição escrita pela empresa) antes de preencher dados.',
       memory_tip: 'O que a empresa ensinou está na sua memória: antes de responder clientes ou a Diretoria sobre algo da lista, leia com get_knowledge.',
       tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
@@ -110,14 +110,14 @@ const TOOLS: ToolDef[] = [
   {
     name: 'get_client',
     modes: ['pos_venda'],
-    description: 'Cliente (contrato) do lead no pós-venda: contratante, aniversariante, data da festa, convidados, valor, etapa e as vendas de upsell já registradas.',
+    description: 'Cliente (contrato) do lead no pós-venda: a ficha do contrato (contract_sheet: campos do funil de pós-venda, como link de pagamento e dívida em aberto), contratante, aniversariante, data da festa, convidados, valor, etapa e as vendas de upsell já registradas.',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => getClient(ctx, a.lead),
   },
   {
     name: 'get_client_contract',
     modes: ['pos_venda'],
-    description: 'Contrato do cliente no pós-venda (somente leitura): valores (total, entrada, sinal, saldo), condições de pagamento combinadas, dados do contratante, observações da venda, o que já foi contratado (pacote, itens adicionais, vendas extras e outros contratos da pessoa) e os links do arquivo do contrato e dos anexos. Leia sempre antes de ofertar qualquer serviço. Use também para conferir com get_payment_plan se as parcelas batem com o contrato. Se algo não bater, anote e passe para o financeiro (handoff_to_human); não corrija sozinho.',
+    description: 'Contrato do cliente no pós-venda (somente leitura): ficha do contrato (contract_sheet, preenchida pela equipe), valores (total, entrada, sinal, saldo), condições de pagamento combinadas, dados do contratante, observações da venda, o que já foi contratado (pacote, itens adicionais, vendas extras e outros contratos da pessoa) e os links do arquivo do contrato e dos anexos. Leia sempre antes de ofertar qualquer serviço. Use também para conferir com get_payment_plan se as parcelas batem com o contrato. Se algo não bater, anote e passe para o financeiro (handoff_to_human); não corrija sozinho.',
     scope: 'leads:read',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => getClientContract(ctx, a.lead),
@@ -131,12 +131,28 @@ const TOOLS: ToolDef[] = [
     run: (ctx, a) => bookPostSaleCommitment(ctx, a.lead, { title: a.title, date: a.date, time: a.time, type: a.type, notes: a.notes, participant_ids: a.participant_ids }),
   },
   {
+    name: 'attach_document',
+    modes: ['pos_venda'],
+    description: 'Anexa um arquivo ao card do cliente (aba Documentos): contrato, aditivo, comprovante, documento de identificação ou outro. Mande url (link https do arquivo, inclusive mídia recebida na conversa) OU base64, mais title. Com upsell_id o arquivo é o aditivo daquela venda adicional e a tarefa do aditivo é concluída.',
+    scope: 'leads:write',
+    inputSchema: obj({ lead: leadRef, title: { type: 'string' }, url: { type: 'string' }, base64: { type: 'string' }, file_name: { type: 'string' }, content_type: { type: 'string' }, kind: { type: 'string', description: 'contract, amendment, receipt, id_document ou other' }, upsell_id: { type: 'string' } }, ['lead', 'title']),
+    run: (ctx, a) => attachCardDocument(ctx, a.lead, { title: a.title, url: a.url, base64: a.base64, file_name: a.file_name, content_type: a.content_type, kind: a.kind, upsell_id: a.upsell_id }),
+  },
+  {
+    name: 'adjust_payment_plan',
+    modes: ['pos_venda'],
+    description: 'Ajusta o plano de pagamento do contrato, só quando suas orientações ou a equipe autorizarem e o cliente confirmar. reason é obrigatório. Duas formas: (1) changes: [{installment_id, due_date?, method?}] troca vencimento ou forma de parcelas em aberto; (2) replace_ids + new_installments: [{due_date, amount, method?}] renegocia parcelas em aberto em novas, com a MESMA soma. Parcela com pagamento não muda; o total do contrato não muda; desconto e juros são com o financeiro. Use get_payment_plan antes e confira depois.',
+    scope: 'leads:write',
+    inputSchema: obj({ lead: leadRef, reason: { type: 'string' }, changes: { type: 'array', items: { type: 'object' } }, replace_ids: { type: 'array', items: { type: 'string' } }, new_installments: { type: 'array', items: { type: 'object' } } }, ['lead', 'reason']),
+    run: (ctx, a) => adjustPaymentPlan(ctx, a.lead, { reason: a.reason, changes: a.changes, replace_ids: a.replace_ids, new_installments: a.new_installments }),
+  },
+  {
     name: 'register_upsell',
     modes: ['pos_venda'],
-    description: 'Registra uma venda de upsell para o cliente (item extra vendido depois do contrato). title e value (R$) são obrigatórios; category (foto_video, decoracao, atracoes, bar_bebidas, estrutura, alimentacao ou outro), payment_method, payment_status (pago, pendente ou parcelado), installments e notes são opcionais. Só registre quando o cliente confirmar a compra.',
+    description: 'Registra uma venda de upsell para o cliente (item extra vendido depois do contrato). title e value (R$) são obrigatórios; category (foto_video, decoracao, atracoes, bar_bebidas, estrutura, alimentacao ou outro), payment_method, payment_status (pago, pendente ou parcelado) e notes são opcionais. Venda a receber exige first_due_date (data combinada do primeiro pagamento); use installments para parcelar e entry_amount/entry_date se houver entrada. A venda entra no plano de pagamento do contrato e gera a tarefa do aditivo. Só registre quando o cliente confirmar a compra.',
     scope: 'leads:write',
-    inputSchema: obj({ lead: leadRef, title: { type: 'string' }, value: { type: 'number' }, category: { type: 'string' }, payment_method: { type: 'string' }, payment_status: { type: 'string' }, installments: { type: 'integer' }, notes: { type: 'string' } }, ['lead', 'title', 'value']),
-    run: (ctx, a) => registerUpsell(ctx, a.lead, { title: a.title, value: a.value, category: a.category, payment_method: a.payment_method, payment_status: a.payment_status, installments: a.installments, notes: a.notes }),
+    inputSchema: obj({ lead: leadRef, title: { type: 'string' }, value: { type: 'number' }, category: { type: 'string' }, payment_method: { type: 'string' }, payment_status: { type: 'string' }, installments: { type: 'integer' }, notes: { type: 'string' }, first_due_date: { type: 'string', description: 'AAAA-MM-DD' }, entry_amount: { type: 'number' }, entry_date: { type: 'string', description: 'AAAA-MM-DD' } }, ['lead', 'title', 'value']),
+    run: (ctx, a) => registerUpsell(ctx, a.lead, { title: a.title, value: a.value, category: a.category, payment_method: a.payment_method, payment_status: a.payment_status, installments: a.installments, notes: a.notes, first_due_date: a.first_due_date, entry_amount: a.entry_amount, entry_date: a.entry_date }),
   },
   {
     name: 'register_payment',
@@ -157,7 +173,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'get_payment_plan',
     modes: ['pos_venda'],
-    description: 'Plano de pagamento aprovado do contrato do cliente: parcelas (com id), vencimentos, o que já foi pago, o que está atrasado (late), o que está a avaliar (to_review: venceu e o financeiro ainda não conferiu) e o que vem pela frente (upcoming). paid_all indica tudo pago. Somente leitura; para dar baixa use register_payment; para parcela a avaliar não paga use mark_installment_unpaid.',
+    description: 'Plano de pagamento aprovado do contrato do cliente: parcelas (com id), vencimentos, o que já foi pago, o que está atrasado (late), o que está a avaliar (to_review: venceu e o financeiro ainda não conferiu) e o que vem pela frente (upcoming). paid_all indica tudo pago. Para mudar data ou renegociar use adjust_payment_plan; para dar baixa use register_payment; para parcela a avaliar não paga use mark_installment_unpaid.',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => getPaymentPlan(ctx, a.lead),
   },
@@ -166,7 +182,10 @@ const TOOLS: ToolDef[] = [
     description: 'Ficha do lead: dados, campos personalizados, histórico recente (sem mensagens), tarefas abertas e, se veio de anúncio, ad_origin (link, título e texto do anúncio).',
     scope: 'leads:read',
     inputSchema: obj({ lead: leadRef }, ['lead']),
-    run: (ctx, a) => getLead(ctx, a.lead),
+    run: async (ctx, a) => {
+      const lead = await getLead(ctx, a.lead);
+      return ctx.mode === 'pos_venda' ? { ...(lead as Record<string, unknown>), contract_sheet: await contractSheetForLead(ctx, a.lead) } : lead;
+    },
   },
   {
     name: 'get_conversation',
@@ -302,7 +321,12 @@ const TOOLS: ToolDef[] = [
     description: 'Registra uma nota interna no histórico do lead (não vai para o cliente).',
     scope: 'activities:write',
     inputSchema: obj({ lead: leadRef, text: { type: 'string' } }, ['lead', 'text']),
-    run: (ctx, a) => addNote(ctx, a.lead, a.text),
+    run: async (ctx, a) => {
+      const saved = await addNote(ctx, a.lead, a.text);
+      // pós-venda: a nota também entra no histórico do card (contrato/cliente)
+      if (ctx.mode === 'pos_venda') await addCardNote(ctx, a.lead, a.text).catch(e => console.error('[mcp] historico do card', e?.message));
+      return saved;
+    },
   },
   {
     name: 'list_team',
