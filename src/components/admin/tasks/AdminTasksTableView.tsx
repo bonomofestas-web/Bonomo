@@ -1,3 +1,5 @@
+import { useUnitScope } from '../../../hooks/useUnitScope';
+import { collaboratorsOfVenues } from '../../../utils/accessPermissions';
 import { MonthYearSwitcher, DropdownMenu } from '../../ui';
 import { formatMonthYear } from '../../ui';
 import React, { useState, useMemo } from 'react';
@@ -74,6 +76,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
   hasActiveFilters = false,
 }) => {
   const adminState = useAdminState();
+  const { unitId } = useUnitScope();
   const venueAccentMap = useMemo(() => buildVenueAccentMap(adminState?.venues || []), [adminState?.venues]);
   const leads = propsLeads || adminState?.leads || [];
   const clients = propsClients || adminState?.clients || [];
@@ -1595,7 +1598,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                 <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted, #94A3B8)', padding: '4px 8px', textTransform: 'uppercase' }}>
                                   Reatribuir Tarefa
                                 </div>
-                                {collaborators.map(c => {
+                                {collaboratorsOfVenues(collaborators, task.venueId || unitId).map(c => {
                                   const isCur = (task.assignedToIds || []).includes(c.id);
                                   return (
                                     <div

@@ -5,6 +5,7 @@ import { useAvatars } from '../../../hooks/useAvatars';
 import { useMemo } from 'react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { useUnitScope } from '../../../hooks/useUnitScope';
+import { collaboratorsOfVenues } from '../../../utils/accessPermissions';
 import { AGENDA_KIND_COLORS, type AgendaItem, type AgendaPrefs } from './agendaTypes';
 import { canSeeKindInVenue } from './agendaAccess';
 import { useAgendaExtras } from './agendaSections';
@@ -35,7 +36,7 @@ const uniq = (ids: Array<string | undefined>) => [...new Set(ids.filter(Boolean)
 export const DEFAULT_ON_KINDS = new Set(['deadline', 'closing']);
 
 export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
-  const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs, appointmentTypeLabel } = useAdminState() as any;
+  const { tasks, appointments, venueEvents, leads, currentUser, viewingAsCollaborator, venues, collaborators, venueAgendaConfigs, appointmentTypeLabel, funnels } = useAdminState() as any;
   const me = viewingAsCollaborator || currentUser;
   const meId: string | undefined = me?.id;
   const { unitId } = useUnitScope();
@@ -214,5 +215,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[]) => {
     return map;
   }, [visible, blocks]);
 
-  return { items: visible, allItems: all, blocks, byDate, collaborators: viewable as any[], avatars: seesAvatars ? avatars : [], sections };
+  // com um negócio escolhido, a lista mostra só quem é dele (os nomes nos compromissos continuam completos)
+  const unitAvatars = unitId ? avatars.filter(a => a.funnelIds.some(id => (funnels || []).some((f: any) => f.id === id))) : avatars;
+  return { items: visible, allItems: all, blocks, byDate, collaborators: collaboratorsOfVenues(viewable as any[], unitId), avatars: seesAvatars ? unitAvatars : [], sections };
 };

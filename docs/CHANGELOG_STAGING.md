@@ -14,7 +14,7 @@
 - **Diretoria > Produtividade (nova):** o dia de cada pessoa em gráficos (linha do tempo com zoom, roscas, ações por hora; online sem ação vai até 5 min e o que passar é inatividade), com a tela e o lead de cada horário e as ações feitas. Só Master e Diretoria; guarda 90 dias. — **migração `20270131100000_produtividade_linha_do_tempo.sql`** (staging e produção aplicadas em 27/12).
 - **Tempo de uso único entre aparelhos:** computador e celular ao mesmo tempo contam uma vez só (online e produtivo); se um parar e o outro seguir, continua contando. O total do dia passa a ser calculado pelo banco a partir dos intervalos. — **migração `20270131110000_tempo_de_uso_um_so_por_pessoa.sql`** (staging e produção aplicadas em 27/12). Também a **`20270131120000_produtividade_indice_das_acoes.sql`** (índice sem o qual a tela estoura o tempo do banco). Dias já gravados em dobro não são recalculados.
 - **Revisão da captura de produtividade:** rolagem automática da conversa e "mensagem visualizada" não contam como ação; "Conversa Encerrada" não conta como mensagem; o que não foi enviado sobrevive ao fechar o navegador e nunca entra em outro login; aba antiga não soma em dobro depois da publicação; a janela em uso é a que mede.
-- **Tarefa de avatar fecha sozinha:** quando o avatar aceita o aviso, o F5 marca como concluída (antes ficavam todas abertas). — **migração `20270201110000_fechar_tarefas_antigas_dos_avatares.sql`** fecha o passado e limpa diariamente; aplicar em produção **depois** do código.
+- **Tarefa de avatar fecha sozinha:** quando o avatar aceita o aviso, o F5 marca como concluída (antes ficavam todas abertas). — **migração `20270201110000_fechar_tarefas_antigas_dos_avatares.sql`** fecha o passado e limpa diariamente; aplicada em produção em 27/12, depois do código.
 - **Avatares de IA na Agenda:** seção própria, tarefas em roxo e quantidade por avatar no período (Master, Diretoria e Gerência).
 - **Tarefa para avatar:** na barra de follow-up do lead, o seletor de responsável (foto) mostra os avatares de IA para Master, Diretoria e Gerência; o F5 avisa o avatar no prazo, ele envia a mensagem. — **migração `20270201100000_tarefa_delegada_ao_avatar.sql`** (staging e produção aplicadas em 27/12; o envio pelo avatar depende de publicar o código). A mesma migração faz o relógio acordar o avatar por tarefa vencida.
 - **Tarefas no lead:** "Ver" abre o bloco de notas da tarefa; aparece quem criou (etiqueta roxa para avatar). A lista de tarefas passou a ser carregada em páginas (acima de 1.000 as mais novas sumiriam).
@@ -781,3 +781,9 @@ Grande reestruturação de governança, experiência do usuário, banco de dados
 - Avatar de IA no dashboard: foto nos pódios, ranking, recuperações e listas; etiqueta e destaque roxos.
 
 > Publicado em produção em 26/12/2026 na v6.34.0, com as migrations 20270129100000 a 20270130110000.
+
+## v6.36.0 (publicada em 27/12/2026)
+
+- Produtividade: Online = entrada à saída; dias sem linha do tempo com posição estimada pelas ações; filtro por negócio (tempo é da pessoa, ações e leads do negócio).
+- Listas de pessoas e avatares respeitam o negócio escolhido (`useUnitScope` + `collaboratorsOfVenues`): equipe, agenda, tarefas, follow-ups, dashboard da gerência, chat de avatares.
+- Migração `20270201130000_online_da_entrada_a_saida.sql` (staging e produção em 27/12). Valores anteriores de `collaborator_usage_daily` salvos junto do backup.

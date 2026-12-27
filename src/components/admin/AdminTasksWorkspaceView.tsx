@@ -1,3 +1,4 @@
+import { useUnitScope } from '../../hooks/useUnitScope';
 import { scheduledByNameOf } from '../../utils/leadUtils';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { Select } from '../ui';
@@ -59,6 +60,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
     clients,
     appointments,
   } = useAdminState();
+  const { unitId } = useUnitScope();
 
   // Cor da casa em tudo que aparece nos calendarios (tarefa, compromisso, agendamento)
   const venueAccent = useMemo(() => buildVenueAccentMap(venues), [venues]);
@@ -663,7 +665,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
           filters={[
             {
               key: 'assignee', label: 'Responsável', value: assigneeFilter, onChange: setAssigneeFilter,
-              options: [{ value: 'all', label: 'Todos' }, ...(collaborators || []).map(c => ({ value: c.id, label: c.name }))],
+              options: [{ value: 'all', label: 'Todos' }, ...collaboratorsOfVenues(collaborators || [], unitId).map(c => ({ value: c.id, label: c.name }))],
             },
             {
               key: 'status', label: 'Situação', value: statusFilter, onChange: setStatusFilter,
@@ -996,7 +998,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   }}
                 >
                   <option value="all">Todos os responsáveis</option>
-                  {collaboratorsOfVenues(collaborators, venueFilter).map(c => (
+                  {collaboratorsOfVenues(collaborators, venueFilter !== 'all' ? venueFilter : unitId).map(c => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </Select>

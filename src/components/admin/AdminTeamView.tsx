@@ -1,7 +1,8 @@
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { animateList } from '../../utils/animateList';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users, Crown, ShieldCheck, PhoneCall, Handshake,
   Building2, Sparkles, Compass, KeyRound, MessageSquare
@@ -27,6 +28,8 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
   const meCollab = useMemo(() => collaborators.find(c => c.id === currentUser?.id), [collaborators, currentUser?.id]);
   const { titleOf: roleTitleOf } = useJobRoleCatalog(currentUser?.masterId || currentUser?.id);
   const [selectedVenueFilter, setSelectedVenueFilter] = useState<string>(activeVenueId || 'all');
+  // trocar o negócio no topo vale na hora para a lista
+  useEffect(() => { setSelectedVenueFilter(activeVenueId || 'all'); }, [activeVenueId]);
   const [collabForInviteModal, setCollabForInviteModal] = useState<Collaborator | null>(null);
 
   const isMasterOrManager = currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.role === 'gerencia';
@@ -42,7 +45,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
 
         if (selectedVenueFilter === 'all') return true;
         if (c.role === 'master') return true;
-        return c.venueIds && c.venueIds.includes(selectedVenueFilter);
+        return collaboratorsOfVenues([c], selectedVenueFilter).length > 0;
       })
       .sort((a, b) => {
         const rankA = HIERARCHY_ORDER[a.role] ?? 99;

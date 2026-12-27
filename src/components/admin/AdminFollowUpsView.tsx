@@ -1,3 +1,5 @@
+import { useUnitScope } from '../../hooks/useUnitScope';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { normalizeWhatsAppNumber } from '../../utils/phoneFormatter';
 import { DateField, Select } from '../ui';
 import React, { useState, useMemo } from 'react';
@@ -37,6 +39,7 @@ export const AdminFollowUpsView: React.FC<AdminFollowUpsViewProps> = ({ onOpenLe
     collaborators, 
     completeTaskWithFeedback 
   } = useAdminState();
+  const { unitId } = useUnitScope();
 
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedCollabId, setSelectedCollabId] = useState<string>('all');
@@ -305,7 +308,7 @@ export const AdminFollowUpsView: React.FC<AdminFollowUpsViewProps> = ({ onOpenLe
               }}
             >
               <option value="all">Todos os Colaboradores</option>
-              {collaborators.filter(c => c.active).map(c => (
+              {collaboratorsOfVenues(collaborators, unitId).filter(c => c.active).map(c => (
                 <option key={c.id} value={c.id}>{c.name} ({c.role.toUpperCase()})</option>
               ))}
             </Select>

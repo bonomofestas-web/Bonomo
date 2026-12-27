@@ -31,6 +31,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-27-v6-36-0',
+    version: 'v6.36.0',
+    date: '27 de Dezembro de 2026',
+    title: 'Online da entrada à saída e filtro por negócio nas listas de pessoas',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'Na Produtividade, Online passa a contar da entrada à saída e os dias anteriores aparecem com os intervalos estimados. Com um negócio escolhido no topo, as listas de pessoas e avatares mostram só quem é dele.',
+    features: [
+      { name: 'Online da entrada à saída', description: 'Online é sempre produtivo mais o tempo parado, nas telas de produtividade e de equipe.', status: 'improved', area: 'Equipe' },
+      { name: 'Dias anteriores na Produtividade', description: 'Com entrada e saída registradas, a linha do tempo mostra os intervalos, com o aviso de posição estimada.', status: 'improved', area: 'Equipe' },
+      { name: 'Filtro por negócio', description: 'Produtividade, equipe, agenda, tarefas, follow-ups e avatares passam a respeitar o negócio escolhido.', status: 'improved', kind: 'fix', area: 'Conta' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-27-v6-35-0',
     version: 'v6.35.0',
     date: '27 de Dezembro de 2026',

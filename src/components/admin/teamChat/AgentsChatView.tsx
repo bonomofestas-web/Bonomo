@@ -1,4 +1,5 @@
 // Equipe > Agentes: cada agente de IA com a situação (ativo e conectado) e a conversa individual com ele.
+import { useUnitScope } from '../../../hooks/useUnitScope';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -14,6 +15,7 @@ const STALE_MS = 10 * 60_000;
 
 export const AgentsChatView: React.FC<{ narrow?: boolean }> = ({ narrow }) => {
   const { funnels, venues } = useAdminState();
+  const { unitId } = useUnitScope();
   const [agents, setAgents] = useState<AiAgent[] | null>(null);
   const [agentId, setAgentId] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
@@ -53,7 +55,7 @@ export const AgentsChatView: React.FC<{ narrow?: boolean }> = ({ narrow }) => {
         <div style={{ width: narrow ? '100%' : 340, flexShrink: 0, borderRight: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', overflowY: 'auto', padding: 6 }}>
           {agents === null && <p style={{ ...muted, padding: 14 }}>Carregando avatares...</p>}
           {agents?.length === 0 && <p style={{ ...muted, padding: 14 }}>Nenhum avatar externo. Crie em Configurações, na área de Avatares.</p>}
-          {agents?.map(a => (
+          {(unitId ? agents?.filter(a => funnels.some(f => f.id === a.agent_funnel_id)) : agents)?.map(a => (
             <button key={a.id} type="button" onClick={() => setAgentId(a.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 8px', borderRadius: 12, cursor: 'pointer', textAlign: 'left', border: 'none', marginBottom: 2, background: a.id === agentId ? 'var(--adm-accent-bg)' : 'transparent' }}>
               <AgentAvatar agent={a} size={42} />
               <span style={{ flex: 1, minWidth: 0 }}>

@@ -7,6 +7,8 @@ export interface UsageDay {
   onlineSeconds: number;
   productiveSeconds: number;
   byView: Record<string, number>; // segundos produtivos por tela
+  /** Entrada e saída do dia (ms). */
+  firstSeen?: number | null; lastSeen?: number | null;
 }
 
 /**
@@ -44,7 +46,7 @@ export const usageService = {
     if (!isSupabaseConfigured || !masterId) return [];
     const { data, error } = await supabase
       .from('collaborator_usage_daily')
-      .select('collaborator_id, day, online_seconds, productive_seconds, by_view')
+      .select('collaborator_id, day, online_seconds, productive_seconds, by_view, first_seen_at, last_seen_at')
       .eq('master_id', masterId)
       .gte('day', fromDay)
       .lte('day', toDay)
@@ -54,6 +56,7 @@ export const usageService = {
     return (data || []).map((r: any) => ({
       collaboratorId: r.collaborator_id, day: r.day, onlineSeconds: r.online_seconds || 0,
       productiveSeconds: r.productive_seconds || 0, byView: r.by_view || {},
+      firstSeen: r.first_seen_at ? Date.parse(r.first_seen_at) : null, lastSeen: r.last_seen_at ? Date.parse(r.last_seen_at) : null,
     }));
   },
 };

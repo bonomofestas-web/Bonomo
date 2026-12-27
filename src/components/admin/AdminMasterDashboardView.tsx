@@ -1,3 +1,5 @@
+import { useUnitScope } from '../../hooks/useUnitScope';
+import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import React, { useState, useMemo } from 'react';
 import { 
   Crown, ArrowUpRight, ArrowDownRight,
@@ -15,6 +17,7 @@ export const AdminMasterDashboardView: React.FC = () => {
     collaborators, 
     activeVenueId,
   } = useAdminState();
+  const { unitId } = useUnitScope();
 
   const [filterState, setFilterState] = useState<FilterState>({
     period: '7d',
@@ -166,7 +169,7 @@ export const AdminMasterDashboardView: React.FC = () => {
     const timeLogs = getCollaboratorTimeLogs();
     const todayStr = new Date().toISOString().split('T')[0];
 
-    return collaborators
+    return collaboratorsOfVenues(collaborators, unitId)
       .filter(c => c.active)
       .map(c => {
         const logKey = `${c.id}_${todayStr}`;
@@ -188,7 +191,7 @@ export const AdminMasterDashboardView: React.FC = () => {
         };
       })
       .sort((a, b) => b.activeSeconds - a.activeSeconds);
-  }, [collaborators]);
+  }, [collaborators, unitId]);
 
   const renderTrendPill = (delta: number) => {
     if (delta > 0) {

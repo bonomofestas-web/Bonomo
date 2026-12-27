@@ -48,6 +48,17 @@ export const productivityService = {
     };
   },
 
+  /** Negócio de cada lead, sempre dentro do Master. */
+  async leadVenues(masterId: string, ids: string[]): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    if (!isSupabaseConfigured || !masterId) return out;
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data } = await supabase.from('leads').select('id, venue_id').eq('master_id', masterId).in('id', ids.slice(i, i + 200));
+      (data || []).forEach(r => { out[r.id as string] = (r.venue_id as string) || ''; });
+    }
+    return out;
+  },
+
   /** Nomes dos leads que não estão carregados na tela. */
   async leadNames(masterId: string, ids: string[]): Promise<Record<string, string>> {
     const out: Record<string, string> = {};
