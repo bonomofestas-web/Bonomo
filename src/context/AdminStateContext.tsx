@@ -5226,7 +5226,6 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const updated = prev.map(s => {
         if (s.funnelId === id) {
           const unconfigured = { ...s, funnelId: '', status: 'inactive' as const, updatedAt: new Date().toISOString() };
-          sourceService.upsert(unconfigured);
           return unconfigured;
         }
         return s;
@@ -5235,7 +5234,11 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return updated;
     });
 
-    funnelService.delete(id);
+    // Arquiva antes de desligar as origens: a cópia precisa guardar quais apontavam para o funil
+    const orphanSources = sources.filter(s => s.funnelId === id);
+    funnelService.delete(id).then(ok => {
+      if (ok) orphanSources.forEach(s => sourceService.upsert({ ...s, funnelId: '', status: 'inactive' as const, updatedAt: new Date().toISOString() }));
+    });
   };
 
   const deleteFunnelWithLeadMigration = async (

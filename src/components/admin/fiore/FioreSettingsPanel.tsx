@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bot, History, Loader2, Plus, Trash2, UserPlus } from 'lucide-react';
+import { Bot, History, Loader2, Plus, ShieldAlert, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { Select, Switch } from '../../ui';
 import { fioreService, type FioreAlert, type FioreContact, type FioreTask, type FioreTeamMember } from '../../../services/fioreService';
 import { FioreRecordsList } from './FioreViews';
 import { Field, FioreModal, fx } from './FioreShared';
+import { FioreHistoryCard } from './FioreHistoryCard';
 
+const isVerified = (r: FioreContact) => !!r.verified_until && Date.parse(r.verified_until) > Date.now();
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('');
 
 /** Configurações > Assistente (só Master): quem tem acesso ao Fiore, com vínculo, ativação e histórico guardado. */
@@ -15,6 +17,7 @@ export const FioreSettingsPanel: React.FC = () => {
   const [tasks, setTasks] = useState<FioreTask[]>([]);
   const [alerts, setAlerts] = useState<FioreAlert[]>([]);
   const [enabled, setEnabled] = useState(false);
+  const [builder, setBuilder] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -30,7 +33,7 @@ export const FioreSettingsPanel: React.FC = () => {
       setMaster(me.master);
       if (!me.master) return;
       const [r, t, a, tm] = await Promise.all([fioreService.listContacts(), fioreService.listTasks(), fioreService.listAlerts(), fioreService.teamList()]);
-      setRows(r.contacts); setEnabled(r.enabled); setTasks(t.tasks); setAlerts(a.alerts); setTeam(tm.team); setError('');
+      setRows(r.contacts); setEnabled(r.enabled); setBuilder(r.builder_available); setTasks(t.tasks); setAlerts(a.alerts); setTeam(tm.team); setError('');
     } catch (e: any) { setError(e.message); setMaster(m => m ?? false); } finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -77,6 +80,17 @@ export const FioreSettingsPanel: React.FC = () => {
                   <option value="">Sem usuário vinculado</option>
                   {team.map(t => <option key={t.id} value={t.id}>{t.self ? 'Eu' : t.name} · {t.role}</option>)}
                 </Select>
+                {builder && (
+                  <Select value={r.level} disabled={busy} onChange={e => void run(() => fioreService.setContactLevel(r.id, e.target.value as FioreContact['level']))} placeholder="Nível">
+                    <option value="analista">Analista: consulta e analisa</option>
+                    <option value="construtor">Construtor: também configura</option>
+                  </Select>
+                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {isVerified(r) ? <ShieldCheck size={15} color="var(--adm-accent)" /> : <ShieldAlert size={15} color="var(--adm-text-muted)" />}
+                  <span style={{ ...fx.hint, flex: 1 }}>{isVerified(r) ? `Identidade confirmada até ${new Date(r.verified_until!).toLocaleDateString('pt-BR')}` : 'Identidade não confirmada: sem acesso a dados sensíveis'}</span>
+                  {isVerified(r) && <button type="button" style={{ ...fx.btnGhost, padding: '6px 10px' }} disabled={busy} onClick={() => void run(() => fioreService.revokeIdentity(r.id))}>Encerrar</button>}
+                </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button type="button" style={{ ...fx.btnGhost, flex: 1 }} onClick={() => setHistory(r)}><History size={15} /> Histórico</button>
                   <button type="button" aria-label="Remover" style={{ ...fx.btnGhost, padding: '10px 12px' }} disabled={busy} onClick={() => { if (window.confirm(`Remover ${r.name}?`)) void run(() => fioreService.removeContact(r.id)); }}><Trash2 size={15} /></button>
@@ -86,6 +100,8 @@ export const FioreSettingsPanel: React.FC = () => {
           })}
         </div>
       )}
+
+      <FioreHistoryCard />
 
       {adding && (
         <FioreModal title="Adicionar pessoa" subtitle="Escolha o usuário (opcional) e confirme nome e WhatsApp." icon={<Plus size={18} />} onClose={() => setAdding(false)} width={520}

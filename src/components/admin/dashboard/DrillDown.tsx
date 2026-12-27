@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Search, X } from 'lucide-react';
 import type { DrillFn, DrillItem, DrillResult } from '../../../utils/dashboardDrill';
+import { BOT_COLOR } from '../aiAgents/AgentStatus';
+import { AiTag } from './AiTag';
 
 /** Onde o pop-up nasce: o retangulo do numero clicado (ou o ponto do clique, nos graficos). */
 export interface DrillAnchor { x: number; y: number; w: number; h: number }
@@ -72,9 +74,9 @@ const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () =
     return term ? result.items.filter(i => `${i.name} ${i.detail || ''} ${i.who || ''}`.toLowerCase().includes(term)) : result.items;
   }, [q, result.items]);
   const total = result.sumValue ? result.items.reduce((s, i) => s + (i.value || 0), 0) : null;
-  const face = (url: string | undefined, name: string | undefined, size: number) => (url
-    ? <img src={url} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', display: 'block', border: '1px solid var(--adm-bg-card)' }} />
-    : <span style={{ width: size, height: size, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 800, background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', border: '1px solid var(--adm-border)' }}>
+  const face = (url: string | undefined, name: string | undefined, size: number, ai?: boolean) => (url
+    ? <img src={url} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', display: 'block', border: ai ? `2px solid ${BOT_COLOR}` : '1px solid var(--adm-bg-card)' }} />
+    : <span style={{ width: size, height: size, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 800, background: ai ? `${BOT_COLOR}22` : 'var(--adm-bg-input)', color: ai ? BOT_COLOR : 'var(--adm-text-title)', border: ai ? `2px solid ${BOT_COLOR}` : '1px solid var(--adm-border)' }}>
       {(name || '').split(' ').filter(Boolean).slice(0, 2).map(x => x[0]?.toUpperCase()).join('')}
     </span>);
   const row = (i: DrillItem) => {
@@ -85,18 +87,18 @@ const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () =
         onClick={() => { if (i.drill && onDrill) onDrill(i.drill); else if (i.leadId && onOpenLead) { onOpenLead(i.leadId); onClose(); } }}
         style={{
           display: 'flex', alignItems: 'center', gap: '10px', width: '100%', textAlign: 'left', padding: '10px 12px',
-          background: 'transparent', border: 0, borderBottom: '1px solid var(--adm-border)', cursor: clickable ? 'pointer' : 'default',
+          background: i.ai ? `${BOT_COLOR}14` : 'transparent', border: 0, borderBottom: '1px solid var(--adm-border)', boxShadow: i.ai ? `inset 3px 0 0 ${BOT_COLOR}` : undefined, cursor: clickable ? 'pointer' : 'default',
           color: 'var(--adm-text-title)', fontFamily: 'inherit',
         }}
       >
         {(i.photo || i.photoName) && (
           <span title={i.overlayName ? `${i.photoName} com ${i.overlayName}` : i.photoName} style={{ position: 'relative', flexShrink: 0, marginRight: i.overlayName ? 8 : 0 }}>
-            {face(i.photo, i.photoName, 28)}
-            {i.overlayName && <span style={{ position: 'absolute', right: -8, bottom: -5 }}>{face(i.overlay, i.overlayName, 18)}</span>}
+            {face(i.photo, i.photoName, 28, i.ai)}
+            {i.overlayName && <span style={{ position: 'absolute', right: -8, bottom: -5 }}>{face(i.overlay, i.overlayName, 18, i.overlayAi)}</span>}
           </span>
         )}
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.name}</span>
+          <span style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.name}{i.ai && <AiTag />}{!i.ai && i.overlayAi && <AiTag label="com IA" />}</span>
           <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
             {[i.detail, i.who, i.hideWhen ? '' : dateText(i.when)].filter(Boolean).join(' · ')}
           </span>
@@ -111,13 +113,13 @@ const Popup: React.FC<{ result: DrillResult; anchor?: DrillAnchor; onClose: () =
       ref={ref} role="dialog" aria-label={result.title}
       style={{
         position: 'fixed', left, top, width, maxHeight: maxH, zIndex: 9000, display: 'flex', flexDirection: 'column',
-        background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px', boxShadow: '0 14px 40px rgba(0,0,0,0.22)',
+        background: 'var(--adm-bg-card)', border: `1px solid ${result.ai ? BOT_COLOR : 'var(--adm-border)'}`, borderTop: result.ai ? `3px solid ${BOT_COLOR}` : undefined, borderRadius: '12px', boxShadow: '0 14px 40px rgba(0,0,0,0.22)',
       }}
     >
       <div style={{ display: 'contents' }}>
         <header style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px 14px 8px' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{result.title}</h3>
+            <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 800, color: result.ai ? BOT_COLOR : 'var(--adm-text-title)' }}>{result.title}{result.ai && <AiTag />}</h3>
             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
               {result.items.length.toLocaleString('pt-BR')} {result.items.length === 1 ? 'item' : 'itens'}
               {total !== null && <> · total <strong>{money(total)}</strong></>}

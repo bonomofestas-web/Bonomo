@@ -31,6 +31,23 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-26-v6-34-0',
+    version: 'v6.34.0',
+    date: '26 de Dezembro de 2026',
+    title: 'Fiore assessor e construtor, Arquivados e Avatares de IA em destaque',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O Fiore passa a analisar a conta a fundo e, para quem tiver o nível Construtor, a propor configurações que só valem com a sua aprovação. Leads e funis excluídos ficam 30 dias em Arquivados. No dashboard, o que é do Avatar de IA aparece em roxo, com foto.',
+    features: [
+      { name: 'Fiore analista', description: 'Cruza informações da conta, inclusive conversas, contratos e financeiro, para explicar o que os números significam.', status: 'new', area: 'Fiore' },
+      { name: 'Confirmação de identidade', description: 'Dados sensíveis pelo Fiore pedem confirmação com a sua senha na aba Fiore, válida por 30 dias.', status: 'new', kind: 'security', area: 'Fiore' },
+      { name: 'Fiore Construtor', description: 'Para contas com o módulo liberado: o Fiore entrevista, propõe funis, etapas, campos e regras, e só aplica depois da aprovação no WhatsApp. Dá para desfazer por 7 dias.', status: 'new', area: 'Fiore' },
+      { name: 'Arquivados', description: 'Lead ou funil excluído fica 30 dias em Configurações, Arquivados, e pode ser restaurado com o histórico.', status: 'new', area: 'Segurança' },
+      { name: 'Avatares de IA em destaque', description: 'Pódios, ranking, recuperações e listas do dashboard mostram a foto do avatar e a etiqueta roxa de IA.', status: 'improved', area: 'Dashboard' },
+      { name: 'Excluir colaborador', description: 'A exclusão deixa de falhar por demora.', status: 'improved', kind: 'fix', area: 'Equipe' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-26-v6-33-0',
     version: 'v6.33.0',
     date: '26 de Dezembro de 2026',

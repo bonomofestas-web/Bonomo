@@ -7,7 +7,10 @@ import { putMedia, removeMedia, storageConfigured } from './storage.js';
 import { decryptSecret, encryptSecret } from './agent-crypto.js';
 import { mediaPublicBase } from './storage.js';
 import { ALERT_TYPES, AlertError, addAlert, alertCatalog, cleanupAlerts, processDigests, processSellerNotices, processFioreEvents, processGoalAlerts, catchUpWeekTastings, type AlertDeps } from './fiore-alerts.js';
-import { DataError, describeData, findPerson, queryData, readRows } from './fiore-data.js';
+import { DATASETS, DataError, describeData, findPerson, queryData, readRows } from './fiore-data.js';
+import { describeDatabase, responseTime, runSql } from './fiore-sql.js';
+import { BuilderError, describeConfig, handleApprovalReply, listChanges, listHistory, proposeChanges, requestUndo, undoChange, undoWarnings, type BuilderDeps } from './fiore-builder.js';
+import { VERIFY_DAYS, auditDetail, isSensitive, isVerified, redactReport, type FioreLevel } from './fiore-access.js';
 import { pump as pumpAgent } from './agent-queue.js';
 import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type HookRow } from './agent-webhook.js';
 import { askAgent as chatWithAgent, chatLevel, claimSession } from './followup-admin.js';
@@ -28,7 +31,7 @@ const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || '';
 const UAZAPI_ADMIN_TOKEN = (process.env.UAZAPI_ADMIN_TOKEN || '').trim();
 const WEBHOOK_SECRET = (process.env.WHATSAPP_WEBHOOK_SECRET || '').trim();
 const PUBLIC_URL = (process.env.WEBHOOK_PUBLIC_URL || process.env.APP_URL || 'https://sistemaf5.com.br').trim().replace(/\/$/, '').replace(/\/api\/whatsapp-webhook.*$/, '');
-const SESSION_TTL_MS = 6 * 3600_000;
+const SESSION_TTL_MS = 3600_000;
 /** Depois de uma mensagem do chat da tela, as respostas voltam para a tela por este tempo. */
 const WEB_CHAT_TTL_MS = 15 * 60_000;
 /** Quanto tempo a fila de um agente espera depois que alguém pede para falar com ele pelo Fiore. */
@@ -84,15 +87,15 @@ function readSessionToken(token: string): Session | null {
 /** A conta escolhida vale por 12 h sem mensagem do telefone. */
 const SELECTION_TTL_MS = 12 * 3600_000;
 
-interface Account { contact_id: string; master_id: string; name: string; account_name: string; collaborator_id: string | null }
+interface Account { contact_id: string; master_id: string; name: string; account_name: string; collaborator_id: string | null; level: FioreLevel; verified_until: string | null }
 
 /** Contas (Masters) em que este telefone está cadastrado e ativo. */
 async function accountsOf(phone: string): Promise<Account[]> {
-  const { data: contacts } = await db().from('fiore_contacts').select('id, master_id, name, collaborator_id').eq('phone', phone).eq('active', true);
+  const { data: contacts } = await db().from('fiore_contacts').select('id, master_id, name, collaborator_id, level, verified_until').eq('phone', phone).eq('active', true);
   const list = contacts || [];
   if (!list.length) return [];
   const { data: masters } = await db().from('collaborators').select('id, name').in('id', list.map((c: any) => c.master_id));
-  return list.map((c: any) => ({ contact_id: c.id, master_id: c.master_id, name: c.name, account_name: (masters || []).find((m: any) => m.id === c.master_id)?.name || 'Conta', collaborator_id: c.collaborator_id || null }));
+  return list.map((c: any) => ({ contact_id: c.id, master_id: c.master_id, name: c.name, account_name: (masters || []).find((m: any) => m.id === c.master_id)?.name || 'Conta', collaborator_id: c.collaborator_id || null, level: c.level, verified_until: c.verified_until }));
 }
 
 /** Conta escolhida na conversa: a única, ou a que a pessoa selecionou (dentro da validade). */
@@ -459,6 +462,9 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
     return;
   }
   const only = accounts.length === 1 ? accounts[0] : null;
+
+  // resposta a uma proposta do construtor: o F5 lê e executa, o agente nunca vê
+  if (!m.mediaType && await handleApprovalReply(phone, m.text, builderDeps)) return;
 
   await db().from('fiore_sessions').upsert({
     phone, instance_id: inst.id, last_message_at: now, status: 'waiting_agent', reply_channel: 'whatsapp',
@@ -1271,6 +1277,20 @@ const dataTool = (fn: (c: { masterId: string; venueIds: string[] | null }, a: an
   catch (e) { throw e instanceof DataError ? new FioreError(e.message) : e; }
 };
 
+/** Envio das propostas do construtor: sempre pelo WhatsApp, mesmo quando a conversa veio da tela. */
+const builderDeps: BuilderDeps = {
+  send: (phone, text) => say(phone, text),
+  menu: async (phone, text, choices) => {
+    const inst = await instanceFor(phone);
+    if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
+    await uazapi(inst, '/send/menu', { number: normalizeNumber(phone), type: 'button', text, choices });
+  },
+};
+const builderTool = (fn: (c: Ctx, a: any) => Promise<unknown>) => async (ctx: Ctx, args: any) => {
+  try { return await fn(ctx, args); }
+  catch (e) { throw e instanceof BuilderError ? new FioreError(e.message) : e; }
+};
+
 export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknown>> = {
   reply_text: replyText,
   reply_media: replyMedia,
@@ -1302,6 +1322,13 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   query_data: dataTool(queryData),
   read_rows: dataTool(readRows),
   find_person: dataTool(findPerson),
+  describe_database: dataTool(describeDatabase),
+  run_sql: dataTool(runSql),
+  response_time: dataTool(responseTime),
+  describe_config: builderTool(describeConfig),
+  propose_changes: builderTool((ctx, args) => proposeChanges(ctx, args, builderDeps)),
+  list_changes: builderTool((ctx) => listChanges(ctx)),
+  request_undo: builderTool((ctx, args) => requestUndo(ctx, args, builderDeps)),
 };
 
 
@@ -1367,12 +1394,19 @@ export const FIORE_TOOL_DEFS = [
     filters: { type: 'array', description: 'Filtros: [{field, op, value}]. op: eq, neq, in, gt, gte, lt, lte, contains, is_null, not_null. Também aceita field "unit" (nome da unidade), "funnel" e "stage_name" com o NOME.', items: { type: 'object' } }, compare: str('previous_period (período anterior) ou previous_year (mesmo período do ano anterior)'),
     order_by: str('Nome da métrica para ordenar'), order: str('desc (padrão) ou asc'), limit: num('Máximo de grupos (padrão 100)'),
   }, ['dataset']),
-  def('read_rows', 'Lê linhas brutas de um conjunto (máx. 200), com as colunas e filtros escolhidos. Use para listar casos específicos. Conversas (texto) não existem aqui.', {
+  def('read_rows', 'Lê linhas brutas de um conjunto (máx. 200), com as colunas e filtros escolhidos. Use para listar casos específicos. Para texto de conversas, use run_sql.', {
     dataset: str('Conjunto (describe_data)'), columns: { type: 'array', items: { type: 'string' }, description: 'Colunas desejadas (até 25)' },
     period: str('Igual a query_data'), from: str('AAAA-MM-DD ou AAAA-MM-DD HH:MM (Brasília)'), to: str('AAAA-MM-DD ou AAAA-MM-DD HH:MM (Brasília)'), date_field: str('Campo de data do período'),
     filters: { type: 'array', description: 'Filtros: [{field, op, value}]. op: eq, neq, in, gt, gte, lt, lte, contains, is_null, not_null. Também aceita field "unit" (nome da unidade), "funnel" e "stage_name" com o NOME.', items: { type: 'object' } }, order_by: str('Coluna para ordenar'), order: str('desc (padrão) ou asc'), limit: num('Linhas (padrão 50, máximo 200)'),
   }, ['dataset']),
   def('find_person', 'Procura leads por nome, telefone ou código (LEAD-XXXX) e mostra unidade, etapa, SDR, closer, origem e valores.', { query: str('Nome, telefone ou código (mín. 3 caracteres)') }, ['query']),
+  def('describe_database', 'Tabelas que você pode consultar com run_sql. Sem parâmetros lista todas; com "table" mostra as colunas.', { table: str('Nome da tabela (opcional)') }),
+  def('run_sql', 'Consulta PostgreSQL (só SELECT ou WITH, uma por vez, sem ponto e vírgula) sobre a conta, inclusive o texto das conversas, contratos e financeiro. Junte tabelas, compare períodos e calcule no banco. Até 500 linhas e 8 segundos: agregue e filtre por período.', { sql: str('A consulta. Use os nomes de describe_database, sem prefixo de schema.') }, ['sql']),
+  def('response_time', 'Tempo de primeira resposta e de resposta do comercial, com a mesma regra do dashboard (mediana; pessoas das 8h às 20h). Use sempre esta ferramenta para esse número: não calcule por SQL.', { from: str('AAAA-MM-DD (padrão: 7 dias atrás)'), to: str('AAAA-MM-DD (padrão: hoje)'), unit: str('Nome da unidade (opcional)') }),
+  def('describe_config', 'Fiore Construtor: o que dá para configurar, as opções e as perguntas a fazer antes de propor. Chame antes de propor qualquer mudança.', { area: str('funil, etapas, campos, agente, distribuicao ou dashboard'), funnel: str('Nome ou id do funil, para ver a configuração atual') }),
+  def('propose_changes', 'Fiore Construtor: propõe mudanças no sistema. O F5 valida, escreve o resumo, envia no WhatsApp da pessoa e só aplica quando ELA aprovar. Você não aplica nada.', { operations: { type: 'array', description: 'Operações de describe_config (create_funnel, update_funnel, set_stages, set_fields, set_sheet_layout, set_agent, set_distribution, set_dashboard, archive_funnel), cada uma com "op".', items: { type: 'object' } } }, ['operations']),
+  def('list_changes', 'Alterações feitas pelo Fiore nos últimos 7 dias nesta conta.'),
+  def('request_undo', 'Pede para desfazer uma alteração do Fiore. O F5 mostra o que se perde e só desfaz com a confirmação da pessoa.', { change_id: str('id de list_changes; vazio = a mais recente') }),
   def('list_agents', 'Avatares de IA da conta escolhida com disponibilidade (livre ou conversando).'),
   def('connect_agent', 'Passa a conversa para um agente: a partir daqui a pessoa fala DIRETO com ele neste mesmo WhatsApp (o sistema faz a ponte, você não repassa nada) até ela escrever /sair ou ficar sem responder. Use quando ela pedir para falar com o agente. Depois de connected:true não envie mais nada. Se ele estiver em atendimento de funil, devolve can_interrupt=true: pergunte à pessoa antes e use force=true.', { agent_id: str('agent_id de list_agents'), force: { type: 'boolean', description: 'true só depois de a pessoa confirmar que o agente deve parar o atendimento atual de funil. Nunca funciona se ele estiver com outro membro da equipe.' }, message: str('Opcional: pergunta ou pedido que a pessoa já fez, para o agente receber logo ao entrar') }, ['agent_id']),
   def('ask_agent', 'Pergunta a um Avatar de IA (ex.: o responsável por um funil) por dados que você não tem, por dentro do sistema, sem conectar a pessoa a ele. Escreva a pergunta completa (período com data e hora, funil, o que precisa). Espera até 40 s pela resposta; se não vier, devolve question_id para get_agent_answer. Monte a resposta à pessoa com o que o agente devolveu e cite que veio dele.', { agent_id: str('agent_id (list_agents)'), question: str('Pergunta completa e objetiva') }, ['agent_id', 'question']),
@@ -1387,14 +1421,51 @@ export const FIORE_TOOL_DEFS = [
   def('finish', 'Fecha a conversa: salva o resumo do que aconteceu (registro) e chama o próximo da fila. Chame sempre ao terminar, com um resumo curto.', { summary: str('Resumo do que foi pedido e respondido (até 2000 caracteres). Sem dados sensíveis desnecessários.') }),
 ];
 
+const FINANCE_DATASETS = new Set(Object.entries(DATASETS).filter(([, d]) => d.finance).map(([k]) => k));
+const VERIFY_URL = `${(process.env.PUBLIC_APP_URL || 'https://sistemaf5.com.br').replace(/\/$/, '')}/?tab=assistente`;
+
+/** Plano e situação da conta, conferidos a cada ferramenta. */
+async function planBlock(masterId: string): Promise<string | null> {
+  const [{ data: ent }, { data: locked }] = await Promise.all([db().rpc('f5_entitlements', { p_master: masterId }), db().rpc('f5_account_locked', { p_master: masterId })]);
+  if ((ent as any)?.modules?.assistente === false) return 'O plano desta conta não inclui o Fiore.';
+  return locked ? String(locked) : null;
+}
+
 /** Executa uma ferramenta: o telefone vem do token de sessão, a conta da escolha gravada (nunca de parâmetro). */
 async function runTool(session: Session, name: string, args: any): Promise<unknown> {
   const fn = FIORE_TOOLS[name];
   if (!fn) throw new FioreError('Ferramenta desconhecida.');
+  // número removido ou desativado perde o acesso na hora, mesmo com token ainda válido
+  if (!(await accountsOf(session.p)).length) throw new FioreError('Este número não tem mais acesso ao Fiore.');
   const acct = await selectedAccount(session.p);
   if (!NO_ACCOUNT.has(name) && !acct) throw new FioreError('Nenhuma conta escolhida. Use list_accounts e select_account.');
+
+  const audit = async (outcome: 'ok' | 'blocked' | 'error') => {
+    if (!acct) return;
+    const { data: sess } = await db().from('fiore_sessions').select('reply_channel').eq('phone', session.p).maybeSingle();
+    const { error } = await db().from('fiore_audit').insert({ master_id: acct.master_id, contact_id: acct.contact_id, phone: session.p, tool: name, detail: auditDetail(args), channel: sess?.reply_channel || null, outcome });
+    if (error) console.error('[fiore] registro de uso', error.message);
+  };
+  const refuse = async (message: string): Promise<never> => { await audit('blocked'); throw new FioreError(message); };
+
+  if (acct && !NO_ACCOUNT.has(name)) {
+    const blocked = await planBlock(acct.master_id);
+    if (blocked) await refuse(blocked);
+  }
+  const verified = isVerified(acct?.verified_until);
+  if (acct && !verified && isSensitive(name, args, FINANCE_DATASETS)) {
+    await refuse(`Informação protegida: a pessoa precisa confirmar a identidade (vale ${VERIFY_DAYS} dias). Envie este link e peça para entrar com a senha e confirmar na aba Fiore: ${VERIFY_URL}`);
+  }
+
   const venueIds = acct ? await venueScopeOf(acct.master_id, acct.collaborator_id) : null;
-  return fn({ phone: session.p, masterId: acct?.master_id || '', contactId: acct?.contact_id || '', venueIds }, args);
+  try {
+    const out = await fn({ phone: session.p, masterId: acct?.master_id || '', contactId: acct?.contact_id || '', venueIds }, args);
+    await audit('ok');
+    return name === 'team_day_report' && !verified ? redactReport(out) : out;
+  } catch (e) {
+    await audit('error');
+    throw e;
+  }
 }
 
 /* ───────────── Administração (telas) ───────────── */
@@ -1579,6 +1650,53 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   if (op === 'access_me') return send(res, 200, { master: me.isMaster, allowed: me.isMaster || me.contactIds.length > 0 });
   if (!me.isMaster && !me.contactIds.length) return send(res, 403, { error: 'Sem permissão.' });
   const masterOnly = () => (me.isMaster ? null : send(res, 403, { error: 'Só o Master configura o acesso ao Fiore.' }));
+  const builderInPlan = async () => ((await db().rpc('f5_entitlements', { p_master: me.masterId })).data as any)?.modules?.fiore_construtor === true;
+
+  // Histórico do construtor (só o Master): ver o que mudou e voltar
+  if (op.startsWith('history_')) {
+    const denied = masterOnly();
+    if (denied !== null) return denied;
+    try {
+      if (op === 'history_list') return send(res, 200, { changes: await listHistory(me.masterId) });
+      if (!isUuid(body.id) || !(await listHistory(me.masterId)).some((c: any) => c.id === body.id && !c.undone_at)) return send(res, 404, { error: 'Alteração não encontrada ou já desfeita.' });
+      const { data: change } = await db().from('fiore_changes').select('*').eq('id', body.id).eq('master_id', me.masterId).single();
+      if (op === 'history_preview') return send(res, 200, { warnings: await undoWarnings(me.masterId, change) });
+      if (op === 'history_undo') {
+        const { data: who } = await db().from('collaborators').select('name').eq('id', me.id).maybeSingle();
+        await undoChange(me.masterId, body.id, who?.name || 'Master');
+        return send(res, 200, { ok: true });
+      }
+    } catch (e) {
+      if (e instanceof BuilderError) return send(res, 409, { error: e.message });
+      throw e;
+    }
+  }
+
+  // Confirmação de identidade: quem está logado prova a senha de novo. Cada um confirma o próprio número;
+  // número sem usuário vinculado só o Master confirma.
+  if (op === 'identity_confirm' || op === 'identity_revoke') {
+    if (!isUuid(body.id)) return send(res, 400, { error: 'Contato inválido.' });
+    const { data: contact } = await db().from('fiore_contacts').select('id, collaborator_id, active').eq('id', body.id).eq('master_id', me.masterId).maybeSingle();
+    if (!contact) return send(res, 404, { error: 'Contato não encontrado.' });
+    const own = contact.collaborator_id === me.id;
+    if (op === 'identity_revoke') {
+      if (!me.isMaster && !own) return send(res, 403, { error: 'Sem permissão.' });
+      const { error } = await db().from('fiore_contacts').update({ verified_until: null, verified_by: null }).eq('id', contact.id).eq('master_id', me.masterId);
+      return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true });
+    }
+    if (!contact.active || !(own || (me.isMaster && !contact.collaborator_id))) return send(res, 403, { error: 'Só a própria pessoa confirma este número.' });
+    const password = String(body.password || '');
+    const { data: auth } = await db().auth.getUser(token);
+    if (!password || !auth?.user?.email) return send(res, 400, { error: 'Informe a sua senha.' });
+    const probe = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const captchaToken = typeof body.captcha === 'string' ? body.captcha : undefined;
+    const { data: signed, error: signErr } = await probe.auth.signInWithPassword({ email: auth.user.email, password, options: { captchaToken } });
+    if (signErr || signed.user?.id !== auth.user.id) return send(res, 401, { error: 'Senha incorreta ou verificação recusada.' });
+    await probe.auth.signOut({ scope: 'local' }).catch(() => {});
+    const until = new Date(Date.now() + VERIFY_DAYS * 86_400_000).toISOString();
+    const { error } = await db().from('fiore_contacts').update({ verified_until: until, verified_by: me.id }).eq('id', contact.id).eq('master_id', me.masterId);
+    return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true, verified_until: until });
+  }
 
   // Chat da tela: a mensagem entra na mesma fila do WhatsApp e a resposta do Fiore volta para a tela
   if (op === 'web_send' || op === 'web_poll') {
@@ -1622,11 +1740,11 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   }
 
   if (op === 'contacts_list') {
-    let q = db().from('fiore_contacts').select('id, name, phone, active, collaborator_id, created_at').eq('master_id', me.masterId).order('created_at', { ascending: false });
+    let q = db().from('fiore_contacts').select('id, name, phone, active, collaborator_id, level, verified_until, created_at').eq('master_id', me.masterId).order('created_at', { ascending: false });
     if (linkedOnly) q = q.in('id', me.contactIds);
     const { data } = await q;
     const s = await settings();
-    return send(res, 200, { contacts: data || [], enabled: !!s?.enabled });
+    return send(res, 200, { contacts: data || [], enabled: !!s?.enabled, builder_available: await builderInPlan() });
   }
   if (op === 'team_list') {
     const denied = masterOnly(); if (denied) return denied;
@@ -1667,11 +1785,18 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
     }
     const patch: Record<string, unknown> = {};
     if ('active' in body) patch.active = !!body.active;
+    if ('level' in body) {
+      if (body.level !== 'analista' && body.level !== 'construtor') return send(res, 400, { error: 'Nível inválido.' });
+      if (body.level === 'construtor' && !(await builderInPlan())) return send(res, 403, { error: 'O plano desta conta não inclui o Fiore Construtor.' });
+      patch.level = body.level;
+    }
     if ('collaborator_id' in body) {
       const link = await checkLink(body.collaborator_id);
       if (link === 'invalid') return send(res, 400, { error: 'Só diretor ou gerente da sua conta pode ser vinculado.' });
       patch.collaborator_id = link;
     }
+    // desativar ou trocar o usuário derruba a confirmação
+    if (patch.active === false || 'collaborator_id' in patch) Object.assign(patch, { verified_until: null, verified_by: null });
     const { error } = await db().from('fiore_contacts').update(patch).eq('id', body.id).eq('master_id', me.masterId);
     return error ? send(res, 500, { error: 'Não consegui salvar.' }) : send(res, 200, { ok: true });
   }

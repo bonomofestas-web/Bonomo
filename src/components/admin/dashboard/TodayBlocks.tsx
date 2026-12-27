@@ -7,6 +7,8 @@ import type { AlertItem, TodayData, TodayKpi } from '../../../utils/dashboardTod
 import { EmptyHint, Panel, SectionTitle, formatBRL, formatMinutes, sourceLabel } from './DashboardKpi';
 import { DrillTarget } from './DrillDown';
 import { Avatar } from './TeamPodiums';
+import { AiTag } from './AiTag';
+import { BOT_COLOR } from '../aiAgents/AgentStatus';
 
 const BLUE = '#0284C7';
 const ORANGE = '#D97706';
@@ -303,8 +305,8 @@ export const TeamRanking: React.FC<{ data: TodayData }> = ({ data }) => (
                   <td style={{ ...td, ...first }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
                       <span style={{ ...muted, width: '18px' }}>{i + 1}º</span>
-                      <Avatar name={r.name} url={r.avatarUrl} size={28} />
-                      {r.name}
+                      <Avatar name={r.name} url={r.avatarUrl} size={28} ring={r.isAgent ? BOT_COLOR : undefined} />
+                      {r.name}{r.isAgent && <AiTag />}
                     </span>
                   </td>
                   <td style={td}><DrillTarget k={r.booked ? `sdr|${r.id}|booked` : undefined}>{r.booked}</DrillTarget></td>

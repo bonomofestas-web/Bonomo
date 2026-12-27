@@ -1978,78 +1978,22 @@ export const leadService = {
     }
   },
 
-  async delete(id: string, masterId?: string): Promise<boolean> {
-    if (!isSupabaseConfigured) return false;
-    try {
-      if (masterId && isUuid(masterId)) {
-        // Valida se o lead pertence ao master antes de deletar dependências
-        const { data: leadCheck } = await supabase
-          .from('leads')
-          .select('id')
-          .eq('id', id)
-          .eq('master_id', masterId)
-          .maybeSingle();
-
-        if (!leadCheck) {
-          console.warn('Tentativa de exclusão de lead de outro tenant ou inexistente ignorada.');
-          return false;
-        }
-      }
-
-      await supabase.from('lead_activities').delete().eq('lead_id', id);
-      await supabase.from('lead_participants').delete().eq('lead_id', id);
-      await supabase.from('admin_tasks').delete().eq('lead_id', id);
-      await supabase.from('appointments').delete().eq('lead_id', id);
-
-      let deleteQ = supabase.from('leads').delete().eq('id', id);
-      if (masterId && isUuid(masterId)) {
-        deleteQ = deleteQ.eq('master_id', masterId);
-      }
-      const { error } = await deleteQ;
-      if (error) {
-        console.error('❌ Erro ao deletar lead no Supabase:', error);
-        return false;
-      }
-      return true;
-    } catch (err) {
-      console.error('❌ Falha em leadService.delete:', err);
-      return false;
-    }
+  /** Exclui guardando uma cópia nos Arquivados por 30 dias (o banco só aceita leads da própria conta). */
+  async delete(id: string): Promise<boolean> {
+    return this.deleteMultiple([id]);
   },
 
-  async deleteMultiple(ids: string[], masterId?: string): Promise<boolean> {
-    if (!isSupabaseConfigured || ids.length === 0) return false;
-    try {
-      let targetIds = ids;
-      if (masterId && isUuid(masterId)) {
-        const { data: validLeads } = await supabase
-          .from('leads')
-          .select('id')
-          .in('id', ids)
-          .eq('master_id', masterId);
-        targetIds = (validLeads || []).map(l => l.id);
-        if (targetIds.length === 0) return true;
-      }
-
-      await supabase.from('lead_activities').delete().in('lead_id', targetIds);
-      await supabase.from('lead_participants').delete().in('lead_id', targetIds);
-      await supabase.from('admin_tasks').delete().in('lead_id', targetIds);
-      await supabase.from('appointments').delete().in('lead_id', targetIds);
-
-      let deleteQ = supabase.from('leads').delete().in('id', targetIds);
-      if (masterId && isUuid(masterId)) {
-        deleteQ = deleteQ.eq('master_id', masterId);
-      }
-      const { error } = await deleteQ;
+  async deleteMultiple(ids: string[]): Promise<boolean> {
+    const targets = ids.filter(isUuid);
+    if (!isSupabaseConfigured || targets.length === 0) return false;
+    for (let i = 0; i < targets.length; i += 25) {
+      const { error } = await supabase.rpc('f5_trash_delete', { p_kind: 'lead', p_ids: targets.slice(i, i + 25) });
       if (error) {
-        console.error('❌ Erro ao deletar múltiplos leads no Supabase:', error);
+        console.error('❌ Erro ao arquivar leads no Supabase:', error);
         return false;
       }
-      return true;
-    } catch (err) {
-      console.error('❌ Falha em leadService.deleteMultiple:', err);
-      return false;
     }
+    return true;
   },
 
   /** Vincula dois leads do mesmo funil: o dependente vira contato do principal (RPC escopada ao Master do usuario). */

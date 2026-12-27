@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Bell, CalendarClock, History, Loader2, MessageSquare, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowUp, Bell, CalendarClock, History, Loader2, MessageSquare, Plus, Repeat, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { getCaptchaToken } from '../../../utils/turnstile';
 import { Switch } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { fioreChat, fioreService, type FioreChatMessage, type FioreAlert, type FioreAlertType, type FioreContact, type FioreRecord, type FioreTask } from '../../../services/fioreService';
@@ -135,6 +136,34 @@ const FioreChat: React.FC = () => {
 };
 
 /** Central do Fiore: conversa, rotinas e avisos de cada pessoa. */
+/** Confirmação de identidade: com a senha, o número passa a acessar dados sensíveis pelo WhatsApp por 30 dias. */
+const FioreIdentityCard: React.FC<{ contact: FioreContact; onDone: () => Promise<void> }> = ({ contact, onDone }) => {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      await fioreService.confirmIdentity(contact.id, password, await getCaptchaToken('login'));
+      setPassword('');
+      await onDone();
+    } catch (err: any) { setError(err.message); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} style={{ ...fx.card, padding: '18px 22px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', borderColor: 'var(--adm-accent)' }}>
+      <ShieldCheck size={24} color="var(--adm-accent)" />
+      <div style={{ flex: 1, minWidth: 240 }}>
+        <div style={{ fontWeight: 800, color: 'var(--adm-text-title)' }}>Confirme que é você: {contact.name}</div>
+        <p style={fx.hint}>Digite a sua senha para o Fiore liberar, no WhatsApp {contact.phone}, financeiro e dados de clientes por 30 dias.</p>
+        {error && <div style={fx.error}>{error}</div>}
+      </div>
+      <input type="password" autoComplete="current-password" aria-label="Sua senha" placeholder="Sua senha" value={password} onChange={e => setPassword(e.target.value)} style={{ ...fx.input, width: 220 }} />
+      <button type="submit" style={{ ...fx.btn, opacity: busy || !password ? 0.55 : 1 }} disabled={busy || !password}>{busy && <Loader2 size={15} className="spin" />} Confirmar</button>
+    </form>
+  );
+};
+
 export const FioreAssistantView: React.FC = () => {
   const { currentUser } = useAdminState() as any;
   const [state, setState] = useState<{ master: boolean; allowed: boolean } | null>(null);
@@ -179,6 +208,10 @@ export const FioreAssistantView: React.FC = () => {
       </div>
 
       {error && <div style={fx.error}>{error}</div>}
+
+      {contacts
+        .filter(c => (c.collaborator_id ? c.collaborator_id === currentUser?.id : state.master) && !(c.verified_until && Date.parse(c.verified_until) > Date.now()))
+        .map(c => <FioreIdentityCard key={c.id} contact={c} onDone={load} />)}
 
       <div role="tablist" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--adm-border)' }}>
         {([['chat', 'Fiore', <MessageSquare size={15} key="c" />], ['routines', 'Rotina', <Repeat size={15} key="r" />], ['history', 'Histórico', <History size={15} key="h" />]] as const).map(([id, label, icon]) => (

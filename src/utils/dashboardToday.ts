@@ -29,7 +29,7 @@ export interface OriginRow { source: string; leads: number; scheduled: number; s
 export interface DayPoint { label: string; leads: number; booked: number; sales: number }
 export interface PacePoint { day: string; atual: number | null; anterior: number | null; meta: number | null }
 export interface AlertItem { id: string; kind: 'noshow' | 'quote' | 'waiting' | 'stalled'; leadId?: string; title: string; detail: string; action: string }
-export interface RankRow { goalDone: number; goalTarget: number; goalMoney: boolean; trend: number | null; id: string; name: string; avatarUrl?: string; booked: number; attended: number; sales: number; revenue: number; responseMinutes: number | null; goalPct: number | null }
+export interface RankRow { isAgent?: boolean; goalDone: number; goalTarget: number; goalMoney: boolean; trend: number | null; id: string; name: string; avatarUrl?: string; booked: number; attended: number; sales: number; revenue: number; responseMinutes: number | null; goalPct: number | null }
 
 export interface TodayData {
   comparedLabel: string;
@@ -335,7 +335,7 @@ export function buildToday({ base, resolved, selection, proposals, sellerId, sou
     // % da meta do mês: faturamento, senão vendas, senão agendamentos
     const metric = noGoals ? undefined : (['revenue', 'closings', 'appointments'] as const).find(k => personTarget(p.id, k) > 0);
     return {
-      id: p.id, name: p.name, avatarUrl: p.avatarUrl, booked: sdr?.booked ?? 0, attended: sdr?.attendedDone ?? 0,
+      id: p.id, name: p.name, avatarUrl: p.avatarUrl, isAgent: base.agentIds.has(p.id), booked: sdr?.booked ?? 0, attended: sdr?.attendedDone ?? 0,
       sales: mine.length, revenue: sum(mine, x => x.total), responseMinutes: p.avgResponseMinutes,
       goalPct: metric ? (personDone(p.id, metric, month) / personTarget(p.id, metric)) * 100 : null,
       goalDone: metric ? personDone(p.id, metric, month) : 0, goalTarget: metric ? personTarget(p.id, metric) : 0, goalMoney: metric === 'revenue',

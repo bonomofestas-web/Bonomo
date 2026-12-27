@@ -13,6 +13,8 @@ export interface DrillItem {
   photoName?: string;    // nome de quem está na foto (iniciais quando não há imagem)
   overlay?: string;      // participação de um agente de IA: foto dele por cima da do responsável
   overlayName?: string;
+  ai?: boolean;          // a linha é de um avatar de IA (roxo)
+  overlayAi?: boolean;   // um avatar de IA participou (roxo na foto dele)
   hideWhen?: boolean;    // a data já está descrita no detalhe
 }
 
@@ -20,6 +22,7 @@ export interface DrillResult {
   title: string;
   items: DrillItem[];
   note?: string;
+  ai?: boolean;          // detalhe de um avatar de IA: cabeçalho roxo
   /** soma dos valores, quando o número é financeiro */
   sumValue?: boolean;
 }

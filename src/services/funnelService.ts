@@ -412,7 +412,8 @@ export const funnelService = {
   async delete(id: string): Promise<boolean> {
     if (!isSupabaseConfigured) return false;
     try {
-      const { error } = await supabase.from('commercial_funnels').delete().eq('id', id);
+      // Fica 30 dias nos Arquivados, com as configurações e os vínculos
+      const { error } = await supabase.rpc('f5_trash_delete', { p_kind: 'funnel', p_ids: [id] });
       if (error) {
         console.error('Erro ao deletar funil comercial:', error);
         return false;

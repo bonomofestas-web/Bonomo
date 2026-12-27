@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Building2, Phone, Sparkles, Users, Bot, Wrench } from 'lucide-react';
+import { Archive, Building2, Phone, Sparkles, Users, Bot, Wrench } from 'lucide-react';
+import { ArchivedPanel } from './ArchivedPanel';
 import { CallSettingsPanel } from './calls/CallSettingsPanel';
 import { FioreSettingsPanel } from './fiore/FioreSettingsPanel';
 import { AdminVenuesView } from './AdminVenuesView';
@@ -9,7 +10,7 @@ import { bySegment } from '../../utils/segment';
 import { isModuleEnabled } from '../../utils/entitlements';
 import { useAdminState } from '../../context/AdminStateContext';
 
-type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'agentes_sistema' | 'assistente' | 'ligacoes';
+type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'agentes_sistema' | 'assistente' | 'ligacoes' | 'arquivados';
 
 interface AdminSystemSettingsViewProps {
   initialSection?: SystemSection;
@@ -25,6 +26,7 @@ const SECTIONS: Array<{ id: SystemSection; label: string; description: string; i
   { id: 'agentes_sistema', label: 'Agentes', description: 'Agentes do sistema (resumir, transcrever...): fornecidos e configurados pela equipe do F5.', icon: <Wrench size={15} /> },
   { id: 'ligacoes', label: 'Ligações', description: 'Gravação das ligações pelo F5: quanto tempo guardar e aviso ao contato.', icon: <Phone size={15} /> },
   { id: 'assistente', label: 'Fiore', description: 'Pessoas com acesso ao Fiore, vínculos e histórico das conversas.', icon: <Sparkles size={15} /> },
+  { id: 'arquivados', label: 'Arquivados', description: 'Leads e funis excluídos nos últimos 30 dias.', icon: <Archive size={15} /> },
 ];
 
 /**
@@ -39,10 +41,11 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
   onNavigateToFunnel,
   onOpenLead,
 }) => {
-  const { entitlements } = useAdminState();
+  const { entitlements, currentUser } = useAdminState();
+  const canRestore = ['master', 'diretor', 'diretoria', 'gerencia'].includes(currentUser?.role || '');
   // Módulo desligado na Gestão: a aba some junto com tudo o que é dele
   const MODULE_OF: Partial<Record<SystemSection, string>> = { agentes: 'agentes', agentes_sistema: 'agentes', ligacoes: 'ligacoes', assistente: 'assistente' };
-  const sections = SECTIONS.filter(s => !MODULE_OF[s.id] || isModuleEnabled(entitlements, MODULE_OF[s.id]!));
+  const sections = SECTIONS.filter(s => (s.id !== 'arquivados' || canRestore) && (!MODULE_OF[s.id] || isModuleEnabled(entitlements, MODULE_OF[s.id]!)));
   const [activeSection, setActiveSection] = useState<SystemSection>(initialSection);
   const current = sections.find(s => s.id === activeSection) || sections[0];
 
@@ -113,6 +116,8 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
           <AdminCollaboratorsView onNavigateTab={onNavigateTab as any} />
         ) : current.id === 'ligacoes' ? (
           <CallSettingsPanel />
+        ) : current.id === 'arquivados' ? (
+          <ArchivedPanel />
         ) : current.id === 'assistente' ? (
           <FioreSettingsPanel />
         ) : (

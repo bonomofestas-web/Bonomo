@@ -1,7 +1,9 @@
 import React from 'react';
-import { Bot, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { EmptyHint, Panel, SectionTitle } from './DashboardKpi';
 import { DrillTarget } from './DrillDown';
+import { Avatar } from './TeamPodiums';
+import { AiTag } from './AiTag';
 import { BOT_COLOR } from '../aiAgents/AgentStatus';
 import type { RecoveryData } from '../../../hooks/useCommercialDashboardData';
 
@@ -48,7 +50,7 @@ export const RecoveryPanel: React.FC<{ data: RecoveryData }> = ({ data }) => (
               <tbody>
                 {data.ranking.map(r => (
                   <tr key={r.id}>
-                    <td style={{ ...td, textAlign: 'left', fontWeight: 700 }}>{r.isAgent && <Bot size={13} color={BOT_COLOR} style={{ marginRight: 6, verticalAlign: '-2px' }} />}{r.name}{r.isAgent ? ' (IA)' : ''}</td>
+                    <td style={{ ...td, textAlign: 'left', fontWeight: 700 }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Avatar name={r.name} url={r.avatarUrl} size={26} ring={r.isAgent ? BOT_COLOR : undefined} />{r.name}{r.isAgent && <AiTag />}</span></td>
                     <td style={td}><DrillTarget k={`rec|p:${r.id}`}><strong>{r.recoveries}</strong></DrillTarget></td>
                     <td style={td}>{r.scheduled}</td><td style={td}>{r.won}</td><td style={td}>{r.lost}</td>
                   </tr>

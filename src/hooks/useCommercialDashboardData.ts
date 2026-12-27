@@ -83,6 +83,7 @@ export interface CloserRank {
   topSdrName: string | null;
   topSdrCount: number;
   avatarUrl?: string;
+  isAgent?: boolean;
 }
 
 export interface SdrRank {
@@ -228,7 +229,7 @@ export interface RecoveryData {
   won: number;            // fecharam
   lost: number;           // foram para perdido (um nao tambem e resposta)
   open: number;           // ainda em aberto
-  ranking: { id: string; name: string; isAgent: boolean; recoveries: number; scheduled: number; won: number; lost: number }[];
+  ranking: { id: string; name: string; isAgent: boolean; avatarUrl?: string; recoveries: number; scheduled: number; won: number; lost: number }[];
 }
 
 /** Agente de IA tratado como colaborador: o que fez e o que apoiou. */
@@ -1228,6 +1229,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     /* Podio de Closers (+ SDR parceiro) */
     const agentNames = new Map(agentStats.map(a => [a.agent_id, a.agent_name]));
     const nameOf = (id?: string, fallback?: string) => collaborators.find(c => c.id === id)?.name || agentNames.get(id || '') || fallback || 'Sem nome';
+    // avatar de IA não vem na lista de colaboradores do portal: a foto e a marca de IA saem daqui
+    const isBot = (id?: string) => !!id && (agentNames.has(id) || agentIds.includes(id));
+    const photoOf = (id?: string) => (id ? agentPhotos[id] || collaborators.find(c => c.id === id)?.avatarUrl : undefined);
     const closerMap = new Map<string, CloserRank & { partners: Map<string, number> }>();
     const ensureCloser = (id: string, name: string) => {
       let row = closerMap.get(id);
@@ -1255,7 +1259,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         const top = [...partners.entries()].sort((a, b) => b[1] - a[1])[0];
         return {
           ...row, topSdrName: top ? nameOf(top[0]) : null, topSdrCount: top ? top[1] : 0,
-          avatarUrl: collaborators.find(c => c.id === row.id)?.avatarUrl,
+          avatarUrl: photoOf(row.id), isAgent: isBot(row.id),
         };
       })
       .filter(r => r.closings > 0)
@@ -1299,7 +1303,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     });
     // Nota do SDR (regra unica com o Modo TV, em utils/sdrScore). Fica no calculo, nao e exibida.
     const sdrs = rankSdrs([...sdrMap.values()])
-      .map(r => ({ ...r, isAgent: agentNames.has(r.id), avatarUrl: collaborators.find(c => c.id === r.id)?.avatarUrl }));
+      .map(r => ({ ...r, isAgent: isBot(r.id), avatarUrl: photoOf(r.id) }));
 
     /* Linhas por colaborador (TMA, entregas, progresso da meta individual) */
     const inVenueScope = (c: (typeof collaborators)[number]): boolean =>
@@ -1457,9 +1461,8 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       return pick || l.phone || 'Lead sem nome';
     };
     const face = (id?: string) => {
-      const c = id ? collaborators.find(x => x.id === id) : undefined;
       const name = id ? nameOf(id, '') : '';
-      return name ? { photo: c?.avatarUrl, photoName: name } : {};
+      return name ? { photo: photoOf(id), photoName: name, ai: isBot(id) } : {};
     };
     // responsável pelo lead: o agente, quando o atendimento está com ele (o SDR fica de apoio); senão SDR ou Closer
     const responsibleOf = (l?: Lead) => (l ? agentTouch.bot.get(l.id) || l.sdrId || l.closerId : undefined);
@@ -1489,7 +1492,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       };
     };
     const byWhenDesc = (a: DrillItem, b: DrillItem) => String(b.when || '').localeCompare(String(a.when || ''));
-    const mk = (title: string, items: DrillItem[], extra: Partial<DrillResult> = {}): DrillResult => ({ title, items: [...items].sort(byWhenDesc), ...extra });
+    const mk = (title: string, items: DrillItem[], extra: Partial<DrillResult> = {}): DrillResult => ({ title, items: [...items].sort(byWhenDesc), ai: items.length > 0 && items.every(i => i.ai), ...extra });
     const doneCur = events.filter(e => e.done && inRange(e.date, current));
     // Periodo x origem: o que aconteceu no periodo, conforme o lead tenha sido criado dentro ou antes dele
     const originOf = (leadId?: string): 'in' | 'before' | 'none' => {
@@ -1553,7 +1556,15 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const hour = new Date(p.clientAt).getHours();
       return p.replyAt >= current.start.getTime() && p.replyAt <= current.end.getTime() && (band === 'biz') === (hour >= 8 && hour < 20);
     });
+    // pop-up sobre um avatar de IA: cabeçalho roxo
     const drill: DrillFn = (key) => {
+      const result = drillOf(key);
+      if (!result) return null;
+      const [kind, id] = key.split('|');
+      const who = kind === 'rec' ? id?.replace(/^p:/, '') : id;
+      return kind === 'agent' || isBot(who) ? { ...result, ai: true } : result;
+    };
+    const drillOf: DrillFn = (key) => {
       const [kind, a, b, c] = key.split('|');
       switch (kind) {
         case 'ev': {
@@ -1622,7 +1633,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const isAgentPair = (p: ResponsePair) => agentIds.includes(p.responderId || '');
           const groups: DrillItem[] = [
             { id: 'who:people', name: 'Pessoas', detail: both(teamPairs.filter(p => inCur(p) && !isAgentPair(p))) },
-            { id: 'who:agents', name: 'Avatares de IA', detail: both(teamPairs.filter(p => inCur(p) && isAgentPair(p))) },
+            { id: 'who:agents', name: 'Avatares de IA', ai: true, detail: both(teamPairs.filter(p => inCur(p) && isAgentPair(p))) },
             { id: 'band:biz', name: 'Cliente escreveu das 8h às 20h', detail: both(bandPairs('biz')), drill: 'band|biz' },
             { id: 'band:off', name: 'Cliente escreveu das 20h às 8h', detail: both(bandPairs('off')), drill: 'band|off' },
             { id: 'slow', name: 'Respostas que passaram de 1h', detail: `${teamPairs.filter(p => inCur(p) && p.minutes > 60).length} no período`, drill: 'slow' },
@@ -1631,7 +1642,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
             const row = collabRows.find(x => x.id === id);
             const target = row?.responseTarget ? ` · meta ${fmt(row.responseTarget)}` : '';
             const isPerson = collaborators.some(c => c.id === id);
-            return { id: `resp:${id}`, name: isPerson ? nameOf(id) : agentNames.get(id) || 'Avatar de IA', detail: `1ª resposta ${fmt(r.avgFirst)} · tempo de resposta ${fmt(r.avgAll)} · ${r.pairs} respostas${target}`, drill: `resp|${id}`, sort: r.avgFirst ?? 1e9 } as DrillItem & { sort: number };
+            return { id: `resp:${id}`, ...face(id), ai: isBot(id), name: isPerson ? nameOf(id) : agentNames.get(id) || 'Avatar de IA', detail: `1ª resposta ${fmt(r.avgFirst)} · tempo de resposta ${fmt(r.avgAll)} · ${r.pairs} respostas${target}`, drill: `resp|${id}`, sort: r.avgFirst ?? 1e9 } as DrillItem & { sort: number };
           }).sort((a: any, b: any) => a.sort - b.sort);
           return { title: 'Tempo de resposta (típico)', items: [...groups, ...items], note: `Tempo típico (mediana). Pessoas: só das 8h às 20h. Avatares de IA: tempo real.` };
         }
@@ -1707,7 +1718,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const bot = face(a);
           // participação: foto do responsável com a do agente por cima; se é só do agente, só a dele
           const shared = <T extends DrillItem>(it: T, humanId?: string): DrillItem => (humanId && humanId !== a
-            ? { ...it, ...face(humanId), overlay: bot.photo, overlayName: row.name } : { ...it, ...bot });
+            ? { ...it, ...face(humanId), overlay: bot.photo, overlayName: row.name, overlayAi: true } : { ...it, ...bot });
           if (b === 'sales' || b === 'revenue') return mk(`Vendas com participação de ${row.name}`, agentSales(a!).map(x => shared(saleItem(x), x.closerId || x.sdrId)), { sumValue: true });
           if (b === 'first' || b === 'reply') {
             // mesma separacao do calculo (summarizeResponsePairs): 1a resposta de lead criado no periodo x demais respostas
@@ -1769,7 +1780,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const rankMap = new Map<string, RecoveryData['ranking'][number]>();
     recDetail.forEach(r => {
       if (!r.byId) return;
-      const cur = rankMap.get(r.byId) || { id: r.byId, name: nameOf(r.byId, r.by_name || undefined), isAgent: agentNames.has(r.byId), recoveries: 0, scheduled: 0, won: 0, lost: 0 };
+      const cur = rankMap.get(r.byId) || { id: r.byId, name: nameOf(r.byId, r.by_name || undefined), isAgent: isBot(r.byId), avatarUrl: photoOf(r.byId), recoveries: 0, scheduled: 0, won: 0, lost: 0 };
       cur.recoveries += 1; if (r.scheduledAfter) cur.scheduled += 1; if (r.status === 'won') cur.won += 1; if (r.status === 'lost') cur.lost += 1;
       rankMap.set(r.byId, cur);
     });
@@ -1913,5 +1924,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       },
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, usageWindow, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter, agentIds, customRoles, roleAliases, agentFirst, takeovers]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, usageWindow, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter, agentIds, customRoles, roleAliases, agentFirst, takeovers, agentPhotos]);
 };

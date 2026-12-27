@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase';
  * Fiore Assistente. Toda gestão passa por /api/fiore?action=admin (servidor, service role): as tabelas fiore_* não têm
  * acesso pelo navegador. Os números cadastrados são sempre do Master de quem chama (o servidor decide, não o cliente).
  */
-export interface FioreContact { id: string; name: string; phone: string; active: boolean; collaborator_id: string | null; created_at: string }
+export interface FioreChange { id: string; kind: string; description: string; actor_name: string | null; created_at: string; undone_at: string | null; undone_by: string | null }
+export interface FioreContact { id: string; name: string; phone: string; active: boolean; collaborator_id: string | null; level: 'analista' | 'construtor'; verified_until: string | null; created_at: string }
 export interface FioreTeamMember { id: string; name: string; role: string; phone: string | null; self: boolean }
 export interface FioreTask {
   id: string; contact_id: string; title: string; instructions: string; run_time: string; weekdays: number[]; once: boolean;
@@ -46,7 +47,13 @@ async function call<T>(op: string, payload: Record<string, unknown> = {}): Promi
 }
 
 export const fioreService = {
-  listContacts: () => call<{ contacts: FioreContact[]; enabled: boolean }>('contacts_list'),
+  listContacts: () => call<{ contacts: FioreContact[]; enabled: boolean; builder_available: boolean }>('contacts_list'),
+  history: () => call<{ changes: FioreChange[] }>('history_list'),
+  historyPreview: (id: string) => call<{ warnings: string[] }>('history_preview', { id }),
+  historyUndo: (id: string) => call<{ ok: true }>('history_undo', { id }),
+  confirmIdentity: (id: string, password: string, captcha?: string) => call<{ ok: true; verified_until: string }>('identity_confirm', { id, password, captcha }),
+  revokeIdentity: (id: string) => call<{ ok: true }>('identity_revoke', { id }),
+  setContactLevel: (id: string, level: FioreContact['level']) => call<{ ok: true }>('contact_update', { id, level }),
   addContact: (name: string, phone: string, collaborator_id?: string | null) => call<{ ok: true }>('contact_add', { name, phone, collaborator_id: collaborator_id || null }),
   setContactActive: (id: string, active: boolean) => call<{ ok: true }>('contact_update', { id, active }),
   setContactUser: (id: string, collaborator_id: string | null) => call<{ ok: true }>('contact_update', { id, collaborator_id }),

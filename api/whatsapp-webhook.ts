@@ -1182,6 +1182,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // mensagem de anúncio pode chegar sem texto: não descartar (é a origem do lead)
         if (!text && adReferral) text = adReferral.body || adReferral.title || adReferral.description || 'Mensagem enviada a partir de um anúncio';
 
+        // Fiore Construtor: o toque no botão pode chegar só com o id da escolha
+        if (fioreInst) {
+          const choice = String(msg.buttonOrListid || msg.message?.buttonsResponseMessage?.selectedButtonId || msg.message?.templateButtonReplyMessage?.selectedId || '');
+          if (/^(APROVAR|RECUSAR) \d{4}$/.test(choice)) text = choice;
+        }
         if (!text && !mediaUrl && messageType !== 'reaction') continue;
 
         // Número do Fiore: entra na fila do Fiore (só cadastrados) e nunca vira lead.
@@ -1538,6 +1543,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               p_lid: isLid ? cleanPhone : null,
             });
             foundId = res.data; findErr = res.error;
+            // Card arquivado que volta a escrever é restaurado, em vez de virar um lead novo sem histórico
+            if (!findErr && !foundId) {
+              const { data: restored } = await supabase.rpc('wa_restore_trashed_lead', { p_funnel: targetFunnelId, p_phone: targetSearchPhone });
+              foundId = restored || null;
+            }
           }
           let query = supabase.from('leads').select(leadSelect);
           if (!findErr) {

@@ -50,7 +50,7 @@ export const DATASETS: Record<string, DS> = {
       t('responsible_name', 'Responsável'), t('responsible_role'), t('commitment_type'), nm('pax'), t('location'), ts('created_at', 'Quando foi marcado')],
   },
   messages: {
-    label: 'Mensagens (só contagem)', desc: 'Atividades de contato do WhatsApp. Só metadados: o texto das conversas NÃO está disponível. direction = enviada/recebida.', table: 'lead_activities', scope: 'lead', date: 'timestamp',
+    label: 'Mensagens (só contagem)', desc: 'Atividades de contato do WhatsApp. Aqui só metadados; o texto está em run_sql (lead_activities). direction = enviada/recebida.', table: 'lead_activities', scope: 'lead', date: 'timestamp',
     cap: 60000, defaultFilter: { type: 'contact' },
     cols: [t('id'), t('lead_id'), t('type'), t('author_name', 'Quem enviou (atendente)'), t('channel_name', 'Número/canal'), t('status'), t('message_type'), ts('timestamp')],
   },
@@ -469,7 +469,7 @@ export function describeData(ctx: DataCtx, args: any) {
   }
   return {
     datasets: Object.entries(DATASETS).map(([k, d]) => ({ dataset: k, label: d.label, description: d.desc, default_date_field: d.date, available: !(ctx.venueIds && d.scope === 'master_only') })),
-    how_to: 'Use describe_data com "dataset" para ver as colunas. Depois query_data (somas, contagens, agrupamentos, comparativos) ou read_rows (linhas). Conversas (texto das mensagens) não estão disponíveis: ofereça conectar o agente responsável (connect_agent).',
+    how_to: 'Use describe_data com "dataset" para ver as colunas. Depois query_data (somas, contagens, agrupamentos, comparativos) ou read_rows (linhas). Para cruzar tabelas ou ler o texto das conversas, use run_sql (describe_database).',
     period_values: ['hoje', 'ontem', 'semana', 'semana_passada', 'mes', 'mes_passado', 'ano', 'ano_passado', 'ultimos_N_dias', 'tudo'],
     scope: ctx.venueIds ? 'unidades do usuário' : 'todas as unidades',
   };
@@ -617,7 +617,7 @@ export async function queryData(ctx: DataCtx, args: any) {
 export async function readRows(ctx: DataCtx, args: any) {
   const ds = DATASETS[String(args.dataset || '')];
   if (!ds) throw new DataError('dataset inválido. Use describe_data para listar.');
-  if (ds.table === 'lead_activities') throw new DataError('Mensagens só podem ser contadas (query_data). O texto das conversas não está disponível: ofereça conectar o agente responsável.');
+  if (ds.table === 'lead_activities') throw new DataError('Neste conjunto, mensagens só podem ser contadas (query_data). Para ler o texto use run_sql na tabela lead_activities.');
   const dateField = String(args.date_field || ds.date);
   const range = resolvePeriod(args.period, args.from, args.to);
   const sc = await loadScope(ctx);

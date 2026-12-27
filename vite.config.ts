@@ -123,6 +123,27 @@ function r2DevUploadPlugin() {
         });
       });
 
+      // 0a2b. Endpoint /api/fiore (telas do Fiore) em desenvolvimento. Sem as chaves da UAZAPI: nada sai por WhatsApp daqui.
+      server.middlewares.use('/api/fiore', (req: any, res: any) => {
+        const env = loadEnv('development', process.cwd(), '');
+        for (const k of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'AI_KEYS_ENCRYPTION_KEY', 'PUBLIC_APP_URL']) if (env[k]) process.env[k] = env[k];
+        let raw = '';
+        req.on('data', (chunk: any) => { raw += chunk; });
+        req.on('end', async () => {
+          try {
+            let body: any = undefined;
+            if (raw) { try { body = JSON.parse(raw); } catch { body = raw; } }
+            const query = Object.fromEntries(new URL(req.originalUrl || req.url, 'http://localhost').searchParams);
+            const mod = await server.ssrLoadModule('/api/_handlers/fiore.ts');
+            await mod.default({ method: req.method, body, query, headers: req.headers, socket: req.socket }, res);
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err?.message || 'Erro no Fiore.' }));
+          }
+        });
+      });
+
       // 0a3. Endpoint /api/tv (Modo TV: link externo e pré-visualização) em desenvolvimento
       server.middlewares.use('/api/tv', (req: any, res: any) => {
         const env = loadEnv('development', process.cwd(), '');

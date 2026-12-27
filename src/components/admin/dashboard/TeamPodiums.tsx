@@ -5,6 +5,8 @@ import { pctDelta } from '../../../utils/dashboardPeriod';
 import type { CloserRank, SdrRank } from '../../../hooks/useCommercialDashboardData';
 import { roleLabel } from './CollaboratorIdentity';
 import { DrillTarget } from './DrillDown';
+import { AiTag } from './AiTag';
+import { BOT_COLOR } from '../aiAgents/AgentStatus';
 
 const GOLD = '#D4AF37';
 const SILVER = '#CBD5E1';
@@ -34,6 +36,7 @@ interface PodiumItem {
   main: string;     // valor principal (ex.: R$)
   sub: string;      // linha secundaria
   extra?: React.ReactNode;
+  ai?: boolean;
   pct: number | null;
   hasCurrent: boolean;
   drillMain?: string; // detalhe do valor principal
@@ -46,14 +49,14 @@ const PodiumColumn: React.FC<{ item: PodiumItem; place: 0 | 1 | 2 }> = ({ item, 
   return (
     <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}>
       <Icon size={place === 0 ? 22 : 16} color={color} style={{ marginBottom: '4px' }} />
-      <Avatar name={item.name} url={item.avatarUrl} size={place === 0 ? 62 : 48} ring={color} />
+      <Avatar name={item.name} url={item.avatarUrl} size={place === 0 ? 62 : 48} ring={item.ai ? BOT_COLOR : color} />
       <div title={item.name} style={{
         marginTop: '8px', maxWidth: '100%', fontSize: place === 0 ? '0.86rem' : '0.78rem', fontWeight: 800,
         color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
       }}>
         {item.name}
       </div>
-      {item.role && (
+      {item.ai ? <AiTag label="Avatar de IA" block /> : item.role && (
         <span style={{
           marginTop: '2px', fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em',
           padding: '1px 6px', borderRadius: '4px', color: 'var(--adm-text-muted)',
@@ -107,7 +110,7 @@ export const ClosersPodium: React.FC<{ closers: CloserRank[] }> = ({ closers }) 
   <Podium
     title="Pódio de Closers" hint="Por valor fechado no período" empty="Nenhum fechamento atribuído a Closers no período."
     items={closers.filter(c => c.revenue > 0 || c.closings > 0).slice(0, 6).map(c => ({
-      id: c.id, name: c.name, avatarUrl: c.avatarUrl, role: 'closer',
+      id: c.id, name: c.name, avatarUrl: c.avatarUrl, role: 'closer', ai: c.isAgent,
       main: formatBRL(c.revenue),
       sub: `${c.closings} ${c.closings === 1 ? 'contrato' : 'contratos'}`,
       extra: c.topSdrName ? (
@@ -129,7 +132,7 @@ const pctTxt = (v: number | null) => (v === null ? '—' : `${Math.round(v)}%`);
 
 export const SdrsPodium: React.FC<{ sdrs: SdrRank[] }> = ({ sdrs }) => {
   const toItem = (s: SdrRank): PodiumItem => ({
-    id: s.id, name: s.name, avatarUrl: s.avatarUrl, role: s.isAgent ? 'Avatar de IA' : 'sdr',
+    id: s.id, name: s.name, avatarUrl: s.avatarUrl, role: 'sdr', ai: s.isAgent,
     // A nota (score) fica so no calculo; o pódio exibe os resultados e a ordem ja vem dela.
     main: `${s.booked} ${s.booked === 1 ? 'marcado' : 'marcados'}`,
     sub: `${s.appointments} ${s.appointments === 1 ? 'realizado' : 'realizados'}`,
