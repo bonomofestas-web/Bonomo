@@ -47,7 +47,7 @@ const TOOLS: ToolDef[] = [
       // regras do agente por funil: prazo de Standby (quem assume é o F5) e para quem pode pedir ajuda
       agent_rules: await agentRulesOf(ctx),
       memory: (await getKnowledge(ctx)).map((k: any) => ({ id: k.id, title: k.title })),
-      ...(ctx.mode === 'pos_venda' ? { post_sale: 'Você é do PÓS-VENDA: o cliente é o contrato do lead. Use get_client (ficha e upsells), get_client_contract (o contrato: valores, condições de pagamento e o arquivo, para conferir com o plano), book_post_sale_commitment (compromisso no setor de compromissos, não visita nem degustação), register_upsell (venda de item extra, só após o cliente confirmar) e get_payment_plan (parcelas e atrasos) e register_payment (baixa de parcela com pagamento confirmado). As ferramentas de agenda comercial (visita, degustação) não existem para você.' } : {}),
+      ...(ctx.mode === 'pos_venda' ? { post_sale: 'Você é do PÓS-VENDA: o cliente é o contrato do lead. Antes de ofertar serviço extra, nutrir ou recuperar o cliente, chame get_client_contract e leia o arquivo: nunca ofereça o que ele já contratou. Use get_client (ficha e upsells), get_client_contract (o contrato: valores, condições de pagamento, o que foi contratado e o arquivo), book_post_sale_commitment (compromisso no setor de compromissos, não visita nem degustação), register_upsell (venda de item extra, só após o cliente confirmar) e get_payment_plan (parcelas e atrasos) e register_payment (baixa de parcela com pagamento confirmado). As ferramentas de agenda comercial (visita, degustação) não existem para você.' } : {}),
       field_guide: 'Chame get_field_guide para ler o que significa cada campo da ficha (descrição escrita pela empresa) antes de preencher dados.',
       memory_tip: 'O que a empresa ensinou está na sua memória: antes de responder clientes ou a Diretoria sobre algo da lista, leia com get_knowledge.',
       tips: 'Se você recebe avisos por webhook e perdeu algum (serviço fora do ar), recupere chamando list_leads com unread_only=true. Antes de responder, leia a conversa com get_conversation.',
@@ -117,7 +117,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'get_client_contract',
     modes: ['pos_venda'],
-    description: 'Contrato do cliente no pós-venda (somente leitura): valores (total, entrada, sinal, saldo), condições de pagamento combinadas, dados do contratante, observações da venda e os links do arquivo do contrato e dos anexos. Use para conferir com get_payment_plan se as parcelas batem com o contrato. Se algo não bater, anote e passe para o financeiro (handoff_to_human); não corrija sozinho.',
+    description: 'Contrato do cliente no pós-venda (somente leitura): valores (total, entrada, sinal, saldo), condições de pagamento combinadas, dados do contratante, observações da venda, o que já foi contratado (pacote, itens adicionais, vendas extras e outros contratos da pessoa) e os links do arquivo do contrato e dos anexos. Leia sempre antes de ofertar qualquer serviço. Use também para conferir com get_payment_plan se as parcelas batem com o contrato. Se algo não bater, anote e passe para o financeiro (handoff_to_human); não corrija sozinho.',
     scope: 'leads:read',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => getClientContract(ctx, a.lead),
@@ -351,7 +351,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_contract',
-    description: 'Contratos que esta pessoa já fechou com a casa (somente leitura): pelo lead, pelo contato ou pelo celular. Traz aniversariante, tipo e data da festa, unidade e pacote. Se houver contrato, trate a pessoa como cliente: cumprimente pelo nome e pergunte como pode ajudar com a festa.',
+    description: 'Contratos que esta pessoa já fechou com a casa (somente leitura): pelo lead, pelo contato ou pelo celular. Traz aniversariante, tipo e data da festa, unidade, pacote, itens adicionais e vendas extras já feitas. Consulte antes de ofertar qualquer serviço e nunca ofereça o que a pessoa já contratou. Se houver contrato, trate a pessoa como cliente: cumprimente pelo nome e pergunte como pode ajudar com a festa.',
     scope: 'leads:read',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => getContract(ctx, a.lead),

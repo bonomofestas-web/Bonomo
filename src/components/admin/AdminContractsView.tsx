@@ -21,6 +21,7 @@ import { canEditContractTeam, canViewContractDocument, collaboratorsOfVenues, ca
 import { ContractClosingWorkspace } from './contracts/ContractClosingWorkspace';
 import { ContractFormModal } from './contracts/ContractFormModal';
 import { ContractHistory } from './contracts/ContractHistory';
+import { AddendumList } from './contracts/AddendumList';
 import { paymentTextLines } from '../../utils/paymentPlan';
 import { PaymentTextList } from './contracts/PaymentTextList';
 import { ContractBoard, type BoardCard } from './contracts/ContractBoard';
@@ -67,6 +68,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     theme,
     collaborators,
     leads,
+    clients,
   } = useAdminState();
   // A aprovacao pelo Financeiro esta desativada no codigo: quem homologa e a gerencia, com o modulo ligado ou nao
   // Quem está olhando: no "Ver como", vale o colaborador simulado
@@ -101,7 +103,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     return found?.avatarUrl || undefined;
   };
 
-  const [activeTab, setActiveTab] = useState<'pending' | 'approved'>('pending');
+  const [activeTab, setActiveTab] = useState<'pending' | 'approved' | 'addenda'>('pending');
   // Contrato aberto na aba Em fechamento (null = quadro)
   const [closingId, setClosingId] = useState<string | null>(null);
   // Registro manual de contrato (comercial que ainda vende fora do WhatsApp do F5 System)
@@ -175,6 +177,17 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
   const [contractPlacements, setContractPlacements] = useState<ContractFunnelPlacement[]>([]);
 
   const scopedMasterId = currentUser?.masterId || currentUser?.id || '00000000-0000-0000-0000-000000000001';
+
+  // Aditivos = vendas adicionais dos clientes (ja escopados pela conta), nas unidades e permissoes da pessoa
+  const addendumRows = useMemo(() => {
+    const scope = venueScope(selectedVenueFilter);
+    const term = searchQuery.trim().toLowerCase();
+    const who = ownOnly ? myId : responsibleFilter;
+    return (clients || []).flatMap(client => (scope && !scope.includes(client.venueId || '') ? [] : (client.upsellSales || []).map(sale => ({ client, sale }))))
+      .filter(({ client, sale }) => (!who || sale.responsibleId === who) && (!term || `${client.name} ${sale.title}`.toLowerCase().includes(term)))
+      .sort((a, b) => (b.sale.soldAt || b.sale.saleDate || '').localeCompare(a.sale.soldAt || a.sale.saleDate || ''));
+  }, [clients, selectedVenueFilter, searchQuery, ownOnly, myId, responsibleFilter, allowedVenueIds]);
+
 
   const canCancelContract = useMemo(() => {
     if (!currentUser) return false;
@@ -256,7 +269,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
 
   useEffect(() => { void loadProposals(); }, [loadProposals]);
 
-  const activeTotal = tabTotals[activeTab];
+  const activeTotal = activeTab === 'addenda' ? null : tabTotals[activeTab];
   const hasMoreContracts = activeTotal !== null && contracts.length < activeTotal;
 
   // Próxima página do banco (mesmos filtros e busca)
@@ -668,6 +681,17 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                 {tabTotals.approved ?? '•'}
               </span>
             </button>
+
+            <button
+              onClick={() => setActiveTab('addenda')}
+              style={{ padding: '7px 16px', borderRadius: '8px', border: 'none', backgroundColor: activeTab === 'addenda' ? colors.primary : 'transparent', color: activeTab === 'addenda' ? '#FFFFFF' : colors.textMuted, fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '7px' }}
+            >
+              <FileText size={14} />
+              <span>Aditivos</span>
+              <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '5px', backgroundColor: activeTab === 'addenda' ? 'rgba(0,0,0,0.25)' : colors.border, color: activeTab === 'addenda' ? '#FFFFFF' : colors.textMuted, fontWeight: 800 }}>
+                {addendumRows.length}
+              </span>
+            </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -724,7 +748,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
               <option value="">Todos os responsáveis</option>
               {collaboratorsOfVenues(responsibleOptions, selectedVenueFilter).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
-            {!isServices() && <>
+            {!isServices() && activeTab !== 'addenda' && <>
             <Select value={eventTypeFilter} onChange={e => setEventTypeFilter(e.target.value)} style={filterSelectStyle} title="Tipo de evento">
               <option value="">Todos os tipos</option>
               {EVENT_TYPE_FILTERS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -752,6 +776,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
             <RefreshCw size={24} className="animate-spin" color={colors.primary} />
             <span style={{ fontSize: '0.82rem', color: colors.textMuted }}>Carregando contratos...</span>
           </div>
+        ) : activeTab === 'addenda' ? (
+          <AddendumList rows={addendumRows} masterId={scopedMasterId} canAttach={s => canApproveContract || s.responsibleId === myId} onOpenContract={handleOpenContract} />
         ) : contracts.length === 0 && !(activeTab === 'pending' && proposals.length > 0) ? (
           <div style={{
             display: 'flex',

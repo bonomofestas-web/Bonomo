@@ -1,6 +1,6 @@
 /** Explicação de cada linha do Comparativo (o "?" ao lado do nome). */
 export const COMPARE_HELP: Record<string, string> = {
-  'Agendamentos marcados (crédito)': 'Visitas e degustações marcadas no período em que o crédito é desta pessoa ou avatar.',
+  'Agendamentos marcados': 'Visitas e degustações marcadas no período por esta pessoa ou avatar. Quem marcou fica com o mérito, mesmo que outro tenha conversado antes.',
   'Visitas marcadas': 'Visitas marcadas no período com crédito desta pessoa.',
   'Degustações marcadas': 'Degustações marcadas no período com crédito desta pessoa.',
   'Agendamentos com participação de IA': 'Agendamentos em que a pessoa participou e o avatar também atendeu o lead antes de marcar.',
@@ -14,9 +14,12 @@ export const COMPARE_HELP: Record<string, string> = {
   'Faltas remarcadas': 'Clientes que faltaram e ganharam nova data.',
   'Cancelados e remarcados': 'Agendamentos do período que foram cancelados ou remarcados.',
   'Leads novos na carteira': 'Leads que entraram no período e estão com a pessoa (SDR ou Closer) ou com o avatar.',
-  'Leads atendidos': 'Todos os leads que receberam mensagem no período, novos ou antigos (inclui follow-up).',
+  'Recebidos na entrada': 'Leads que a distribuição mandou para a pessoa ou avatar quando chegaram. Quem assumiu depois não conta.',
+  'Recebidos no expediente': 'Dos recebidos, os que chegaram dentro do expediente do funil.',
+  'Recebidos pós-expediente': 'Dos recebidos, os que chegaram fora do expediente (madrugada e domingo, conforme o funil).',
+  'Leads atendidos': 'Todos os leads que receberam mensagem desta pessoa ou avatar no período, novos ou antigos (inclui follow-up).',
   'Leads atendidos do período': 'Dos atendidos, só os que entraram no período escolhido.',
-  'Mensagens enviadas': 'Mensagens enviadas pelo F5 no período. Mensagem digitada direto no celular não conta.',
+  'Mensagens enviadas': 'Mensagens, fotos, áudios, vídeos e documentos enviados pelo F5 no período. O que é digitado direto no celular não conta.',
   'Mensagens por lead atendido': 'Mensagens enviadas divididas pelos leads atendidos.',
   '1ª resposta': 'Tempo típico (mediana) até a primeira resposta a um lead. Das pessoas, só das 8h às 20h.',
   'Tempo de resposta': 'Tempo típico (mediana) para responder cada mensagem do cliente. Das pessoas, só das 8h às 20h.',
@@ -26,7 +29,7 @@ export const COMPARE_HELP: Record<string, string> = {
   'Leads assumidos pelo avatar por demora': 'Leads da pessoa que o avatar assumiu porque ficaram sem resposta no prazo.',
   'Recebidos do avatar': 'Leads que o avatar passou para a equipe e ficaram com esta pessoa.',
   'Passados para a equipe': 'Leads que o avatar entregou para uma pessoa continuar.',
-  'Tarefas concluídas': 'Tarefas da pessoa concluídas no período.',
+  'Tarefas concluídas': 'Tarefas concluídas no período. As fechadas em lote pela limpeza do sistema não contam.',
   'Tarefas atrasadas (hoje)': 'Tarefas ainda abertas com prazo vencido, contadas hoje (não depende do período).',
   'Orçamentos enviados': 'Orçamentos criados no período em que a pessoa é SDR ou Closer.',
   'Valor orçado': 'Soma dos orçamentos da linha acima.',
@@ -51,5 +54,5 @@ export const COMPARE_HELP: Record<string, string> = {
   'Tempo online': 'Tempo com o sistema aberto, somado. Fechado ou aparelho desligado não conta. O avatar fica disponível 24h.',
   'Tempo produtivo': 'Tempo em que houve ação no sistema.',
   'Média online por dia': 'Tempo online dividido pelos dias com uso.',
-  'Aproveitamento (produtivo / online)': 'Quanto do tempo online foi produtivo.',
+  'Aproveitamento (produtivo / online)': 'Quanto do tempo online foi produtivo, só nos dias que têm as duas medidas.',
 };

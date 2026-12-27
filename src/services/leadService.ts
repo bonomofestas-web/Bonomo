@@ -1825,6 +1825,7 @@ export const leadService = {
       .gte('timestamp', startISO)
       .lte('timestamp', endISO)
       .order('timestamp', { ascending: false })
+      .order('id') // horários iguais não podem repetir nem pular linha entre as páginas
       .range(page * PAGE, page * PAGE + PAGE - 1);
     let reachedEnd = false;
     for (let base = 0; base < MAX_PAGES && !reachedEnd; base += WAVE) {

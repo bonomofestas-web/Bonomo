@@ -1,3 +1,4 @@
+import { fetchAllRows } from '../utils/fetchAllRows';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { isUuid } from '../utils/uuid';
 import { MQL_QUALIFIED_MIN } from '../utils/mqlScore';
@@ -31,13 +32,13 @@ export const metricsService = {
    */
   async getClosedContractFacts(masterId: string, venueIds: string[]): Promise<Array<{ id: string; venueId: string; total: number; entry: number; closedAt: string; originLeadId: string | null; contactId: string | null; phone: string | null; closerId: string | null; sdrId: string | null; clientName: string | null; clientAddress: string | null }>> {
     if (!isSupabaseConfigured || !masterId || venueIds.length === 0) return [];
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllRows<any>((from, to) => supabase
       .from('contracts')
       .select('client_name:client_snapshot->>name, client_address:client_snapshot->>address, id, venue_id, total_amount, entry_amount, signal_amount, closed_at, approved_at, created_at, origin_lead_id, lead_id, contact_id, closer_id, sdr_id, phone:client_snapshot->>phone, import_key:commercial_fields_snapshot->>importKey')
       .eq('master_id', masterId)
       .in('approval_status', ['approved', 'completed'])
       .in('venue_id', venueIds)
-      .limit(10000);
+      .order('id').range(from, to));
     if (error) { console.warn('[metricsService.getClosedContractFacts]', error.message); return []; }
     // Contrato importado sem data de fechamento nao entra (a data de criacao e a da importacao e distorceria o mes): vira tarefa para preencher
     return (data || []).filter((c: any) => c.closed_at || !c.import_key).map((c: any) => ({

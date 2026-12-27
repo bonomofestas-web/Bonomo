@@ -1,3 +1,6 @@
+import { financeService } from '../../services/financeService';
+import { PaymentPlanEditor, type CardTerminalOption } from './finance/PaymentPlanEditor';
+import { EMPTY_PLAN, expandPlan, validatePlan, type PaymentPlan } from '../../utils/paymentPlan';
 import { limitReached, useLimitState } from '../../services/limitService';
 import { setOpenChat } from '../../utils/openChat';
 import { playCue } from '../../utils/notificationSound';
@@ -1801,6 +1804,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [upsellPaymentStatus, setUpsellPaymentStatus] = useState<'pago' | 'pendente' | 'parcelado'>('pago');
   const [upsellPaymentMethod, setUpsellPaymentMethod] = useState<string>('PIX');
   const [upsellNotes, setUpsellNotes] = useState('');
+  const [upsellPlan, setUpsellPlan] = useState<PaymentPlan>(EMPTY_PLAN);
+  const [upsellTerminals, setUpsellTerminals] = useState<CardTerminalOption[]>([]);
 
   const [isDocModalOpen, setIsDocModalOpen] = useState(false);
   const [docTitle, setDocTitle] = useState('');
@@ -3290,6 +3295,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     selectedLeadFunnel.category !== 'Pós-Venda' &&
     selectedLeadFunnel.category !== 'pos_venda'
   );
+  // barra de abas em duas partes: a seta recolhe as do dia a dia e mostra as demais
+  const [moreTabs, setMoreTabs] = useState(false);
+  useEffect(() => {
+    if (['upsell', 'documents', 'scale'].includes(composerTab)) setMoreTabs(true);
+    else if (composerTab !== 'whatsapp') setMoreTabs(false);
+  }, [composerTab]);
 
   // Contrato Mestre de Pós-Venda associado ao lead selecionado (estritamente quando NÃO está em funil comercial)
   const targetContractClient = useMemo(() => {
@@ -5445,6 +5456,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return [...linkedContractDocs, ...own];
   }, [currentClient, selectedLead, linkedContractDocs]);
 
+  useEffect(() => {
+    if (!isUpsellModalOpen || !contractDocsMasterId) return;
+    void financeService.getCardTerminals(contractDocsMasterId).then(setUpsellTerminals);
+  }, [isUpsellModalOpen, contractDocsMasterId]);
+
   const handleSaveUpsell = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!upsellTitle.trim() || !upsellValue || !selectedLead) return;
@@ -5455,6 +5471,21 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const finalDate = upsellDate || new Date().toISOString().split('T')[0];
     const finalTime = upsellTime || new Date().toTimeString().slice(0, 5);
     const sellerCollab = collaborators.find(c => c.id === upsellResponsibleId) || currentUser;
+    // a receber: o plano montado vira as parcelas do financeiro
+    const eventDate = (currentClient as any)?.eventDate || null;
+    let planFields: Partial<ClientUpsellSale> = { paymentPlan: undefined, schedule: undefined, installmentsCount: 1, firstDueDate: undefined, paymentMethod: upsellPaymentMethod };
+    if (upsellPaymentStatus !== 'pago') {
+      const check = validatePlan(upsellPlan, numVal, { requireDates: true, hasEventDate: Boolean(eventDate), eventDate });
+      if (!check.ok) { toast.error(check.errors[0] || 'Confira o plano de pagamento.'); return; }
+      const schedule = expandPlan(upsellPlan, { eventDate, totalAmount: numVal });
+      if (schedule.some(i => !i.dueDate)) { toast.error('Informe a data de vencimento de cada pagamento.'); return; }
+      planFields = {
+        paymentPlan: upsellPlan, schedule, installmentsCount: schedule.length, firstDueDate: schedule[0]?.dueDate || undefined,
+        paymentStatus: schedule.length > 1 ? 'parcelado' : 'pendente',
+        paymentMethod: schedule[0]?.paymentMethod === 'cartao_credito' || schedule[0]?.paymentMethod === 'cartao' ? 'Cartão de Crédito' : schedule[0]?.paymentMethod || 'pix',
+      };
+    }
+    if (!(currentClient as any)?.contractId && !linkedContractDocs.length) toast.warning('Cliente sem contrato vinculado: a venda fica na ficha, mas não entra em plano de pagamento.');
 
     if (editingUpsell) {
       updateClientUpsellSale(clientId, editingUpsell.id, {
@@ -5467,8 +5498,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         responsibleId: sellerCollab?.id,
         responsibleName: sellerCollab?.name || editingUpsell.responsibleName || 'Administrador',
         paymentStatus: upsellPaymentStatus,
-        paymentMethod: upsellPaymentMethod,
         notes: upsellNotes.trim() || undefined,
+        ...planFields,
       });
     } else {
       addClientUpsellSale(clientId, {
@@ -5480,10 +5511,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         saleTime: finalTime,
         soldAt: `${finalDate}T${finalTime}:00`,
         paymentStatus: upsellPaymentStatus,
-        paymentMethod: upsellPaymentMethod,
         responsibleId: sellerCollab?.id,
         responsibleName: sellerCollab?.name || 'Administrador',
         notes: upsellNotes.trim() || undefined,
+        ...planFields,
       });
     }
 
@@ -5492,13 +5523,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     setUpsellTitle('');
     setUpsellValue('');
     setUpsellNotes('');
+    setUpsellPlan(EMPTY_PLAN);
     setUpsellTime(new Date().toTimeString().slice(0, 5));
   };
 
   const handleDeleteUpsell = (saleId: string) => {
     const clientId = currentClient?.id || selectedLead?.id;
     if (!clientId) return;
-    if (window.confirm('Tem certeza que deseja remover esta venda adicional / upsell?')) {
+    if (window.confirm('Remover esta venda adicional? As parcelas dela saem do plano de pagamento. O que já recebeu baixa manual continua registrado.')) {
       deleteClientUpsellSale(clientId, saleId);
     }
   };
@@ -13378,36 +13410,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingUpsell(null);
-                        setUpsellTitle('');
-                        setUpsellCategory('foto_video');
-                        setUpsellValue('');
-                        setUpsellPaymentStatus('pago');
-                        setUpsellPaymentMethod('PIX');
-                        setUpsellNotes('');
-                        setIsUpsellModalOpen(true);
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '8px 14px',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
-                        color: '#FFF',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)',
-                      }}
-                    >
-                      <Plus size={14} />
-                      <span>+ Registrar Venda Adicional / Upsell</span>
-                    </button>
                   </div>
 
                   {/* 5 CARDS FINANCEIROS */}
@@ -13613,31 +13615,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         <Sparkles size={32} style={{ opacity: 0.35, marginBottom: '8px', color: '#10B981' }} />
                         <p style={{ margin: 0, fontSize: '0.84rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Nenhum opcional ou venda adicional registrada ainda.</p>
                         <p style={{ margin: '4px 0 14px', fontSize: '0.74rem' }}>Ofereça serviços complementares como foto 360, bar de drinks, DJ ou cenografia temática.</p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingUpsell(null);
-                            setUpsellTitle('');
-                            setUpsellCategory('foto_video');
-                            setUpsellValue('');
-                            setUpsellPaymentStatus('pago');
-                            setUpsellPaymentMethod('PIX');
-                            setUpsellNotes('');
-                            setIsUpsellModalOpen(true);
-                          }}
-                          style={{
-                            padding: '7px 14px',
-                            borderRadius: '8px',
-                            border: 'none',
-                            background: '#10B981',
-                            color: '#FFF',
-                            fontSize: '0.74rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          + Registrar Primeira Venda Adicional
-                        </button>
                       </div>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -13736,6 +13713,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       setUpsellPaymentStatus(sale.paymentStatus || 'pago');
                                       setUpsellPaymentMethod(sale.paymentMethod || 'PIX');
                                       setUpsellNotes(sale.notes || '');
+                                      setUpsellPlan(sale.paymentPlan || (sale.paymentStatus && sale.paymentStatus !== 'pago'
+                                        ? { version: 1, items: [{ type: 'parcelas', count: sale.installmentsCount || 1, amount: Math.floor((sale.value * 100) / (sale.installmentsCount || 1)) / 100, first_due_date: sale.firstDueDate || sale.saleDate, method: 'pix' }] }
+                                        : EMPTY_PLAN));
                                       setIsUpsellModalOpen(true);
                                     }}
                                     title="Editar Venda Adicional"
@@ -14276,7 +14256,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   overflowX: isMobile ? 'auto' : 'visible',
                   scrollbarWidth: 'none',
                 }}>
-                  <OverflowTabs disabled={isMobile} gap={6} style={{ flex: 1 }}>
+                  <OverflowTabs key={moreTabs ? 'mais' : 'principais'} disabled={isMobile} gap={6} style={{ flex: 1 }}>
                   {/* 1. WhatsApp */}
                   <button
                     type="button"
@@ -14310,7 +14290,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       border: composerTab === 'calls' ? '1px solid var(--adm-accent)' : '1px solid transparent',
                       color: composerTab === 'calls' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
                       fontSize: '0.74rem', fontWeight: composerTab === 'calls' ? 800 : 600, cursor: 'pointer',
-                      display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
+                      display: moreTabs ? 'none' : 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
                     }}
                   >
                     <Phone size={13} />
@@ -14331,7 +14311,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       fontSize: '0.74rem',
                       fontWeight: composerTab === 'notes' ? 800 : 600,
                       cursor: 'pointer',
-                      display: hiddenTabs.includes('notes') ? 'none' : 'flex',
+                      display: moreTabs || hiddenTabs.includes('notes') ? 'none' : 'flex',
                       alignItems: 'center',
                       gap: '5px',
                       whiteSpace: 'nowrap',
@@ -14368,7 +14348,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       fontSize: '0.74rem',
                       fontWeight: composerTab === 'tasks' ? 800 : 600,
                       cursor: 'pointer',
-                      display: hiddenTabs.includes('tasks') ? 'none' : 'flex',
+                      display: moreTabs || hiddenTabs.includes('tasks') ? 'none' : 'flex',
                       alignItems: 'center',
                       gap: '5px',
                       whiteSpace: 'nowrap',
@@ -14404,7 +14384,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: composerTab === 'appointments' ? 800 : 600,
                         cursor: 'pointer',
-                        display: hiddenTabs.includes('appointments') ? 'none' : 'flex',
+                        display: moreTabs || hiddenTabs.includes('appointments') ? 'none' : 'flex',
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
@@ -14441,7 +14421,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: composerTab === 'upsell' ? 800 : 600,
                         cursor: 'pointer',
-                        display: hiddenTabs.includes('upsell') ? 'none' : 'flex',
+                        display: !moreTabs || hiddenTabs.includes('upsell') ? 'none' : 'flex',
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
@@ -14478,7 +14458,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         fontSize: '0.74rem',
                         fontWeight: composerTab === 'documents' ? 800 : 600,
                         cursor: 'pointer',
-                        display: hiddenTabs.includes('documents') ? 'none' : 'flex',
+                        display: !moreTabs || hiddenTabs.includes('documents') ? 'none' : 'flex',
                         alignItems: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
@@ -14512,7 +14492,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         border: composerTab === 'scale' ? '1px solid #06B6D4' : '1px solid transparent',
                         color: composerTab === 'scale' ? '#06B6D4' : 'var(--adm-text-muted)',
                         fontSize: '0.74rem', fontWeight: composerTab === 'scale' ? 800 : 600, cursor: 'pointer',
-                        display: hiddenTabs.includes('scale') ? 'none' : 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
+                        display: !moreTabs || hiddenTabs.includes('scale') ? 'none' : 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap',
                       }}
                     >
                       <Users size={13} />
@@ -14520,12 +14500,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     </button>
                   )}
                   </OverflowTabs>
+                  {(isPostSaleFunnel || (selectedLead as any).isClient) && ['upsell', 'documents', 'scale'].some(id => !hiddenTabs.includes(id)) && (
+                    <button type="button" onClick={() => setMoreTabs(v => !v)} aria-expanded={moreTabs}
+                      title={moreTabs ? 'Voltar às abas principais' : 'Ver vendas, documentos e escala'} aria-label={moreTabs ? 'Voltar às abas principais' : 'Ver mais abas'}
+                      style={{ flexShrink: 0, height: 28, width: 30, display: 'grid', placeItems: 'center', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', cursor: 'pointer' }}>
+                      {moreTabs ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+                    </button>
+                  )}
                   {/* Abas escondidas: seta que mostra as que o negócio escondeu */}
                   {hiddenTabs.length > 0 && (
                     <div style={{ position: 'relative', flexShrink: 0 }}>
                       <button type="button" title="Abas escondidas" onClick={() => setShowHiddenTabs(v => !v)}
                         style={{ padding: '5px 8px', borderRadius: '8px', border: '1px solid transparent', background: 'transparent', color: 'var(--adm-text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-                        <ChevronRight size={14} style={{ transform: showHiddenTabs ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
+                        <ChevronDown size={14} style={{ transform: showHiddenTabs ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
                       </button>
                       {showHiddenTabs && (
                         <div style={{ position: 'fixed', zIndex: 60, marginTop: 4, minWidth: 190, padding: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 10, boxShadow: '0 10px 25px rgba(0,0,0,0.28)', display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -14582,6 +14569,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         setUpsellPaymentStatus('pago');
                         setUpsellPaymentMethod('PIX');
                         setUpsellNotes('');
+                        setUpsellPlan(EMPTY_PLAN);
                         setIsUpsellModalOpen(true);
                       }}
                       style={{
@@ -17734,9 +17722,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               border: '1px solid var(--adm-border)',
               borderRadius: '14px',
               width: '100%',
-              maxWidth: '520px',
+              maxWidth: '640px',
+              maxHeight: '92vh',
               boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-              overflow: 'hidden',
+              overflow: 'auto',
               display: 'flex',
               flexDirection: 'column',
             }}
@@ -17828,41 +17817,54 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: upsellPaymentStatus === 'pago' ? '1fr 1fr' : '1fr', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)', marginBottom: '5px' }}>
-                    Status do Pagamento:
+                    Pagamento:
                   </label>
                   <Select
-                    value={upsellPaymentStatus}
+                    value={upsellPaymentStatus === 'pago' ? 'pago' : 'pendente'}
                     onChange={(e) => setUpsellPaymentStatus(e.target.value as any)}
                     className="adm-input"
                     style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', fontSize: '0.82rem' }}
                   >
-                    <option value="pago">Pago à Vista (Liquidado)</option>
-                    <option value="pendente">Pendente / A Receber</option>
-                    <option value="parcelado">Parcelado (Nas Mensalidades)</option>
+                    <option value="pago">Já pago (à vista)</option>
+                    <option value="pendente">A receber (montar plano de pagamento)</option>
                   </Select>
                 </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)', marginBottom: '5px' }}>
-                    Forma de Pagamento:
-                  </label>
-                  <Select
-                    value={upsellPaymentMethod}
-                    onChange={(e) => setUpsellPaymentMethod(e.target.value)}
-                    className="adm-input"
-                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', fontSize: '0.82rem' }}
-                  >
-                    <option value="PIX">PIX</option>
-                    <option value="Cartão de Crédito">Cartão de Crédito</option>
-                    <option value="Boleto Bancário">Boleto Bancário</option>
-                    <option value="Transferência">Transferência Bancária</option>
-                    <option value="Dinheiro">Dinheiro</option>
-                  </Select>
-                </div>
+                {upsellPaymentStatus === 'pago' && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)', marginBottom: '5px' }}>
+                      Forma de Pagamento:
+                    </label>
+                    <Select
+                      value={upsellPaymentMethod}
+                      onChange={(e) => setUpsellPaymentMethod(e.target.value)}
+                      className="adm-input"
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', fontSize: '0.82rem' }}
+                    >
+                      <option value="PIX">PIX</option>
+                      <option value="Cartão de Crédito">Cartão de Crédito</option>
+                      <option value="Boleto Bancário">Boleto Bancário</option>
+                      <option value="Transferência">Transferência Bancária</option>
+                      <option value="Dinheiro">Dinheiro</option>
+                    </Select>
+                  </div>
+                )}
               </div>
+
+              {upsellPaymentStatus !== 'pago' && (
+                <PaymentPlanEditor
+                  value={upsellPlan}
+                  onChange={setUpsellPlan}
+                  total={Number(upsellValue) || 0}
+                  terminals={upsellTerminals}
+                  requireDates
+                  hasEventDate={Boolean((currentClient as any)?.eventDate)}
+                  eventDate={(currentClient as any)?.eventDate || null}
+                />
+              )}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.8fr', gap: '12px' }}>
                 <div>

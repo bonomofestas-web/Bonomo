@@ -20,14 +20,20 @@ interface Props {
 }
 
 
+// na ficha do pós-venda o lugar de preencher precisa aparecer, e o nome do campo nunca é cortado
+const boxStyle: React.CSSProperties = { ...seamlessInputStyle, border: '1px solid var(--adm-border)', borderRadius: 7, background: 'var(--adm-bg-input)', padding: '5px 8px' };
+const rowStyle: React.CSSProperties = { ...cardRowStyle, padding: '7px 0', borderBottom: '1px solid var(--adm-border)' };
+const labelStyle: React.CSSProperties = { ...cardLabelStyle, width: 128, lineHeight: 1.3, overflowWrap: 'anywhere' };
+const HINT: Record<string, string> = { money: 'Preencher valor', link: 'Adicionar link aqui', number: 'Preencher número' };
+
 const FieldRow: React.FC<{ field: FunnelCustomField; value: any; linkedText?: string; readOnly?: boolean; onCommit: (v: any) => void }> = ({ field, value, linkedText, readOnly, onCommit }) => {
   const [draft, setDraft] = useState<string>(value === undefined || value === null ? '' : String(value));
   const linked = field.source === 'contract';
   return (
     // mesmo formato da ficha do comercial: rótulo à esquerda, valor à direita, uma linha por campo
-    <label style={cardRowStyle}>
-      <span style={{ ...cardLabelStyle, display: 'flex', alignItems: 'center', gap: 4 }} title={field.label}>
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{field.label}</span>
+    <label style={rowStyle}>
+      <span style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: 4 }} title={field.label}>
+        <span>{field.label}</span>
         {linked && <span title="Vem do contrato" style={{ display: 'inline-flex', color: 'var(--adm-accent)' }}><Link2 size={11} /></span>}
         <FieldHelp text={field.description} size={13} />
       </span>
@@ -38,17 +44,17 @@ const FieldRow: React.FC<{ field: FunnelCustomField; value: any; linkedText?: st
         <DateField value={draft} disabled={readOnly} onChange={(e: any) => { const v = e?.target?.value || ''; setDraft(v); onCommit(v); }} />
       ) : field.type === 'todo' ? (
         <input type="checkbox" disabled={readOnly} checked={Boolean(value)} onChange={e => onCommit(e.target.checked)} />
-      ) : field.type === 'link' ? (
-        <LinkField value={value} disabled={readOnly} aria-label={field.label} style={seamlessInputStyle} onCommit={v => onCommit(v)} />
+      ) : field.type === 'link' || (field.type === 'text' && /^(https?:\/\/|www\.)\S+$/i.test(draft)) ? (
+        <LinkField value={value} disabled={readOnly} aria-label={field.label} style={boxStyle} placeholder={field.placeholder || HINT.link} onCommit={v => onCommit(v)} />
       ) : field.type === 'money' ? (
-        <MoneyField value={value} disabled={readOnly} aria-label={field.label} style={seamlessInputStyle} onCommit={v => onCommit(v ?? '')} />
+        <MoneyField value={value} disabled={readOnly} aria-label={field.label} style={boxStyle} placeholder={field.placeholder || HINT.money} onCommit={v => onCommit(v ?? '')} />
       ) : field.type === 'select' ? (
-        <Select style={{ ...seamlessInputStyle, width: '100%', height: 28 }} disabled={readOnly} value={draft} aria-label={field.label} onChange={(e: any) => { setDraft(e.target.value); onCommit(e.target.value); }}>
+        <Select style={{ ...boxStyle, width: '100%', height: 30 }} disabled={readOnly} value={draft} aria-label={field.label} onChange={(e: any) => { setDraft(e.target.value); onCommit(e.target.value); }}>
           <option value="">Selecione</option>
           {(field.options || []).map(o => <option key={o} value={o}>{o}</option>)}
         </Select>
       ) : (
-        <input style={seamlessInputStyle} disabled={readOnly} inputMode={field.type === 'number' ? 'decimal' : undefined} value={draft} placeholder={field.placeholder || ''}
+        <input style={boxStyle} disabled={readOnly} inputMode={field.type === 'number' ? 'decimal' : undefined} value={draft} placeholder={field.placeholder || HINT[field.type] || 'Preencher'}
           onChange={e => setDraft(e.target.value)}
           onBlur={() => { const next = field.type === 'number' && draft !== '' ? Number(draft.replace(',', '.')) : draft; if (String(next) !== String(value ?? '')) onCommit(next); }} />
       )}

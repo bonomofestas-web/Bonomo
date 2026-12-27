@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import type { DashCall } from '../../utils/dashboardToday';
+import { fetchAllRows } from '../../utils/fetchAllRows';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Download, LayoutGrid, Pencil, SlidersHorizontal } from 'lucide-react';
 import { DateRangeField, MultiSelect, Select } from '../ui';
@@ -56,8 +57,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const pipelines = funnels.filter(f => !f.isPostSale && !f.parentFunnelId && !f.isHidden && (!venueIdsPicked.length || venueIdsPicked.some(v => f.venueId === v || (f.sharedVenueIds || []).includes(v))));
   const chosen = pipelines.filter(f => pipelineIds.includes(f.id));
   const pipeline = chosen.length === 1 ? chosen[0] : undefined; // uma só: etapas dela; várias ou nenhuma: visão geral
-  const scopeFunnelId = tab === 'pipeline' ? chosen.map(f => f.id).join(',') : funnelId;
-  const data = useCommercialDashboardData(period, venueIdsPicked, { sellerId: tab === 'compare' ? '' : sellerId, source, funnelId: scopeFunnelId });
+  // o Comparativo não filtra por funil nem origem: valeriam só para parte das linhas
+  const scopeFunnelId = tab === 'pipeline' ? chosen.map(f => f.id).join(',') : tab === 'compare' ? '' : funnelId;
+  const data = useCommercialDashboardData(period, venueIdsPicked, { sellerId: tab === 'compare' ? '' : sellerId, source: tab === 'compare' ? '' : source, funnelId: scopeFunnelId });
   const { resolved, base } = data;
   const masterId = currentUser?.masterId || currentUser?.id || '';
 
@@ -78,16 +80,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   useEffect(() => {
     if (!masterId) return;
     let cancelled = false;
-    supabase.from('lead_calls').select('id, lead_id, collaborator_id, venue_id, direction, status, started_at, duration_seconds')
+    fetchAllRows<any>((from, to) => supabase.from('lead_calls').select('id, lead_id, collaborator_id, venue_id, direction, status, started_at, duration_seconds')
       .eq('master_id', masterId).neq('status', 'ringing').neq('status', 'active').gte('started_at', new Date(Math.min(resolved.compared.start.getTime(), resolved.current.start.getTime(), Date.now() - 30 * 86_400_000)).toISOString())
-      .order('started_at', { ascending: false }).limit(5000)
-      .then(({ data }) => { if (!cancelled) setCalls((data || []).map((r: any) => ({ id: r.id, leadId: r.lead_id, collaboratorId: r.collaborator_id, venueId: r.venue_id, direction: r.direction, status: r.status, startedAt: r.started_at, durationSeconds: r.duration_seconds || 0 }))); });
+      .order('started_at', { ascending: false }).order('id').range(from, to))
+      .then(({ data }) => { if (!cancelled) setCalls(data.map((r: any) => ({ id: r.id, leadId: r.lead_id, collaboratorId: r.collaborator_id, venueId: r.venue_id, direction: r.direction, status: r.status, startedAt: r.started_at, durationSeconds: r.duration_seconds || 0 }))); });
     return () => { cancelled = true; };
   }, [masterId, since]);
 
+  // as ligações seguem o filtro de negócios da tela
+  const venueCalls = useMemo(() => (base.venueIds.length >= venues.length ? calls : calls.filter(c => base.venueIds.includes((c as DashCall & { venueId?: string }).venueId || ''))), [calls, venueKey, venues.length]);
+
   const today = useMemo(
-    () => buildToday({ base, resolved, selection: period, proposals, sellerId, source, funnelId: scopeFunnelId, calls }),
-    [base, resolved, period, proposals, sellerId, source, scopeFunnelId, calls],
+    () => buildToday({ base, resolved, selection: period, proposals, sellerId, source, funnelId: scopeFunnelId, calls: venueCalls }),
+    [base, resolved, period, proposals, sellerId, source, scopeFunnelId, venueCalls],
   );
   const userId = currentUser?.id || 'anon';
   // A personalização fica no banco (por conta, pessoa e tela)
@@ -119,7 +124,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   useEffect(() => { setSellerId(''); setSource(''); setPipelineIds([]); }, [venueIdsPicked.join(',')]);
   // Principal e Comparativo não comparam contra outro período
   const comparesPeriods = tab !== 'main' && tab !== 'compare';
-  const filterCount = [tab !== 'pipeline' && funnelId, tab !== 'compare' && sellerId, source, comparesPeriods && period.compareMode !== 'auto'].filter(Boolean).length;
+  const filterCount = [tab !== 'pipeline' && tab !== 'compare' && funnelId, tab !== 'compare' && sellerId, tab !== 'compare' && source, comparesPeriods && period.compareMode !== 'auto'].filter(Boolean).length;
   const clearFilters = () => { setFunnelId(''); setSellerId(''); setSource(''); setPeriod({ ...period, compareMode: 'auto' }); };
   const canSetGoals = Boolean(currentUser && (currentUser.role === 'master' || isUserManager(currentUser as any)));
 
@@ -208,7 +213,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
               <DateRangeField className="adm-input" style={{ ...filterStyle, width: '236px' }} start={period.compareStart || ''} end={period.compareEnd || ''}
                 onChange={(x, z) => setPeriod({ ...period, compareStart: x, compareEnd: z })} aria-label="Período de comparação" />
             )}
-            {tab !== 'pipeline' && funnelOptions.length > 0 && (
+            {tab !== 'pipeline' && tab !== 'compare' && funnelOptions.length > 0 && (
               <Select className="adm-input" value={funnelId} onChange={e => setFunnelId(e.target.value)} aria-label="Funil" style={filterStyle}>
                 <option value="">Todos os funis</option>
                 {funnelOptions.map(f => <option key={f.id} value={f.id}>{manyVenues ? `${f.name} · ${venues.find(v => v.id === f.venueId)?.name || ''}` : f.name}</option>)}
@@ -220,10 +225,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
                 {base.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             )}
-            <Select className="adm-input" value={source} onChange={e => setSource(e.target.value)} aria-label="Origem" style={filterStyle}>
-              <option value="">Todas as origens</option>
-              {sourceOptions.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
-            </Select>
+            {tab !== 'compare' && (
+              <Select className="adm-input" value={source} onChange={e => setSource(e.target.value)} aria-label="Origem" style={filterStyle}>
+                <option value="">Todas as origens</option>
+                {sourceOptions.map(s => <option key={s} value={s}>{sourceLabel(s)}</option>)}
+              </Select>
+            )}
           </div>
         )}
         </>)}
@@ -253,7 +260,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
             }}
           />
         ) : tab === 'compare' ? (
-          <CompareTab data={data} calls={calls} proposals={proposals} masterId={masterId} onOpenLead={onOpenLead} />
+          <CompareTab data={data} calls={venueCalls} proposals={proposals} masterId={masterId} onOpenLead={onOpenLead} />
         ) : (
           tab === 'pipeline' ? (
             <PipelineTab funnel={pipeline} selected={chosen.map(f => f.id)} onSelect={setPipelineIds}

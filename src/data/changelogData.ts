@@ -31,6 +31,28 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-27-v6-38-0',
+    version: 'v6.38.0',
+    date: '27 de Dezembro de 2026',
+    title: 'Venda adicional com plano de pagamento e aditivos, juros na baixa e Comparativo conferido',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'A venda adicional ganha o mesmo plano de pagamento do contrato e gera o aditivo para anexar, a baixa separa juros e multa, a ficha do pós-venda fica mais fácil de ler e os números do Comparativo foram revisados.',
+    features: [
+      { name: 'Venda adicional no plano de pagamento', description: 'Sinal, entrada, parcelas, cartão ou saldo, com a data de cada pagamento. As parcelas entram no financeiro do contrato com o nome do que foi vendido.', status: 'new', area: 'Pós-venda' },
+      { name: 'Aditivos', description: 'Contratos ganhou a aba Aditivos, com o contrato de origem, o plano de pagamento e o arquivo. Cada venda adicional cria a tarefa de anexar o aditivo para quem vendeu.', status: 'new', area: 'Contratos' },
+      { name: 'Juros e multa', description: 'Cada contrato tem sua multa e seus juros. Na baixa, o valor é calculado pelo atraso, pode ser ajustado ou isentado e não abate a parcela.', status: 'new', area: 'Financeiro' },
+      { name: 'Plano de pagamento protegido', description: 'O plano abre travado, pede confirmação para editar e as parcelas pagas não são alteradas.', status: 'improved', area: 'Financeiro' },
+      { name: 'Ficha do pós-venda', description: 'Campos mais visíveis, texto de apoio editável, valores com centavos, os dois noivos e botão para abrir links.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Contrato na tela', description: 'Corrige o aviso de conteúdo bloqueado ao abrir o documento, e Ver contrato já mostra o plano de pagamento.', status: 'improved', kind: 'fix', area: 'Contratos' },
+      { name: 'Menu da conversa', description: 'Uma seta alterna entre as abas principais e Vendas, Documentos e Escala.', status: 'improved', area: 'Conversas' },
+      { name: 'Avatares do pós-venda', description: 'Leem o contrato e as vendas já feitas antes de ofertar um serviço.', status: 'improved', area: 'Atendimento' },
+      { name: 'Entrada de leads', description: 'O Comparativo mostra os leads recebidos por pessoa, inclusive fora do horário.', status: 'new', area: 'Funil' },
+      { name: 'Números do Comparativo e do Dashboard', description: 'Tempo de resposta, listas e totais passam a considerar a base completa, sem lead repetido.', status: 'improved', kind: 'fix', area: 'Funil' },
+      { name: 'Tarefas do pós-venda', description: 'Corrige o salvamento de tarefas ligadas a um cliente.', status: 'improved', kind: 'fix', area: 'Equipe' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-27-v6-37-0',
     version: 'v6.37.0',
     date: '27 de Dezembro de 2026',

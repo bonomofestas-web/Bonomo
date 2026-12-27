@@ -1,3 +1,4 @@
+import { readLateTerms, type LateTerms } from '../utils/lateFees';
 import { supabase, isSupabaseConfigured as isBackendConfigured } from '../lib/supabase';
 import { isDemoAccount } from '../demo/demoMode';
 /** Na conta de demonstração o "banco" é um simulador em memória (src/demo/demoRest.ts). */
@@ -51,6 +52,8 @@ const mapReceivable = (r: any): FinReceivable => ({
   paymentMethod: r.payment_method,
   installments: r.installments,
   terminalId: r.terminal_id,
+  source: r.source,
+  notes: r.notes,
 });
 
 const mapReview = (r: any): FinReview => ({
@@ -548,7 +551,7 @@ export const financeService = {
     if (!c) return { success: false, message: 'Contrato não encontrado.' };
     const v = validatePlan(plan, num(c.total_amount), { requireDates: true, hasEventDate: Boolean(c.event_date), eventDate: c.event_date });
     if (!v.ok) return { success: false, message: v.errors[0] };
-    const { data: current } = await supabase.from('fin_receivables').select('id, kind, seq, status, paid_amount').eq('master_id', masterId).eq('contract_id', contractId);
+    const { data: current } = await supabase.from('fin_receivables').select('id, kind, seq, status, paid_amount').eq('master_id', masterId).eq('contract_id', contractId).neq('source', 'upsell');
     const rows = (current || []) as any[];
     const kept = rows.filter(r => toCents(r.paid_amount) > 0 || !['pendente', 'a_avaliar'].includes(r.status));
     const drop = rows.filter(r => !kept.includes(r));
@@ -586,11 +589,11 @@ export const financeService = {
   },
 
   /** Baixas (recebimentos) das parcelas do contrato: quem deu a baixa e quando. */
-  async getReceivableTransactions(masterId: string, contractId: string): Promise<Array<{ id: string; receivableId: string; date: string; amount: number; createdBy: string | null }>> {
+  async getReceivableTransactions(masterId: string, contractId: string): Promise<Array<{ id: string; receivableId: string; date: string; amount: number; interest: number; createdBy: string | null }>> {
     if (!isSupabaseConfigured || !masterId || !contractId) return [];
-    const { data } = await supabase.from('fin_transactions').select('id, receivable_id, tx_date, gross_amount, created_by')
+    const { data } = await supabase.from('fin_transactions').select('id, receivable_id, tx_date, gross_amount, interest_amount, created_by')
       .eq('master_id', masterId).eq('contract_id', contractId).eq('direction', 'in').order('tx_date', { ascending: true });
-    return (data || []).map((t: any) => ({ id: t.id, receivableId: t.receivable_id, date: t.tx_date, amount: Number(t.gross_amount || 0), createdBy: t.created_by || null }));
+    return (data || []).map((t: any) => ({ id: t.id, receivableId: t.receivable_id, date: t.tx_date, amount: Number(t.gross_amount || 0), interest: Number(t.interest_amount || 0), createdBy: t.created_by || null }));
   },
 
   /** Ajusta valor e/ou vencimento de uma parcela (e a data da última baixa, quando foi paga em outra data). Grava auditoria. */
@@ -619,6 +622,22 @@ export const financeService = {
   },
 
   /** Parcela "a avaliar" conferida como NÃO paga: volta para pendente (entra no atraso e na cobrança normal). */
+  /** Multa e juros por atraso combinados neste contrato. */
+  async getLateTerms(masterId: string, contractId: string): Promise<LateTerms> {
+    if (!isSupabaseConfigured || !masterId || !contractId) return readLateTerms(null);
+    const { data } = await supabase.from('contracts').select('late_terms').eq('id', contractId).eq('master_id', masterId).maybeSingle();
+    return readLateTerms((data as any)?.late_terms);
+  },
+
+  async saveLateTerms(params: { masterId: string; contractId: string; terms: LateTerms; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
+    if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
+    const terms = readLateTerms(params.terms);
+    const { data, error } = await supabase.from('contracts').update({ late_terms: terms }).eq('id', params.contractId).eq('master_id', params.masterId).select('id');
+    if (error || !data?.length) return { success: false, message: error?.message || 'Contrato não encontrado.' };
+    await audit(params.masterId, 'contract_late_terms', params.contractId, 'editado', null, terms, params.by);
+    return { success: true };
+  },
+
   async markReceivableUnpaid(params: { masterId: string; receivableId: string; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
     if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
     const { data, error } = await supabase.from('fin_receivables').update({ status: 'pendente' })
@@ -631,6 +650,8 @@ export const financeService = {
 
   async registerPayment(params: {
     masterId: string; receivableId: string; amount: number; date: string; method?: string;
+    /** Juros e multa recebidos além da parcela: entram no caixa e não abatem o saldo. */
+    interest?: number;
     feePct?: number; installments?: number; terminalId?: string; settlementDays?: number; proofUrl?: string; description?: string; by?: { id?: string; name?: string };
   }): Promise<{ success: boolean; message?: string }> {
     if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
@@ -641,12 +662,14 @@ export const financeService = {
     const openCents = toCents(r.amount) - toCents(r.paid_amount);
     if (grossCents > openCents + 1) return { success: false, message: 'O valor pago é maior que o saldo da parcela.' };
     const isCard = (params.method || r.payment_method) === 'cartao_credito';
-    const feeCents = isCard ? Math.round(grossCents * (Number(params.feePct) || 0) / 100) : 0;
+    const interestCents = Math.max(0, toCents(params.interest || 0));
+    const receivedCents = grossCents + interestCents;
+    const feeCents = isCard ? Math.round(receivedCents * (Number(params.feePct) || 0) / 100) : 0;
 
     const txId = generateUuid();
     const { error: txErr } = await supabase.from('fin_transactions').insert({
       id: txId, master_id: params.masterId, venue_id: r.venue_id, direction: 'in', tx_date: params.date, kind: 'recebimento',
-      gross_amount: fromCents(grossCents), fee_amount: fromCents(feeCents), method: params.method || r.payment_method || null,
+      gross_amount: fromCents(receivedCents), ...(interestCents ? { interest_amount: fromCents(interestCents) } : {}), fee_amount: fromCents(feeCents), method: params.method || r.payment_method || null,
       receivable_id: r.id, contract_id: r.contract_id, terminal_id: params.terminalId || r.terminal_id || null,
       installments: isCard ? (params.installments || r.installments || 1) : null, proof_url: params.proofUrl || null, description: params.description || null,
       created_by: params.by?.id && /^[0-9a-f-]{36}$/i.test(params.by.id) ? params.by.id : null,
@@ -656,12 +679,12 @@ export const financeService = {
     if (isCard) {
       const n = Math.max(1, params.installments || r.installments || 1);
       const settleDays = params.settlementDays || 30;
-      const grossEach = Math.floor(grossCents / n);
+      const grossEach = Math.floor(receivedCents / n);
       const feeEach = Math.floor(feeCents / n);
       const settlements = Array.from({ length: n }, (_, i) => {
         const d = new Date(`${params.date}T12:00:00Z`);
         d.setUTCDate(d.getUTCDate() + settleDays * (i + 1));
-        const lastG = grossCents - grossEach * (n - 1);
+        const lastG = receivedCents - grossEach * (n - 1);
         const lastF = feeCents - feeEach * (n - 1);
         return { master_id: params.masterId, transaction_id: txId, seq: i + 1, total_seq: n, expected_date: d.toISOString().split('T')[0],
           gross_part: fromCents(i === n - 1 ? lastG : grossEach), fee_part: fromCents(i === n - 1 ? lastF : feeEach) };
@@ -672,7 +695,7 @@ export const financeService = {
     const newPaid = toCents(r.paid_amount) + grossCents;
     const status = newPaid >= toCents(r.amount) - 1 ? 'pago' : 'parcial';
     await supabase.from('fin_receivables').update({ paid_amount: fromCents(newPaid), status }).eq('id', r.id).eq('master_id', params.masterId);
-    await audit(params.masterId, 'fin_receivable', r.id, 'baixa', { paid_amount: r.paid_amount, status: r.status }, { paid_amount: fromCents(newPaid), status, gross: fromCents(grossCents), fee: fromCents(feeCents) }, params.by);
+    await audit(params.masterId, 'fin_receivable', r.id, 'baixa', { paid_amount: r.paid_amount, status: r.status }, { paid_amount: fromCents(newPaid), status, gross: fromCents(receivedCents), interest: fromCents(interestCents), fee: fromCents(feeCents) }, params.by);
     return { success: true };
   },
 };

@@ -19,7 +19,7 @@ export const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0)
 export function computeTeamDayStats(
   collaboratorIds: string[],
   leads: Lead[],
-  tasks: Array<{ status?: string; completedAt?: string | null; assignedToIds?: string[] | null }>,
+  tasks: Array<{ status?: string; completedAt?: string | null; assignedToIds?: string[] | null; customProperties?: Record<string, unknown> | null }>,
 ): Map<string, CollaboratorDayStats> {
   const since = startOfToday();
   const out = new Map<string, CollaboratorDayStats>();
@@ -53,6 +53,8 @@ export function computeTeamDayStats(
 
   for (const t of tasks) {
     if (t.status !== 'completed' || !t.completedAt || new Date(t.completedAt).getTime() < since) continue;
+    // fechada em lote pela limpeza do sistema não é trabalho de ninguém
+    if ((t.customProperties as { closedInBulk?: boolean } | undefined)?.closedInBulk) continue;
     (t.assignedToIds || []).forEach(id => { if (ids.has(id)) out.get(id)!.tasksDoneToday += 1; });
   }
   deltas.forEach((list, id) => { out.get(id)!.avgResponseMs = list.reduce((a, b) => a + b, 0) / list.length; });

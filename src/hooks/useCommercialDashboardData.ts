@@ -1,11 +1,13 @@
 import { rankSdrs } from '../utils/sdrScore';
 import { knownLossReasons, lossReasonKey } from '../utils/lossReasons';
 import { buildSales, type Sale } from '../utils/sales';
+import { fetchAllRows } from '../utils/fetchAllRows';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { buildCommercialEvents, commitmentType, type CommercialEvent, type EventRow } from '../utils/commercialEvents';
 import { useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
-import { median, responseTimeService, summarizeResponsePairs, type ResponsePair } from '../services/responseTimeService';
+import { median, lastConversationAt, responseTimeService, summarizeResponsePairs, type ResponsePair } from '../services/responseTimeService';
 import { agentIdsService } from '../services/agentIdsService';
+import { appointmentCredit } from '../utils/supportCredit';
 import { useSupportCredit } from './useSupportCredit';
 import { jobRoleService } from '../services/jobRoleService';
 import { useJobRoleCatalog } from './useJobRoleCatalog';
@@ -313,6 +315,7 @@ export interface CommercialDashboardData {
   sourceEfficiency: SourceEfficiency[];
   venueRows: VenueRow[];
   loadingPresence: boolean;
+  loadingResponses: boolean;
   resolved: ResolvedPeriod;
   granularity: 'day' | 'week' | 'month';
   kpis: {
@@ -456,7 +459,9 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   const sellerId = filters.sellerId || '';
   const sourceFilter = filters.source || '';
   const funnelFilter = filters.funnelId || '';
-  const { acrossVenues, collaborators, venues, currentUser, isInitialSyncComplete, hasCachedData } = useAdminState();
+  const { acrossVenues, collaborators, venues, currentUser, isInitialSyncComplete, hasCachedData, loadColdLeads } = useAdminState();
+  // o portal abre só com os leads em uso: os números precisam da base inteira
+  const [fullBaseOf, setFullBaseOf] = useState('');
   const { dashboardLeads: liveLeads, clients: liveClients, appointments, funnels } = acrossVenues;
   // Cálculos pesados com prioridade baixa: o carregamento das conversas em segundo plano (que atualiza leads a cada lote)
   // não trava mais a tela do Dashboard; ela recalcula quando o navegador está livre.
@@ -569,7 +574,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       if (sellerId && l.sdrId !== sellerId && l.closerId !== sellerId) return;
       if (l.funnelId && !commercialFunnelIds.has(l.funnelId)) return; // funil de pos-venda (ou fora do escopo): fora
       ids.push(l.id);
-      if (l.lastMessageAt) lastMsg.set(l.id, new Date(l.lastMessageAt).getTime());
+      lastMsg.set(l.id, lastConversationAt(l));
       created.set(l.id, new Date(l.createdAt).getTime());
       const o = l.sdrId || l.closerId;
       if (o) owner.set(l.id, o);
@@ -596,19 +601,30 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     return () => { cancelled = true; };
   }, [masterId]);
 
+  useEffect(() => {
+    if (!masterId) return;
+    let cancelled = false;
+    void loadColdLeads({ all: true }).then(() => { if (!cancelled) setFullBaseOf(masterId); });
+    return () => { cancelled = true; };
+  }, [masterId, loadColdLeads]);
+
   const [responsePairs, setResponsePairs] = useState<ResponsePair[]>([]);
   const [responseTruncated, setResponseTruncated] = useState(false);
+  const [responsesOf, setResponsesOf] = useState('');
   const respStart = Math.min(resolved.current.start.getTime(), resolved.compared.start.getTime());
   const respEnd = Math.max(resolved.current.end.getTime(), resolved.compared.end.getTime());
-  const respKey = `${masterId}|${venueIds.join(',')}|${sellerId}|${sourceFilter}|${funnelFilter}|${respStart}|${respEnd}|${responseInput.ids.length}`;
+  const respScope = `${masterId}|${fullBaseOf}|${venueIds.join(',')}|${sellerId}|${sourceFilter}|${funnelFilter}|${respStart}|${respEnd}`;
+  const respKey = `${respScope}|${responseInput.ids.length}`;
+  const loadingResponses = responsesOf !== respScope;
   useEffect(() => {
     let cancelled = false;
     const { ids: allIds, owner, lastMsg } = responseInputRef.current;
     // conversa sem mensagem desde o inicio do periodo nao tem resposta a medir
-    const ids = allIds.filter(id => !lastMsg.has(id) || lastMsg.get(id)! >= respStart);
+    const ids = allIds.filter(id => (lastMsg.get(id) || 0) >= respStart);
     if (!masterId || ids.length === 0) {
       setResponsePairs([]);
       setResponseTruncated(false);
+      setResponsesOf(respScope);
       return;
     }
     responseTimeService
@@ -617,7 +633,8 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         collaboratorIds: new Set(collaboratorsRef.current.map(c => c.id)),
       })
       .then(r => { if (!cancelled) { setResponsePairs(r.pairs); setResponseTruncated(r.truncated); } })
-      .catch(() => { if (!cancelled) { setResponsePairs([]); setResponseTruncated(false); } });
+      .catch(() => { if (!cancelled) { setResponsePairs([]); setResponseTruncated(false); } })
+      .finally(() => { if (!cancelled) setResponsesOf(respScope); });
     return () => { cancelled = true; };
     // respKey ja resume escopo, janela e quantidade de leads; os dados em si vem pelos refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -637,7 +654,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
   useEffect(() => {
     let cancelled = false;
-    const ids = collabIdsKey ? collabIdsKey.split(',') : [];
+    const ids = [...new Set([...(collabIdsKey ? collabIdsKey.split(',') : []), ...agentIds])];
     if (!masterId || ids.length === 0) {
       setPresence({});
       setPresenceTruncated(false);
@@ -657,7 +674,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       .catch(() => { if (!cancelled) { setPresence({}); setPresenceTruncated(false); } })
       .finally(() => { if (!cancelled) setLoadingPresence(false); });
     return () => { cancelled = true; };
-  }, [masterId, collabIdsKey, presenceStart, presenceEnd, venueIdsKey, venues.length]);
+  }, [masterId, collabIdsKey, agentIds, presenceStart, presenceEnd, venueIdsKey, venues.length]);
 
   // Recuperados (lead de antes do periodo, sem escrever ha 7 dias ou mais, que voltou): vem do banco, escopado pelo Master e pelas unidades
   const [recRows, setRecRows] = useState<Array<{ lead_id: string; returned_at: string; gap_hours: number; by_id: string | null; by_name: string | null; moved_after: boolean; prompted: boolean }>>([]);
@@ -787,11 +804,11 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   useEffect(() => {
     let cancelled = false;
     if (!masterId || !isSupabaseConfigured) { setTakeovers([]); return; }
-    Promise.resolve(supabase.from('lead_activities').select('lead_id, sdr:metadata->>prevSdrId')
+    fetchAllRows<any>((from, to) => supabase.from('lead_activities').select('lead_id, sdr:metadata->>prevSdrId')
       .eq('master_id', masterId).eq('type', 'note').eq('title', 'Agente de IA assumiu o atendimento')
       .gte('timestamp', new Date(presenceStart).toISOString()).lte('timestamp', new Date(presenceEnd).toISOString())
-      .order('timestamp', { ascending: false }).limit(5000))
-      .then(({ data }) => { if (!cancelled) setTakeovers(((data || []) as unknown as Array<{ lead_id: string; sdr: string | null }>).filter(r => r.sdr).map(r => ({ leadId: r.lead_id, sdrId: r.sdr! }))); })
+      .order('timestamp', { ascending: false }).order('id').range(from, to))
+      .then(({ data }) => { if (!cancelled) setTakeovers((data as Array<{ lead_id: string; sdr: string | null }>).filter(r => r.sdr).map(r => ({ leadId: r.lead_id, sdrId: r.sdr! }))); })
       .catch(() => { if (!cancelled) setTakeovers([]); });
     return () => { cancelled = true; };
   }, [masterId, presenceStart, presenceEnd]);
@@ -849,7 +866,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       if (type && a.leadId) eventRows.push({ leadId: a.leadId, type, status: a.status, date: a.date, createdAt: a.createdAt || a.date, sdrId: a.sdrId || '', bookedById: a.scheduledById || '' });
     });
     const events = buildCommercialEvents(eventRows, sourceLeads.map(l => ({ id: l.id, sdrId: l.sdrId, visit: l.visitCommitment, tasting: l.tastingCommitment })))
-      .map(e => ({ ...e, sdrId: creditFor(e.leadId, e.sdrId, e.createdAt || e.date) || e.sdrId }))
+      .map(e => ({ ...e, sdrId: appointmentCredit(e, creditFor) }))
       .filter(e => !sellerId || e.sdrId === sellerId || e.bookedById === sellerId)
       .filter(e => (!sourceFilter && !funnelFilter) || sourceLeads.some(l => l.id === e.leadId));
 
@@ -1555,7 +1572,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     });
     // Base trabalhada: leads de antes do periodo com algum movimento nele (conversa, agendamento ou venda)
     const touchedBefore = new Set<string>();
-    Object.values(presence).forEach(p => (p.leadIds || []).forEach(id => { if (originOf(id) === 'before') touchedBefore.add(id); }));
+    Object.entries(presence).filter(([id]) => !agentIds.includes(id)).forEach(([, p]) => (p.leadIds || []).forEach(id => { if (originOf(id) === 'before') touchedBefore.add(id); }));
     events.filter(e => (e.booked && inRange(e.createdAt, current)) || inRange(e.date, current)).forEach(e => { if (originOf(e.leadId) === 'before') touchedBefore.add(e.leadId); });
     salesCur.forEach(x => { if (x.leadId && originOf(x.leadId) === 'before') touchedBefore.add(x.leadId); });
     const monthName = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? 'Sem data' : d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('.', ''); };
@@ -1875,7 +1892,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       const baseSales = myVenues.size ? salesIn(current).filter(x => !x.venueId || myVenues.has(x.venueId)) : salesIn(current);
       return {
         id: a.agent_id, name: a.agent_name, avatarUrl: agentPhotos[a.agent_id] || collaborators.find(c => c.id === a.agent_id)?.avatarUrl,
-        messages: a.messages, leadsTalked: a.leads_talked, booked: booked.length, bookedDone: booked.filter(e => e.done).length,
+        messages: presence[a.agent_id]?.messages ?? 0, leadsTalked: presence[a.agent_id]?.conversations ?? 0, booked: booked.length, bookedDone: booked.filter(e => e.done).length,
         participated: agentLeads(a.agent_id).length, sales: sold.length, revenue: sumSales(sold),
         apptsTotal: baseAppts.length, salesTotal: baseSales.length,
         all: outcome(split, 'all'), own: outcome(split, 'own'), part: outcome(split, 'part'),
@@ -1887,7 +1904,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     return {
       // numeros so aparecem completos: antes disso a tela mostraria o cache antigo ou parcial
-      loading: loadingCredit || loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && factsKey !== venueIdsKey),
+      loading: loadingCredit || loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && (factsKey !== venueIdsKey || fullBaseOf !== masterId || loadingResponses)),
       drill,
       appts,
       originSplit,
@@ -1904,10 +1921,13 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           .map(e => ({ event: e, creditId: creditOf(e) || '' })),
         newLeads: scopedLeads.filter(l => inRange(l.createdAt, current)).map(l => ({ lead: l, sdrId: l.sdrId ? creditFor(l.id, l.sdrId) : '', closerId: l.closerId || '', botId: agentTouch.bot.get(l.id) || '' })),
         sales: salesIn(current),
-        responses: responsePairs.filter(p => p.responderId && p.replyAt >= current.start.getTime() && p.replyAt <= current.end.getTime()),
+        responses: responsePairs.flatMap(p => {
+          const isFirst = p.isFirst && inRange(new Date(responseInput.created.get(p.leadId) ?? p.clientAt).toISOString(), current);
+          return p.responderId && (isFirst || (p.replyAt >= current.start.getTime() && p.replyAt <= current.end.getTime())) ? [{ ...p, isFirst }] : [];
+        }),
         leadsTalked: Object.fromEntries([
           ...scopedCollabs.map(c => [c.id, presence[c.id]?.leadIds || []]),
-          ...agents.map(a => [a.id, agentLeads(a.id).map(l => l.id)]),
+          ...agents.map(a => [a.id, presence[a.id]?.leadIds || []]),
         ]) as Record<string, string[]>,
         leadById: (id: string) => allLeadById.get(id),
         lostToAgent: Object.fromEntries(scopedCollabs.map(c => [c.id, lostBy(c.id)])) as Record<string, Lead[]>,
@@ -1932,6 +1952,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       sourceEfficiency,
       venueRows,
       loadingPresence,
+      loadingResponses,
       resolved,
       granularity,
       kpis: {
@@ -1988,5 +2009,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       },
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, usageWindow, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter, agentIds, customRoles, roleAliases, agentFirst, takeovers, agentPhotos, notAvatars, creditFor, loadingCredit]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, usageWindow, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter, agentIds, customRoles, roleAliases, agentFirst, takeovers, agentPhotos, notAvatars, creditFor, loadingCredit, loadingResponses, fullBaseOf]);
 };

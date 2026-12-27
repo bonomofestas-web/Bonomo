@@ -2,7 +2,7 @@ import type { Client, Collaborator, CommercialFunnel, Lead } from '../types/admi
 import type { Appointment } from '../types';
 import { buildCommercialEvents, commitmentType, type EventRow } from './commercialEvents';
 import { buildJourneyCohort, journeyRates, pctOf } from './leadJourney';
-import { keepCredit, type CreditResolver } from './supportCredit';
+import { appointmentCredit, keepCredit, type CreditResolver } from './supportCredit';
 
 /** Metas comerciais: resultado, esteira (taxas), fechamento e atendimento. Marketing (leads captados) fica de fora. */
 export type GoalMetricKey =
@@ -138,7 +138,7 @@ export const computeGoalActuals = (
   });
   buildCommercialEvents(rows, scoped.map(l => ({ id: l.id, sdrId: l.sdrId, visit: l.visitCommitment, tasting: l.tastingCommitment }))).forEach(e => {
     if (!e.finished || !inWindow(e.date, start, end)) return;
-    const creditId = e.bookedById && agentIds.has(e.bookedById) ? e.bookedById : credit(e.leadId, e.sdrId, e.createdAt || e.date);
+    const creditId = e.bookedById && agentIds.has(e.bookedById) ? e.bookedById : appointmentCredit(e, credit);
     const own = creditId ? ensure(creditId) : null;
     venueRow.finished += 1;
     if (own) own.finished += 1;

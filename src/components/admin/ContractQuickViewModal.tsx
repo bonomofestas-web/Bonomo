@@ -44,7 +44,7 @@ const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value
 /** Visualizacao rapida do CONTRATO DO SISTEMA (dados e snapshot), nao o PDF. */
 export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eventStart, eventEnd, onAccessContract, onEditEvent }) => {
   const { currentUser, collaborators, scopedMasterId } = useAdminState();
-  const [showPayment, setShowPayment] = useState(false);
+  const [showPayment, setShowPayment] = useState(true);
   const [adjusting, setAdjusting] = useState(false);
   const [fDate, setFDate] = useState('');
   const [fStart, setFStart] = useState('');

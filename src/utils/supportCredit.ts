@@ -1,5 +1,6 @@
 // Crédito entre o avatar de IA e o SDR de apoio dele. Uma regra só para dashboard, metas e ganhos.
-import type { CommercialFunnel, Lead } from '../types/admin';
+// Sem imports: o servidor (Modo TV) usa a mesma regra.
+type SupportFunnel = { venueDistributionConfig?: Record<string, { agentOwners?: Record<string, string> } | undefined> | null };
 
 /**
  * O SDR de apoio só leva o mérito do lead que atendeu sozinho, ou que o avatar passou para a equipe.
@@ -7,12 +8,16 @@ import type { CommercialFunnel, Lead } from '../types/admin';
  */
 export type CreditResolver = (leadId: string | undefined | null, personId: string | undefined | null, at?: string | number) => string;
 
+/** Agendamento: quem marcou e é o SDR registrado nele fica com o mérito, mesmo que o avatar tenha conversado antes. */
+export const appointmentCredit = (e: { leadId: string; sdrId: string; bookedById?: string; createdAt?: string; date?: string }, credit: CreditResolver): string =>
+  (e.bookedById && e.bookedById === e.sdrId ? e.sdrId : credit(e.leadId, e.sdrId, e.createdAt || e.date) || e.sdrId);
+
 export const keepCredit: CreditResolver = (_lead, person) => person || '';
 
 const SLACK = 300_000; // mensagem registrada logo depois da marcação ainda conta (mesma folga da participação)
 
 /** `${unidade}|${pessoa}` -> avatares de quem a pessoa é SDR de apoio. */
-export const supportMap = (funnels: CommercialFunnel[]): Map<string, Set<string>> => {
+export const supportMap = (funnels: SupportFunnel[]): Map<string, Set<string>> => {
   const map = new Map<string, Set<string>>();
   funnels.forEach(f => Object.entries(f.venueDistributionConfig || {}).forEach(([venueId, cfg]) => {
     Object.entries(cfg?.agentOwners || {}).forEach(([agentId, personId]) => {
@@ -25,7 +30,7 @@ export const supportMap = (funnels: CommercialFunnel[]): Map<string, Set<string>
 
 export const createCreditResolver = (input: {
   support: Map<string, Set<string>>;
-  leads: Pick<Lead, 'id' | 'venueId'>[];
+  leads: { id: string; venueId: string }[];
   agentFirst: Map<string, number>; // `${avatar}|${lead}` -> primeira mensagem
   handoffs: Map<string, number[]>; // lead -> quando o avatar passou para a equipe
 }): CreditResolver => {

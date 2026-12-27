@@ -1,5 +1,6 @@
 // Agentes de IA do PÓS-VENDA: cliente do lead, compromisso do cliente (setor de compromissos, não a ficha), venda de upsell
 // e plano de pagamento (somente leitura). Tudo escopado ao Master e ao funil do agente. Só entram para agentes de pós-venda.
+import { extrasSoldOf } from './agent-queue.js';
 import { randomUUID } from 'crypto';
 import { AgentError, assertOwnership, db, insertActivity, loadLead, type AgentCtx } from './mcp-scope.js';
 
@@ -61,7 +62,9 @@ export async function getClient(ctx: AgentCtx, leadRef: string) {
  * Só o contrato do cliente deste lead, na mesma conta.
  */
 export async function getClientContract(ctx: AgentCtx, leadRef: string) {
-  const { lead, client } = await leadAndClient(ctx, leadRef);
+  // leitura: vale para qualquer lead dos funis do avatar, mesmo que a conversa esteja com a equipe (loadLead já limita conta e funis)
+  const lead = await loadLead(ctx, leadRef, 'id, name, phone, venue_id, contact_id');
+  const client = await clientOfLead(ctx, lead);
   const cols = 'id, contract_code, contract_title, title, approval_status, approved_at, approved_by_name, closed_at, event_type, event_title, event_date, event_time, event_end_time, guest_count, package_name, total_amount, entry_amount, signal_amount, balance_amount, payment_terms, payment_summary, client_snapshot, commercial_fields_snapshot, handover_notes, notes, extra_fields, contract_file_url, payment_file_url, attachments, sdr_name, closer_name, venue:venues(name)';
   let q = db().from('contracts').select(cols).eq('master_id', ctx.masterId).not('approval_status', 'in', '(canceled,rejected)');
   q = client.contract_id ? q.eq('id', client.contract_id) : q.eq('client_id', client.id);
@@ -73,10 +76,23 @@ export async function getClientContract(ctx: AgentCtx, leadRef: string) {
     ...(c.payment_file_url ? [{ name: 'Comprovante / plano de pagamento', url: c.payment_file_url }] : []),
     ...(Array.isArray(c.attachments) ? c.attachments : []).map((f: any) => ({ name: f?.name || f?.fileName || 'Anexo', url: f?.url || f?.fileUrl || null })).filter((f: any) => f.url),
   ];
+  // outros contratos da mesma pessoa (só por contato ou ficha, nunca por telefone parecido) e o que já foi vendido a mais
+  let others = db().from('contracts').select('id, contract_code, contract_title, event_date, package_name, extra_fields, client_id, contract_file_url, venue:venues(name)')
+    .eq('master_id', ctx.masterId).neq('id', c.id).not('approval_status', 'in', '(canceled,rejected)');
+  others = lead.contact_id ? others.or(`client_id.eq.${client.id},contact_id.eq.${lead.contact_id}`) : others.eq('client_id', client.id);
+  const { data: rest, error: restError } = await others.order('created_at', { ascending: false }).limit(10);
+  if (restError) throw new AgentError('Não consegui ler os outros contratos deste cliente. Tente de novo antes de ofertar algo.');
+  const extras = await extrasSoldOf(ctx.masterId, [client.id, ...(rest || []).map((o: any) => o.client_id)]);
   return {
     lead_id: lead.id,
     client_id: client.id,
     has_contract: true,
+    extras_sold: [...extras.values()].flat(),
+    other_contracts: (rest || []).map((o: any) => ({
+      code: o.contract_code, title: o.contract_title, venue: o.venue?.name || null, event_date: o.event_date, package: o.package_name,
+      additional_fields: Object.values(o.extra_fields || {}).map((v: any) => ({ label: v.label, value: v.value })),
+      file_url: o.contract_file_url || null,
+    })),
     contract: {
       code: c.contract_code, title: c.contract_title || c.title || c.event_title || null, status: c.approval_status,
       approved_at: c.approved_at, approved_by: c.approved_by_name || null, closed_at: c.closed_at,
@@ -93,7 +109,7 @@ export async function getClientContract(ctx: AgentCtx, leadRef: string) {
       additional_fields: Object.values((c as any).extra_fields || {}).map((v: any) => ({ label: v.label, value: v.value })),
     },
     files,
-    next: 'Confira os valores e as condições combinadas com get_payment_plan. O arquivo do contrato está em files (leia pelo link). Achou diferença? Não corrija nem cobre por conta própria: anote (add_note) e passe para o financeiro com handoff_to_human, explicando o que não bate.',
+    next: 'Antes de ofertar qualquer coisa, leia o arquivo do contrato (files) e confira package, additional_fields, extras_sold e other_contracts: nunca ofereça o que o cliente já tem. O link é para você consultar; não envie o arquivo nem o link ao cliente. Confira os valores e as condições combinadas com get_payment_plan. Achou diferença? Não corrija nem cobre por conta própria: anote (add_note) e passe para o financeiro com handoff_to_human, explicando o que não bate.',
   };
 }
 
@@ -155,11 +171,11 @@ export async function registerUpsell(ctx: AgentCtx, leadRef: string, p: { title:
 export async function getPaymentPlan(ctx: AgentCtx, leadRef: string) {
   const { lead, client } = await leadAndClient(ctx, leadRef);
   if (!client.contract_id) return { lead_id: lead.id, has_plan: false, message: 'O cliente não tem contrato vinculado.' };
-  const { data } = await db().from('fin_receivables').select('id, kind, seq, total_seq, due_date, amount, paid_amount, status, payment_method')
+  const { data } = await db().from('fin_receivables').select('id, kind, seq, total_seq, due_date, amount, paid_amount, status, payment_method, source, notes')
     .eq('master_id', ctx.masterId).eq('contract_id', client.contract_id).order('due_date', { ascending: true });
   const today = todayBr();
   const rows = (data || []).map((r: any) => ({
-    id: r.id, kind: r.kind, seq: r.seq, of: r.total_seq, due_date: r.due_date, amount: Number(r.amount), paid: Number(r.paid_amount), status: r.status,
+    id: r.id, kind: r.kind, ...(r.source === 'upsell' ? { extra_sale: r.notes } : {}), seq: r.seq, of: r.total_seq, due_date: r.due_date, amount: Number(r.amount), paid: Number(r.paid_amount), status: r.status,
     late: ['pendente', 'parcial'].includes(r.status) && r.due_date && String(r.due_date).slice(0, 10) < today,
     // a_avaliar: venceu, mas o financeiro ainda não conferiu se foi paga (não cobre antes de confirmar)
     to_review: r.status === 'a_avaliar',

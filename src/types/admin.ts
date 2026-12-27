@@ -989,6 +989,13 @@ export interface ClientUpsellSale {
   paymentMethod?: string;
   paymentType?: 'a_vista' | 'parcelado' | 'sinal';
   installmentsCount?: number;
+  /** vencimento da primeira parcela no plano de pagamento do contrato */
+  firstDueDate?: string;
+  /** plano de pagamento montado na venda (mesma estrutura do contrato) e as parcelas geradas por ele */
+  paymentPlan?: import('../utils/paymentPlan').PaymentPlan;
+  schedule?: import('../utils/paymentPlan').ExpandedReceivable[];
+  /** aditivo anexado em Contratos > Aditivos */
+  additive?: { name: string; url: string; uploadedAt: string; byName?: string };
   paymentStatus?: 'pago' | 'pendente' | 'parcelado';
   responsibleId?: string;
   responsibleName?: string;

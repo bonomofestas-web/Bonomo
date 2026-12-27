@@ -144,7 +144,9 @@ export const taskService = {
       const payload: any = {};
       if (task.databaseId !== undefined) payload.database_id = task.databaseId;
       if (task.leadId !== undefined) payload.lead_id = (task.leadId && uuidRegex.test(task.leadId)) ? task.leadId : null;
-      if (task.debutanteId !== undefined) payload.debutante_id = (task.debutanteId && uuidRegex.test(task.debutanteId)) ? task.debutanteId : null;
+      // Tarefa de cliente do pós-venda usa o mesmo campo na tela, mas não é debutante: a coluna recusaria o id
+      const isClientRef = Boolean(task.debutanteId && task.debutanteId === task.customProperties?.clientId);
+      if (task.debutanteId !== undefined && !isClientRef) payload.debutante_id = (task.debutanteId && uuidRegex.test(task.debutanteId)) ? task.debutanteId : null;
       if (task.venueId !== undefined) payload.venue_id = (task.venueId && uuidRegex.test(task.venueId)) ? task.venueId : null;
       if (task.title !== undefined) payload.title = task.title;
       if (task.description !== undefined) payload.description = task.description;

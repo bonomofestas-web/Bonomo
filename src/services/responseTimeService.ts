@@ -13,6 +13,17 @@ const MAX_PAGES = 100;
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const pairsCache = new Map<string, { at: number; value: { pairs: ResponsePair[]; truncated: boolean } }>();
 
+/** Última vez que a conversa se mexeu. Sem atividade desde o início da janela não há resposta a medir (e a base inteira estouraria o limite de páginas). */
+export const lastConversationAt = (l: Pick<Lead, 'lastMessageAt' | 'lastInteractionAt' | 'createdAt'>): number =>
+  Math.max(...[l.lastMessageAt, l.lastInteractionAt, l.createdAt].map(d => (d ? Date.parse(d) || 0 : 0)));
+
+// a chave do cache considera todos os leads, não só os primeiros
+const hashIds = (ids: string[]) => {
+  let h = 0;
+  for (const id of [...ids].sort()) for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return h;
+};
+
 export const responseTimeService = {
   /**
    * Busca as atividades de conversa dos leads COMERCIAIS informados e monta os pares.
@@ -29,7 +40,7 @@ export const responseTimeService = {
     const { leadIds, startMs, endMs, collaboratorIds, ownerByLead } = params;
     if (!isSupabaseConfigured || leadIds.length === 0) return { pairs: [], truncated: false };
     // Margem antes da janela: a pergunta do cliente pode ter vindo antes da resposta
-    const cacheKey = `${leadIds.length}:${[...leadIds].sort().slice(0, 40).join(',')}:${Math.floor(startMs / 3600000)}:${Math.floor(endMs / 3600000)}`;
+    const cacheKey = `${leadIds.length}:${hashIds(leadIds)}:${Math.floor(startMs / 3600000)}:${Math.floor(endMs / 3600000)}`;
     const hit = pairsCache.get(cacheKey);
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value;
     const agentIds = new Set(await agentIdsService.list());
@@ -56,6 +67,7 @@ export const responseTimeService = {
           .gte('timestamp', fromIso)
           .lte('timestamp', toIso)
           .order('timestamp', { ascending: true })
+          .order('id')
           .range(page * PAGE, page * PAGE + PAGE - 1);
         if (error) throw error;
         (data || []).forEach(row => {
@@ -101,15 +113,16 @@ export const summarizeVenueResponseWindow = async (params: {
   const ids: string[] = [];
   const created = new Map<string, number>();
   const owner = new Map<string, string>();
+  const startMs = new Date(`${params.startsOn}T00:00:00`).getTime();
   params.leads.forEach(l => {
     if (l.venueId !== params.venueId || l.isRemovedFromFunnel) return;
     if (l.funnelId && !commercial.has(l.funnelId)) return;
+    if (lastConversationAt(l) < startMs) return;
     ids.push(l.id);
     created.set(l.id, new Date(l.createdAt).getTime());
     const o = l.sdrId || l.closerId;
     if (o) owner.set(l.id, o);
   });
-  const startMs = new Date(`${params.startsOn}T00:00:00`).getTime();
   const endMs = new Date(`${params.endsOn}T23:59:59.999`).getTime();
   const { pairs } = await responseTimeService.fetchPairs({
     leadIds: ids, startMs, endMs, collaboratorIds: params.collaboratorIds, ownerByLead: owner,

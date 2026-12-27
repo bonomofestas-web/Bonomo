@@ -185,10 +185,11 @@ export async function clientContractsOf(masterId: string, lead: { id: string; co
     for (const c of cs || []) or.push(`contact_id.eq.${(c as any).id}`);
   }
   const { data } = await db().from('contracts')
-    .select('contract_code, approval_status, venue_id, event_type, event_title, event_date, event_time, guest_count, package_name, client_snapshot, closed_at, venue:venues(name)')
+    .select('contract_code, approval_status, venue_id, event_type, event_title, event_date, event_time, guest_count, package_name, extra_fields, client_id, client_snapshot, closed_at, venue:venues(name)')
     .eq('master_id', masterId).or(Array.from(new Set(or)).join(','))
     .not('approval_status', 'in', '(canceled,rejected)')
     .order('event_date', { ascending: false, nullsFirst: false }).limit(5);
+  const extras = await extrasSoldOf(masterId, (data || []).map((c: any) => c.client_id));
   return (data || []).map((c: any) => ({
     contract_code: c.contract_code,
     status: c.approval_status,
@@ -200,10 +201,26 @@ export async function clientContractsOf(masterId: string, lead: { id: string; co
     event_time: c.event_time,
     guest_count: c.guest_count,
     package_name: c.package_name,
+    // o que já está contratado: nunca ofertar de novo
+    additional_items: Object.values(c.extra_fields || {}).map((v: any) => ({ label: v.label, value: v.value })),
+    extras_sold: extras.get(c.client_id) || [],
     birthday_person: c.client_snapshot?.birthdayPersonName || null,
     holder_name: c.client_snapshot?.payerName || c.client_snapshot?.name || null,
     closed_at: c.closed_at,
   }));
+}
+
+/** Vendas extras já registradas na ficha do cliente (depois do contrato), por cliente, na mesma conta. */
+export async function extrasSoldOf(masterId: string, clientIds: Array<string | null | undefined>) {
+  const ids = [...new Set(clientIds.filter((v): v is string => !!v))];
+  const out = new Map<string, Array<{ title: string; category: string | null; date: string | null; payment_status: string | null; addendum_file_url: string | null }>>();
+  if (!ids.length) return out;
+  const { data, error } = await db().from('clients').select('id, upsell_sales').eq('master_id', masterId).in('id', ids);
+  if (error) throw new Error(error.message);
+  for (const c of (data || []) as any[]) {
+    out.set(c.id, (c.upsell_sales || []).map((u: any) => ({ title: u.title, category: u.category || null, date: u.saleDate || null, payment_status: u.paymentStatus || null, addendum_file_url: u.additive?.url || null })));
+  }
+  return out;
 }
 
 /** Resumo curto de cliente para o aviso de mensagem: a pessoa ja tem contrato com a casa? */

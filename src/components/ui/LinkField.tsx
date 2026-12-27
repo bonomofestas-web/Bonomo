@@ -17,8 +17,9 @@ export const LinkField: React.FC<{ value: unknown; onCommit: (v: string) => void
         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       {current && (
         <a href={href(current)} target="_blank" rel="noopener noreferrer" title="Abrir link" aria-label="Abrir link"
-          style={{ display: 'inline-flex', flex: 'none', color: 'var(--adm-accent)' }}>
-          <ExternalLink size={14} />
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flex: 'none', color: 'var(--adm-accent)', fontSize: '0.72rem', fontWeight: 800, textDecoration: 'none', border: '1px solid var(--adm-border)', borderRadius: 6, padding: '4px 8px' }}>
+          <ExternalLink size={13} />
+          Abrir
         </a>
       )}
     </span>

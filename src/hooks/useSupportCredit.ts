@@ -26,7 +26,9 @@ async function readFacts(masterId: string, ids: string[]): Promise<Facts> {
 
 /** Carrega o que a regra de crédito do SDR de apoio precisa, só dos leads deles. */
 export function useSupportCredit(): { resolve: CreditResolver; loading: boolean } {
-  const { currentUser, funnels, leads, appointments } = useAdminState();
+  // todos os negócios permitidos: o filtro da tela pode pedir um negócio diferente do escolhido no topo
+  const { currentUser, acrossVenues } = useAdminState();
+  const { funnels, dashboardLeads: leads, appointments } = acrossVenues;
   const masterId = currentUser?.masterId || currentUser?.id || '';
   const support = useMemo(() => supportMap(funnels), [funnels]);
   const leadKey = useMemo(() => {

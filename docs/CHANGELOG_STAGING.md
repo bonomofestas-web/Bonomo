@@ -802,3 +802,42 @@ Grande reestruturação de governança, experiência do usuário, banco de dados
 ## Depois da v6.37.0
 
 - Central de Gestão > Infraestrutura: medição do banco de 39 s para 1 s (migração 20270201170000, aplicada em produção em 27/12), com limpeza diária do histórico do agendador acima de 7 dias.
+- Comparativo, ranking e metas: o agendamento marcado pelo próprio SDR de apoio conta para ele (antes passava para o avatar que tinha conversado antes). A linha passa a se chamar "Agendamentos marcados".
+- Auditoria do Comparativo: leads atendidos e mensagens dos avatares saem das mensagens realmente enviadas (mesma regra das pessoas); documento enviado conta como mensagem; ligações respeitam o filtro de negócios; crédito do SDR de apoio usa os negócios do filtro; tarefas fechadas em lote não contam (rodar supabase/manual/20261227_marca_tarefas_fechadas_em_lote.sql na publicação); aproveitamento só com dias que têm as duas medidas; tela espera todos os dados.
+- Comparativo: ordem Leads, Ligações, Agendamentos, Vendas, Presença; fotos e nomes fixos no topo ao rolar.
+- Comparativo: quadro "Entrada de leads" e linhas de recebidos (total, no expediente e pós-expediente), gravados na chegada (migração 20270201180000; lead assumido depois não conta).
+
+### Conferência dos números (27/12)
+- Dashboard só calcula depois de carregar a base inteira de leads (o portal abre só com os recentes).
+- Tempo de resposta e 1ª resposta: a busca estourava o limite de 100 lotes (cerca de 14.500 leads) e media uma amostra; agora só entram leads com conversa na janela. Vale também para as metas.
+- 1ª resposta: a lista do clique passa a ser a mesma do número (leads criados no período); Tempo de resposta não repete a primeira.
+- Listas de leads do Comparativo contam cada lead uma vez.
+- Contratos, ligações e "assumidos pelo avatar" passam a ler em páginas (o banco corta em 1.000 linhas).
+- Mesmas regras fora do Comparativo: demais abas do dashboard esperam a base completa e o tempo de resposta; Início não conta tarefa fechada em lote; Modo TV usa o crédito de agendamento e do SDR de apoio do dashboard.
+
+### Pós-venda (27/12)
+- Documentos do contrato voltam a abrir dentro da tela (a política de segurança bloqueava arquivos do Supabase).
+- Ficha do pós-venda: nome do campo quebra em duas linhas, divisória entre campos, caixa de preenchimento com texto de apoio (editável em "Editar ficha").
+- Valores do contrato na ficha com centavos; campos de dívida passam a ser de dinheiro e o link de pagamento de link (SQL manual).
+- Casamento: as duas vagas de noivos aparecem; o bloco Pessoas foi para depois de Evento e Valores.
+- Plano de pagamento travado: editar pede confirmação; parcela paga não se altera. "Ver contrato" já abre com o plano.
+
+### Avatares e contratos (27/12)
+- Avatar do pós-venda (get_client_contract): além do contrato atual e dos arquivos, vê vendas extras já feitas e outros contratos da pessoa; a regra manda conferir antes de ofertar e não enviar o arquivo ao cliente.
+- Demais avatares (get_contract): veem pacote, itens adicionais e vendas extras, sem o documento.
+
+### Juros e multa na baixa (27/12)
+- Multa e juros ao mês por contrato (migração 20270201190000, aplicada na staging).
+- Na baixa: valor da parcela, juros e multa calculados pela data (editáveis, com "Isentar juros") e total recebido. O juro entra no caixa e não abate a parcela.
+
+### Upsell e menu da conversa (27/12)
+- Um só botão "Registrar Venda Adicional" (barra de baixo).
+- Menu da conversa em duas partes, com seta: principais / vendas, documentos e escala.
+- Venda adicional entra no plano de pagamento do contrato com o nome do item (gatilho 20270201200000, testado na staging): à vista paga, pendente com vencimento ou parcelada. Vendas antigas não são lançadas sozinhas.
+- Venda adicional a receber usa o mesmo montador de plano de pagamento do contrato (sinal, entrada, parcelas, cartão, saldo), com data em cada pagamento.
+- Toda venda adicional nova cria a tarefa "Anexar aditivo" para o responsável pela venda; anexar o arquivo conclui a tarefa.
+- Contratos ganhou a aba Aditivos: contrato de origem, plano de pagamento e arquivo do aditivo (os avatares enxergam o arquivo).
+- Campo de link na ficha com botão "Abrir"; campo de texto com endereço também fica clicável.
+- Correção: salvar tarefa ligada a cliente do pós-venda não é mais recusado pelo banco.
+
+Publicado em produção como v6.38.0 em 27/12/2026 (tudo acima).

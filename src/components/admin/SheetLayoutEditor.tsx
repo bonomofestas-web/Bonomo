@@ -336,6 +336,11 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                       style={{ ...input, width: 'calc(100% - 22px)', margin: '0 0 6px 22px', padding: '4px 8px', fontSize: '0.74rem' }}
                       value={(custom ? custom.description : f.description) || ''}
                       onChange={e => (custom ? patchCustom(custom.id, { description: e.target.value }) : patchField(f.key, { description: e.target.value }))} />
+                    {custom && custom.source !== 'contract' && ['text', 'number', 'money', 'link'].includes(custom.type) && (
+                      <input aria-label="Texto de apoio do campo" maxLength={80} placeholder="Texto de apoio dentro do campo (ex.: Adicionar link aqui)"
+                        style={{ ...input, width: 'calc(100% - 22px)', margin: '0 0 6px 22px', padding: '4px 8px', fontSize: '0.74rem' }}
+                        value={custom.placeholder || ''} onChange={e => patchCustom(custom.id, { placeholder: e.target.value })} />
+                    )}
                     {custom?.source === 'contract' && (
                       <div style={{ margin: '0 0 6px 22px', fontSize: '0.72rem', color: 'var(--adm-accent)', display: 'flex', alignItems: 'center', gap: 4 }}>
                         <Link2 size={12} /> Vinculado ao contrato: {contractFieldByKey(custom.contractKey || '')?.label || 'dado do contrato'}. Somente leitura na ficha.

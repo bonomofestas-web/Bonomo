@@ -23,7 +23,7 @@ interface Props {
   onOpenLink: () => void;
 }
 
-const money = (v?: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(Number(v || 0));
+const money = (v?: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v || 0));
 
 const card: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6 }; // já está dentro do cartão da ficha
 const rowStyle: React.CSSProperties = cardRowStyle;
@@ -151,28 +151,6 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
 
   return (
     <>
-      {/* Pessoas do evento (por tipo) */}
-      {eventFieldOn(contractForm, 'honoree') && <div style={card}>
-        <SubGroup title="Pessoas" />
-        {config.slots.map((slot, i) => {
-          const person = personFor(i);
-          // Segunda vaga opcional so aparece se a primeira estiver preenchida
-          if (slot.optional && !personFor(0)) return null;
-          return (
-            <PersonRow
-              key={`${slot.role}-${i}-${person?.id || 'new'}`}
-              label={slot.label}
-              placeholder={slot.placeholder}
-              optional={slot.optional}
-              person={person}
-              readOnly={readOnly}
-              onCommit={(n, p) => commitPerson(i, n, p)}
-              onRemove={slot.optional ? () => commitPerson(i, '', '') : undefined}
-            />
-          );
-        })}
-      </div>}
-
       {/* Evento */}
       <div style={card}>
         <SubGroup title={contractForm.eventBlock.on ? contractForm.eventBlock.label === 'Festa' ? 'Evento' : contractForm.eventBlock.label : 'Negócio'} />
@@ -255,6 +233,29 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
         <div style={rowStyle}><span style={labelStyle}>Entrada</span><strong style={{ fontSize: '0.78rem', color: 'var(--adm-text-title)' }}>{money(contract.entryAmount)}</strong></div>
         <div style={rowStyle}><span style={labelStyle}>Saldo</span><strong style={{ fontSize: '0.78rem', color: '#F59E0B' }}>{money(contract.balanceAmount)}</strong></div>
       </div>
+
+      {/* Pessoas do evento (por tipo) */}
+      {eventFieldOn(contractForm, 'honoree') && <div style={card}>
+        <SubGroup title="Pessoas" />
+        {config.slots.map((slot, i) => {
+          const person = personFor(i);
+          // vagas com o mesmo papel (os dois noivos) aparecem sempre, numeradas
+          const twins = config.slots.filter(x => x.role === slot.role);
+          const label = twins.length > 1 ? `${slot.label} ${config.slots.slice(0, i + 1).filter(x => x.role === slot.role).length}` : slot.label;
+          return (
+            <PersonRow
+              key={`${slot.role}-${i}-${person?.id || 'new'}`}
+              label={label}
+              placeholder={slot.placeholder}
+              optional={slot.optional && twins.length === 1}
+              person={person}
+              readOnly={readOnly}
+              onCommit={(n, p) => commitPerson(i, n, p)}
+              onRemove={slot.optional ? () => commitPerson(i, '', '') : undefined}
+            />
+          );
+        })}
+      </div>}
 
       <ContractQuickViewModal contract={quickView ? contract : null} onClose={() => setQuickView(false)} />
     </>

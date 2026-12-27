@@ -6,6 +6,7 @@ import { computeAvailableSlots } from '../../src/utils/agendaSlots.js';
 import { rankSdrs } from '../../src/utils/sdrScore.js';
 import { buildSales, type Sale } from '../../src/utils/sales.js';
 import { buildCommercialEvents, commitmentType } from '../../src/utils/commercialEvents.js';
+import { appointmentCredit, createCreditResolver, keepCredit, supportMap, type CreditResolver } from '../../src/utils/supportCredit.js';
 
 /**
  * /api/tv — Modo TV. A TV externa manda o token da tela e recebe SOMENTE os numeros prontos (nada de banco, nada de
@@ -171,13 +172,36 @@ async function salesOf(s: Scope, contracts: any[], funnels: any[]): Promise<Sale
   ).sales;
 }
 
+/** Regra do SDR de apoio (utils/supportCredit) com as leituras feitas pelo servidor, só dos leads em jogo. */
+async function supportCredit(s: Scope, funnels: any[], leads: any[], inPlay: string[]): Promise<{ credit: CreditResolver; agents: Set<string> }> {
+  const { data: bots, error } = await db().from('collaborators').select('id').eq('master_id', s.masterId).eq('is_agent', true);
+  if (error) throw new Error(error.message);
+  const agents = new Set<string>((bots || []).map((c: any) => String(c.id)));
+  const support = supportMap(funnels.map((f: any) => ({ venueDistributionConfig: f.venue_distribution_config || {} })));
+  if (!support.size || !agents.size) return { credit: keepCredit, agents };
+  const ids = [...new Set(inPlay.filter(Boolean))];
+  const agentFirst = new Map<string, number>();
+  const handoffs = new Map<string, number[]>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const rows = await pages(() => db().from('lead_activities').select('lead_id, author_id, type, title, timestamp, end:metadata->>isSessionEnd')
+      .eq('master_id', s.masterId).in('lead_id', ids.slice(i, i + 100)).in('type', ['contact', 'note']).in('author_id', [...agents]).order('timestamp').order('id'));
+    rows.forEach((r: any) => {
+      const at = Date.parse(r.timestamp);
+      if (r.type === 'note') { if (r.title === 'Agente passou para a equipe') handoffs.set(r.lead_id, [...(handoffs.get(r.lead_id) || []), at]); return; }
+      const key = `${r.author_id}|${r.lead_id}`;
+      if (r.end !== 'true' && !agentFirst.has(key)) agentFirst.set(key, at);
+    });
+  }
+  return { credit: createCreditResolver({ support, leads: leads.map((l: any) => ({ id: String(l.id), venueId: String(l.venue_id) })), agentFirst, handoffs }), agents };
+}
+
 /**
  * Pódios com as mesmas regras do dashboard comercial (useCommercialDashboardData): Closer por valor vendido nos leads
  * ganhos; SDR pela nota de agendamento e comparecimento (utils/sdrScore).
  */
-async function podiumData(s: Scope, within: (day: string) => boolean, sales: Sale[], people: Awaited<ReturnType<typeof team>>): Promise<TvData['ranking']> {
+async function podiumData(s: Scope, within: (day: string) => boolean, sales: Sale[], people: Awaited<ReturnType<typeof team>>, funnels: any[]): Promise<TvData['ranking']> {
   const leads = await pages(() => db().from('leads')
-    .select('id, funnel_id, entry_funnel_id, sdr_id, closer_id, stage, deal_value, contract_date, created_at, updated_at, mql_score, mql_answers, visit_commitment, tasting_commitment, removed:custom_field_values->>is_removed_from_funnel')
+    .select('id, venue_id, funnel_id, entry_funnel_id, sdr_id, closer_id, stage, deal_value, contract_date, created_at, updated_at, mql_score, mql_answers, visit_commitment, tasting_commitment, removed:custom_field_values->>is_removed_from_funnel')
     .eq('master_id', s.masterId).in('venue_id', s.venueIds).or('sdr_id.not.is.null,closer_id.not.is.null,mql_score.gt.0,visit_commitment.not.is.null,tasting_commitment.not.is.null').order('id'));
   const scoped = leads.filter((l: any) => String(l.removed) !== 'true' && funnelFilter(s.rules).entry(l));
   const day = (v: any) => !v ? '' : String(v).length === 10 ? String(v) : dayOf(v);
@@ -188,28 +212,37 @@ async function podiumData(s: Scope, within: (day: string) => boolean, sales: Sal
     if (!r) { r = { id, qualified: 0, scheduledLeads: 0, attendedFinished: 0, attendedDone: 0, closingParticipations: 0, appointments: 0, booked: 0 }; sdrMap.set(id, r); }
     return r;
   };
-  sales.filter(x => within(x.day)).forEach(x => {
-    if (x.sdrId) sdr(x.sdrId).closingParticipations++;
-    if (!x.closerId) return;
-    const c = closers.get(x.closerId) || { count: 0, total: 0, partners: new Map<string, number>() };
-    c.count++; c.total += x.total;
-    if (x.sdrId && x.sdrId !== x.closerId) c.partners.set(x.sdrId, (c.partners.get(x.sdrId) || 0) + 1);
-    closers.set(x.closerId, c);
-  });
   // marcados e realizados: cada agendamento, com o SDR gravado nele (select * porque a coluna sdr_id é nova)
   const rows = await pages(() => db().from('appointments').select('*').in('venue_id', s.venueIds).not('lead_id', 'is', null).order('id'));
   const events = buildCommercialEvents(
     rows.flatMap((a: any) => {
       const type = commitmentType(a.category, a.commitment_type);
-      return type ? [{ leadId: String(a.lead_id), type, status: String(a.status || 'scheduled'), date: String(a.date || ''), createdAt: String(a.created_at || ''), sdrId: String(a.sdr_id || '') }] : [];
+      return type ? [{ leadId: String(a.lead_id), type, status: String(a.status || 'scheduled'), date: String(a.date || ''), createdAt: String(a.created_at || ''), sdrId: String(a.sdr_id || ''), bookedById: String(a.scheduled_by_id || '') }] : [];
     }),
     scoped.map((l: any) => ({ id: String(l.id), sdrId: l.sdr_id ? String(l.sdr_id) : '', visit: l.visit_commitment, tasting: l.tasting_commitment })),
   );
+  // crédito pela mesma regra do dashboard: quem marcou leva; o SDR de apoio só leva o lead que atendeu sozinho
+  const periodSales = sales.filter(x => within(x.day));
+  const { credit, agents } = await supportCredit(s, funnels, leads, [
+    ...periodSales.map(x => x.leadId),
+    ...events.filter(e => within(day(e.createdAt)) || within(day(e.date))).map(e => e.leadId),
+    ...scoped.filter((l: any) => within(day(l.created_at))).map((l: any) => String(l.id)),
+  ]);
+  periodSales.forEach(x => {
+    const sdrId = credit(x.leadId, x.sdrId, x.day) || x.sdrId;
+    if (sdrId) sdr(sdrId).closingParticipations++;
+    if (!x.closerId) return;
+    const c = closers.get(x.closerId) || { count: 0, total: 0, partners: new Map<string, number>() };
+    c.count++; c.total += x.total;
+    if (sdrId && sdrId !== x.closerId) c.partners.set(sdrId, (c.partners.get(sdrId) || 0) + 1);
+    closers.set(x.closerId, c);
+  });
   events.forEach(e => {
-    if (!e.sdrId) return;
-    if (e.booked && within(day(e.createdAt))) sdr(e.sdrId).booked++;
+    const id = e.bookedById && agents.has(e.bookedById) ? e.bookedById : appointmentCredit(e, credit);
+    if (!id) return;
+    if (e.booked && within(day(e.createdAt))) sdr(id).booked++;
     if (e.finished && within(day(e.date))) {
-      const r = sdr(e.sdrId);
+      const r = sdr(id);
       r.attendedFinished++;
       if (e.done) { r.appointments++; r.attendedDone++; }
     }
@@ -220,7 +253,7 @@ async function podiumData(s: Scope, within: (day: string) => boolean, sales: Sal
   const base = created.some(hasMql) ? created.filter((l: any) => hasMql(l) && Number(l.mql_score) >= 10) : created;
   base.forEach((l: any) => {
     if (!l.sdr_id) return;
-    const r = sdr(String(l.sdr_id));
+    const r = sdr(credit(String(l.id), String(l.sdr_id)) || String(l.sdr_id));
     r.qualified++;
     if ([l.visit_commitment, l.tasting_commitment].some((c: any) => c && c.status !== 'not_scheduled' && c.scheduled !== false)) r.scheduledLeads++;
   });
@@ -315,7 +348,7 @@ async function buildData(s: Scope, people: Awaited<ReturnType<typeof team>>, wai
   const [goalsRes, funnelsRes, contracts, open, recent, appts] = await Promise.all([
     db().from('goal_periods').select('venue_id, starts_on, ends_on, revenue_target, closings_target')
       .eq('master_id', s.masterId).in('status', ['active', 'closed']).in('venue_id', s.venueIds).lte('starts_on', period.end).gte('ends_on', period.start),
-    db().from('commercial_funnels').select('id, name, venue_id, stages, is_post_sale, category, order').eq('master_id', s.masterId),
+    db().from('commercial_funnels').select('id, name, venue_id, stages, is_post_sale, category, order, venue_distribution_config').eq('master_id', s.masterId),
     pages(() => db().from('contracts')
       .select('id, venue_id, total_amount, closed_at, approved_at, created_at, closer_id, sdr_id, origin_lead_id, lead_id, contact_id, phone:client_snapshot->>phone, import_key:commercial_fields_snapshot->>importKey')
       .eq('master_id', s.masterId).in('approval_status', ['approved', 'completed']).in('venue_id', s.venueIds).gte('created_at', yearAgo).order('id')),
@@ -422,7 +455,7 @@ async function buildData(s: Scope, people: Awaited<ReturnType<typeof team>>, wai
   for (let d = period.start; d <= last && days.length < 31; d = addDays(d, 1)) days.push(d);
   const types = new Set(s.slides.flatMap(sl => sl.blocks).map(b => b.type));
   const podium = types.has('ranking')
-    ? await podiumData(s, within, sales, people)
+    ? await podiumData(s, within, sales, people, funnelsRes.data || [])
     : { closer: [], sdr: [] };
   const cohort = await cohortData(s, { ...from, quarter: addDays(today, -89) }, until, types.has('intake') || types.has('journey'));
 
