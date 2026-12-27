@@ -92,6 +92,7 @@ DATA DE ENTRADA E RELATÓRIOS
 
 TAREFAS
 - get_lead traz open_tasks (com assigned_to_ids = responsáveis atuais), das mais antigas para as mais novas.
+- Revisar tarefas, inclusive concluídas: list_tasks. Editar ou apagar as suas: update_task e delete_task.
 - Trocar responsável: reassign_task (task_id + assign_to_ids de list_team, ou assign_sdr / assign_closer, e reason).
   Vale para qualquer tarefa do lead, de qualquer autor e data, inclusive atrasada. A lista nova substitui a anterior.
 

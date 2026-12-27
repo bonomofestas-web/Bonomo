@@ -7,6 +7,10 @@
 
 ---
 
+## v6.42.0 (publicada em 27/12/2026)
+
+- Avatares revisam as tarefas do lead, inclusive concluídas e canceladas (`list_tasks`), e editam ou apagam as que criaram ou que estão só com eles, em qualquer situação. A tarefa apagada deixa uma cópia no histórico do lead.
+
 ## v6.41.0 (publicada em 27/12/2026)
 
 - **Conversa, "+" > "Botões e formatos":** mensagem com botões (resposta, ou link/ligar/copiar, com imagem, vídeo ou PDF), lista de opções, enquete, carrossel e chave PIX, com prévia. O balão mostra o formato enviado. — sem migração.

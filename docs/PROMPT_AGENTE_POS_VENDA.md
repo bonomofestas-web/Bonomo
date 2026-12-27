@@ -29,6 +29,8 @@ Faça apenas o que o seu trabalho pedir. Ter a ferramenta não é ordem para usa
 |---|---|---|
 | Anotar no histórico | `add_note` | Sempre que algo for combinado, explicado ou recusado |
 | Criar tarefa no card | `create_task` | Algo ficou pendente, para você ou para a equipe |
+| Revisar tarefas, inclusive concluídas | `list_tasks` | Antes de criar ou repetir algo, ou para conferir o que já foi feito |
+| Corrigir ou apagar tarefa sua | `update_task`, `delete_task` | Só as que você criou ou que estão com você; apagar não tem volta |
 | Marcar compromisso | `book_post_sale_commitment` | Reunião, prova, alinhamento. Não é visita nem degustação |
 | Registrar venda adicional | `register_upsell` | Só depois de o cliente confirmar |
 | Anexar documento | `attach_document` | Comprovante, documento, contrato ou aditivo recebido |

@@ -7,7 +7,7 @@ import { addCardNote, adjustPaymentPlan, attachCardDocument, contractSheetForLea
 import { bookAppointment, cancelAppointment, rescheduleAppointment, getAvailableSlots, getEventDates, sendAppointmentReceipt } from './agent-agenda.js';
 import {
   AgentError, agentRulesOf, audit, db, getFieldGuide, resolveAgentByKey, type AgentCtx,
-  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, returnToTeam, getProfilePhoto, getAd, listNumbers, listTeam, createTask, updateTask, reassignTask, cancelTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, sendWhatsAppInteractive, getMediaUploadLink, endTurn, completeTurn, handoffToHuman, takeOver, addLeadContact,
+  listLeads, countLeads, getLead, getConversation, updateLead, moveLeadStage, addNote, closeConversation, returnToTeam, getProfilePhoto, getAd, listNumbers, listTeam, createTask, listTasks, updateTask, reassignTask, cancelTask, deleteTask, getContract, sendWhatsAppText, sendWhatsAppMedia, sendWhatsAppInteractive, getMediaUploadLink, endTurn, completeTurn, handoffToHuman, takeOver, addLeadContact,
   getCampaignContext, previewAudience, saveCampaignDraft, replyChat, createCampaign, listCampaigns, registerOptOut, listCollaborators, notifyCollaborator, getKnowledge, saveKnowledge, forgetKnowledge,
 } from './mcp-scope.js';
 
@@ -352,10 +352,17 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'update_task',
-    description: 'Edita título e/ou descrição de uma tarefa que VOCÊ criou (task_id vem de open_tasks em get_lead ou do retorno de create_task). Não mexe em tarefas de pessoas ou de outros agentes.',
+    description: 'Edita uma tarefa que você criou ou que está só com você, em aberto OU JÁ CONCLUÍDA/CANCELADA (task_id de list_tasks): título, descrição, data, hora e resolution (o registro de como foi concluída). Não reabre a tarefa. Tarefas de pessoas ou de outros agentes não são alteradas.',
     scope: 'tasks:write',
-    inputSchema: obj({ task_id: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' } }, ['task_id']),
-    run: (ctx, a) => updateTask(ctx, a.task_id, { title: a.title, description: a.description }),
+    inputSchema: obj({ task_id: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, due_date: { type: 'string', description: 'AAAA-MM-DD' }, due_time: { type: 'string', description: 'HH:MM' }, resolution: { type: 'string', maxLength: 500 } }, ['task_id']),
+    run: (ctx, a) => updateTask(ctx, a.task_id, { title: a.title, description: a.description, dueDate: a.due_date, dueTime: a.due_time, resolution: a.resolution }),
+  },
+  {
+    name: 'list_tasks',
+    description: 'Revisa as tarefas do lead, inclusive as concluídas e canceladas, com quem criou, responsáveis, como foi concluída (resolution) e can_edit (se você pode editar ou apagar). Até 50, das mais recentes.',
+    scope: 'leads:read',
+    inputSchema: obj({ lead: leadRef, status: { type: 'string', enum: ['all', 'open', 'completed', 'cancelled'] } }, ['lead']),
+    run: (ctx, a) => listTasks(ctx, a.lead, a.status),
   },
   {
     name: 'reassign_task',
@@ -376,7 +383,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'delete_task',
-    description: 'Apaga uma tarefa que VOCÊ criou (task_id de open_tasks em get_lead). Não apaga tarefas de pessoas ou de outros agentes. Fica registrado no histórico do lead.',
+    description: 'Apaga uma tarefa que você criou ou que está só com você, em aberto ou já concluída/cancelada (task_id de list_tasks). Não apaga tarefas de pessoas ou de outros agentes. A tarefa sai da agenda e não volta; fica registrado no histórico do lead.',
     scope: 'tasks:write',
     inputSchema: obj({ task_id: { type: 'string' } }, ['task_id']),
     run: (ctx, a) => deleteTask(ctx, a.task_id),

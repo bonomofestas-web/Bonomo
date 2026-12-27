@@ -948,17 +948,39 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
   return { task_id: id, lead_id: lead.id, assigned_to: assignees, ...(ownFollowup && (t.assignSdr || t.assignCloser) ? { note: 'Tarefa de follow-up fica com você: assign_sdr/assign_closer foram ignorados. Para pedir algo à equipe use outro type.' } : {}), wakes_you: wakes, ...(wakes ? { cancel_on: cancelOn } : {}) };
 }
 
-/** Tarefa criada por ESTE agente, de lead do funil dele e do mesmo Master. Tarefas de pessoas ou de outros agentes não são tocadas. */
+/** Tarefa deste agente (criada por ele ou só com ele), em qualquer situação, de lead do funil dele e do mesmo Master. */
 async function ownTask(ctx: AgentCtx, taskId: unknown) {
   const id = String(taskId || '').trim();
-  if (!UUID.test(id)) throw new AgentError('task_id inválido. Veja open_tasks em get_lead.');
-  const { data: task } = await db().from('admin_tasks').select('id, title, lead_id, created_by_id, master_id')
-    .eq('id', id).eq('master_id', ctx.masterId).maybeSingle();
+  if (!UUID.test(id)) throw new AgentError('task_id inválido. Veja list_tasks.');
+  const { data: task } = await db().from('admin_tasks').select('*').eq('id', id).eq('master_id', ctx.masterId).maybeSingle();
   if (!task || !task.lead_id) throw new AgentError('Tarefa não encontrada.');
-  if (task.created_by_id !== ctx.agentId) throw new AgentError('Você só pode editar ou apagar tarefas que você mesmo criou.');
+  if (!isOwnTask(ctx, task)) throw new AgentError('Você só edita ou apaga tarefas que criou ou que estão só com você.');
   const { data: lead } = await (leadScope(ctx, db().from('leads').select('id').eq('id', task.lead_id).eq('master_id', ctx.masterId) as any) as any).maybeSingle();
   if (!lead) throw new AgentError('Tarefa não encontrada.');
   return task;
+}
+
+const isOwnTask = (ctx: AgentCtx, task: { created_by_id?: string | null; assigned_to_ids?: string[] | null }) =>
+  task.created_by_id === ctx.agentId || (task.assigned_to_ids?.length === 1 && task.assigned_to_ids[0] === ctx.agentId);
+
+/** Todas as tarefas do lead (inclusive concluídas e canceladas), para o agente revisar. */
+export async function listTasks(ctx: AgentCtx, leadRef: string, status?: string) {
+  const lead = await loadLead(ctx, leadRef, 'id, venue_id');
+  const cardId = ctx.mode === 'pos_venda' ? (await cardClientIdOf(ctx.masterId, lead.id)).clientId : null;
+  let q: any = db().from('admin_tasks')
+    .select('id, title, description, status, type, priority, due_date, due_time, created_by_id, created_by_name, assigned_to_ids, mandatory_feedback, custom_properties')
+    .eq('master_id', ctx.masterId);
+  q = cardId && UUID.test(cardId) ? q.or(`lead_id.eq.${lead.id},custom_properties->>clientId.eq.${cardId}`) : q.eq('lead_id', lead.id);
+  if (status === 'open') q = q.in('status', ['todo', 'in_progress', 'waiting']);
+  else if (status === 'completed' || status === 'cancelled') q = q.eq('status', status);
+  const { data, error } = await q.order('due_date', { ascending: false, nullsFirst: false }).limit(50);
+  if (error) throw new AgentError('Falha ao listar as tarefas.');
+  return {
+    lead_id: lead.id,
+    tasks: (data || []).map(({ custom_properties, mandatory_feedback, ...t }: any) => ({
+      ...t, resolution: custom_properties?.resolution || mandatory_feedback || null, can_edit: isOwnTask(ctx, t),
+    })),
+  };
 }
 
 /** Cancela (como na tela, com motivo) uma tarefa em aberto que o agente criou ou que está só com ele. Fica no histórico. */
@@ -983,7 +1005,7 @@ export async function cancelTask(ctx: AgentCtx, taskId: string, reason: unknown)
   return { task_id: task.id, cancelled: true };
 }
 
-export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: string; description?: string | null }) {
+export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: string; description?: string | null; dueDate?: string; dueTime?: string; resolution?: string }) {
   const task = await ownTask(ctx, taskId);
   const patch: Record<string, unknown> = {};
   if (t.title !== undefined) {
@@ -992,11 +1014,26 @@ export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: str
     patch.title = title;
   }
   if (t.description !== undefined) patch.description = t.description === null ? null : String(t.description).slice(0, 4000);
-  if (Object.keys(patch).length === 0) throw new AgentError('Informe title e/ou description.');
+  if (t.dueDate !== undefined) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate)) throw new AgentError('due_date deve ser AAAA-MM-DD.');
+    patch.due_date = t.dueDate;
+  }
+  if (t.dueTime !== undefined) {
+    if (!/^\d{2}:\d{2}$/.test(t.dueTime)) throw new AgentError('due_time deve ser HH:MM.');
+    patch.due_time = t.dueTime;
+  }
+  if (t.resolution !== undefined) {
+    const why = String(t.resolution || '').trim().slice(0, 500);
+    patch.mandatory_feedback = why || null;
+    patch.custom_properties = { ...(task.custom_properties || {}), resolution: why || null };
+  }
+  if (Object.keys(patch).length === 0) throw new AgentError('Informe title, description, due_date, due_time ou resolution.');
+  // tarefa em aberto remarcada volta a avisar no novo horário; concluída só tem o registro corrigido
+  if ((patch.due_date || patch.due_time) && task.agent_wake && ['todo', 'in_progress'].includes(task.status)) patch.agent_notified_at = null;
   const { error } = await db().from('admin_tasks').update(patch).eq('id', task.id).eq('master_id', ctx.masterId);
   if (error) throw new AgentError('Falha ao editar a tarefa.');
   await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa editada pelo Avatar de IA', text: String(patch.title || task.title), metadata: { taskId: task.id } });
-  return { task_id: task.id, updated: Object.keys(patch) };
+  return { task_id: task.id, updated: Object.keys(patch).filter(k => k !== 'agent_notified_at' && k !== 'custom_properties') };
 }
 
 /**
@@ -1058,7 +1095,8 @@ export async function deleteTask(ctx: AgentCtx, taskId: string) {
   const task = await ownTask(ctx, taskId);
   const { error } = await db().from('admin_tasks').delete().eq('id', task.id).eq('master_id', ctx.masterId);
   if (error) throw new AgentError('Falha ao apagar a tarefa.');
-  await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa apagada pelo Avatar de IA', text: task.title, metadata: { taskId: task.id } });
+  // cópia no histórico: é o que sobra para conferir ou refazer uma tarefa apagada
+  await insertActivity(ctx, task.lead_id, { type: 'note', title: 'Tarefa apagada pelo Avatar de IA', text: task.title, metadata: { taskId: task.id, task } });
   return { task_id: task.id, deleted: true };
 }
 

@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-27-v6-42-0',
+    version: 'v6.42.0',
+    date: '27 de Dezembro de 2026',
+    title: 'Avatares revisam e corrigem tarefas',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'Os avatares passam a revisar as tarefas do lead, inclusive as concluídas, e a editar ou apagar as deles.',
+    features: [
+      { name: 'Revisão de tarefas', description: 'O avatar consulta as tarefas em aberto, concluídas e canceladas, com quem criou e como foi concluída.', status: 'new', area: 'Avatares' },
+      { name: 'Editar e apagar', description: 'O avatar corrige ou apaga as tarefas que criou ou que estão só com ele, mesmo já concluídas.', status: 'improved', area: 'Avatares' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-27-v6-41-0',
     version: 'v6.41.0',
     date: '27 de Dezembro de 2026',
