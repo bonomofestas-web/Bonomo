@@ -798,3 +798,7 @@ Grande reestruturação de governança, experiência do usuário, banco de dados
 
 - Dashboard e Produtividade: filtro próprio de negócios (um, vários ou todos). O negócio do topo vem marcado e pode ser desmarcado; vale o filtro da tela, sempre dentro do que a pessoa acessa.
 - Tempo online de 01 a 27/12: intervalo de até 15 min sem nada conta como online não produtivo; acima disso, offline (migração 20270201160000; depois rodar supabase/manual/20261227_online_contador_original.sql). Se a publicação passar de 27/12, ajustar DEDUCED_UNTIL e a data da migração.
+
+## Depois da v6.37.0
+
+- Central de Gestão > Infraestrutura: medição do banco de 39 s para 1 s (migração 20270201170000, aplicada em produção em 27/12), com limpeza diária do histórico do agendador acima de 7 dias.
