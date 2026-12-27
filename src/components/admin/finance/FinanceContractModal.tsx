@@ -1,15 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, CheckCircle2, XCircle, Save, FileText, MessageSquare, ShieldAlert, Calendar, Users, Building2, Wallet, AlertTriangle } from 'lucide-react';
+import { X, CheckCircle2, XCircle, Save, FileText, MessageSquare, ShieldAlert, Calendar, Users, Building2, Wallet, AlertTriangle, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { supabase } from '../../../lib/supabase';
 import { financeService, isImportedContract } from '../../../services/financeService';
 import { getContractDocuments } from '../../../utils/contractDocuments';
-import { EMPTY_PLAN, expandPlan, parsePlan, validatePlan, type PaymentPlan, type PlanValidation } from '../../../utils/paymentPlan';
+import { EMPTY_PLAN, expandPlan, parsePlan, validatePlan, describePlan, paymentTextLines, type PaymentPlan, type PlanValidation } from '../../../utils/paymentPlan';
 import { PaymentPlanEditor, type CardTerminalOption } from './PaymentPlanEditor';
 import { EmbeddedDocViewer } from '../EmbeddedDocViewer';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { PlanReviewNote } from './PlanReviewNote';
+import { PaymentTextList } from '../contracts/PaymentTextList';
+import { canViewSensitiveClientData } from '../../../utils/accessPermissions';
 import { AdminWhatsAppWorkspaceView } from '../AdminWhatsAppWorkspaceView';
 import { getFinanceSource } from '../../../utils/financeSource';
 import type { FinReview, FinReceivable } from '../../../types/finance';
@@ -82,6 +84,10 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
   };
 
   const [saving, setSaving] = useState(false);
+  // no plano já definido a tela abre em texto; o editor só aparece quando a pessoa pede
+  const [editingPlan, setEditingPlan] = useState(mode !== 'edit');
+  // na mesa do financeiro o documento é necessário para conferir; fora dela depende da permissão
+  const canSeeSensitive = mode !== 'edit' || canViewSensitiveClientData(currentUser);
   const savePlan = async () => {
     setSaving(true);
     const res = await financeService.replacePlan({ masterId, contractId: c.id, plan, by: { id: currentUser?.id, name: currentUser?.name } });
@@ -141,17 +147,31 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 4 }}><Users size={14} color="#8B5CF6" /> Contratante</div>
               <Row label="Nome" value={snap.payerName || snap.name || '—'} />
               <Row label="Telefone" value={snap.phone || '—'} />
-              <Row label="CPF" value={snap.cpf || '—'} />
+              <Row label="CPF" value={canSeeSensitive ? snap.payerCpf || snap.cpf || '—' : 'Restrito'} />
               {snap.email && <Row label="E-mail" value={snap.email} />}
             </div>
 
             <div>
               <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 6 }}>Plano de pagamento</div>
               {plan.review && <div style={{ marginBottom: 8 }}><PlanReviewNote terms={plan} /></div>}
-              <PaymentPlanEditor value={plan} onChange={setPlan} total={Number(c.total_amount || 0)} terminals={terminals} requireDates hasEventDate={Boolean(c.event_date)} eventDate={c.event_date} onValidation={setValidation} />
+              {editingPlan ? (
+                <PaymentPlanEditor value={plan} onChange={setPlan} total={Number(c.total_amount || 0)} terminals={terminals} requireDates hasEventDate={Boolean(c.event_date)} eventDate={c.event_date} onValidation={setValidation} />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
+                  <PaymentTextList lines={paymentTextLines(describePlan(plan, Number(c.total_amount || 0)) || c.payment_summary)} limit={12} />
+                  {receivables.length > 0 && (
+                    <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.76rem', lineHeight: 1.6, color: 'var(--adm-text-title)', alignSelf: 'stretch' }}>
+                      {receivables.filter(r => ['pendente', 'parcial', 'pago', 'a_avaliar'].includes(r.status)).map(r => (
+                        <li key={r.id}>{r.source === 'upsell' ? `${r.notes || 'Venda adicional'} (venda adicional)` : r.kind.replace('_', '-')}{r.totalSeq > 1 ? ` ${r.seq}/${r.totalSeq}` : ''}: <strong>{brl(r.amount)}</strong>, vence em {fmtDate(r.dueDate)}{r.status === 'pago' ? ', paga' : r.status === 'parcial' ? `, pago ${brl(r.paidAmount)}` : ''}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <button type="button" onClick={() => setEditingPlan(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 9, border: '1px solid var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}><Pencil size={13} /> Editar plano de pagamento</button>
+                </div>
+              )}
             </div>
 
-            {valid.ok && preview.length > 0 && (
+            {editingPlan && valid.ok && preview.length > 0 && (
               <div>
                 <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 4 }}>Parcelas que serão criadas ({preview.length})</div>
                 <div style={{ maxHeight: 180, overflowY: 'auto', border: '1px solid var(--adm-border)', borderRadius: 8 }}>
@@ -166,7 +186,7 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
               </div>
             )}
 
-            {receivables.length > 0 && (
+            {editingPlan && receivables.length > 0 && (
               <div style={{ fontSize: '0.74rem', color: '#B45309' }}>Este contrato já tem {receivables.length} parcelas geradas.</div>
             )}
 
@@ -207,10 +227,10 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
 
         {/* Rodape: acoes */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 20px', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)', flexShrink: 0 }}>
-          <div style={{ fontSize: '0.74rem', color: validation && !validation.ok ? '#E11D48' : 'var(--adm-text-muted)' }}>
-            {validation && !valid.ok ? valid.errors[0] : mode === 'edit' ? 'Ao salvar, as parcelas sem pagamento são refeitas pelo plano novo; as já pagas ficam como estão.' : 'Plano completo: ao aprovar, as parcelas são criadas.'}
+          <div style={{ fontSize: '0.74rem', color: editingPlan && validation && !validation.ok ? '#E11D48' : 'var(--adm-text-muted)' }}>
+            {!editingPlan ? 'Plano de pagamento definido. Para mudar, clique em Editar plano de pagamento.' : validation && !valid.ok ? valid.errors[0] : mode === 'edit' ? 'Ao salvar, as parcelas sem pagamento são refeitas pelo plano novo; as já pagas ficam como estão.' : 'Plano completo: ao aprovar, as parcelas são criadas.'}
           </div>
-          {mode === 'edit' ? (
+          {mode === 'edit' ? editingPlan && (
             <button type="button" onClick={() => void savePlan()} disabled={saving || !valid.ok} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: 9, border: 'none', background: '#059669', color: '#fff', cursor: valid.ok ? 'pointer' : 'not-allowed', fontWeight: 800, fontSize: '0.8rem', opacity: valid.ok ? 1 : 0.6 }}>{saving ? 'Salvando...' : 'Salvar plano de pagamento'}</button>
           ) : (
           <div style={{ display: 'flex', gap: 8 }}>

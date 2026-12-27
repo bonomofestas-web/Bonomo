@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { DateField, FieldHelp, LinkField, MoneyField, Select } from '../ui';
+import { DateField, FieldHelp, LinkField, LongTextField, MoneyField, Select } from '../ui';
 import { SubGroup, cardLabelStyle, cardRowStyle, cardValueStyle, seamlessInputStyle } from './sheet/sheetStyles';
 import { useAdminState } from '../../context/AdminStateContext';
 import { contractFieldByKey, clientSheetBlocks } from '../../utils/clientFieldCatalog';
@@ -29,16 +29,20 @@ const HINT: Record<string, string> = { money: 'Preencher valor', link: 'Adiciona
 const FieldRow: React.FC<{ field: FunnelCustomField; value: any; linkedText?: string; readOnly?: boolean; onCommit: (v: any) => void }> = ({ field, value, linkedText, readOnly, onCommit }) => {
   const [draft, setDraft] = useState<string>(value === undefined || value === null ? '' : String(value));
   const linked = field.source === 'contract';
+  // texto longo ocupa a largura toda, com o nome em cima
+  const long = field.type === 'long_text';
   return (
     // mesmo formato da ficha do comercial: rótulo à esquerda, valor à direita, uma linha por campo
-    <label style={rowStyle}>
-      <span style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: 4 }} title={field.label}>
+    <label style={long ? { ...rowStyle, flexDirection: 'column', alignItems: 'stretch', gap: 6 } : rowStyle}>
+      <span style={{ ...labelStyle, ...(long ? { width: 'auto' } : {}), display: 'flex', alignItems: 'center', gap: 4 }} title={field.label}>
         <span>{field.label}</span>
         {linked && <span title="Vem do contrato" style={{ display: 'inline-flex', color: 'var(--adm-accent)' }}><Link2 size={11} /></span>}
         <FieldHelp text={field.description} size={13} />
       </span>
-      <div style={cardValueStyle}>
-      {linked ? (
+      <div style={long ? { ...cardValueStyle, width: '100%', justifyContent: 'flex-start' } : cardValueStyle}>
+      {long ? (
+        <LongTextField label={field.label} disabled={readOnly || linked} value={linked ? linkedText : value} placeholder={field.placeholder} onCommit={v => onCommit(v)} />
+      ) : linked ? (
         <span style={{ fontSize: '0.78rem', fontWeight: 700, color: linkedText ? 'var(--adm-text-title)' : 'var(--adm-text-muted)' }}>{linkedText || 'Sem dado no contrato'}</span>
       ) : field.type === 'date' ? (
         <DateField value={draft} disabled={readOnly} onChange={(e: any) => { const v = e?.target?.value || ''; setDraft(v); onCommit(v); }} />

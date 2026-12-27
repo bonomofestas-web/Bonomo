@@ -7,6 +7,16 @@
 
 ---
 
+## v6.40.0 (publicada em 27/12/2026)
+
+- **Ficha do cliente, plano de pagamento:** saíram o botão de travar/editar e a caixa de juros e multa. No topo, "Configuração do plano de pagamento" abre a tela plano + contrato, com o plano em texto e o botão para editar.
+- **Baixa em atraso:** campo "Juros e taxas" vazio e obrigatório (pode ser 0). Sem cálculo automático.
+- **Parcelas:** edição liberada em cada uma; a diferença sai das últimas parcelas em aberto (ou volta para a última), com aviso quando o contrato passa a receber a mais ou a menos. Baixa acima do valor da parcela é aceita.
+- **Link de pagamento por parcela:** campo em cada parcela em aberto; o agente de pós-venda recebe em `get_payment_plan` (`payment_url`). **Migração `20270201220000_link_de_pagamento_da_parcela.sql`** (staging e produção aplicadas em 27/12).
+- **Campo "Texto longo" (novo tipo):** mostra o começo do texto e "Ver tudo" abre uma janela só daquele campo; links escritos nele são clicáveis. — sem migração.
+- **Campo "Link":** sem o botão "Abrir"; o endereço fica azul e abre ao clicar, com um lápis para editar.
+- **Ver contrato:** CPF, RG e endereço para Diretoria, gerente geral, financeiro e quem tiver "Ver informações sensíveis do cliente" (cadastro do colaborador, setor de Pós-Venda). — sem migração.
+
 ## v6.35.0 (publicada em 27/12/2026)
 
 - **Dashboard, aba Comparativo:** de 2 a 4 pessoas ou avatares de IA lado a lado (participação em agendamentos, atendimento, vendas, ligações e presença), com acima/abaixo da média; colunas de IA em roxo. (`dashboard/CompareTab.tsx`, `useCommercialDashboardData`) — sem migração.

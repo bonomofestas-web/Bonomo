@@ -12,7 +12,7 @@ import type { FunnelFieldType } from '../../../types/admin';
 
 /** Configuração do formulário de contrato do workspace (só o responsável principal). */
 const TYPES: Array<{ id: FunnelFieldType; label: string }> = [
-  { id: 'text', label: 'Texto' }, { id: 'number', label: 'Número' }, { id: 'money', label: 'Dinheiro (R$)' }, { id: 'date', label: 'Data' },
+  { id: 'text', label: 'Texto' }, { id: 'long_text', label: 'Texto longo' }, { id: 'number', label: 'Número' }, { id: 'money', label: 'Dinheiro (R$)' }, { id: 'date', label: 'Data' },
   { id: 'select', label: 'Lista' }, { id: 'link', label: 'Link' }, { id: 'todo', label: 'Sim / Não' },
 ];
 const EVENT_KEYS: EventBlockKey[] = ['eventType', 'eventDate', 'eventShift', 'eventTime', 'guestCount', 'honoree'];

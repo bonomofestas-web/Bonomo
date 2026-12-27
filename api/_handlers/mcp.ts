@@ -173,7 +173,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'get_payment_plan',
     modes: ['pos_venda'],
-    description: 'Plano de pagamento aprovado do contrato do cliente: parcelas (com id), vencimentos, o que já foi pago, o que está atrasado (late), o que está a avaliar (to_review: venceu e o financeiro ainda não conferiu) e o que vem pela frente (upcoming). paid_all indica tudo pago. Para mudar data ou renegociar use adjust_payment_plan; para dar baixa use register_payment; para parcela a avaliar não paga use mark_installment_unpaid.',
+    description: 'Plano de pagamento aprovado do contrato do cliente: parcelas (com id), vencimentos, o que já foi pago, o que está atrasado (late), o que está a avaliar (to_review: venceu e o financeiro ainda não conferiu) e o que vem pela frente (upcoming). payment_url, quando existe, é o link de pagamento daquela parcela: envie sempre o link da própria parcela cobrada (várias atrasadas, um link para cada) e nunca invente nem reaproveite o de outra. paid_all indica tudo pago. Para mudar data ou renegociar use adjust_payment_plan; para dar baixa use register_payment; para parcela a avaliar não paga use mark_installment_unpaid.',
     inputSchema: obj({ lead: leadRef }, ['lead']),
     run: (ctx, a) => getPaymentPlan(ctx, a.lead),
   },

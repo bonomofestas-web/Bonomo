@@ -270,7 +270,7 @@ export async function adjustPaymentPlan(ctx: AgentCtx, leadRef: string, p: { rea
       return { r, patch };
     });
     for (const { r, patch } of plan) {
-      const { error: e } = await db().from('fin_receivables').update({ ...patch, ...(patch.due_date ? { status: 'pendente', due_rule: null } : {}) }).eq('id', r.id).eq('master_id', ctx.masterId);
+      const { error: e } = await db().from('fin_receivables').update({ ...patch, ...(patch.due_date ? { status: 'pendente', due_rule: null, payment_url: null } : {}) }).eq('id', r.id).eq('master_id', ctx.masterId);
       if (e) throw new AgentError(`Falha ao ajustar a parcela ${r.kind} ${r.seq}/${r.total_seq}. Confira com get_payment_plan o que já mudou.`);
       await audit(r.id, { due_date: r.due_date, payment_method: r.payment_method }, patch);
       done.push(`${r.kind} ${r.seq}/${r.total_seq}: ${patch.due_date ? `vencimento ${br(r.due_date)} para ${br(patch.due_date as string)}` : `forma ${patch.payment_method}`}`);
@@ -309,11 +309,12 @@ export async function adjustPaymentPlan(ctx: AgentCtx, leadRef: string, p: { rea
 export async function getPaymentPlan(ctx: AgentCtx, leadRef: string) {
   const { lead, client } = await leadAndClient(ctx, leadRef);
   if (!client.contract_id) return { lead_id: lead.id, has_plan: false, message: 'O cliente não tem contrato vinculado.' };
-  const { data } = await db().from('fin_receivables').select('id, kind, seq, total_seq, due_date, amount, paid_amount, status, payment_method, source, notes')
+  const { data } = await db().from('fin_receivables').select('id, kind, seq, total_seq, due_date, amount, paid_amount, status, payment_method, source, notes, payment_url')
     .eq('master_id', ctx.masterId).eq('contract_id', client.contract_id).order('due_date', { ascending: true });
   const today = todayBr();
   const rows = (data || []).map((r: any) => ({
     id: r.id, kind: r.kind, ...(r.source === 'upsell' ? { extra_sale: r.notes } : {}), seq: r.seq, of: r.total_seq, due_date: r.due_date, amount: Number(r.amount), paid: Number(r.paid_amount), status: r.status,
+    ...(r.payment_url && ['pendente', 'parcial', 'a_avaliar'].includes(r.status) ? { payment_url: r.payment_url } : {}),
     late: ['pendente', 'parcial'].includes(r.status) && r.due_date && String(r.due_date).slice(0, 10) < today,
     // a_avaliar: venceu, mas o financeiro ainda não conferiu se foi paga (não cobre antes de confirmar)
     to_review: r.status === 'a_avaliar',

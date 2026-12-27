@@ -16,6 +16,7 @@ const PARTNER_FUNNEL = 'Colaboradores e Fornecedores';
 
 const CUSTOM_TYPES: Array<{ id: FunnelFieldType; label: string }> = [
   { id: 'text', label: 'Texto' },
+  { id: 'long_text', label: 'Texto longo' },
   { id: 'number', label: 'Número' },
   { id: 'money', label: 'Dinheiro (R$)' },
   { id: 'link', label: 'Link' },

@@ -5,11 +5,11 @@ import type { Contract } from '../../types/admin';
 import { getContractDocuments } from '../../utils/contractDocuments';
 import { EVENT_KIND_LABEL, normalizeEventKind } from '../../utils/contractTitle';
 import { useAdminState } from '../../context/AdminStateContext';
-import { canViewContractDocument } from '../../utils/accessPermissions';
+import { canViewContractDocument, canViewSensitiveClientData } from '../../utils/accessPermissions';
 import { paymentTextLines } from '../../utils/paymentPlan';
 import { PaymentTextList } from './contracts/PaymentTextList';
 import { SafeAvatar } from './SafeAvatar';
-import { DateField } from '../ui';
+import { DateField, Linkify, LongTextField } from '../ui';
 import { eventTimeService } from '../../services/eventTimeService';
 import { canAdjustEventTime } from '../../utils/accessPermissions';
 import { ContractHistory } from './contracts/ContractHistory';
@@ -74,6 +74,7 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
   };
   const fieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.82rem' };
   const canSeeDocs = canViewContractDocument(currentUser);
+  const canSeeSensitive = canViewSensitiveClientData(currentUser);
   const snap = contract.clientSnapshot || ({} as Contract['clientSnapshot']);
   // O documento assinado so abre para financeiro, pos-venda e gerencia (comercial, SDR e closer nao)
   const files = canSeeDocs ? getContractDocuments(contract) : [];
@@ -125,7 +126,9 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
           {(snap as any).birthdayPersonName && <Row label="Homenageado" value={(snap as any).birthdayPersonName} />}
           {eventFieldOn(getContractForm(), 'guestCount') && <Row label={getContractForm().eventBlock.fields.guestCount.label} value={contract.guestCount || 0} />}
           {getContractForm().packageField.on && <Row label={getContractForm().packageField.label} value={contract.packageName || '—'} />}
-          {Object.entries(contract.extraFields || {}).map(([id, v]) => <Row key={id} label={v.label} value={formatExtraValue(v)} />)}
+          {Object.entries(contract.extraFields || {}).map(([id, v]) => v.type === 'long_text'
+            ? <div key={id} style={{ padding: '5px 0', borderBottom: '1px dashed var(--adm-border)', fontSize: '0.78rem' }}><div style={{ color: 'var(--adm-text-muted)', marginBottom: 4 }}>{v.label}</div><LongTextField label={v.label} value={v.value} /></div>
+            : <Row key={id} label={v.label} value={<Linkify text={formatExtraValue(v)} />} />)}
           <Row label="Negócio" value={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Building2 size={12} />{contract.venueName || '—'}</span>} />
         </div>
 
@@ -134,6 +137,13 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
           <Row label="Nome" value={(snap as any).payerName || snap.name || contract.contact?.name || '—'} />
           <Row label="Telefone" value={snap.phone || contract.contact?.primaryPhone || '—'} />
           {snap.email && <Row label="E-mail" value={snap.email} />}
+          {canSeeSensitive ? (
+            <>
+              <Row label="CPF" value={(snap as any).payerCpf || snap.cpf || '—'} />
+              {(snap as any).rg && <Row label="RG" value={(snap as any).rg} />}
+              <Row label="Endereço" value={[(snap as any).payerAddress || snap.address, snap.neighborhood, snap.city].filter(Boolean).join(', ') || '—'} />
+            </>
+          ) : <Row label="CPF e endereço" value="Restrito" />}
         </div>
 
         <div>

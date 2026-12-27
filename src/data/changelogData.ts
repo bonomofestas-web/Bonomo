@@ -31,6 +31,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-27-v6-40-0',
+    version: 'v6.40.0',
+    date: '27 de Dezembro de 2026',
+    title: 'Link de pagamento por parcela, texto longo na ficha e plano de pagamento reorganizado',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'Cada parcela pode ter o seu link de pagamento, a ficha ganha o campo de texto longo e o plano de pagamento passa a ser configurado na tela junto do contrato.',
+    features: [
+      { name: 'Link de pagamento por parcela', description: 'Cada parcela em aberto tem o seu link, e o avatar do pós-venda envia o link da parcela que está cobrando.', status: 'new', area: 'Pós-venda' },
+      { name: 'Campo de texto longo', description: 'Novo tipo de campo: mostra o começo do texto e abre uma janela para ler e editar tudo, com os links clicáveis.', status: 'new', area: 'Pós-venda' },
+      { name: 'Campo de link', description: 'O endereço aparece em azul e abre ao clicar, sem o botão ao lado.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Plano de pagamento', description: 'No topo do plano, a configuração abre junto do contrato, com o plano em texto e a opção de editar.', status: 'improved', area: 'Contratos' },
+      { name: 'Ajuste de parcelas', description: 'Ao mudar uma parcela ou receber um valor maior, a diferença sai das últimas parcelas, com aviso quando o total não fecha.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Juros e taxas na baixa', description: 'Na baixa em atraso, o valor de juros e taxas é informado por quem recebe, podendo ser zero.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Informações sensíveis', description: 'CPF, RG e endereço nos detalhes do contrato ficam restritos, com permissão no cadastro do colaborador.', status: 'new', kind: 'security', area: 'Equipe' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-27-v6-39-0',
     version: 'v6.39.0',
     date: '27 de Dezembro de 2026',

@@ -1,4 +1,4 @@
-import { readLateTerms, type LateTerms } from '../utils/lateFees';
+import { planRebalance } from '../utils/installmentRebalance';
 import { supabase, isSupabaseConfigured as isBackendConfigured } from '../lib/supabase';
 import { isDemoAccount } from '../demo/demoMode';
 /** Na conta de demonstração o "banco" é um simulador em memória (src/demo/demoRest.ts). */
@@ -48,6 +48,7 @@ const mapReceivable = (r: any): FinReceivable => ({
   dueRule: r.due_rule,
   amount: num(r.amount),
   paidAmount: num(r.paid_amount),
+  paymentUrl: r.payment_url || null,
   status: r.status,
   paymentMethod: r.payment_method,
   installments: r.installments,
@@ -551,7 +552,7 @@ export const financeService = {
     if (!c) return { success: false, message: 'Contrato não encontrado.' };
     const v = validatePlan(plan, num(c.total_amount), { requireDates: true, hasEventDate: Boolean(c.event_date), eventDate: c.event_date });
     if (!v.ok) return { success: false, message: v.errors[0] };
-    const { data: current } = await supabase.from('fin_receivables').select('id, kind, seq, status, paid_amount').eq('master_id', masterId).eq('contract_id', contractId).neq('source', 'upsell');
+    const { data: current } = await supabase.from('fin_receivables').select('id, kind, seq, status, paid_amount, amount, due_date, payment_url').eq('master_id', masterId).eq('contract_id', contractId).neq('source', 'upsell');
     const rows = (current || []) as any[];
     const kept = rows.filter(r => toCents(r.paid_amount) > 0 || !['pendente', 'a_avaliar'].includes(r.status));
     const drop = rows.filter(r => !kept.includes(r));
@@ -566,6 +567,7 @@ export const financeService = {
         payment_method: r.paymentMethod || null, installments: r.installments || null, terminal_id: r.terminalId || null,
         competence_date: c.event_date || null, source: isImportedContract(c.commercial_fields_snapshot) ? 'importacao' : 'plano_contrato',
         import_key: `plano:${contractId}:${r.kind}:${r.seq}:${Date.now()}`,
+        payment_url: drop.find(o => o.kind === r.kind && o.seq === r.seq && toCents(o.amount) === toCents(r.amount) && (o.due_date || null) === (r.dueDate || null))?.payment_url || null,
       }));
     if (drop.length) {
       const { error } = await supabase.from('fin_receivables').delete().eq('master_id', masterId).in('id', drop.map(r => r.id));
@@ -621,23 +623,34 @@ export const financeService = {
     return { success: true };
   },
 
-  /** Parcela "a avaliar" conferida como NÃO paga: volta para pendente (entra no atraso e na cobrança normal). */
-  /** Multa e juros por atraso combinados neste contrato. */
-  async getLateTerms(masterId: string, contractId: string): Promise<LateTerms> {
-    if (!isSupabaseConfigured || !masterId || !contractId) return readLateTerms(null);
-    const { data } = await supabase.from('contracts').select('late_terms').eq('id', contractId).eq('master_id', masterId).maybeSingle();
-    return readLateTerms((data as any)?.late_terms);
-  },
-
-  async saveLateTerms(params: { masterId: string; contractId: string; terms: LateTerms; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
+  /** Link de pagamento da parcela (vazio apaga). */
+  async setPaymentUrl(params: { masterId: string; receivableId: string; url: string; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
     if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
-    const terms = readLateTerms(params.terms);
-    const { data, error } = await supabase.from('contracts').update({ late_terms: terms }).eq('id', params.contractId).eq('master_id', params.masterId).select('id');
-    if (error || !data?.length) return { success: false, message: error?.message || 'Contrato não encontrado.' };
-    await audit(params.masterId, 'contract_late_terms', params.contractId, 'editado', null, terms, params.by);
+    const typed = params.url.trim();
+    const url = !typed ? null : /^https?:\/\//i.test(typed) ? typed : `https://${typed}`;
+    const { data, error } = await supabase.from('fin_receivables').update({ payment_url: url }).eq('id', params.receivableId).eq('master_id', params.masterId).select('id');
+    if (error || !data?.length) return { success: false, message: error?.message || 'Parcela não encontrada.' };
+    await audit(params.masterId, 'receivable', params.receivableId, 'link_pagamento', null, { payment_url: url }, params.by);
     return { success: true };
   },
 
+  /** Muda o valor de uma parcela e acerta a diferença nas últimas parcelas em aberto (o total do contrato não muda). */
+  async adjustInstallment(params: { masterId: string; contractId: string; receivableId: string; amount: number; dueDate?: string | null; paymentDate?: string | null; transactionId?: string | null; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
+    const rows = await this.getReceivables(params.masterId, params.contractId);
+    const { changes } = planRebalance(rows, params.receivableId, params.amount);
+    const main = await this.updateReceivable(params);
+    if (!main.success) return main;
+    for (const ch of changes) {
+      const before = rows.find(r => r.id === ch.id);
+      const patch = ch.status === 'cancelado' ? { status: 'cancelado' } : { amount: ch.amount, ...(ch.status ? { status: ch.status } : {}) };
+      const { error } = await supabase.from('fin_receivables').update(patch).eq('id', ch.id).eq('master_id', params.masterId).eq('contract_id', params.contractId);
+      if (error) return { success: false, message: error.message };
+      await audit(params.masterId, 'receivable', ch.id, 'redistribuida', { amount: before?.amount, status: before?.status }, patch, params.by);
+    }
+    return { success: true };
+  },
+
+  /** Parcela "a avaliar" conferida como NÃO paga: volta para pendente (entra no atraso e na cobrança normal). */
   async markReceivableUnpaid(params: { masterId: string; receivableId: string; by?: { id?: string; name?: string } }): Promise<{ success: boolean; message?: string }> {
     if (!isSupabaseConfigured) return { success: false, message: 'Sem conexão com o banco.' };
     const { data, error } = await supabase.from('fin_receivables').update({ status: 'pendente' })

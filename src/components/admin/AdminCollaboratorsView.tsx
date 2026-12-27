@@ -279,6 +279,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   const [formAvatarUrl, setFormAvatarUrl] = useState('');
   const [formActive, setFormActive] = useState(true);
   const [formHidePhone, setFormHidePhone] = useState(false);
+  const [formSensitive, setFormSensitive] = useState(false);
 
   // Estados da Central de Super Gestão do Colaborador
   const [collabForManagement, setCollabForManagement] = useState<Collaborator | null>(null);
@@ -396,6 +397,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     setFormAvatarUrl('');
     setFormActive(true);
     setFormHidePhone(false);
+    setFormSensitive(false);
     setIsFormOpen(true);
   };
 
@@ -473,6 +475,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     setFormAvatarUrl(collab.avatarUrl || '');
     setFormActive(collab.active ?? true);
     setFormHidePhone((collab.permissions || []).includes('hide_phone'));
+    setFormSensitive((collab.permissions || []).includes('view_sensitive_data'));
     setIsFormOpen(true);
   };
 
@@ -537,7 +540,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       avatarUrl: formAvatarUrl.trim() || undefined,
       active: formActive,
       // Mantém o que não é metadado de cargo/setor (o serviço recompõe o resto); salvar não apaga outras permissões
-      permissions: [...(collaboratorToEdit?.permissions || []).filter(p => !/^(dept|sector|job_title|jobrole):/.test(p) && p !== 'hide_phone'), ...(formHidePhone ? ['hide_phone'] : [])],
+      permissions: [...(collaboratorToEdit?.permissions || []).filter(p => !/^(dept|sector|job_title|jobrole):/.test(p) && p !== 'hide_phone' && p !== 'view_sensitive_data'), ...(formHidePhone ? ['hide_phone'] : []), ...(formSensitive ? ['view_sensitive_data'] : [])],
     };
 
     if (collaboratorToEdit) {
@@ -1180,6 +1183,15 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                           <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '3px 0 0 0', lineHeight: 1.35 }}>
                             {meta.desc}
                           </p>
+                          {sec.id === 'pos_venda' && isSelected && (
+                            <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--adm-border)', cursor: 'default' }}>
+                              <div>
+                                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Ver informações sensíveis do cliente</div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>CPF, RG e endereço nos detalhes do contrato. Diretoria, gerente geral e financeiro sempre veem.</div>
+                              </div>
+                              <Switch checked={formSensitive} onChange={(e) => setFormSensitive(e.target.checked)} />
+                            </div>
+                          )}
                         </div>
                       </div>
                     );

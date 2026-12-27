@@ -72,6 +72,8 @@ export interface FinReceivable {
   paymentMethod?: string | null;
   installments?: number | null;
   terminalId?: string | null;
+  /** Link de pagamento desta parcela */
+  paymentUrl?: string | null;
   /** 'upsell' = venda adicional; `notes` traz o nome do que foi vendido */
   source?: string | null;
   notes?: string | null;

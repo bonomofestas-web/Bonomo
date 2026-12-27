@@ -26,3 +26,5 @@ export { OverflowTabs } from './OverflowTabs';
 export { CollapsibleSection } from './CollapsibleSection';
 export { MoneyField, parseMoney } from './MoneyField';
 export { LinkField } from './LinkField';
+export { LongTextField } from './LongTextField';
+export { Linkify } from './Linkify';

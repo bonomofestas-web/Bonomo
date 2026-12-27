@@ -4379,6 +4379,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
                           const typeName = 
                             field.type === 'todo' ? 'Checklist' :
+                            field.type === 'long_text' ? 'Texto longo' :
                             field.type === 'date' ? 'Data' :
                             field.type === 'number' ? 'Número' :
                             field.type === 'select' ? 'Seleção Única' :
@@ -4794,6 +4795,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         }}
                       >
                         <option value="text">Texto Livre</option>
+                        <option value="long_text">Texto longo</option>
                         <option value="date">Data (com Seletor)</option>
                         <option value="number">Número</option>
                         <option value="todo">Checklist (Pendente / Concluído)</option>

@@ -407,3 +407,11 @@ export const canDeleteAppointment = (user?: Partial<Collaborator> | null): boole
   if (!user) return false;
   return isUserDirector(user) || hasJobRole(user as any, 'gerencia:gerente_geral');
 };
+
+/** CPF, RG e endereço do cliente: diretoria, gerente geral, financeiro e quem tiver a permissão marcada no cadastro. */
+export const canViewSensitiveClientData = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user) return false;
+  if (isUserDirector(user) || hasJobRole(user as any, 'gerencia:gerente_geral')) return true;
+  if ((user.role || '').toLowerCase() === 'financeiro' || (user.sectors || []).includes('financeiro')) return true;
+  return (user.permissions || []).includes('view_sensitive_data');
+};

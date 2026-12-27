@@ -35,8 +35,8 @@ export const DASH_NUMBERS: Record<string, [string, string]> = {
   calls: ['Ligações', 'lead'], callMinutes: ['Minutos de ligação', 'lead'], callAnswerRate: ['Ligações atendidas (taxa)', 'percent'], bookrate: ['Taxa de agendamento', 'percent'], closing: ['Taxa de fechamento', 'percent'],
 };
 
-const FIELD_TYPES = ['text', 'date', 'number', 'money', 'link', 'todo', 'select', 'multi_select', 'person'];
-const TYPE_LABEL: Record<string, string> = { text: 'texto', date: 'data', number: 'número', money: 'valor', link: 'link', todo: 'tarefa (feito/não feito)', select: 'lista (uma opção)', multi_select: 'lista (várias)', person: 'pessoa' };
+const FIELD_TYPES = ['text', 'long_text', 'date', 'number', 'money', 'link', 'todo', 'select', 'multi_select', 'person'];
+const TYPE_LABEL: Record<string, string> = { text: 'texto', long_text: 'texto longo', date: 'data', number: 'número', money: 'valor', link: 'link', todo: 'tarefa (feito/não feito)', select: 'lista (uma opção)', multi_select: 'lista (várias)', person: 'pessoa' };
 const RESPONSIBILITY: Record<string, string> = { sdr: 'SDR', closer: 'Closer', both: 'SDR e Closer' };
 const VISIBILITY: Record<string, string> = { all: 'todos', sdr: 'só SDR', closer: 'só Closer' };
 const TRIGGERS: Record<string, string> = {

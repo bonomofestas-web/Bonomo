@@ -3,7 +3,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { bySegment, isServices } from '../../utils/segment';
 import { LeadJourneyTimeline } from './LeadJourneyTimeline';
 import { isRealReferralLead, scheduledByNameOf } from '../../utils/leadUtils';
-import { DateField, Select, Checkbox, DropdownMenu, FieldHelp, MoneyField, LinkField } from '../ui';
+import { DateField, Select, Checkbox, DropdownMenu, FieldHelp, MoneyField, LinkField, LongTextField } from '../ui';
 import { SheetTabs, sheetTabsConfig, firstSheetTab } from './sheet/SheetTabs';
 import { sectionTitleStyle, cardStyle, cardRowStyle, fieldGroupStyle, fieldGroupFirstStyle, cardLabelStyle, cardValueStyle, seamlessInputStyle } from './sheet/sheetStyles';
 import { AgentResponsibleField, isAgentLead } from './aiAgents/AgentStatus';
@@ -2366,6 +2366,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 onFocus={(e) => { e.target.style.borderBottomColor = 'var(--adm-accent)'; }}
                 onBlurCapture={(e) => { e.target.style.borderBottomColor = 'transparent'; }}
               />
+            ) : field.type === 'long_text' ? (
+              <LongTextField label={field.label} value={currentValue} placeholder={field.placeholder}
+                onCommit={(v) => handleUpdate({ customFieldValues: { ...(lead.customFieldValues || {}), [field.id]: v } })} />
             ) : field.type === 'link' ? (
               <LinkField value={currentValue} aria-label={field.label} style={seamlessInputStyle}
                 onCommit={(v) => handleUpdate({ customFieldValues: { ...(lead.customFieldValues || {}), [field.id]: v } })} />

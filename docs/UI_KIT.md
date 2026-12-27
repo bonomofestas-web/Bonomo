@@ -171,8 +171,8 @@ Seção recolhível que lembra (por aparelho, `localStorage`) se ficou aberta. U
 <CollapsibleSection title="Informações principais" storageKey="client_main_info" actions={<button>Editar</button>}>...</CollapsibleSection>
 ```
 
-### `MoneyField` e `LinkField`
-Campos dos tipos "Dinheiro (R$)" e "Link" das variáveis de funil. `MoneyField` mostra formatado em reais e grava o número ao sair; `LinkField` grava o endereço e mostra o botão de abrir.
+### `MoneyField`, `LinkField`, `LongTextField` e `Linkify`
+Campos dos tipos "Dinheiro (R$)" e "Link" das variáveis de funil. `MoneyField` mostra formatado em reais e grava o número ao sair; `LinkField` grava o endereço; preenchido, é o próprio link azul clicável, com um lápis para editar. `LongTextField` (tipo "Texto longo") mostra 4 linhas e "Ver tudo", que abre uma janela para ler e editar. `Linkify` torna clicáveis os endereços dentro de um texto.
 ```tsx
 <MoneyField value={v} onCommit={n => save(n)} />
 <LinkField value={v} onCommit={url => save(url)} />
