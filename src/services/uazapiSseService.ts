@@ -1,3 +1,4 @@
+import { setConnectionFromStatus } from '../utils/connectionState';
 import { isDemoMode } from '../demo/demoMode';
 import { uazapiService } from './uazapiService';
 import { isMessagingPaused, onMessagingPauseChange } from '../utils/messagingPause';
@@ -482,6 +483,7 @@ class UazapiSseManager {
     // 1. Trata evento de conexão
     if (eventType === 'connection' || eventType.includes('connection')) {
       const status = payload.status || payload.state || 'connected';
+      setConnectionFromStatus(instanceToken, payload.status || payload.state);
       this.connectionListeners.forEach(fn => fn(instanceToken, status));
       return;
     }

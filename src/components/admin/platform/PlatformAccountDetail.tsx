@@ -5,6 +5,7 @@ import { formatBytes, platformService, type PlatformAccount, type PlatformAccoun
 import { Avatar, card, dateTime, iconBtn, label, muted, num, Pill, Stat, Table, GREEN, RED, AMBER } from './platformUi';
 import { UsersBrowser } from './PlatformUsers';
 import { PlatformAccountAvatars } from './PlatformAccountAvatars';
+import { PlatformAccountFiore } from './PlatformAccountFiore';
 
 const instanceColor = (s: string | null) => {
   const v = String(s || '').toLowerCase();
@@ -84,6 +85,8 @@ export const PlatformAccountDetail: React.FC<{ accountId: string; summary?: Plat
               ])}
             />
           </div>
+
+          <PlatformAccountFiore accountId={accountId} />
 
           <PlatformAccountAvatars accountId={accountId} />
 

@@ -31,6 +31,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-45-0',
+    version: 'v6.45.0',
+    date: '28 de Dezembro de 2026',
+    title: 'Resumo do lead em texto único e sistema mais leve',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'O resumo do lead vira um texto só que se aprimora, o sistema abre mais rápido e o envio trava quando o número desconecta.',
+    features: [
+      { name: 'Resumo do lead em texto único', description: 'O agente resumidor escreve um texto corrido e o reescreve a cada conversa encerrada, juntando o que é novo. Vale para os próximos resumos.', status: 'improved', area: 'CRM' },
+      { name: 'Fiore se apresenta após o cadastro', description: 'Em planos com Fiore, ele manda a apresentação quando a pessoa termina o primeiro acesso, de acordo com o que pode fazer na conta.', status: 'new', area: 'Fiore' },
+      { name: 'Sistema abre mais leve', description: 'Menos arquivos baixados na abertura, e o Dashboard carrega só o período escolhido.', status: 'improved', area: 'Desempenho' },
+      { name: 'Números do mês no funil', description: 'Fechamentos e faturamento no topo do funil mostram o mês atual.', status: 'improved', area: 'CRM' },
+      { name: 'Número desconectado', description: 'O envio de mensagens, áudios e anexos é bloqueado na hora enquanto o número estiver desconectado.', status: 'improved', area: 'WhatsApp' },
+      { name: 'Resultado de tarefa reaberta', description: 'O resultado registrado pode ser apagado depois de reabrir a tarefa.', status: 'improved', kind: 'fix', area: 'Tarefas' },
+      { name: 'Primeiro acesso no celular', description: 'O fim do primeiro acesso e a instalação do app voltam a ser gravados.', status: 'improved', kind: 'fix', area: 'Celular' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-44-0',
     version: 'v6.44.0',
     date: '28 de Dezembro de 2026',

@@ -101,7 +101,7 @@ ACORDAR NO PRAZO, PACOTE DO LEAD E FECHAMENTO EM UMA CHAMADA
   cancel_on escolhe o que cancela sozinha: replied (cliente respondeu), opt_out (pediu para parar), closed (lead ganho ou perdido,
   NÃO conversa encerrada) e taken (equipe assumiu). O F5 não acorda fora da janela do funil (padrão 9h às 21h) e para depois de
   5 follow-ups seguidos sem resposta do cliente.
-- Pacote do lead: todo aviso traz "package" com a ficha essencial, summary (resumo do resumidor, até 10 linhas), agent_context (a
+- Pacote do lead: todo aviso traz "package" com a ficha essencial, summary (resumo do resumidor, em texto corrido), agent_context (a
   sua nota), team_context (a linha que a equipe deixa de ligação ou presencial), new_messages (só o que chegou desde a última
   leitura, com o áudio transcrito) e attendance (quem atende, etapa e human_active). Não releia a conversa inteira: use o pacote.
 - triage: o aviso vem marcado como simple ou complex por regras do funil, com os motivos. Quem decide o que fazer é você.
@@ -111,7 +111,7 @@ ACORDAR NO PRAZO, PACOTE DO LEAD E FECHAMENTO EM UMA CHAMADA
   agent_context, move_to_stage, next_task, close, idempotency_key). Com abort_if_new_message, se o cliente escrever no meio, o F5
   para de enviar e devolve o pacote atualizado.
 - Agente resumidor (conta inteira): recebe "conversation.closed" (e "summary.requested" quando a gestão pede) e grava com
-  save_lead_summary (até 10 linhas). Enquanto ele resume, o agente responsável do lead só é acordado depois.
+  save_lead_summary (texto corrido único). Enquanto ele resume, o agente responsável do lead só é acordado depois.
   Ele atua em um setor (Comercial ou Pós-venda), lê a conversa e grava só a nota de resumo. Quando termina, o agente
   responsável recebe "lead.summary_ready" com o resumo em package.summary.
 
@@ -254,16 +254,13 @@ QUANDO VOCÊ É ACORDADO (webhook)
 COMO ESCREVER O RESUMO
 1. Leia com get_conversation_for_summary: ficha, resumo atual, histórico e mensagens. Se o lead ainda não tem resumo
    (ou o atual é curto), use full: true e leia a conversa inteira. Com has_more, continue com after = next_after.
-2. Sempre CONSOLIDE: parta do resumo atual, mantenha o que continua valendo e incorpore o que é novo. É um texto só,
-   que melhora com o tempo. Nunca empilhe um resumo depois do outro nem perca o começo da história.
-3. Use estes blocos, com o título em maiúsculas em uma linha própria e uma linha em branco entre eles:
-   SITUAÇÃO ATUAL - onde está hoje, o que ficou pendente, quem dá o próximo passo e quando.
-   O QUE SABEMOS - quem é, o que quer, orçamento, preferências, quem decide e quantas pessoas decidem, objeções.
-   HISTÓRIA - em ordem, uma linha por acontecimento, começando pela data: como chegou (campanha ou origem), o que se
-   conversou, visitas, reuniões, propostas, mudanças de etapa e retornos.
-   Itens de lista começam com "- ".
-4. O texto pode ser longo se houver o que contar; corte repetição e cumprimento, nunca fato. Só o que está na conversa,
-   na ficha ou no histórico: não invente e, se algo não foi dito, não escreva.
+2. O resumo é um TEXTO CORRIDO ÚNICO, como quem conta o caso para um colega. Exemplo de tom: "Essa cliente é a Maria, mora no bairro tal
+   e procura uma festa de 15 anos para a filha, Ana. Quem decide são o pai e a mãe. Ela viaja no dia tal e pediu para retomarmos o contato
+   depois disso." Sem títulos, blocos, tópicos, listas ou linha do tempo. O F5 recusa a gravação nesses formatos.
+3. A cada vez, REESCREVA o texto inteiro a partir do atual: encaixe o que é novo no lugar certo, ligue os fatos e atualize o que mudou.
+   Nunca acrescente um trecho ao fim nem empilhe um resumo depois do outro, e não perca o que continua valendo.
+4. Não há limite de tamanho; corte repetição e cumprimento, nunca fato. Só o que está na conversa, na ficha ou no histórico:
+   não invente e, se algo não foi dito, não escreva.
 5. Grave com save_lead_summary: lead, text, read_through_at = next_after e job_id (quando veio no aviso).
 
 PEDIDOS DA GESTÃO (por aviso ou direto no seu chat)

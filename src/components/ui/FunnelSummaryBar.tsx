@@ -14,8 +14,8 @@ export const FunnelSummaryBar: React.FC<{ count: number; noun: [string, string];
       {open && (
         <span title={`${open.count} ${open.count === 1 ? 'oportunidade' : 'oportunidades'} com preço informado, sem ganho nem perda`}>Oportunidades na mesa <strong style={{ color: '#F59E0B' }}>{money(open.value)}</strong></span>
       )}
-      <span>Fechamentos <strong style={{ color: 'var(--adm-text-title)' }}>{closings.toLocaleString('pt-BR')}</strong></span>
-      <span>Faturamento <strong style={{ color: '#10B981' }}>{money(revenue)}</strong></span>
+      <span title="Ganhos neste mês">Fechamentos no mês <strong style={{ color: 'var(--adm-text-title)' }}>{closings.toLocaleString('pt-BR')}</strong></span>
+      <span title="Ganhos neste mês">Faturamento no mês <strong style={{ color: '#10B981' }}>{money(revenue)}</strong></span>
     </span>
   </div>
 );

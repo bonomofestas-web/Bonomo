@@ -7,6 +7,24 @@
 
 ---
 
+## Próxima versão (ainda não publicada)
+
+## Publicado na v6.45.0 (28/12/2026)
+
+- Resumo do lead em texto corrido único: instruções do resumidor novas, gravação recusa títulos e listas, sem limite de 80 linhas, aba Resumo sem cartões. Vale para os próximos resumos; os antigos não são refeitos. Sem migração. Depois de publicar, recolar as orientações no agente resumidor.
+
+- (fix) Tarefa reaberta: apagar o resultado agora grava (antes o texto voltava). Botão "Apagar resultado" no cartão do follow-up. Reabrir também tira a marca de encerrada em lote, para a próxima conclusão contar.
+
+- Fiore se apresenta quando a pessoa termina o cadastro (plano com Fiore), no tom do nível: analista ou construtor. O Master tem o número cadastrado sozinho pelo telefone da conta; os demais só se já vinculados. Criação de cliente passa a salvar o telefone do responsável. Orientações do agente em docs/PROMPT_FIORE.md. Sem migração.
+- Correção: no celular, o fim do primeiro acesso, a escolha do aparelho e a instalação do app voltam a ser gravados.
+- Desempenho: o sistema baixa menos na abertura (atendimento, ficha do lead, janelas, captura do comprovante e app do aniversariante sob demanda). Pacote do portal de 2,5 MB para 0,9 MB.
+- WhatsApp desconectado: o envio trava na hora em todas as telas (campo, enviar, áudio, anexo e no próprio disparo). Testar no preview/produção derrubando um número com a conversa aberta.
+- Dashboard baixa só o que teve movimento no período escolhido e no comparado (antes, a base inteira). Abertos sem movimento no período deixam de entrar nos números do Dashboard.
+- Topo do funil: fechamentos e faturamento só do mês atual. Cartões do funil não mudam.
+- Reinício do app: DATA_RESET em src/utils/appReset.ts. Mudar a data numa versão torna a atualização obrigatória e refaz as cópias locais (login e preferências ficam).
+- Gestão: "Fiore desta conta" (seguir o plano, sem Fiore, analista, analista e construtor). Migração 20270201370000 (aplicada em produção).
+- Telefone da empresa nos documentos: (21) 99700-6264 (migração 20270201360000, JÁ aplicada em produção; falta o rodapé dos e-mails, que vai com o app).
+
 ## Publicado na v6.44.0 (28/12/2026)
 
 - Correção: mensagens de contatos com "bot" no nome (ex.: Le Botton, Boticário, Kubota) apareciam como nota de automação e não contavam como resposta do cliente na espera. (JÁ PUBLICADO na v6.42.1, commit 63050ec; não repetir no próximo deploy)
@@ -113,8 +131,8 @@
 - **Bloco Código HTML:** para pixel e etiquetas; invisível e executado só em `nome.sistemaf5.com.br` (nunca no sistema, na prévia ou em `/s/`). `vercel.json` passa a ter duas políticas de conteúdo (sistema restrito; sites de clientes aceitam scripts). Conferir os cabeçalhos dos dois endereços no deploy. Voltar do painel foi para o cabeçalho; elementos em 2 colunas.
 - **Nova página:** começa no endereço quando o negócio já está selecionado, logos com margem e estilos conforme o ramo (casa de festas ou empresa).
 
-- **Marca própria (tela de login):** recurso de plano `marca_propria` (desligado por padrão, a Gestão liga). Em Configurar workspace > Tela de login: endereço `empresa.app.sistemaf5.com.br`, uma logo ou as logos dos negócios, cor (vale também dentro do sistema), frase e até 8 fotos em carrossel. Migration `20270201310000_marca_propria.sql` (staging aplicada, produção pendente). No deploy: ligar `*.app.sistemaf5.com.br` no projeto da Vercel, adicionar `https://*.app.sistemaf5.com.br/**` nos Redirect URLs do Supabase.
-- **Site e páginas (construtor):** menu Marketing > Site e páginas (o setor volta a aparecer para quem tem o recurso). Modo construção em tela inteira com elementos, blocos prontos, modelos, ajustes por aparelho, camadas flutuantes, prévia, desfazer, versões, blocos salvos e publicação em `/s/empresa/caminho`. Formulário da página é o de Origens (lead no funil). Recurso de plano `sites` (desligado por padrão) e limite `pages_per_venue`, definidos na Gestão. Sem revisão por IA nesta etapa. Criação em etapas (negócio, endereço, estilo com prévia), endereço por negócio `nome.sistemaf5.com.br` com consulta de disponibilidade, 6 estilos com fotos livres (Unsplash, em `public/sites/`). Migration `20270201330000_endereco_do_site_por_negocio.sql` (staging aplicada, produção pendente). No deploy: ligar `*.sistemaf5.com.br` na Vercel. Migration `20270201320000_sites_e_paginas.sql` (staging aplicada, produção pendente).
+- **Marca própria (tela de login):** recurso de plano `marca_propria` (desligado por padrão, a Gestão liga). Em Configurar workspace > Tela de login: endereço `empresa.app.sistemaf5.com.br`, uma logo ou as logos dos negócios, cor (vale também dentro do sistema), frase e até 8 fotos em carrossel. Migration `20270201310000_marca_propria.sql` (aplicada em produção). No deploy: ligar `*.app.sistemaf5.com.br` no projeto da Vercel, adicionar `https://*.app.sistemaf5.com.br/**` nos Redirect URLs do Supabase.
+- **Site e páginas (construtor):** menu Marketing > Site e páginas (o setor volta a aparecer para quem tem o recurso). Modo construção em tela inteira com elementos, blocos prontos, modelos, ajustes por aparelho, camadas flutuantes, prévia, desfazer, versões, blocos salvos e publicação em `/s/empresa/caminho`. Formulário da página é o de Origens (lead no funil). Recurso de plano `sites` (desligado por padrão) e limite `pages_per_venue`, definidos na Gestão. Sem revisão por IA nesta etapa. Criação em etapas (negócio, endereço, estilo com prévia), endereço por negócio `nome.sistemaf5.com.br` com consulta de disponibilidade, 6 estilos com fotos livres (Unsplash, em `public/sites/`). Migration `20270201330000_endereco_do_site_por_negocio.sql` (aplicada em produção). No deploy: ligar `*.sistemaf5.com.br` na Vercel. Migration `20270201320000_sites_e_paginas.sql` (aplicada em produção).
 
 > Desde 25/12/2026 as atualizações são acumuladas aqui e sobem juntas quando o usuário pedir.
 > Cada item: o que mudou, arquivos principais e se há migração (staging aplicado / produção pendente).

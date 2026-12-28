@@ -459,7 +459,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   const sellerId = filters.sellerId || '';
   const sourceFilter = filters.source || '';
   const funnelFilter = filters.funnelId || '';
-  const { acrossVenues, collaborators, venues, currentUser, isInitialSyncComplete, hasCachedData, loadColdLeads } = useAdminState();
+  const { acrossVenues, collaborators, venues, currentUser, isInitialSyncComplete, hasCachedData, loadPeriodLeads } = useAdminState();
   // o portal abre só com os leads em uso: os números precisam da base inteira
   const [fullBaseOf, setFullBaseOf] = useState('');
   const { dashboardLeads: liveLeads, clients: liveClients, appointments, funnels } = acrossVenues;
@@ -601,12 +601,15 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     return () => { cancelled = true; };
   }, [masterId]);
 
+  // Só o que teve movimento no período escolhido (e no comparado): a base inteira não é baixada
+  const periodSince = new Date(Math.min(resolved.current.start.getTime(), resolved.compared.start.getTime())).toISOString();
+  const baseKey = `${masterId}|${periodSince}`;
   useEffect(() => {
     if (!masterId) return;
     let cancelled = false;
-    void loadColdLeads({ all: true }).then(() => { if (!cancelled) setFullBaseOf(masterId); });
+    void loadPeriodLeads(periodSince).then(() => { if (!cancelled) setFullBaseOf(`${masterId}|${periodSince}`); });
     return () => { cancelled = true; };
-  }, [masterId, loadColdLeads]);
+  }, [masterId, periodSince, loadPeriodLeads]);
 
   const [responsePairs, setResponsePairs] = useState<ResponsePair[]>([]);
   const [responseTruncated, setResponseTruncated] = useState(false);
@@ -1904,7 +1907,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     return {
       // numeros so aparecem completos: antes disso a tela mostraria o cache antigo ou parcial
-      loading: loadingCredit || loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && (factsKey !== venueIdsKey || fullBaseOf !== masterId || loadingResponses)),
+      loading: loadingCredit || loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && (factsKey !== venueIdsKey || fullBaseOf !== baseKey || loadingResponses)),
       drill,
       appts,
       originSplit,

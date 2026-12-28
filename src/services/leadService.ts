@@ -641,6 +641,17 @@ export const leadService = {
     return ((res.data || []) as any[]).map(row => formatLeadFromDb(row, [], []));
   },
 
+  /** O que teve movimento desde uma data (painel do período): criados, com conversa, não lidos, aguardando ou com visita marcada. */
+  async getMoved(masterId: string, since: string): Promise<Lead[] | null> {
+    if (!isSupabaseConfigured || !masterId) return [];
+    const day = since.slice(0, 10);
+    const res = await fetchAllRows<any>((from, to) => supabase.from('leads').select('*').eq('master_id', masterId)
+      .or(`created_at.gte.${since},last_interaction_at.gte.${since},last_message_at.gte.${since},unread_count.gt.0,awaiting_reply_since.not.is.null,visit_commitment->>date.gte.${day},tasting_commitment->>date.gte.${day}`)
+      .order('created_at', { ascending: false }).order('id').range(from, to), 1000, 4);
+    if (res.error) { console.warn('Falha ao buscar o período:', res.error.message); return null; }
+    return ((res.data || []) as any[]).map(row => formatLeadFromDb(row, [], []));
+  },
+
   /** Alterados desde uma data (para atualizar, ao voltar à aba, o que foi buscado sob demanda). */
   async getChangedSince(masterId: string, since: string): Promise<Lead[]> {
     if (!isSupabaseConfigured || !masterId) return [];

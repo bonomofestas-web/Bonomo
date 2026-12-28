@@ -225,6 +225,9 @@ export interface StartState {
 }
 export interface TestState { until: string; days_left: number; expired: boolean }
 
+export type FioreMode = 'plano' | 'sem' | 'analista' | 'construtor';
+export interface FioreModeState { mode: FioreMode; effective: Exclude<FioreMode, 'plano'> }
+
 /** Gravações da Central: o erro do banco chega à tela. */
 const mutate = async (fn: string, args: Record<string, unknown>): Promise<void> => {
   const { error } = await supabase.rpc(fn, args);
@@ -331,6 +334,12 @@ export const platformService = {
   accounts: () => rpc<PlatformAccount[]>('platform_accounts'),
   online: async () => (await rpc<PlatformOnline[]>('platform_online')) || [],
   users: () => rpc<PlatformUser[]>('platform_users'),
+  fioreMode: (masterId: string) => rpc<FioreModeState>('platform_fiore_mode', { p_master: masterId }),
+  setFioreMode: async (masterId: string, mode: FioreMode): Promise<FioreModeState> => {
+    const { data, error } = await supabase.rpc('platform_set_fiore_mode', { p_master: masterId, p_mode: mode });
+    if (error) throw new Error(error.message);
+    return data as FioreModeState;
+  },
   accountDetail: (masterId: string) => rpc<PlatformAccountDetail>('platform_account_detail', { p_master_id: masterId }),
   timeseries: async (days = 30) => (await rpc<PlatformDay[]>('platform_timeseries', { p_days: days })) || [],
   dbHealth: () => rpc<DbHealth>('platform_db_health'),

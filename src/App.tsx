@@ -6,18 +6,11 @@ import { CallLayer } from './components/admin/calls/CallUI';
 import { AppStateProvider, useAppState } from './context/AppStateContext';
 import { Header } from './components/layout/Header';
 import { NavigationBar } from './components/layout/NavigationBar';
-import { VerticalJourney } from './components/journey/VerticalJourney';
-import { ReferralList } from './components/referrals/ReferralList';
-import { GuestList } from './components/guests/GuestList';
-import { AppointmentTimeline } from './components/appointments/AppointmentTimeline';
-import { BenefitsHub } from './components/benefits/BenefitsHub';
 import { ConquestModal } from './components/journey/ConquestModal';
 import { VipConquestModal } from './components/journey/VipConquestModal';
 import { CycleRenewalSuccessModal } from './components/journey/CycleRenewalSuccessModal';
 import { GuestCapacityModal } from './components/guests/GuestCapacityModal';
-import { ReferralFormModal } from './components/referrals/ReferralFormModal';
 import { GlobalMobileKeyboard } from './components/admin/GlobalMobileKeyboard';
-import { WelcomeVideoIntroView } from './components/journey/WelcomeVideoIntroView';
 import { InactiveDebutanteView } from './components/common/InactiveDebutanteView';
 import { PageNotFoundView } from './components/common/PageNotFoundView';
 import { debutanteService } from './services/debutanteService';
@@ -325,7 +318,15 @@ const parseRouteFromLocation = (): {
 };
 
 import { generateBlackGoldPwaIcon } from './utils/avatarUtils';
-import { lazyNamed } from './utils/lazyWithReload';
+import { lazyNamed, lazyOnOpen } from './utils/lazyWithReload';
+// App do aniversariante: baixado só por quem o abre
+const VerticalJourney = lazyOnOpen(() => import('./components/journey/VerticalJourney'), 'VerticalJourney');
+const ReferralList = lazyOnOpen(() => import('./components/referrals/ReferralList'), 'ReferralList');
+const GuestList = lazyOnOpen(() => import('./components/guests/GuestList'), 'GuestList');
+const AppointmentTimeline = lazyOnOpen(() => import('./components/appointments/AppointmentTimeline'), 'AppointmentTimeline');
+const BenefitsHub = lazyOnOpen(() => import('./components/benefits/BenefitsHub'), 'BenefitsHub');
+const ReferralFormModal = lazyOnOpen(() => import('./components/referrals/ReferralFormModal'), 'ReferralFormModal');
+const WelcomeVideoIntroView = lazyOnOpen(() => import('./components/journey/WelcomeVideoIntroView'), 'WelcomeVideoIntroView');
 import { OfflineScreen } from './components/common/OfflineScreen';
 import { installLockedNotice } from './lib/lockedNotice';
 import { clearOldSystemLeftovers, decideRoot, isSiteHost, publishSession } from './utils/siteHost';

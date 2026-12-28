@@ -17,12 +17,14 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const LOCK_SECONDS = 180;
 const JOB_EXPIRE_MS = 10 * 60_000;
-const MAX_LINES = 80;
-const MAX_LINE_CHARS = 600;
-const MAX_CHARS = 12_000;
+// Sem limite prático de tamanho (o resumo é um texto só que cresce com a história); o teto é apenas proteção contra erro
+const MAX_CHARS = 60_000;
 const MESSAGE_TEXT_MAX = 1500;
 const PARTNER_FUNNEL = 'Colaboradores e Fornecedores';
-const CONSOLIDATE = 'O resumo é ÚNICO por lead e substitui o anterior: parta do resumo atual, mantenha os fatos e datas que continuam valendo, incorpore o que é novo e reescreva tudo. Nunca acrescente um segundo resumo nem apague o começo da história.';
+const CONSOLIDATE = 'O resumo é ÚNICO por lead e substitui o anterior. Escreva um TEXTO CORRIDO, como quem conta o caso para um colega: quem é a pessoa e de onde é, o que procura e para quem, quem decide, o que já foi conversado e combinado, o que está pendente e quando retomar. Sem títulos, blocos, tópicos, listas ou linha do tempo. A cada vez, parta do resumo atual e REESCREVA o texto inteiro, encaixando o que é novo no lugar certo e ligando os fatos: nunca acrescente trechos ao fim, não perca o que continua valendo e atualize o que mudou. Não há limite de tamanho, mas não repita. Esta regra vale mesmo que orientações anteriores peçam blocos.';
+// Formato picado (título em maiúsculas, item de lista ou linha do tempo): recusado na gravação
+const CHOPPED = /^(?:[-•*]\s|\d{1,2}[.)]\s|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s*[:–-]\s)/;
+const isTitle = (l: string) => l.length <= 60 && /\p{L}{3}/u.test(l) && l === l.toLocaleUpperCase('pt-BR');
 const EVENT_MESSAGES = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -160,7 +162,7 @@ const TOOLS: SummaryTool[] = [
     name: 'whoami',
     description: 'Quem você é e as regras do resumo: um único resumo por lead, quantas mensagens novas justificam um resumo automático e o tempo de conversa parada. Você atua na conta inteira do cliente.',
     inputSchema: obj({}),
-    run: async ctx => ({ agent: { id: ctx.agentId, name: ctx.agentName, role: 'summarizer' }, rules: { max_lines: MAX_LINES, max_chars: MAX_CHARS, consolidate: CONSOLIDATE, when: 'automático só quando a conversa é encerrada; fora disso, apenas quando a equipe pedir' }, scope: 'leads do seu setor nesta conta; só leitura da conversa e da ficha e gravação do resumo', instructions: ctx.config.instructions || null }),
+    run: async ctx => ({ agent: { id: ctx.agentId, name: ctx.agentName, role: 'summarizer' }, rules: { max_chars: MAX_CHARS, consolidate: CONSOLIDATE, when: 'automático só quando a conversa é encerrada; fora disso, apenas quando a equipe pedir' }, scope: 'leads do seu setor nesta conta; só leitura da conversa e da ficha e gravação do resumo', instructions: ctx.config.instructions || null }),
   },
   {
     name: 'list_leads_to_summarize',
@@ -221,7 +223,7 @@ const TOOLS: SummaryTool[] = [
   },
   {
     name: 'save_lead_summary',
-    description: `Grava o resumo ÚNICO do lead (substitui o anterior inteiro): até ${MAX_LINES} linhas e ${MAX_CHARS} caracteres. Passe read_through_at (o next_after da leitura) para o F5 só te mandar o que for novo depois. job_id (do evento conversation.closed) fecha o trabalho. Libera o agente responsável, que estava esperando você.`,
+    description: `Grava o resumo ÚNICO do lead (substitui o anterior inteiro), em texto corrido, sem títulos nem listas. Passe read_through_at (o next_after da leitura) para o F5 só te mandar o que for novo depois. job_id (do evento conversation.closed) fecha o trabalho. Libera o agente responsável, que estava esperando você.`,
     inputSchema: obj({ lead: leadRef, text: { type: 'string', maxLength: MAX_CHARS }, read_through_at: { type: 'string' }, job_id: { type: 'string' } }, ['lead', 'text']),
     run: (ctx, a) => saveLeadSummary(ctx, a.lead, String(a.text || ''), a.read_through_at, a.job_id),
   },
@@ -229,13 +231,12 @@ const TOOLS: SummaryTool[] = [
 
 export async function saveLeadSummary(ctx: SummaryCtx, ref: unknown, rawText: string, readThrough?: unknown, jobId?: unknown) {
   const lead = await loadLeadOf(ctx.masterId, ref, 'id, master_id');
-  // linhas em branco separam os blocos; várias seguidas viram uma
+  // linhas em branco separam parágrafos; várias seguidas viram uma
   const lines = rawText.split('\n').map(l => l.trim()).filter((l, i, all) => l || Boolean(all[i - 1]));
   while (lines.length && !lines[lines.length - 1]) lines.pop();
   if (!lines.length) throw new SummaryError('Resumo vazio.');
-  if (lines.length > MAX_LINES) throw new SummaryError(`O resumo tem ${lines.length} linhas; o máximo é ${MAX_LINES}. Condense e grave de novo.`);
-  if (lines.join('\n').length > MAX_CHARS) throw new SummaryError(`O resumo passou de ${MAX_CHARS} caracteres. Condense os trechos antigos e grave de novo.`);
-  if (lines.some(l => l.length > MAX_LINE_CHARS)) throw new SummaryError(`Cada linha pode ter até ${MAX_LINE_CHARS} caracteres.`);
+  if (lines.join('\n').length > MAX_CHARS) throw new SummaryError(`O resumo passou de ${MAX_CHARS} caracteres. Reescreva sem repetições e grave de novo.`);
+  if (lines.some(l => CHOPPED.test(l) || isTitle(l))) throw new SummaryError(`Formato recusado: reescreva como um texto corrido único e grave de novo. ${CONSOLIDATE}`);
   let job: any = null;
   if (jobId) {
     if (!UUID.test(String(jobId))) throw new SummaryError('job_id inválido.');

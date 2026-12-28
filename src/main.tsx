@@ -5,6 +5,7 @@ import './styles/globals.css'
 import './index.css'
 import App from './App.tsx'
 import { installStorageGuard } from './utils/storageGuard'
+import { applyAppReset } from './utils/appReset'
 
 // Depois de um deploy, uma aba aberta ainda aponta para arquivos da versão anterior (que deixaram de existir).
 // Quando o carregamento de uma tela falha por isso, recarrega a página uma vez para pegar a versão nova.
@@ -17,6 +18,7 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload()
 })
 
+applyAppReset()
 installStorageGuard()
 
 createRoot(document.getElementById('root')!).render(

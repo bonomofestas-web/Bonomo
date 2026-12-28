@@ -3,10 +3,11 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RefreshCw } from 'lucide-react';
 import { isOnboardingActive } from '../../utils/onboardingState';
+import { DATA_RESET } from '../../utils/appReset';
 
 declare const __BUILD_ID__: string;
 
-interface Release { id: string; version: string; onboarding?: boolean }
+interface Release { id: string; version: string; onboarding?: boolean; reset?: string }
 
 const CHECK_EVERY_MS = 10 * 60 * 1000;
 
@@ -48,9 +49,11 @@ export const AppUpdateNotice: React.FC = () => {
   // No onboarding só avisa se a versão nova mexe no próprio onboarding; depois dele, o aviso aparece normalmente
   if (isOnboardingActive() && !release.onboarding) return null;
   const update = () => window.location.reload();
+  // Versão que reinicia o app: não dá para adiar
+  const required = Boolean(release.reset && release.reset !== DATA_RESET);
 
   // Adiada: faixa fixa no topo, sem botao de fechar
-  if (postponed === release.id) {
+  if (postponed === release.id && !required) {
     return (
       <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap', flexShrink: 0, padding: '8px 14px', background: '#B45309', color: '#fff', fontSize: '0.8rem', fontWeight: 700 }}>
         <span>Há uma nova atualização do sistema ({release.version}).</span>
@@ -69,7 +72,7 @@ export const AppUpdateNotice: React.FC = () => {
         <p style={{ margin: 0, fontSize: '0.86rem', fontWeight: 800, color: '#0D82A6' }}>{release.version}</p>
         <p style={{ margin: '10px 0 18px', fontSize: '0.8rem', color: '#475569' }}>Se estiver preenchendo algo, salve antes de atualizar: a página será recarregada.</p>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => setPostponed(release.id)} style={{ ...primary, background: 'transparent', color: '#334155', border: '1px solid #CBD5E1', padding: '10px 16px' }}>Fazer depois</button>
+          {!required && <button type="button" onClick={() => setPostponed(release.id)} style={{ ...primary, background: 'transparent', color: '#334155', border: '1px solid #CBD5E1', padding: '10px 16px' }}>Fazer depois</button>}
           <button type="button" onClick={update} style={{ ...primary, padding: '10px 18px' }}>Atualizar agora</button>
         </div>
       </div>

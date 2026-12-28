@@ -5,7 +5,7 @@
 const esc = (v: string) => v.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 
 /** Identificação da empresa responsável no fim de todo e-mail do sistema (mesmos dados da Central de Gestão). */
-const COMPANY_SIGNATURE = `<p style="font-family:Arial,sans-serif;max-width:480px;margin:24px auto 0;border-top:1px solid #e2e8f0;padding-top:12px;color:#94a3b8;font-size:11px;line-height:1.6">F5 System · Realizar festas e eventos LTDA · CNPJ 29.802.828/0001-45<br>Estrada do Rio Grande, 4374, Taquara, Rio de Janeiro/RJ, CEP 22723-002<br>contato@sistemaf5.com.br · (21) 99700-7666</p>`;
+const COMPANY_SIGNATURE = `<p style="font-family:Arial,sans-serif;max-width:480px;margin:24px auto 0;border-top:1px solid #e2e8f0;padding-top:12px;color:#94a3b8;font-size:11px;line-height:1.6">F5 System · Realizar festas e eventos LTDA · CNPJ 29.802.828/0001-45<br>Estrada do Rio Grande, 4374, Taquara, Rio de Janeiro/RJ, CEP 22723-002<br>contato@sistemaf5.com.br · (21) 99700-6264</p>`;
 
 export async function sendMail(to: string, subject: string, html: string): Promise<boolean> {
   const key = (process.env.RESEND_API_KEY || '').trim();

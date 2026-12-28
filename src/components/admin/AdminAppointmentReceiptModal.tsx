@@ -4,7 +4,6 @@ import {
   Loader2,
   Bell, ChevronDown, ChevronUp, Clock, CheckCircle2, XCircle, Sparkles
 } from 'lucide-react';
-import html2canvas from 'html2canvas';
 import { useAdminState } from '../../context/AdminStateContext';
 import { isPastAppointment } from '../../utils/commitmentAccess';
 import { isPhoneMatch } from '../../services/leadService';
@@ -404,7 +403,8 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
       })
     );
 
-    return html2canvas(printableCardRef.current, {
+    const { default: html2canvas } = await import('html2canvas');
+    return html2canvas(printableCardRef.current!, {
       scale: 2,
       useCORS: true,
       allowTaint: false,

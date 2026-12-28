@@ -526,6 +526,8 @@ export interface AdminContextType {
   loadLeadHistory: (leadId: string) => Promise<boolean>;
   /** Perdidos parados não vêm na carga: busca por funil, texto ou todos (`all`, para relatórios). */
   loadColdLeads: (opts?: ColdLeadQuery & { all?: boolean }) => Promise<number>;
+  /** Só o que teve movimento desde a data (painel do período). */
+  loadPeriodLeads: (since: string) => Promise<boolean>;
   countColdLeads: (funnelIds: string[], venueIds?: string[]) => Promise<number>;
   loadFunnelLeads: (funnelIds: string[], venueIds?: string[]) => Promise<boolean>;
   loadOlderConversations: () => Promise<boolean>;
@@ -841,6 +843,7 @@ export interface AdminContextType {
 }
 
 import { LEADS_CACHE_KEY, LEADS_CACHE_MAX_CHARS } from '../utils/storageGuard';
+import { setConnectionFromStatus } from '../utils/connectionState';
 import { AdminLostReasonModal } from '../components/admin/AdminLostReasonModal';
 import { lossReasonsOf } from '../utils/lossReasons';
 const AdminStateContext = createContext<AdminContextType | undefined>(undefined);
@@ -5858,6 +5861,26 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return allColdLoaded.current;
   }, [mergeOnDemand]);
 
+  // Painel: só o período. O que já foi buscado desde uma data anterior não é pedido de novo
+  const periodLoaded = useRef<{ master: string; since: string; pending: Promise<boolean> } | null>(null);
+  const loadPeriodLeads = useCallback((since: string): Promise<boolean> => {
+    const master = coldMaster();
+    if (isDemoMode || !master || allLeadsLoaded.current) return Promise.resolve(true);
+    const done = periodLoaded.current;
+    if (done && done.master === master && done.since <= since) return done.pending;
+    const entry = {
+      master, since,
+      pending: leadService.getMoved(master, since).then(found => {
+        if (coldMaster() !== master) return false;
+        if (!found) { periodLoaded.current = null; return false; }
+        mergeOnDemand(found);
+        return true;
+      }),
+    };
+    periodLoaded.current = entry;
+    return entry.pending;
+  }, [mergeOnDemand]);
+
   const loadFunnelLeads = useCallback((funnelIds: string[], venueIds?: string[]): Promise<boolean> => {
     const master = coldMaster();
     if (isDemoMode || !master || !funnelIds.length || allLeadsLoaded.current) return Promise.resolve(true);
@@ -9221,6 +9244,19 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const lastDisconnectTimestampRef = React.useRef<Map<string, number>>(new Map());
+
+  // Situação gravada no banco (webhook de conexão, em tempo real): vale quando muda, para não desfazer leitura mais nova
+  const dbConnectionRef = React.useRef<Map<string, string>>(new Map());
+  useEffect(() => {
+    sources.forEach(s => {
+      const cfg = (s.configuration || {}) as any;
+      const token = (s.whatsappInstanceId || cfg.token || cfg.instanceToken || '').trim();
+      const status = cfg.connectionStatus || '';
+      if (s.type !== 'whatsapp_api' || !token || dbConnectionRef.current.get(token) === status) return;
+      dbConnectionRef.current.set(token, status);
+      setConnectionFromStatus(token, status);
+    });
+  }, [sources]);
 
   // ── Reconexão Automática & Recuperação de Gap de Histórico ──────────────
   useEffect(() => {
@@ -13126,11 +13162,17 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // O prazo pode ser trocado, mas não apagado
     const data = { ...input };
     if (data.dueDate === '') delete data.dueDate;
+    // Reaberta, a tarefa deixa de valer como encerrada em lote: a próxima conclusão conta normalmente
+    const reopening = Boolean(data.status && data.status !== 'completed');
     let fullTaskToSave: AdminTask | undefined;
     setTasks(prev => {
       const updated = prev.map(t => {
         if (t.id === id) {
           fullTaskToSave = { ...t, ...data };
+          if (reopening && fullTaskToSave.customProperties?.closedInBulk) {
+            const { closedInBulk: _closed, ...rest } = fullTaskToSave.customProperties;
+            fullTaskToSave.customProperties = rest;
+          }
           return fullTaskToSave;
         }
         return t;
@@ -13457,6 +13499,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       loadLeadConversation,
       loadLeadHistory,
       loadColdLeads,
+      loadPeriodLeads,
       loadFunnelLeads,
       loadOlderConversations,
       loadContactLeads,

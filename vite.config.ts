@@ -515,6 +515,7 @@ function accountDevPlugin() {
 // Identificacao do build: vai dentro do app e em /version.json, para as telas abertas saberem que saiu versao nova
 const buildId = process.env.VERCEL_GIT_COMMIT_SHA || String(Date.now());
 const buildVersion = readFileSync('src/data/changelogData.ts', 'utf-8').match(/version: '(v[\d.]+)'/)?.[1] || '';
+const dataReset = readFileSync('src/utils/appReset.ts', 'utf-8').match(/DATA_RESET = '([\w.-]+)'/)?.[1] || '';
 // A versão mexeu no onboarding? Quem está nele só é avisado nesse caso (commit com [onboarding] ou arquivos do onboarding)
 const touchesOnboarding = (): boolean => {
   try {
@@ -526,7 +527,7 @@ const touchesOnboarding = (): boolean => {
 const versionFilePlugin = () => ({
   name: 'f5-version-file',
   generateBundle(this: any) {
-    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: buildId, version: buildVersion, onboarding: touchesOnboarding() }) });
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: buildId, version: buildVersion, onboarding: touchesOnboarding(), reset: dataReset }) });
   },
 });
 

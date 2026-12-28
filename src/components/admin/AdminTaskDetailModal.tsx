@@ -452,8 +452,9 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
     }
     if (task && resolution !== task.resolution) {
       updateTask(task.id, { 
-        resolution: resolution.trim() || undefined,
-        customProperties: { ...(task.customProperties || {}), resolution: resolution.trim() || undefined }
+        // Texto vazio (e não undefined) para o apagar também ser gravado
+        resolution: resolution.trim(),
+        customProperties: { ...(task.customProperties || {}), resolution: resolution.trim() }
       });
     }
   };

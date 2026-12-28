@@ -243,6 +243,12 @@ async function expireStale() {
     .eq('status', 'active').lt('started_at', new Date(Date.now() - TURN_TIMEOUT_MS).toISOString());
 }
 
+/** O que o agente pode oferecer ao se apresentar, conforme o nível da pessoa. */
+const FIORE_CAN: Record<FioreLevel, string[]> = {
+  analista: ['relatórios e números do dia, da equipe e dos funis', 'análises e comparações com sugestões do próximo passo', 'consultar leads, conversas, contratos e financeiro', 'rotinas e avisos automáticos neste WhatsApp', 'falar com os avatares de IA da conta'],
+  construtor: ['tudo o que o analista faz', 'criar e ajustar funis, etapas e fichas', 'configurar o avatar no funil, a distribuição de leads e o dashboard', 'aplicar só depois da aprovação da pessoa, com opção de desfazer por 7 dias'],
+};
+
 /** Entrega a vez aos próximos da fila enquanto houver vaga (max_concurrent conversas ao mesmo tempo). */
 /** Campos comuns de todo evento entregue ao agente (sessão, contas, conta escolhida e o item da fila). */
 function buildBase(phone: string, accounts: Account[], chosen: Account | null, itemId: string) {
@@ -309,7 +315,10 @@ export async function pumpFiore(depth = 0): Promise<void> {
   if (next.kind === 'welcome' && chosen) {
     const scope = await venueScopeOf(chosen.master_id, chosen.collaborator_id).catch(() => null);
     const { data: vs } = scope ? await db().from('venues').select('name').in('id', scope) : { data: null };
-    welcome = { account_name: chosen.account_name, person_name: chosen.name, scope: scope ? (vs || []).map((v: any) => v.name) : 'todas as unidades da conta', linked_user: !!chosen.collaborator_id };
+    const { data: ent } = await db().rpc('f5_entitlements', { p_master: chosen.master_id });
+    // nível que vale de verdade: Construtor só com a pessoa nesse nível E o plano da conta incluindo
+    const level: FioreLevel = chosen.level === 'construtor' && (ent as any)?.modules?.fiore_construtor === true ? 'construtor' : 'analista';
+    welcome = { account_name: chosen.account_name, person_name: chosen.name, scope: scope ? (vs || []).map((v: any) => v.name) : 'todas as unidades da conta', linked_user: !!chosen.collaborator_id, level, can_build: level === 'construtor', can: FIORE_CAN[level] };
   }
   // tarefas e boas-vindas sempre saem pelo WhatsApp
   if (next.kind === 'task' || next.kind === 'welcome') await db().from('fiore_sessions').update({ reply_channel: 'whatsapp' }).eq('phone', next.phone);
@@ -1510,6 +1519,42 @@ async function currentKey() {
   return data || null;
 }
 
+/**
+ * Fim do cadastro (onboarding): o Fiore se apresenta uma única vez. Só quando o plano inclui o Fiore.
+ * O Master ganha o número cadastrado sozinho (telefone da ficha); os demais só se o Master já os vinculou.
+ */
+async function introduceAfterOnboarding(me: { id: string; masterId: string; isMaster: boolean }): Promise<boolean> {
+  const st = await settings();
+  if (!st?.enabled) return false;
+  const [{ data: ent }, { data: locked }, { data: person }] = await Promise.all([
+    db().rpc('f5_entitlements', { p_master: me.masterId }),
+    db().rpc('f5_account_locked', { p_master: me.masterId }),
+    db().from('collaborators').select('name, phone, tour_seen_at').eq('id', me.id).maybeSingle(),
+  ]);
+  const modules = (ent as any)?.modules;
+  if (modules?.assistente === false || locked || !person?.tour_seen_at) return false;
+
+  const { data: linked } = await db().from('fiore_contacts').select('id, phone, welcomed_at').eq('master_id', me.masterId).eq('collaborator_id', me.id).eq('active', true).limit(1).maybeSingle();
+  let contact = linked;
+  if (!contact && me.isMaster) {
+    const phone = cleanPhone(person.phone);
+    if (phone.length < 10) return false;
+    // número já cadastrado nesta conta (de outra pessoa ou desativado) não é tocado
+    const { data: row } = await db().from('fiore_contacts').insert({
+      master_id: me.masterId, phone, name: String(person.name || 'Responsável').slice(0, 120), created_by: me.id, collaborator_id: me.id,
+      level: modules?.fiore_construtor === true ? 'construtor' : 'analista',
+    }).select('id, phone, welcomed_at').single();
+    contact = row;
+  }
+  if (!contact || contact.welcomed_at) return false;
+  // marca antes de enfileirar: duas chamadas juntas não geram duas apresentações
+  const { data: won } = await db().from('fiore_contacts').update({ welcomed_at: new Date().toISOString() }).eq('id', contact.id).eq('master_id', me.masterId).is('welcomed_at', null).select('id');
+  if (!won?.length) return false;
+  await db().from('fiore_queue').insert({ master_id: me.masterId, contact_id: contact.id, phone: contact.phone, kind: 'welcome', payload: {} });
+  await pumpFiore().catch(e => console.error('[fiore] apresentação', e?.message));
+  return true;
+}
+
 async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   const body = (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body) || {};
   const op = String(body.op || '');
@@ -1652,6 +1697,8 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   const masterOnly = () => (me.isMaster ? null : send(res, 403, { error: 'Só o Master configura o acesso ao Fiore.' }));
   const builderInPlan = async () => ((await db().rpc('f5_entitlements', { p_master: me.masterId })).data as any)?.modules?.fiore_construtor === true;
 
+  if (op === 'onboarding_done') return send(res, 200, { introduced: await introduceAfterOnboarding(me) });
+
   // Histórico do construtor (só o Master): ver o que mudou e voltar
   if (op.startsWith('history_')) {
     const denied = masterOnly();
@@ -1769,11 +1816,15 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
     if (!name || phone.length < 10) return send(res, 400, { error: 'Informe nome e telefone com DDD.' });
     const link = await checkLink(body.collaborator_id);
     if (link === 'invalid') return send(res, 400, { error: 'Só diretor ou gerente da sua conta pode ser vinculado.' });
-    const { data: row, error } = await db().from('fiore_contacts').insert({ master_id: me.masterId, phone, name, created_by: me.id, collaborator_id: link, welcomed_at: new Date().toISOString() }).select('id').single();
+    const { data: linkedUser } = link ? await db().from('collaborators').select('tour_seen_at').eq('id', link).maybeSingle() : { data: null };
+    const waitsOnboarding = !!linkedUser && !linkedUser.tour_seen_at;
+    const { data: row, error } = await db().from('fiore_contacts').insert({ master_id: me.masterId, phone, name, created_by: me.id, collaborator_id: link, welcomed_at: waitsOnboarding ? null : new Date().toISOString() }).select('id').single();
     if (error) return send(res, error.code === '23505' ? 409 : 500, { error: error.code === '23505' ? 'Este telefone já está cadastrado.' : 'Não consegui salvar.' });
-    // boas-vindas: acontece uma única vez, no cadastro (entra na fila do Fiore)
-    await db().from('fiore_queue').insert({ master_id: me.masterId, contact_id: row.id, phone, kind: 'welcome', payload: {} });
-    await pumpFiore().catch(e => console.error('[fiore] boas-vindas', e?.message));
+    // boas-vindas: acontece uma única vez (no cadastro do número, ou quando a pessoa vinculada terminar o cadastro dela)
+    if (!waitsOnboarding) {
+      await db().from('fiore_queue').insert({ master_id: me.masterId, contact_id: row.id, phone, kind: 'welcome', payload: {} });
+      await pumpFiore().catch(e => console.error('[fiore] boas-vindas', e?.message));
+    }
     return send(res, 200, { ok: true });
   }
   if (op === 'contact_update' || op === 'contact_remove') {

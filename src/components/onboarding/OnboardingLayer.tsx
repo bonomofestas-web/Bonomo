@@ -12,8 +12,15 @@ import { isMobileDevice, isStandalone } from '../../utils/pwa';
 import type { TourVariant } from './tourSteps';
 import { saveCollaboratorPhoto, saveOwnerAnswers } from './saveOnboarding';
 import { toast } from 'sonner';
+import { fioreService } from '../../services/fioreService';
 import { rememberOnboarding, signalAccountReady } from '../auth/LoginSuccess';
 import { setOnboardingActive } from '../../utils/onboardingState';
+
+/** Grava que o primeiro acesso terminou e chama a apresentação do Fiore. Falha aqui nunca trava a entrada. */
+const completeFirstAccess = async () => {
+  const { error } = await supabase.rpc('f5_tour_done');
+  if (!error) void fioreService.onboardingDone().catch(() => undefined);
+};
 
 type Phase = 'welcome' | 'fading' | 'tour';
 const DONE_KEY = 'f5_tour_finished';
@@ -76,7 +83,7 @@ const FirstAccess: React.FC = () => {
       if (error || !pending) { rememberOnboarding(false); signalAccountReady(); return; }
       if (finished) {
         try { window.sessionStorage.removeItem(DONE_KEY); } catch { /* sem armazenamento */ }
-        await supabase.rpc('f5_tour_done');
+        await completeFirstAccess();
         updateCurrentUserProfile({ isFirstAccess: false });
         rememberOnboarding(false);
         signalAccountReady();
@@ -92,7 +99,7 @@ const FirstAccess: React.FC = () => {
         // Primeiro a recomendação do computador; só quem escolhe continuar no celular passa a instalar o app
         if (dev === 'computer') { setGate('waiting'); signalAccountReady(); return; }
         if (!dev) { setGate('device'); signalAccountReady(); return; }
-        if (!pwa && isStandalone()) { void supabase.rpc('f5_pwa_install_set', { p_value: 'done' }); }
+        if (!pwa && isStandalone()) { void supabase.rpc('f5_pwa_install_set', { p_value: 'done' }).then(); }
         else if (!pwa) { setGate('install'); signalAccountReady(); return; }
       }
       setWelcome(true);
@@ -101,9 +108,9 @@ const FirstAccess: React.FC = () => {
     return () => { cancelled = true; };
   }, [userId, isInitialSyncComplete, dataLoadFailed, isPlatformAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const afterInstall = (value: 'done' | 'skipped') => { void supabase.rpc('f5_pwa_install_set', { p_value: value }); setGate(null); setWelcome(true); };
+  const afterInstall = (value: 'done' | 'skipped') => { void supabase.rpc('f5_pwa_install_set', { p_value: value }).then(); setGate(null); setWelcome(true); };
   const pickDevice = (value: 'computer' | 'phone') => {
-    void supabase.rpc('f5_tour_device_set', { p_value: value });
+    void supabase.rpc('f5_tour_device_set', { p_value: value }).then();
     if (value === 'computer') { setGate('waiting'); return; }
     void supabase.rpc('f5_tour_state').then(({ data }) => {
       const pwa = (data as { pwa_install?: string | null } | null)?.pwa_install || null;
@@ -126,7 +133,7 @@ const FirstAccess: React.FC = () => {
   const goToTour = (name: string, company: string) => {
     // No celular não há passeio (ele é só para o computador): a pessoa entra direto e o tutorial já conta como visto.
     if (isMobileDevice()) {
-      void supabase.rpc('f5_tour_done');
+      void completeFirstAccess();
       updateCurrentUserProfile({ isFirstAccess: false });
       rememberOnboarding(false);
       setWelcome(false); setSaving(false);

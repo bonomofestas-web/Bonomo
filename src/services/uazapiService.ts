@@ -2,6 +2,7 @@ import { isLidIdentifier } from './uazapiSseService';
 import { normalizeWhatsAppNumber } from '../utils/phoneFormatter';
 import { ensureMessagingEnabled, isMessagingPaused } from '../utils/messagingPause';
 import { supabase } from '../lib/supabase';
+import { connectionOf, setConnection } from '../utils/connectionState';
 
 /** Chama /api/uazapi-admin (operações que exigem o token admin, que só existe no servidor). */
 async function uazapiAdminApi<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
@@ -363,6 +364,16 @@ export const uazapiService = {
   /**
    * Consulta o status da instância (disconnected, connecting, connected, hibernated)
    */
+  /**
+   * Número caído não envia. Antes de recusar, confere ao vivo: se já reconectou, segue.
+   * Se a consulta falhar, mantém o bloqueio.
+   */
+  async ensureConnected(instanceToken: string): Promise<void> {
+    if (connectionOf(instanceToken) !== false) return;
+    await this.getInstanceStatus(instanceToken).catch(() => undefined);
+    if (connectionOf(instanceToken) === false) throw new Error('Este WhatsApp está desconectado. Reconecte o número ou escolha outro.');
+  },
+
   async getInstanceStatus(instanceToken: string): Promise<UazapiInstanceStatusResponse> {
     const baseUrl = this.getServerUrl();
     if (!baseUrl) throw new Error('URL do servidor UAZAPI não configurada.');
@@ -377,6 +388,7 @@ export const uazapiService = {
 
     if (!res.ok) {
       if (res.status === 401) {
+        setConnection(instanceToken, false);
         return { status: 'disconnected', loggedIn: false, connected: false };
       }
       const err = await res.json().catch(() => ({}));
@@ -394,6 +406,8 @@ export const uazapiService = {
     const isLoggedIn = typeof statusObj === 'object' && typeof statusObj.loggedIn === 'boolean'
       ? statusObj.loggedIn
       : (isConnected || inst.loggedIn === true);
+
+    setConnection(instanceToken, isConnected || isLoggedIn);
 
     const rawPhone = (typeof statusObj === 'object' && statusObj?.jid?.user) || data.phone || inst.owner || inst.phone || '';
     const phone = rawPhone ? String(rawPhone).replace(/@.*$/, '').replace(/\D/g, '') : '';
@@ -459,6 +473,7 @@ export const uazapiService = {
    */
   async sendText(instanceToken: string, payload: UazapiSendTextPayload): Promise<UazapiSendMessageResponse> {
     await ensureMessagingEnabled(); // pausa geral de mensagens
+    await this.ensureConnected(instanceToken);
     const baseUrl = this.getServerUrl();
     if (!baseUrl) throw new Error('URL do servidor UAZAPI não configurada.');
     if (!instanceToken) throw new Error('Token da instância não fornecido.');
@@ -514,6 +529,7 @@ export const uazapiService = {
   /** Botões, lista, enquete, carrossel e chave PIX (rota e corpo vêm de utils/interactiveMessage). */
   async sendInteractive(instanceToken: string, number: string, request: { path: string; body: Record<string, unknown> }): Promise<UazapiSendMessageResponse> {
     await ensureMessagingEnabled(); // pausa geral de mensagens
+    await this.ensureConnected(instanceToken);
     const baseUrl = this.getServerUrl();
     if (!baseUrl) throw new Error('URL do servidor UAZAPI não configurada.');
     if (!instanceToken) throw new Error('Token da instância não fornecido.');
@@ -542,6 +558,7 @@ export const uazapiService = {
    */
   async sendMedia(instanceToken: string, payload: UazapiSendMediaPayload): Promise<UazapiSendMessageResponse> {
     await ensureMessagingEnabled(); // pausa geral de mensagens
+    await this.ensureConnected(instanceToken);
     const baseUrl = this.getServerUrl();
     if (!baseUrl) throw new Error('URL do servidor UAZAPI não configurada.');
     if (!instanceToken) throw new Error('Token da instância não fornecido.');
@@ -593,6 +610,7 @@ export const uazapiService = {
    */
   async sendSticker(instanceToken: string, payload: { number: string; file: string; delay?: number }): Promise<UazapiSendMessageResponse> {
     await ensureMessagingEnabled(); // pausa geral de mensagens
+    await this.ensureConnected(instanceToken);
     const baseUrl = this.getServerUrl();
     if (!baseUrl) throw new Error('URL do servidor UAZAPI não configurada.');
     if (!instanceToken) throw new Error('Token da instância não fornecido.');
@@ -637,6 +655,7 @@ export const uazapiService = {
     replyid?: string;
   }): Promise<UazapiSendMessageResponse> {
     await ensureMessagingEnabled();
+    await this.ensureConnected(instanceToken);
     const baseUrl = this.getServerUrl();
     if (!baseUrl) throw new Error('URL do servidor UAZAPI não configurada.');
     if (!instanceToken) throw new Error('Token da instância não fornecido.');
@@ -796,6 +815,7 @@ export const uazapiService = {
    */
   async reactMessage(instanceToken: string, payload: UazapiReactPayload): Promise<boolean> {
     await ensureMessagingEnabled(); // pausa geral de mensagens
+    await this.ensureConnected(instanceToken);
     const baseUrl = this.getServerUrl();
     if (!baseUrl) return false;
 

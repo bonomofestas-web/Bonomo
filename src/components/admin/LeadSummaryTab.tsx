@@ -1,94 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, FileText, History, Info, Sparkles, Target } from 'lucide-react';
+import { FileText, Sparkles } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { agentService } from '../../services/agentService';
 
 interface Summary { text: string; updated_at: string; read_through_at: string | null }
 
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-/** Título de bloco: linha curta toda em maiúsculas. */
-const isHeading = (line: string) => line.length <= 60 && /\p{L}/u.test(line) && line === line.toLocaleUpperCase('pt-BR');
-const PENDING = /^(pendente|pend[êe]ncias?|pr[óo]ximo passo)\s*:?\s*/i;
-
-interface Block { title: string; lines: string[] }
-
-/** Separa o texto em blocos. Resumo antigo (sem títulos) vira um bloco só, com as pendências à parte. */
-function toBlocks(text: string): Block[] {
-  const blocks: Block[] = [];
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    if (!line) continue;
-    if (isHeading(line)) blocks.push({ title: line, lines: [] });
-    else {
-      if (!blocks.length) blocks.push({ title: '', lines: [] });
-      blocks[blocks.length - 1].lines.push(line.replace(/^[-•]\s*/, ''));
-    }
-  }
-  if (blocks.length === 1 && !blocks[0].title) {
-    const pending = blocks[0].lines.filter(l => PENDING.test(l));
-    const rest = blocks[0].lines.filter(l => !PENDING.test(l));
-    return [
-      ...(pending.length ? [{ title: 'PENDENTE', lines: pending.map(l => l.replace(PENDING, '')) }] : []),
-      ...(rest.length ? [{ title: 'O QUE SABEMOS', lines: rest }] : []),
-    ];
-  }
-  return blocks.filter(b => b.lines.length);
-}
-
-/** Realça valores e datas, e o rótulo no começo da linha ("Orçamento: ..."). */
-const rich = (line: string) => {
-  const label = line.match(/^([\p{L}][\p{L} /()]{2,28}):\s+(.*)$/u);
-  const body = label ? label[2] : line;
-  const parts = body.split(/(R\$\s?[\d.]+(?:,\d{2})?|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b)/g);
-  return (
-    <>
-      {label && <strong style={{ color: 'var(--adm-text-title)' }}>{label[1]}: </strong>}
-      {parts.map((p, i) => (i % 2 ? <strong key={i} style={{ color: 'var(--adm-text-title)', whiteSpace: 'nowrap' }}>{p}</strong> : p))}
-    </>
-  );
-};
-
-const LOOK = (title: string) => {
-  if (/SITUA/.test(title)) return { Icon: Target, color: '#14A9D7', tint: 'rgba(20,169,215,0.10)' };
-  if (/PEND|PR[ÓO]XIMO/.test(title)) return { Icon: AlertCircle, color: '#D97706', tint: 'rgba(217,119,6,0.10)' };
-  if (/HIST/.test(title)) return { Icon: History, color: '#8B5CF6', tint: 'var(--adm-bg-card)' };
-  return { Icon: Info, color: '#10B981', tint: 'var(--adm-bg-card)' };
-};
-
-const BlockCard: React.FC<{ block: Block }> = ({ block }) => {
-  const title = block.title || 'RESUMO';
-  const { Icon, color, tint } = LOOK(title);
-  const timeline = /HIST/.test(title);
-  return (
-    <section style={{ border: '1px solid var(--adm-border)', borderLeft: `3px solid ${color}`, borderRadius: 12, background: tint, padding: '11px 12px' }}>
-      <h4 style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '0 0 8px', fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.06em', color }}>
-        <Icon size={13} /> {title}
-      </h4>
-      {block.lines.map((line, i) => {
-        const dated = timeline ? line.match(/^(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s*[:–-]\s*(.*)$/) : null;
-        const last = i === block.lines.length - 1;
-        if (timeline) {
-          return (
-            <div key={i} style={{ display: 'grid', gridTemplateColumns: '9px 1fr', columnGap: 9 }}>
-              <div style={{ position: 'relative' }}>
-                <span style={{ position: 'absolute', top: 6, left: 1, width: 7, height: 7, borderRadius: 99, background: color }} />
-                {!last && <span style={{ position: 'absolute', top: 15, bottom: -4, left: 4, width: 1, background: 'var(--adm-border)' }} />}
-              </div>
-              <div style={{ paddingBottom: last ? 0 : 10 }}>
-                {dated && <div style={{ fontSize: '0.66rem', fontWeight: 800, color: 'var(--adm-text-muted)' }}>{dated[1]}</div>}
-                <div>{rich(dated ? dated[2] : line)}</div>
-              </div>
-            </div>
-          );
-        }
-        return (
-          <div key={i} style={{ padding: i ? '7px 0 0' : 0, marginTop: i ? 7 : 0, borderTop: i ? '1px solid var(--adm-border)' : 'none' }}>{rich(line)}</div>
-        );
-      })}
-    </section>
-  );
-};
-
 /** Aba Resumo da ficha: o resumo único do lead, mantido pelo agente resumidor (a RLS limita à própria conta). */
 export const LeadSummaryTab: React.FC<{ leadId: string; lastMessageAt?: string | null; canRequest?: boolean }> = ({ leadId, lastMessageAt, canRequest = true }) => {
   const [request, setRequest] = useState<{ status: 'idle' | 'sending' | 'sent'; error?: string }>({ status: 'idle' });
@@ -157,8 +74,8 @@ export const LeadSummaryTab: React.FC<{ leadId: string; lastMessageAt?: string |
         )}
       </div>
       {request.error && <div role="alert" style={{ fontSize: '0.72rem', color: '#EF4444' }}>{request.error}</div>}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--adm-text-body)', overflowWrap: 'anywhere', userSelect: 'text' }}>
-        {toBlocks(summary.text).map((b, i) => <BlockCard key={i} block={b} />)}
+      <div style={{ fontSize: '0.82rem', lineHeight: 1.65, color: 'var(--adm-text-body)', whiteSpace: 'pre-line', overflowWrap: 'anywhere', userSelect: 'text' }}>
+        {summary.text}
       </div>
     </div>
   );

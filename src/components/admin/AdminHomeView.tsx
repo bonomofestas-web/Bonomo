@@ -12,8 +12,8 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import { FirstStepsCard } from './FirstStepsCard';
 import { isEventsSegment, isModuleEnabled } from '../../utils/entitlements';
-import { AdminTaskDetailModal } from './AdminTaskDetailModal';
-import { LeadWorkspaceModal, type WorkspaceItem } from './LeadWorkspaceModal';
+
+import type { WorkspaceItem } from './LeadWorkspaceModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { MessagingPausedBanner } from './MessagingPausedBanner';
 import type { AdminTask } from '../../types/admin';
@@ -40,6 +40,9 @@ import { HomeCustomizeModal } from './home/HomeCustomizeModal';
 import { HomeMobile } from './home/HomeMobile';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { Select, DateRangeField } from '../ui';
+import { lazyOnOpen } from '../../utils/lazyWithReload';
+const LeadWorkspaceModal = lazyOnOpen(() => import('./LeadWorkspaceModal'), 'LeadWorkspaceModal');
+const AdminTaskDetailModal = lazyOnOpen(() => import('./AdminTaskDetailModal'), 'AdminTaskDetailModal');
 
 /**
  * Nome do vinculado para exibir: os cadastros importados de contrato vêm com o título do contrato

@@ -31,11 +31,11 @@ import { AdminHomeView } from './AdminHomeView';
 import { AppUpdateNotice } from './AppUpdateNotice';
 import { SpecialistAgendaNotice } from './SpecialistAgendaNotice';
 import { AdminLoginView } from './AdminLoginView';
-import { AdminDebutanteModal } from './AdminDebutanteModal';
+
 import { FloatingChatDock } from './teamChat/FloatingChatDock';
 import { PinnedTeamChats } from './teamChat/PinnedTeamChats';
 import { teamChatStore, TEAM_CHAT_OPEN_EVENT } from '../../services/teamChatStore';
-import { AdminLeadDetailModal } from './AdminLeadDetailModal';
+
 
 import { AdminAnnouncementModal } from './AdminAnnouncementModal';
 import { AdminSupportWidget } from './AdminSupportWidget';
@@ -112,7 +112,7 @@ const AdminClientsListView = lazyNamed(() => import('./AdminClientsListView'), '
 const AdminContactsView = lazyNamed(() => import('./AdminContactsView'), 'AdminContactsView');
 const AdminContractsView = lazyNamed(() => import('./AdminContractsView'), 'AdminContractsView');
 const AdminMyGoalsView = lazyNamed(() => import('./AdminMyGoalsView'), 'AdminMyGoalsView');
-import { lazyNamed, lazyWithReload } from '../../utils/lazyWithReload';
+import { lazyNamed, lazyWithReload, lazyOnOpen } from '../../utils/lazyWithReload';
 import { Menu, X, Eye, Megaphone, Headset, ChevronDown, Check, Layers, Building2, Home, MessageCircle, CalendarDays, Users } from 'lucide-react';
 import { SafeAvatar } from './SafeAvatar';
 import { groupFunnelsByVenue } from '../../utils/funnelUtils';
@@ -132,6 +132,8 @@ import { useUsageTracker } from '../../hooks/useUsageTracker';
 import { writeUrl, useHistoryNav } from '../../utils/appHistory';
 import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
+const AdminDebutanteModal = lazyOnOpen(() => import('./AdminDebutanteModal'), 'AdminDebutanteModal');
+const AdminLeadDetailModal = lazyOnOpen(() => import('./AdminLeadDetailModal'), 'AdminLeadDetailModal');
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
 const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'sites', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'produtividade', 'agentes-ia', 'assistente', 'my-goals']);
@@ -141,7 +143,7 @@ const isSafeEntityId = (v: string | null | undefined): v is string =>
   Boolean(v && (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) || /^[A-Z]{2,6}(-[A-Z0-9]{2,12}){1,3}$/.test(v)));
 
 /** Telas que trabalham com o que já está carregado; todas as outras pedem a base inteira ao serem abertas. */
-const LIGHT_LEAD_VIEWS = new Set<AdminTabType>(['home', 'crm', 'whatsapp', 'tasks', 'followups', 'team-calendar', 'agenda', 'post-sale-appointments',
+const LIGHT_LEAD_VIEWS = new Set<AdminTabType>(['home', 'dashboard', 'crm', 'whatsapp', 'tasks', 'followups', 'team-calendar', 'agenda', 'post-sale-appointments',
   'quick-messages', 'notifications', 'templates', 'venue-events', 'marketing-ads', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow',
   'finance-calendar', 'finance-dre', 'finance-settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support']);
 

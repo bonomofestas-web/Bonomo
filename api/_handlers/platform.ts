@@ -363,6 +363,7 @@ async function createClientAccount(req: VercelRequest, res: VercelResponse) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'Informe um e-mail válido.' });
   if (!name || !companyName) return send(res, 400, { error: 'Informe o responsável e a empresa.' });
 
+  const phone = String(body.phone || '').replace(/\D/g, '');
   const db = service();
   const { data: taken } = await db.from('collaborators').select('id').ilike('email', email.replace(/[\\%_]/g, '\\$&')).limit(1);
   if (taken?.length) return send(res, 409, { error: 'Este e-mail já tem cadastro no sistema.' });
@@ -374,7 +375,7 @@ async function createClientAccount(req: VercelRequest, res: VercelResponse) {
 
   // O gatilho de cadastro cria uma ficha neutra; aqui ela vira o Master da própria conta
   const { error: collabError } = await db.from('collaborators').upsert(
-    { id, email, name, role: 'master', master_id: id, active: true, is_first_access: true, updated_at: new Date().toISOString() },
+    { id, email, name, role: 'master', master_id: id, active: true, is_first_access: true, ...(phone.length >= 10 ? { phone } : {}), updated_at: new Date().toISOString() },
     { onConflict: 'id' },
   );
   const { error: accountError } = collabError ? { error: null } : await db.from('saas_accounts').insert({
@@ -388,7 +389,6 @@ async function createClientAccount(req: VercelRequest, res: VercelResponse) {
     return send(res, 500, { error: 'Não foi possível criar a conta.' });
   }
   // Aviso de boas-vindas pelo WhatsApp do Fiore (só se o telefone foi informado; nunca impede a criação)
-  const phone = String(body.phone || '').replace(/\D/g, '');
   const mail = accessInviteMail(name, 'O nosso time', 'https://app.sistemaf5.com.br');
   const emailed = await sendMail(email, mail.subject, mail.html);
   const welcomed = phone.length >= 10 ? await sendAccountWelcome(phone, name, { beta: body.kind === 'beta', days: Math.max(0, Math.min(365, Number(body.trial_days) || 0)) }) : false;

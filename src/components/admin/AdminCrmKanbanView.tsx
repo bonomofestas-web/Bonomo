@@ -1734,6 +1734,9 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     let revenue = 0;
     let openValue = 0;
     let openCount = 0;
+    // Fechamentos e faturamento são do mês atual (mesma data de fechamento usada na central de funis)
+    const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+    const closedAtOf = (l: any) => [l.contractSignedAt, l.closedAt, l.updatedAt, l.createdAt].map(v => (v ? new Date(v).getTime() || 0 : 0)).find(Boolean) || 0;
     filteredLeads.forEach(l => {
       if (!won.has(String(l.stage))) {
         // Na mesa: preço já informado (valor da venda ou entrada + parcelas) em lead que não ganhou nem perdeu
@@ -1742,6 +1745,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         if (price > 0) { openValue += price; openCount += 1; }
         return;
       }
+      if (closedAtOf(l) < monthStart) return;
       closings += 1;
       revenue += contractValue.get(l.id) || Number(l.dealValue || 0);
     });

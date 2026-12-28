@@ -47,6 +47,8 @@ async function call<T>(op: string, payload: Record<string, unknown> = {}): Promi
 }
 
 export const fioreService = {
+  /** Fim do cadastro: o servidor decide se o Fiore se apresenta (plano, número e uma única vez). */
+  onboardingDone: () => call<{ introduced: boolean }>('onboarding_done'),
   listContacts: () => call<{ contacts: FioreContact[]; enabled: boolean; builder_available: boolean }>('contacts_list'),
   history: () => call<{ changes: FioreChange[] }>('history_list'),
   historyPreview: (id: string) => call<{ warnings: string[] }>('history_preview', { id }),

@@ -88,6 +88,7 @@ const InstagramIcon: React.FC<{ size?: number; className?: string; color?: strin
 );
 import { useAdminState } from '../../context/AdminStateContext';
 import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
+import { connectionOf, useConnectionVersion } from '../../utils/connectionState';
 import { uazapiService, isUazapiNetworkError, friendlySendError } from '../../services/uazapiService';
 import { isMessagingPaused, MESSAGING_PAUSED_TEXT } from '../../utils/messagingPause';
 import { useMessagingPause } from '../../hooks/useMessagingPause';
@@ -1113,6 +1114,7 @@ ${d.text}` : d.text);
           type="button"
           onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}
           onClick={triggerSend}
+          disabled={disabled}
           title={noteMode ? 'Salvar nota (Enter)' : 'Enviar mensagem (Enter)'}
           style={{
             width: isMobileInput ? '36px' : '34px',
@@ -1126,6 +1128,7 @@ ${d.text}` : d.text);
             justifyContent: 'center',
             cursor: 'pointer',
             boxShadow: '0 2px 8px rgba(0, 168, 132, 0.3)',
+            opacity: disabled ? 0.4 : 1,
             flexShrink: 0,
           }}
         >
@@ -1135,12 +1138,14 @@ ${d.text}` : d.text);
         <button
           type="button"
           onClick={onStartAudioRecording}
-          title="Gravar mensagem de voz"
+          disabled={disabled}
+          title={disabled ? 'WhatsApp desconectado' : 'Gravar mensagem de voz'}
           style={{
             background: 'transparent',
             border: 'none',
             color: isDarkMode ? '#8696a0' : '#54656f',
-            cursor: 'pointer',
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            opacity: disabled ? 0.4 : 1,
             padding: 0,
             width: isMobileInput ? '36px' : '34px',
             height: isMobileInput ? '36px' : '34px',
@@ -4190,6 +4195,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     ).trim();
   }, []);
 
+  const connectionVersion = useConnectionVersion();
   const sourcesRef = useRef(sources);
   useEffect(() => {
     sourcesRef.current = sources;
@@ -4240,6 +4246,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const isSourceOnline = (src?: any): boolean => {
     if (!src) return false;
     if (src.status === 'inactive') return false;
+    // informação mais recente de qualquer origem (aviso em tempo real vence a consulta de 1 em 1 minuto)
+    const known = connectionOf(getSourceInstanceToken(src));
+    if (known !== undefined) return known;
     if (liveInstanceStatuses[src.id] !== undefined) {
       return liveInstanceStatuses[src.id].connected;
     }
@@ -4465,12 +4474,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const isSenderDisconnected = useMemo(() => {
     if (!activeSenderSource) return true;
     return !isSourceOnline(activeSenderSource);
-  }, [activeSenderSource]);
+  }, [activeSenderSource, liveInstanceStatuses, connectionVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const connectedAlternativeSource = useMemo(() => {
     // Busca alternativa exclusivamente dentro das instâncias permitidas da unidade do lead
     return venueSenderSources.find(s => s.id !== activeSenderSource?.id && isSourceOnline(s)) || null;
-  }, [venueSenderSources, activeSenderSource]);
+  }, [venueSenderSources, activeSenderSource, liveInstanceStatuses, connectionVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeSenderToken = useMemo(
     () => (activeSenderSource ? getSourceInstanceToken(activeSenderSource) : ''),
@@ -13271,6 +13280,21 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   {outcome === 'unsuccessful' ? 'Motivo do Insucesso:' : 'Resultado Registrado / O que aconteceu:'}
                                 </span>
                                 {task.resolution || (task as any).customProperties?.resolution}
+                                {/* Reaberta, o resultado anterior pode ser apagado */}
+                                {!isDone && updateTask && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (!window.confirm('Apagar o resultado registrado nesta tarefa?')) return;
+                                      const { outcome: _outcome, ...rest } = (task as any).customProperties || {};
+                                      updateTask(task.id, { resolution: '', mandatoryFeedback: '', customProperties: { ...rest, resolution: '' } });
+                                    }}
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '6px', padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--adm-border)', background: 'transparent', color: '#DC2626', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
+                                  >
+                                    <Trash2 size={11} />
+                                    <span>Apagar resultado</span>
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>
@@ -16825,7 +16849,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         boxSizing: 'border-box',
                       }}>
                         {/* Botão + (Anexos) */}
-                        <button
+                        <button disabled={!activeSenderToken || isSenderDisconnected}
                           ref={attachmentButtonRef}
                           type="button"
                           onClick={() => {
@@ -16837,7 +16861,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             background: 'transparent',
                             border: 'none',
                             color: isAttachmentMenuOpen ? '#00a884' : (isDarkMode ? '#8696a0' : '#54656f'),
-                            cursor: 'pointer',
+                            cursor: (!activeSenderToken || isSenderDisconnected) ? 'not-allowed' : 'pointer',
+                            opacity: (!activeSenderToken || isSenderDisconnected) ? 0.4 : 1,
                             padding: 0,
                             width: isMobile ? '36px' : '34px',
                             height: isMobile ? '36px' : '34px',
