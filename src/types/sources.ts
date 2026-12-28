@@ -56,7 +56,8 @@ export interface SourceConfiguration {
   systemManaged?: boolean;
 
   // Conexao fixa do Financeiro (uma por casa)
-  role?: 'financeiro';
+  /** 'calls' = número só de ligação */
+  role?: 'financeiro' | 'calls';
   fixed?: boolean;
 
   // Legacy Tracking Link specifics (mantido para compatibilidade histórica)

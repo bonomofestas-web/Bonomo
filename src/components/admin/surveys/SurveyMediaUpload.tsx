@@ -65,7 +65,7 @@ export const SurveyMediaUpload: React.FC<Props> = ({ label, value, kind, folder,
         {kind !== 'image' && <button
           type="button"
           onClick={() => setShowUrlInput(v => !v)}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: 'none', background: 'transparent', color: '#0284C7', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: 'none', background: 'transparent', color: 'var(--brand, #0284C7)', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}
         >
           <Link2 size={11} /> {showUrlInput ? 'Ocultar link' : 'Colar link de vídeo'}
         </button>}
@@ -78,7 +78,7 @@ export const SurveyMediaUpload: React.FC<Props> = ({ label, value, kind, folder,
           {isVid ? (
             value!.includes('youtube.com') || value!.includes('youtu.be') || value!.includes('vimeo.com') ? (
               <div style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.78rem', color: 'var(--adm-text-title)' }}>
-                <Film size={16} color="#0284C7" />
+                <Film size={16} color="var(--brand, #0284C7)" />
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
               </div>
             ) : (
@@ -117,10 +117,10 @@ export const SurveyMediaUpload: React.FC<Props> = ({ label, value, kind, folder,
           }}
         >
           {uploading ? (
-            <><Loader2 size={15} className="animate-spin" color="#0284C7" /> Enviando... {progress}%</>
+            <><Loader2 size={15} className="animate-spin" color="var(--brand, #0284C7)" /> Enviando... {progress}%</>
           ) : (
             <>
-              {kind === 'video' ? <Film size={15} color="#0284C7" /> : <ImageIcon size={15} color="#0284C7" />}
+              {kind === 'video' ? <Film size={15} color="var(--brand, #0284C7)" /> : <ImageIcon size={15} color="var(--brand, #0284C7)" />}
               <span>{kind === 'video' ? 'Enviar vídeo (MP4/WebM)' : kind === 'image' ? 'Enviar imagem' : 'Enviar imagem ou vídeo'}</span>
             </>
           )}

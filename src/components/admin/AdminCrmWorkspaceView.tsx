@@ -652,13 +652,13 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                     gap: '12px',
                     pointerEvents: 'none',
                   }}>
-                    <div style={{ alignSelf: 'flex-start', background: '#2563EB', color: '#FFF', padding: '10px 14px', borderRadius: '12px', maxWidth: '70%' }}>
+                    <div style={{ alignSelf: 'flex-start', background: 'var(--brand, #2563EB)', color: 'var(--brand-on, #fff)', padding: '10px 14px', borderRadius: '12px', maxWidth: '70%' }}>
                       Olá, temos novidades sobre sua festa de 15 Anos!
                     </div>
                     <div style={{ alignSelf: 'flex-end', background: '#22C55E', color: '#FFF', padding: '10px 14px', borderRadius: '12px', maxWidth: '70%' }}>
                       Perfeito, estamos muito animados para agendar a degustação!
                     </div>
-                    <div style={{ alignSelf: 'flex-start', background: '#2563EB', color: '#FFF', padding: '10px 14px', borderRadius: '12px', maxWidth: '70%' }}>
+                    <div style={{ alignSelf: 'flex-start', background: 'var(--brand, #2563EB)', color: 'var(--brand-on, #fff)', padding: '10px 14px', borderRadius: '12px', maxWidth: '70%' }}>
                       Ótimo! Seguem os horários disponíveis neste sábado.
                     </div>
                   </div>
@@ -899,7 +899,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                                       fontWeight: 700,
                                       padding: '1px 6px',
                                       borderRadius: '4px',
-                                      background: isCompleted ? 'rgba(16, 185, 129, 0.12)' : 'rgba(20, 169, 215, 0.12)',
+                                      background: isCompleted ? 'rgba(16, 185, 129, 0.12)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
                                       color: isCompleted ? '#10B981' : 'var(--adm-accent)',
                                     }}>
                                       {t.customType || (t.type === 'followup' ? 'Follow-up' : 'Tarefa')}
@@ -964,8 +964,8 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                                 type="button"
                                 onClick={() => handleTaskStageChange(t, 'in_progress')}
                                 style={{
-                                  background: t.status === 'in_progress' ? '#2563EB' : 'transparent',
-                                  color: t.status === 'in_progress' ? '#FFFFFF' : 'var(--adm-text-muted)',
+                                  background: t.status === 'in_progress' ? 'var(--brand, #2563EB)' : 'transparent',
+                                  color: t.status === 'in_progress' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                                   border: 'none',
                                   borderRadius: '5px',
                                   padding: '2px 7px',

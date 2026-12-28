@@ -423,11 +423,11 @@ export const AdminJobRolesModal: React.FC<Props> = ({
                 borderRadius: '10px',
                 fontWeight: 800,
                 fontSize: '0.82rem',
-                color: 'var(--adm-accent, #14A9D7)',
-                border: '1px dashed var(--adm-accent, #14A9D7)',
+                color: 'var(--adm-accent, var(--brand, #14A9D7))',
+                border: '1px dashed var(--adm-accent, var(--brand, #14A9D7))',
                 width: '100%',
                 justifyContent: 'center',
-                background: 'rgba(20, 169, 215, 0.05)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.05)',
               }}
             >
               <Plus size={16} />

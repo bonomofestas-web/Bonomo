@@ -103,11 +103,11 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
     switch (annType) {
       case 'feature':
         return {
-          icon: <Sparkles size={13} color="#14A9D7" />,
+          icon: <Sparkles size={13} color="var(--brand, #14A9D7)" />,
           label: 'Nova Funcionalidade',
-          bg: 'rgba(20, 169, 215, 0.15)',
-          color: '#14A9D7',
-          border: '1px solid rgba(20, 169, 215, 0.35)',
+          bg: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+          color: 'var(--brand, #14A9D7)',
+          border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
         };
       case 'update':
         return {
@@ -162,12 +162,12 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            background: 'rgba(20, 169, 215, 0.12)',
-            border: '1px solid rgba(20, 169, 215, 0.35)',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             borderRadius: '20px',
             padding: '4px 12px',
             fontSize: '0.7rem',
-            color: '#14A9D7',
+            color: 'var(--brand, #14A9D7)',
             fontWeight: 800,
             letterSpacing: '0.8px',
             textTransform: 'uppercase',
@@ -196,7 +196,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
           type="button"
           onClick={() => setIsCreateModalOpen(true)}
           style={{
-            background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
+            background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
             color: '#080C14',
             border: 'none',
             borderRadius: '12px',
@@ -207,7 +207,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            boxShadow: '0 6px 20px rgba(20, 169, 215, 0.35)',
+            boxShadow: '0 6px 20px rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
@@ -343,7 +343,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                             ? `Repetindo até ${new Date(new Date(ann.createdAt).getTime() + ann.repeatHours * 3_600_000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
                             : `Repetição encerrada (${ann.repeatHours} h)`}
                           <button type="button" onClick={() => { void reactivateAnnouncement(ann.id).then(() => toast.success(`Aviso reativado por mais ${ann.repeatHours} horas.`)); }}
-                            style={{ padding: '2px 9px', borderRadius: '999px', border: '1px solid var(--adm-border)', background: 'transparent', color: '#14A9D7', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer' }}>
+                            style={{ padding: '2px 9px', borderRadius: '999px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--brand, #14A9D7)', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer' }}>
                             Reativar
                           </button>
                         </span>
@@ -380,9 +380,9 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                             fontWeight: 800,
                             padding: '2px 6px',
                             borderRadius: '4px',
-                            background: r === 'master' ? 'rgba(212, 175, 55, 0.15)' : 'rgba(20, 169, 215, 0.15)',
-                            color: r === 'master' ? '#D4AF37' : '#14A9D7',
-                            border: `1px solid ${r === 'master' ? 'rgba(212, 175, 55, 0.35)' : 'rgba(20, 169, 215, 0.35)'}`,
+                            background: r === 'master' ? 'rgba(212, 175, 55, 0.15)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                            color: r === 'master' ? '#D4AF37' : 'var(--brand, #14A9D7)',
+                            border: `1px solid ${r === 'master' ? 'rgba(212, 175, 55, 0.35)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.35)'}`,
                             textTransform: 'uppercase',
                           }}
                         >
@@ -405,7 +405,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                       fontSize: '0.76rem',
                       color: 'var(--adm-text-title)',
                     }}>
-                      <Eye size={14} color="#14A9D7" />
+                      <Eye size={14} color="var(--brand, #14A9D7)" />
                       <span><strong>{readCount}</strong> visualizações</span>
                     </div>
 
@@ -454,7 +454,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
         }}>
           <div style={{
             background: 'var(--adm-bg-card)',
-            border: '1.5px solid rgba(20, 169, 215, 0.35)',
+            border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             borderRadius: '24px',
             maxWidth: '580px',
             width: '100%',
@@ -492,9 +492,9 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                 width: '48px',
                 height: '48px',
                 borderRadius: '14px',
-                background: 'rgba(20, 169, 215, 0.15)',
-                border: '1px solid #14A9D7',
-                color: '#14A9D7',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                border: '1px solid var(--brand, #14A9D7)',
+                color: 'var(--brand, #14A9D7)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -513,7 +513,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
             <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {/* Título */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                   Título do Broadcast *
                 </label>
                 <input
@@ -538,7 +538,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
 
               {/* Categoria */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                   Categoria do Comunicado
                 </label>
                 <Select
@@ -564,7 +564,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
 
               {/* Mídia Anexa: Texto / Imagem / Vídeo */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                   Mídia Incorporada
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '10px' }}>
@@ -574,9 +574,9 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                     style={{
                       padding: '9px',
                       borderRadius: '10px',
-                      background: mediaType === 'none' ? 'rgba(20, 169, 215, 0.2)' : 'var(--adm-bg-input)',
-                      border: `1px solid ${mediaType === 'none' ? '#14A9D7' : 'var(--adm-border)'}`,
-                      color: mediaType === 'none' ? '#14A9D7' : 'var(--adm-text-muted)',
+                      background: mediaType === 'none' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)' : 'var(--adm-bg-input)',
+                      border: `1px solid ${mediaType === 'none' ? 'var(--brand, #14A9D7)' : 'var(--adm-border)'}`,
+                      color: mediaType === 'none' ? 'var(--brand, #14A9D7)' : 'var(--adm-text-muted)',
                       fontSize: '0.76rem',
                       fontWeight: 700,
                       cursor: 'pointer',
@@ -698,7 +698,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
               {/* Roles de Destino (Audio 2: Regra de Hierarquia Mandatória) */}
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <label style={{ fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                     Cargos com Acesso ao Comunicado *
                   </label>
                   <div style={{ display: 'flex', gap: '8px' }}>
@@ -713,7 +713,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                     <button
                       type="button"
                       onClick={handleSelectAllRoles}
-                      style={{ background: 'transparent', border: 'none', color: '#14A9D7', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
+                      style={{ background: 'transparent', border: 'none', color: 'var(--brand, #14A9D7)', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
                     >
                       Toda a Equipe
                     </button>
@@ -734,8 +734,8 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          background: isChecked ? 'rgba(20, 169, 215, 0.1)' : 'var(--adm-bg-input)',
-                          border: `1px solid ${isChecked ? 'rgba(20, 169, 215, 0.35)' : 'var(--adm-border)'}`,
+                          background: isChecked ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.1)' : 'var(--adm-bg-input)',
+                          border: `1px solid ${isChecked ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.35)' : 'var(--adm-border)'}`,
                           borderRadius: '10px',
                           padding: '8px 12px',
                           cursor: 'pointer',
@@ -755,8 +755,8 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                           width: '18px',
                           height: '18px',
                           borderRadius: '5px',
-                          background: isChecked ? '#14A9D7' : 'transparent',
-                          border: `1.5px solid ${isChecked ? '#14A9D7' : 'rgba(255,255,255,0.3)'}`,
+                          background: isChecked ? 'var(--brand, #14A9D7)' : 'transparent',
+                          border: `1.5px solid ${isChecked ? 'var(--brand, #14A9D7)' : 'rgba(255,255,255,0.3)'}`,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -770,7 +770,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', color: 'var(--adm-text-muted)', marginTop: '8px' }}>
-                  <AlertCircle size={12} color="#14A9D7" />
+                  <AlertCircle size={12} color="var(--brand, #14A9D7)" />
                   <span>Se qualquer cargo subordinado for marcado, o cargo <strong>Master</strong> é incluído automaticamente por regra de hierarquia.</span>
                 </div>
               </div>
@@ -783,7 +783,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                     <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>O aviso volta sempre que a pessoa entrar ou atualizar a página, mesmo já tendo fechado, até acabar o prazo.</div>
                   </div>
                   <button type="button" onClick={() => setRepeatOn(v => !v)}
-                    style={{ padding: '5px 12px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', border: '1px solid var(--adm-border)', background: repeatOn ? 'rgba(20, 169, 215, 0.18)' : 'transparent', color: repeatOn ? '#14A9D7' : 'var(--adm-text-muted)', whiteSpace: 'nowrap' }}>
+                    style={{ padding: '5px 12px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', border: '1px solid var(--adm-border)', background: repeatOn ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)' : 'transparent', color: repeatOn ? 'var(--brand, #14A9D7)' : 'var(--adm-text-muted)', whiteSpace: 'nowrap' }}>
                     {repeatOn ? 'LIGADO' : 'DESLIGADO'}
                   </button>
                 </div>
@@ -799,7 +799,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
 
               {/* Mensagem / Conteúdo */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                   Mensagem Explicativa *
                 </label>
                 <textarea
@@ -828,7 +828,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                 type="submit"
                 disabled={isSubmitting}
                 style={{
-                  background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
+                  background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
                   color: '#080C14',
                   border: 'none',
                   borderRadius: '12px',
@@ -897,7 +897,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
             </button>
 
             <div style={{ marginBottom: '20px' }}>
-              <div style={{ fontSize: '0.72rem', color: '#14A9D7', fontWeight: 800, textTransform: 'uppercase' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 800, textTransform: 'uppercase' }}>
                 Relatório de Leituras
               </div>
               <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: '4px 0 2px 0', color: 'var(--adm-text-title)' }}>
@@ -940,7 +940,7 @@ export const AdminDevAnnouncementsView: React.FC<{ embedded?: boolean }> = ({ em
                         {receipt.userName}
                       </div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-                        {receipt.userEmail} • <span style={{ textTransform: 'uppercase', color: '#14A9D7' }}>{receipt.userRole}</span>
+                        {receipt.userEmail} • <span style={{ textTransform: 'uppercase', color: 'var(--brand, #14A9D7)' }}>{receipt.userRole}</span>
                       </div>
                     </div>
 

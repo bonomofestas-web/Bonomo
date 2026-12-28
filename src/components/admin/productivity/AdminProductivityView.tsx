@@ -1,4 +1,5 @@
 // Diretoria > Produtividade: o dia de cada pessoa em gráficos, com o que ela fazia em cada horário.
+import { leadPersonName, realName } from '../../../utils/leadUtils';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Smartphone } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
@@ -60,11 +61,45 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
   }, [masterId, day, idsKey, key, demo]);
 
   const ready = data?.key === key;
+
+  // Hoje é ao vivo: com alguém aberto, busca só essa pessoa a cada 15 s; na visão da equipe, todos a cada minuto
+  const live = ready && !demo && day === isoDay(new Date());
+  const [updatedAt, setUpdatedAt] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) return;
+    let cancelled = false;
+    let busy = false;
+    const ids = personId ? [personId] : idsKey.split(',').filter(Boolean);
+    const refresh = async () => {
+      if (busy || document.visibilityState !== 'visible') return;
+      busy = true;
+      try {
+        const [d, usage] = await Promise.all([productivityService.day(masterId, ids, new Date(`${day}T00:00:00`), new Date(`${day}T23:59:59.999`)), usageService.list(masterId, day, day)]);
+        if (cancelled) return;
+        const others = (id: string) => !ids.includes(id);
+        setData(current => (current?.key === key ? {
+          ...current, usage,
+          segments: [...current.segments.filter(s => others(s.collaboratorId)), ...d.segments],
+          actions: [...current.actions.filter(a => others(a.collaboratorId)), ...d.actions],
+          calls: [...current.calls.filter(c => others(c.collaboratorId)), ...d.calls],
+        } : current));
+        setUpdatedAt(Date.now());
+      } catch (e) {
+        console.error('[produtividade] ao vivo', e); // tenta de novo na próxima volta
+      } finally { busy = false; }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), personId ? 15_000 : 60_000);
+    const onVisible = () => void refresh();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [live, personId, masterId, day, idsKey, key]);
   useEffect(() => {
     if (!filtering || demo || !data) return;
     const ids = [...new Set([...data.actions.map(a => a.leadId), ...data.calls.map(c => c.leadId), ...data.segments.map(s => (s.entityType === 'lead' || s.entityType === 'client' ? s.entityId : ''))])].filter(Boolean);
-    void productivityService.leadVenues(masterId, ids).then(setLeadVenues);
-  }, [filtering, demo, data, masterId]);
+    const unknown = ids.filter(id => leadVenues[id] === undefined);
+    if (unknown.length) void productivityService.leadVenues(masterId, unknown).then(found => setLeadVenues(prev => ({ ...prev, ...Object.fromEntries(unknown.map(id => [id, found[id] || ''])) })));
+  }, [filtering, demo, data, masterId, leadVenues]);
   const keepLead = useMemo(() => (filtering && !demo ? (id: string) => venueIds.includes(leadVenues[id]) : undefined), [filtering, venueIds, demo, leadVenues]);
 
   const days = useMemo(() => new Map(people.map(p => [p.id, buildPersonDay(
@@ -77,15 +112,19 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
     demo ? undefined : day,
   )])), [people, data, keepLead, demo, day]);
 
-  const loaded = useMemo(() => new Map(leads.map(l => [l.id, l.debutanteName || ''])), [leads]);
+  const loaded = useMemo(() => new Map(leads.map(l => [l.id, leadPersonName(l)])), [leads]);
   const person = people.find(p => p.id === personId);
   const mine = person ? days.get(person.id)! : null;
   useEffect(() => {
     if (!mine || demo) return;
-    const missing = [...new Set([...mine.actions.map(a => a.leadId), ...mine.calls.map(c => c.leadId)])].filter(id => id && !loaded.get(id) && names[id] === undefined);
+    const attendedIds = mine.segments.filter(s => s.entityType === 'lead' || s.entityType === 'client').map(s => s.entityId);
+    const missing = [...new Set([...mine.actions.map(a => a.leadId), ...mine.calls.map(c => c.leadId), ...attendedIds])].filter(id => id && !loaded.get(id) && names[id] === undefined);
     if (missing.length) void productivityService.leadNames(masterId, missing).then(r => setNames(prev => ({ ...prev, ...Object.fromEntries(missing.map(id => [id, r[id] || ''])) })));
   }, [mine, loaded, names, masterId, demo]);
-  const leadName = (id: string) => demo?.DEMO_NAMES[id] || loaded.get(id) || names[id] || 'Lead';
+  // o que a tela registrou enquanto a pessoa estava na ficha: nome e se era lead ou cliente
+  const seen = useMemo(() => new Map((data?.segments || []).filter(s => s.entityType === 'lead' || s.entityType === 'client').map(s => [s.entityId, s])), [data]);
+  const isClient = (id: string) => seen.get(id)?.entityType === 'client' || Boolean(leads.find(l => l.id === id)?.isClient);
+  const leadName = (id: string) => demo?.DEMO_NAMES[id] || loaded.get(id) || realName(names[id]) || realName(seen.get(id)?.entityLabel) || (isClient(id) ? 'Cliente' : 'Lead');
 
   const step = (delta: number) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + delta); setDay(isoDay(d)); };
   const toolbar = (
@@ -103,6 +142,12 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
           style={{ ...iconButton, width: 'auto', padding: '0 12px', fontFamily: 'inherit', fontSize: '0.76rem', fontWeight: 800 }}>
           {demo ? 'Voltar aos dados reais' : 'Ver demonstração'}
         </button>
+      )}
+      {live && (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, color: STATE.work.color }} title="A tela se atualiza sozinha">
+          <span className="animate-pulse" style={{ width: 8, height: 8, borderRadius: '50%', background: STATE.work.color }} />
+          Ao vivo · {new Date(updatedAt).toLocaleTimeString('pt-BR')}
+        </span>
       )}
       <span style={{ marginLeft: 'auto' }}><Legend items={[STATE.work, STATE.wait, STATE.idle, STATE.off, { label: 'Ligação', color: CALL_COLOR }]} /></span>
     </div>
@@ -126,7 +171,7 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
     const within = (spans: Span[], from: number, to: number) => spans.reduce((a, s) => a + Math.max(0, Math.min(s.to, to) - Math.max(s.from, from)), 0);
     const link = (leadId: string) => leadId && (
       <button type="button" onClick={() => { if (!demo) onOpenLead?.(leadId); }} style={{ border: 0, background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 800, color: 'var(--adm-accent)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-        {leadName(leadId)}<ExternalLink size={11} />
+        <span style={{ ...muted, fontSize: '0.68rem', fontWeight: 800 }}>{isClient(leadId) ? 'Cliente' : 'Lead'}</span>{leadName(leadId)}<ExternalLink size={11} />
       </button>
     );
     const events = range ? [
@@ -198,7 +243,7 @@ export const AdminProductivityView: React.FC<{ onOpenLead?: (leadId: string) => 
         </div>
         {d.start !== null && (
           <div style={card}>
-            <Timeline key={`${person!.id}|${day}`} day={d} dayStart={start.getTime()} leadName={leadName} selected={selected} onSelect={setSelected} />
+            <Timeline key={`${person!.id}|${day}`} day={d} dayStart={start.getTime()} leadName={leadName} isClient={isClient} selected={selected} onSelect={setSelected} />
           </div>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))', gap: 14, alignItems: 'start' }}>

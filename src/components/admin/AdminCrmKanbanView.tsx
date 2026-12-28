@@ -385,7 +385,7 @@ const isPhoneViewport = () => typeof window !== 'undefined' && typeof window.mat
 
 /** Marca um funil que vive dentro de outro (representado por uma etapa dele). */
 const SubFunnelBadge: React.FC<{ parent?: string }> = ({ parent }) => (
-  <span style={{ fontSize: '0.58rem', fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: 'rgba(2,132,199,0.12)', color: '#0284C7', border: '1px solid rgba(2,132,199,0.35)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+  <span style={{ fontSize: '0.58rem', fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: 'var(--brand, #0284C7)', border: '1px solid rgba(var(--brand-rgb, 2, 132, 199),0.35)', whiteSpace: 'nowrap', flexShrink: 0 }}>
     Subfunil{parent ? ` de ${parent}` : ''}
   </span>
 );
@@ -591,9 +591,9 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
             borderRadius: '8px',
             fontSize: '0.64rem',
             fontWeight: 800,
-            background: 'rgba(59, 130, 246, 0.12)',
-            border: '1px solid rgba(59, 130, 246, 0.35)',
-            color: '#60A5FA',
+            background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+            border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.35)',
+            color: 'var(--brand-light, #60A5FA)',
             whiteSpace: 'nowrap',
             flexShrink: 0,
           }}
@@ -1380,7 +1380,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
           height: `${containerSize}px`,
           borderRadius: '10px',
           overflow: 'hidden',
-          border: `1px solid ${funnel.badgeColor || '#3B82F6'}40`,
+          border: `1px solid ${funnel.badgeColor || 'var(--brand, #3B82F6)'}40`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -1399,7 +1399,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         borderRadius: '10px',
         // Fundo escuro fixo: o ícone na cor do funil fica legível (antes ficava amarelo sobre amarelo claro)
         background: '#0F172A',
-        border: `1px solid ${funnel.badgeColor || '#3B82F6'}55`,
+        border: `1px solid ${funnel.badgeColor || 'var(--brand, #3B82F6)'}55`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -2313,7 +2313,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
         </div>
       </div>
       <div style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px' }}>
-        <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3B82F6', flexShrink: 0 }}>
+        <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.1)', border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand, #3B82F6)', flexShrink: 0 }}>
           <Users size={19} />
         </div>
         <div>
@@ -2414,7 +2414,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
               onClick={() => handleOpenCreateFunnel(undefined)}
               style={{
                 background: 'var(--adm-accent)',
-                color: '#FFFFFF',
+                color: 'var(--brand-on, #fff)',
                 borderRadius: '10px',
                 border: 'none',
                 padding: '9px 18px',
@@ -2446,8 +2446,8 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                       width: '32px',
                       height: '32px',
                       borderRadius: '8px',
-                      background: 'rgba(20, 169, 215, 0.12)',
-                      border: '1px solid rgba(20, 169, 215, 0.3)',
+                      background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+                      border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -2654,7 +2654,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                           style={{
                             background: funnel.isPrimary ? 'var(--adm-accent)' : 'var(--adm-bg-elevated)',
                             border: funnel.isPrimary ? 'none' : '1px solid var(--adm-border)',
-                            color: funnel.isPrimary ? '#FFFFFF' : 'var(--adm-text-title)',
+                            color: funnel.isPrimary ? 'var(--brand-on, #fff)' : 'var(--adm-text-title)',
                             borderRadius: '8px',
                             padding: '5px 12px',
                             fontSize: '0.64rem',
@@ -2957,9 +2957,9 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                         fontWeight: 800,
                         padding: '2px 6px',
                         borderRadius: '6px',
-                        background: 'rgba(59, 130, 246, 0.15)',
-                        color: '#60A5FA',
-                        border: '1px solid rgba(59, 130, 246, 0.35)',
+                        background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
+                        color: 'var(--brand-light, #60A5FA)',
+                        border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.35)',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '3px',
@@ -3001,7 +3001,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                     style={{
                       background: funnel.isPrimary ? 'var(--adm-accent)' : 'var(--adm-bg-elevated)',
                       border: funnel.isPrimary ? 'none' : '1px solid var(--adm-border)',
-                      color: funnel.isPrimary ? '#FFFFFF' : 'var(--adm-text-title)',
+                      color: funnel.isPrimary ? 'var(--brand-on, #fff)' : 'var(--adm-text-title)',
                       borderRadius: '9px',
                       padding: '6px 12px',
                       fontSize: '0.76rem',
@@ -3195,7 +3195,7 @@ return (
                 width: '6px',
                 height: '6px',
                 borderRadius: '50%',
-                background: 'var(--adm-accent, #3B82F6)',
+                background: 'var(--adm-accent, var(--brand, #3B82F6))',
               }} />
             )}
             <ChevronDown size={11} style={{ transform: isFilterBarExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
@@ -3805,6 +3805,8 @@ return (
                           <div
                             key={lead.id}
                             data-tour="lead-card"
+                            // com o balão de etiqueta ou de valor aberto o cartão precisa deixar o conteúdo passar da borda
+                            className={addTagLead?.id === lead.id || activeValueLeadId === lead.id ? undefined : 'f5-cv-card'}
                             data-lead-id={lead.id}
                             data-col-id={col.id}
                             draggable={!isReadOnlyForPosVenda && !isLeadSpectator(lead) && !isMultiSelectMode && formFillingOf(lead) !== 'live'}
@@ -4120,9 +4122,9 @@ return (
                                   id: 'source_form',
                                   label: 'Formulário',
                                   icon: <FileText size={10} style={{ flexShrink: 0 }} />,
-                                  bg: 'rgba(59, 130, 246, 0.08)',
-                                  color: '#2563EB',
-                                  border: 'rgba(59, 130, 246, 0.22)',
+                                  bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
+                                  color: 'var(--brand, #2563EB)',
+                                  border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.22)',
                                   title: 'Origem: Formulário Web',
                                 });
                               } else if (lead.sourceName) {
@@ -4156,9 +4158,9 @@ return (
                                   id: 'event_year',
                                   label: String(eventYearVal),
                                   icon: <Calendar size={10} style={{ flexShrink: 0 }} />,
-                                  bg: 'rgba(59, 130, 246, 0.08)',
-                                  color: '#2563EB',
-                                  border: 'rgba(59, 130, 246, 0.22)',
+                                  bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
+                                  color: 'var(--brand, #2563EB)',
+                                  border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.22)',
                                   title: `Ano do Evento: ${eventYearVal}`,
                                 });
                               }
@@ -4169,9 +4171,9 @@ return (
                                   id: 'recurring_client',
                                   label: 'Cliente c/ Contrato',
                                   icon: <Sparkles size={10} style={{ flexShrink: 0 }} />,
-                                  bg: 'rgba(14, 165, 233, 0.10)',
-                                  color: '#0284C7',
-                                  border: 'rgba(14, 165, 233, 0.25)',
+                                  bg: 'rgba(var(--brand-rgb, 14, 165, 233), 0.10)',
+                                  color: 'var(--brand, #0284C7)',
+                                  border: 'rgba(var(--brand-rgb, 14, 165, 233), 0.25)',
                                   title: 'Este lead já possui contrato na rede (Cliente Recorrente / Nova Oportunidade)',
                                 });
                               }
@@ -4237,10 +4239,10 @@ return (
                                 chips.push({
                                   id: 'temp',
                                   label: 'Frio',
-                                  icon: <Snowflake size={10} color="#3B82F6" style={{ flexShrink: 0 }} />,
-                                  bg: 'rgba(59, 130, 246, 0.08)',
-                                  color: '#3B82F6',
-                                  border: 'rgba(59, 130, 246, 0.22)',
+                                  icon: <Snowflake size={10} color="var(--brand, #3B82F6)" style={{ flexShrink: 0 }} />,
+                                  bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
+                                  color: 'var(--brand, #3B82F6)',
+                                  border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.22)',
                                   title: 'Temperatura: Frio',
                                 });
                               }
@@ -4523,7 +4525,7 @@ return (
                                                         style={{
                                                           padding: '4px 6px',
                                                           background: 'var(--adm-accent, #6366F1)',
-                                                          color: '#fff',
+                                                          color: 'var(--brand-on, #fff)',
                                                           border: 'none',
                                                           borderRadius: '4px',
                                                           fontSize: '0.68rem',
@@ -4809,7 +4811,7 @@ return (
                 <React.Fragment key={item.id}>
                   {item.separatorBefore && i > 0 && <div style={{ height: 1, margin: '5px 4px', background: 'var(--adm-border)' }} />}
                   <div role="menuitem" onClick={() => { setLeadCtxMenu(null); item.onSelect(); }}
-                    onMouseEnter={e => { e.currentTarget.style.background = item.danger ? 'rgba(239,68,68,0.1)' : 'var(--adm-accent-bg, rgba(20,169,215,0.14))'; }}
+                    onMouseEnter={e => { e.currentTarget.style.background = item.danger ? 'rgba(239,68,68,0.1)' : 'var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215),0.14))'; }}
                     onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
                     style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', color: item.danger ? '#EF4444' : 'var(--adm-text-title)' }}>
                     {item.icon && <span style={item.iconColor ? { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 7, color: item.iconColor, background: `${item.iconColor}1A` } : { display: 'inline-flex' }}>{item.icon}</span>}

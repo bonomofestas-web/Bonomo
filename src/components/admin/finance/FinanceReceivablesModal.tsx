@@ -106,7 +106,7 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
     <div style={embedded ? { width: '100%', height: '100%', minWidth: 0, display: 'flex' } : { position: 'fixed', inset: 0, zIndex: 4000, background: 'rgba(2,6,23,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }} onClick={embedded ? undefined : onClose}>
       <div onClick={e => e.stopPropagation()} style={embedded ? { width: '100%', height: '100%', minWidth: 0, background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden' } : { width: '100%', maxWidth: 1480, height: '94vh', background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', borderRadius: 16, boxShadow: '0 24px 60px rgba(2,6,23,0.35)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', borderBottom: '1px solid var(--adm-border)', flexShrink: 0 }}>
-          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(2,132,199,0.12)', color: '#0284C7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Wallet size={19} /></span>
+          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: 'var(--brand, #0284C7)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Wallet size={19} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{summary.contractTitle}</div>
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{summary.contractCode} · {snap.payerName || snap.name} · {venueName}</div>
@@ -127,7 +127,7 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
           {/* ESQUERDA: situacao do pagamento (fila de parcelas, baixa e situacao no funil) */}
           <div style={{ overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16, borderRight: '1px solid var(--adm-border)' }}>
             {/* Resumo com progresso */}
-            <div style={{ border: '1px solid var(--adm-border)', borderRadius: 14, padding: 16, background: 'linear-gradient(135deg, rgba(2,132,199,0.06), rgba(16,185,129,0.05))' }}>
+            <div style={{ border: '1px solid var(--adm-border)', borderRadius: 14, padding: 16, background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 2, 132, 199),0.06), rgba(16,185,129,0.05))' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
                 {[['Total do contrato', brl(summary.contractTotal), 'var(--adm-text-title)'], ['Recebido', brl(paidTotal), '#059669'], ['A receber', brl(pendingTotal), summary.overdueAmount > 0 ? '#E11D48' : 'var(--adm-text-title)']].map(([l, v, col]) => (
                   <div key={l}>
@@ -151,7 +151,7 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
                 <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Cronograma e pagamentos</div>
                 <div style={{ display: 'inline-flex', gap: 4 }}>
                   {([['all', 'Todas'], ['open', `Em aberto (${rows.filter(isOpenRow).length})`], ['paid', `Pagas (${rows.filter(r => r.status === 'pago').length})`]] as const).map(([k, l]) => (
-                    <button key={k} type="button" onClick={() => setFilter(k)} style={{ padding: '4px 10px', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 800, background: filter === k ? 'rgba(2,132,199,0.14)' : 'transparent', color: filter === k ? '#0284C7' : 'var(--adm-text-muted)' }}>{l}</button>
+                    <button key={k} type="button" onClick={() => setFilter(k)} style={{ padding: '4px 10px', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 800, background: filter === k ? 'rgba(var(--brand-rgb, 2, 132, 199),0.14)' : 'transparent', color: filter === k ? 'var(--brand, #0284C7)' : 'var(--adm-text-muted)' }}>{l}</button>
                   ))}
                 </div>
               </div>
@@ -165,7 +165,7 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
                   const color = late ? '#E11D48' : STATUS_COLOR[r.status] || '#64748B';
                   const when = r.status === 'pago' ? `Pago${r.paidAmount ? '' : ''}` : r.status === 'a_avaliar' ? 'A avaliar: confira se foi paga' : days === null ? 'Sem data' : days < 0 ? `Atrasada há ${-days} ${-days === 1 ? 'dia' : 'dias'}` : days === 0 ? 'Vence hoje' : `Vence em ${days} ${days === 1 ? 'dia' : 'dias'}`;
                   return (
-                    <div key={r.id} style={{ borderTop: idx > 0 ? '1px solid var(--adm-border)' : 'none', background: isOpen ? 'rgba(2,132,199,0.05)' : 'transparent' }}>
+                    <div key={r.id} style={{ borderTop: idx > 0 ? '1px solid var(--adm-border)' : 'none', background: isOpen ? 'rgba(var(--brand-rgb, 2, 132, 199),0.05)' : 'transparent' }}>
                       <div style={{ display: 'grid', gridTemplateColumns: '10px minmax(0,1fr) auto auto', gap: 12, alignItems: 'center', padding: '11px 14px' }}>
                         <span style={{ width: 10, height: 10, borderRadius: 999, background: color }} />
                         <div style={{ minWidth: 0 }}>
@@ -179,7 +179,7 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
                           </span>
                         </div>
                         {isOpenRow(r) ? (
-                          <button type="button" onClick={() => (isOpen ? setPayId(null) : open(r))} style={{ padding: '7px 12px', borderRadius: 8, border: isOpen ? '1px solid var(--adm-border)' : 'none', background: isOpen ? 'transparent' : '#0284C7', color: isOpen ? 'var(--adm-text-title)' : '#fff', fontWeight: 800, fontSize: '0.72rem', cursor: 'pointer' }}>{isOpen ? 'Fechar' : 'Dar baixa'}</button>
+                          <button type="button" onClick={() => (isOpen ? setPayId(null) : open(r))} style={{ padding: '7px 12px', borderRadius: 8, border: isOpen ? '1px solid var(--adm-border)' : 'none', background: isOpen ? 'transparent' : 'var(--brand, #0284C7)', color: isOpen ? 'var(--adm-text-title)' : 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.72rem', cursor: 'pointer' }}>{isOpen ? 'Fechar' : 'Dar baixa'}</button>
                         ) : r.status === 'pago' ? <CheckCircle2 size={20} color="#059669" /> : <span />}
                       </div>
                       {isOpen && (
@@ -259,7 +259,7 @@ export const FinanceReceivablesModal: React.FC<Props> = ({ summary, onClose, onC
           <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <div style={{ display: 'flex', gap: 4, padding: '8px 10px', borderBottom: '1px solid var(--adm-border)', flexShrink: 0 }}>
               {([['contrato', 'Contrato', FileText], ['whatsapp', 'WhatsApp', MessageSquare], ['docs', 'Documentos', FolderOpen]] as const).map(([k, l, Icon]) => (
-                <button key={k} type="button" onClick={() => setTab(k)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 8, cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800, border: 'none', background: tab === k ? 'rgba(2,132,199,0.14)' : 'transparent', color: tab === k ? '#0284C7' : 'var(--adm-text-muted)' }}><Icon size={14} /> {l}</button>
+                <button key={k} type="button" onClick={() => setTab(k)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 8, cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800, border: 'none', background: tab === k ? 'rgba(var(--brand-rgb, 2, 132, 199),0.14)' : 'transparent', color: tab === k ? 'var(--brand, #0284C7)' : 'var(--adm-text-muted)' }}><Icon size={14} /> {l}</button>
               ))}
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: tab === 'contrato' ? 'auto' : 'hidden' }}>

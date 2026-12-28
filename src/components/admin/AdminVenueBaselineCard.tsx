@@ -21,7 +21,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
       { key: 'conversionRate', label: 'Lead → contrato', hint: 'Dos leads captados, quantos fecham', suffix: '%' },
       { key: 'qualificationRate', label: 'Captado → qualificado', hint: 'Leads com MQL de 10% ou mais', suffix: '%' },
       { key: 'qualToSchedRate', label: 'Qualificado → agendado', hint: 'Responsabilidade do SDR', suffix: '%' },
-      { key: 'schedToAttendRate', label: 'Agendado → compareceu', hint: 'Comparecimento nas visitas e degustações', suffix: '%' },
+      { key: 'schedToAttendRate', label: 'Agendado → compareceu', hint: 'Comparecimento nos agendamentos', suffix: '%' },
       { key: 'attendToWonRate', label: 'Compareceu → fechou', hint: 'Responsabilidade do Closer', suffix: '%' },
       { key: 'lossRate', label: 'Taxa de perda', hint: 'Leads perdidos sobre os captados', suffix: '%' },
     ],
@@ -103,7 +103,7 @@ export const AdminVenueBaselineCard: React.FC<Props> = ({ masterId, venueId, use
             <BarChart3 size={20} />
           </div>
           <div>
-            <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>Métricas base da casa</h3>
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>Métricas base do negócio</h3>
             <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
               Valores iniciais de referência para quem ainda não tem histórico. Usados em Dashboard, Comparar com, Base do negócio
             </p>

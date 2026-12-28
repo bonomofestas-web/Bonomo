@@ -45,7 +45,7 @@ const KindIcon: React.FC<{ kind?: string | null; size?: number }> = ({ kind, siz
 const GREEN = '#059669';
 const RED = '#DC2626';
 const AMBER = '#B45309';
-const BLUE = '#0284C7';
+const BLUE = 'var(--brand, #0284C7)';
 /** Lancamentos sem unidade (saidas gerais). */
 const GENERAL = 'geral';
 const GENERAL_COLOR = '#64748B';
@@ -119,7 +119,7 @@ const PayableForm: React.FC<{ defaultDate: string; defaultVenue: string; onClose
           </Select>
         </label>
         <Checkbox checked={paid} onChange={e => setPaid(e.target.checked)} label="Já foi paga" />
-        <button type="submit" disabled={saving} style={{ padding: '10px 14px', borderRadius: 10, border: 'none', background: BLUE, color: '#fff', fontWeight: 800, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>{saving ? 'Salvando...' : 'Lançar saída'}</button>
+        <button type="submit" disabled={saving} style={{ padding: '10px 14px', borderRadius: 10, border: 'none', background: BLUE, color: 'var(--brand-on, #fff)', fontWeight: 800, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>{saving ? 'Salvando...' : 'Lançar saída'}</button>
       </form>
     </div>
   );
@@ -401,7 +401,7 @@ export const FinanceCalendarView: React.FC = () => {
   return (
     <div style={{ height: 'calc(100vh - 64px)', padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 10, width: '100%', boxSizing: 'border-box', overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', flexShrink: 0 }}>
-        <span style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(2,132,199,0.12)', color: BLUE, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><CalendarDays size={20} /></span>
+        <span style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: BLUE, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><CalendarDays size={20} /></span>
         <div style={{ flex: 1, minWidth: 200 }}>
           <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Calendário financeiro</div>
           <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{loading ? 'Carregando...' : 'Entradas e saídas, com o realizado separado do previsto.'}</div>
@@ -475,7 +475,7 @@ export const FinanceCalendarView: React.FC = () => {
               const isSel = selected === k;
               return (
                 <div key={idx} onClick={() => openDay(k)}
-                  style={{ ...edge, padding: '4px 6px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 2, background: k === today ? `${BLUE}26` : isSel ? 'rgba(2,132,199,0.10)' : 'transparent', outline: isSel ? `2px solid ${BLUE}` : 'none', outlineOffset: -2, ...(k === today ? { boxShadow: `inset 0 0 0 3px ${BLUE}` } : {}) }}>
+                  style={{ ...edge, padding: '4px 6px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 2, background: k === today ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.15)' : isSel ? 'rgba(var(--brand-rgb, 2, 132, 199),0.10)' : 'transparent', outline: isSel ? `2px solid ${BLUE}` : 'none', outlineOffset: -2, ...(k === today ? { boxShadow: `inset 0 0 0 3px ${BLUE}` } : {}) }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
                     <span style={{ fontSize: '0.72rem', fontWeight: 900, color: k === today ? '#fff' : 'var(--adm-text-title)', background: k === today ? BLUE : 'transparent', borderRadius: 999, width: 20, height: 20, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{d}</span>
                     {k === today && <span style={{ fontSize: '0.6rem', fontWeight: 900, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#fff', background: BLUE, borderRadius: 4, padding: '1px 6px' }}>Hoje</span>}

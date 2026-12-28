@@ -71,7 +71,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({ value, onSelect, min
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
         <button type="button" aria-label="Mês anterior" style={nav} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft size={16} /></button>
         <button type="button" onClick={() => setPicking(v => !v)} title="Ir para outro mês ou ano"
-          style={{ background: picking ? 'var(--adm-accent-bg, rgba(20,169,215,0.14))' : 'transparent', border: 'none', cursor: 'pointer', padding: '4px 10px', borderRadius: 7, fontSize: '0.82rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'capitalize' }}>
+          style={{ background: picking ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215),0.14))' : 'transparent', border: 'none', cursor: 'pointer', padding: '4px 10px', borderRadius: 7, fontSize: '0.82rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'capitalize' }}>
           {formatMonthYear(month)}
         </button>
         <button type="button" aria-label="Próximo mês" style={nav} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight size={16} /></button>
@@ -98,9 +98,9 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({ value, onSelect, min
               onClick={() => onSelect(cell.date)}
               style={{
                 padding: '6px 0', borderRadius: '7px', cursor: disabled ? 'not-allowed' : 'pointer', fontSize: '0.74rem',
-                border: isToday && !selected ? '1px solid var(--adm-accent, #0284C7)' : '1px solid transparent',
-                background: selected ? 'var(--adm-accent, #0284C7)' : inRange ? 'var(--adm-accent-bg, rgba(20,169,215,0.14))' : 'transparent',
-                color: selected ? '#FFFFFF' : cell.inMonth ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
+                border: isToday && !selected ? '1px solid var(--adm-accent, var(--brand, #0284C7))' : '1px solid transparent',
+                background: selected ? 'var(--adm-accent, var(--brand, #0284C7))' : inRange ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215),0.14))' : 'transparent',
+                color: selected ? 'var(--brand-on, #fff)' : cell.inMonth ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
                 fontWeight: selected || isToday ? 800 : 500,
                 opacity: disabled ? 0.3 : cell.inMonth ? 1 : 0.45,
               }}

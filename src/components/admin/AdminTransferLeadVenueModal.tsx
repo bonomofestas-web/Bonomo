@@ -232,8 +232,8 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
             style={{
               padding: '10px 20px',
               borderRadius: '10px',
-              background: 'var(--adm-accent, #14A9D7)',
-              color: '#fff',
+              background: 'var(--adm-accent, var(--brand, #14A9D7))',
+              color: 'var(--brand-on, #fff)',
               fontWeight: 700,
               fontSize: '0.86rem',
               border: 'none',
@@ -430,7 +430,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
         maxWidth: '560px',
         width: '100%',
         maxHeight: '90vh',
-        boxShadow: '0 24px 64px rgba(0, 0, 0, 0.85), 0 0 24px rgba(20, 169, 215, 0.12)',
+        boxShadow: '0 24px 64px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -450,12 +450,12 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
               width: '42px',
               height: '42px',
               borderRadius: '12px',
-              background: 'rgba(20, 169, 215, 0.12)',
-              border: '1px solid rgba(20, 169, 215, 0.3)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: 'var(--adm-accent, #14A9D7)',
+              color: 'var(--adm-accent, var(--brand, #14A9D7))',
             }}>
               <ArrowRightLeft size={20} />
             </div>
@@ -532,9 +532,9 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 fontWeight: 700,
                 padding: '3px 8px',
                 borderRadius: '6px',
-                background: 'rgba(20, 169, 215, 0.12)',
-                color: 'var(--adm-accent, #14A9D7)',
-                border: '1px solid rgba(20, 169, 215, 0.25)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+                color: 'var(--adm-accent, var(--brand, #14A9D7))',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                 display: 'inline-block',
                 marginBottom: '3px',
               }}>
@@ -554,8 +554,8 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
             ] as const).map(o => (
               <button key={o.id} type="button" onClick={() => setMode(o.id)} style={{
                 textAlign: 'left', padding: '10px 12px', borderRadius: '10px', cursor: 'pointer',
-                background: mode === o.id ? 'rgba(20, 169, 215, 0.14)' : 'transparent',
-                border: `1.5px solid ${mode === o.id ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-border, rgba(255,255,255,0.1))'}`,
+                background: mode === o.id ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.14)' : 'transparent',
+                border: `1.5px solid ${mode === o.id ? 'var(--adm-accent, var(--brand, #14A9D7))' : 'var(--adm-border, rgba(255,255,255,0.1))'}`,
                 color: 'var(--adm-text-title, #fff)',
               }}>
                 <div style={{ fontSize: '0.8rem', fontWeight: 800 }}>{o.title}</div>
@@ -586,7 +586,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                 }}
                 style={{
                   background: 'var(--adm-bg-input, rgba(255, 255, 255, 0.04))',
-                  border: isVenueDropdownOpen ? '1.5px solid var(--adm-accent, #14A9D7)' : '1px solid var(--adm-border, rgba(255, 255, 255, 0.12))',
+                  border: isVenueDropdownOpen ? '1.5px solid var(--adm-accent, var(--brand, #14A9D7))' : '1px solid var(--adm-border, rgba(255, 255, 255, 0.12))',
                   borderRadius: '12px',
                   padding: '10px 14px',
                   display: 'flex',
@@ -601,12 +601,12 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                     width: '32px',
                     height: '32px',
                     borderRadius: '8px',
-                    background: 'rgba(20, 169, 215, 0.15)',
-                    border: '1px solid rgba(20, 169, 215, 0.3)',
+                    background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: 'var(--adm-accent, #14A9D7)',
+                    color: 'var(--adm-accent, var(--brand, #14A9D7))',
                     overflow: 'hidden',
                   }}>
                     {targetVenue?.ballroomImageUrl || targetVenue?.ballroomImageUrl ? (
@@ -665,7 +665,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                           justifyContent: 'space-between',
                           padding: '10px 12px',
                           borderRadius: '8px',
-                          background: isSelected ? 'rgba(20, 169, 215, 0.12)' : 'transparent',
+                          background: isSelected ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : 'transparent',
                           cursor: isCurrent ? 'not-allowed' : 'pointer',
                           opacity: isCurrent ? 0.45 : 1,
                           transition: 'background 0.15s ease',
@@ -680,7 +680,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            color: 'var(--adm-accent, #14A9D7)',
+                            color: 'var(--adm-accent, var(--brand, #14A9D7))',
                             overflow: 'hidden',
                           }}>
                             <Building2 size={14} />
@@ -697,7 +697,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                           </div>
                         </div>
 
-                        {isSelected && <Check size={16} color="var(--adm-accent, #14A9D7)" />}
+                        {isSelected && <Check size={16} color="var(--adm-accent, var(--brand, #14A9D7))" />}
                       </div>
                     );
                   })}
@@ -768,8 +768,8 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                       gap: '10px',
                       padding: '8px 10px',
                       borderRadius: '8px',
-                      background: keepCurrentFunnel ? 'rgba(20, 169, 215, 0.12)' : 'transparent',
-                      border: keepCurrentFunnel ? '1px solid var(--adm-accent, #14A9D7)' : '1px solid var(--adm-border, rgba(255, 255, 255, 0.06))',
+                      background: keepCurrentFunnel ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : 'transparent',
+                      border: keepCurrentFunnel ? '1px solid var(--adm-accent, var(--brand, #14A9D7))' : '1px solid var(--adm-border, rgba(255, 255, 255, 0.06))',
                       cursor: 'pointer',
                     }}
                   >
@@ -778,7 +778,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                       name="funnel_choice"
                       checked={keepCurrentFunnel}
                       onChange={() => setKeepCurrentFunnel(true)}
-                      style={{ accentColor: '#14A9D7', cursor: 'pointer' }}
+                      style={{ accentColor: 'var(--brand, #14A9D7)', cursor: 'pointer' }}
                     />
                     <div style={{ flex: 1 }}>
                       <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--adm-text-title, #fff)' }}>
@@ -798,8 +798,8 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                       gap: '10px',
                       padding: '8px 10px',
                       borderRadius: '8px',
-                      background: !keepCurrentFunnel ? 'rgba(20, 169, 215, 0.12)' : 'transparent',
-                      border: !keepCurrentFunnel ? '1px solid var(--adm-accent, #14A9D7)' : '1px solid var(--adm-border, rgba(255, 255, 255, 0.06))',
+                      background: !keepCurrentFunnel ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : 'transparent',
+                      border: !keepCurrentFunnel ? '1px solid var(--adm-accent, var(--brand, #14A9D7))' : '1px solid var(--adm-border, rgba(255, 255, 255, 0.06))',
                       cursor: 'pointer',
                     }}
                   >
@@ -814,7 +814,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                           if (other) setSelectedFunnelId(other.id);
                         }
                       }}
-                      style={{ accentColor: '#14A9D7', cursor: 'pointer' }}
+                      style={{ accentColor: 'var(--brand, #14A9D7)', cursor: 'pointer' }}
                     />
                     <div style={{ flex: 1 }}>
                       <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--adm-text-title, #fff)' }}>
@@ -1014,7 +1014,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title, #fff)' }}>
                   {currentUser?.name || 'Gestão Master'}
-                  <span style={{ fontSize: '0.66rem', fontWeight: 600, color: 'var(--adm-accent, #14A9D7)', marginLeft: '6px' }}>
+                  <span style={{ fontSize: '0.66rem', fontWeight: 600, color: 'var(--adm-accent, var(--brand, #14A9D7))', marginLeft: '6px' }}>
                     ({formatAccessRoleLabel(currentUser?.role)})
                   </span>
                 </div>
@@ -1062,8 +1062,8 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
               padding: '10px 22px',
               borderRadius: '10px',
               border: 'none',
-              background: 'var(--adm-accent, #14A9D7)',
-              color: '#fff',
+              background: 'var(--adm-accent, var(--brand, #14A9D7))',
+              color: 'var(--brand-on, #fff)',
               fontSize: '0.84rem',
               fontWeight: 800,
               cursor: (isSubmitting || !selectedVenueId || selectedVenueId === lead.venueId) ? 'not-allowed' : 'pointer',
@@ -1071,7 +1071,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
-              boxShadow: '0 4px 14px rgba(20, 169, 215, 0.35)',
+              boxShadow: '0 4px 14px rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             }}
           >
             {isSubmitting ? (
@@ -1098,7 +1098,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
           }}
           style={{
             background: 'var(--adm-bg-input, rgba(255, 255, 255, 0.04))',
-            border: isFunnelDropdownOpen ? '1.5px solid var(--adm-accent, #14A9D7)' : '1px solid var(--adm-border, rgba(255, 255, 255, 0.12))',
+            border: isFunnelDropdownOpen ? '1.5px solid var(--adm-accent, var(--brand, #14A9D7))' : '1px solid var(--adm-border, rgba(255, 255, 255, 0.12))',
             borderRadius: '10px',
             padding: '10px 12px',
             display: 'flex',
@@ -1109,7 +1109,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <GitBranch size={16} color="var(--adm-accent, #14A9D7)" />
+            <GitBranch size={16} color="var(--adm-accent, var(--brand, #14A9D7))" />
             <div>
               <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--adm-text-title, #fff)' }}>
                 {destinationFunnel?.name || 'Selecione um funil'}
@@ -1158,13 +1158,13 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                     justifyContent: 'space-between',
                     padding: '8px 10px',
                     borderRadius: '6px',
-                    background: isSelected ? 'rgba(20, 169, 215, 0.12)' : 'transparent',
+                    background: isSelected ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : 'transparent',
                     cursor: 'pointer',
                     transition: 'background 0.15s ease',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <GitBranch size={14} color={isSelected ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-text-muted)'} />
+                    <GitBranch size={14} color={isSelected ? 'var(--adm-accent, var(--brand, #14A9D7))' : 'var(--adm-text-muted)'} />
                     <div>
                       <div style={{ fontSize: '0.80rem', fontWeight: isSelected ? 800 : 600, color: 'var(--adm-text-title, #fff)' }}>
                         {f.name}
@@ -1184,7 +1184,7 @@ export const AdminTransferLeadVenueModal: React.FC<AdminTransferLeadVenueModalPr
                     </div>
                   </div>
 
-                  {isSelected && <Check size={14} color="var(--adm-accent, #14A9D7)" />}
+                  {isSelected && <Check size={14} color="var(--adm-accent, var(--brand, #14A9D7))" />}
                 </div>
               );
             })}

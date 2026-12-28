@@ -83,7 +83,7 @@ export const WhatsAppFormattingToolbar: React.FC<WhatsAppFormattingToolbarProps>
         title="Negrito (*texto*)"
         style={btnStyle}
         onMouseDown={(e) => handleFormat('bold', e)}
-        onMouseEnter={(e) => (e.currentTarget.style.color = '#38bdf8')}
+        onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--brand-light, #38bdf8)')}
         onMouseLeave={(e) => (e.currentTarget.style.color = isDarkMode ? '#94a3b8' : '#64748b')}
       >
         <Bold size={13} />
@@ -94,7 +94,7 @@ export const WhatsAppFormattingToolbar: React.FC<WhatsAppFormattingToolbarProps>
         title="Itálico (_texto_)"
         style={btnStyle}
         onMouseDown={(e) => handleFormat('italic', e)}
-        onMouseEnter={(e) => (e.currentTarget.style.color = '#38bdf8')}
+        onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--brand-light, #38bdf8)')}
         onMouseLeave={(e) => (e.currentTarget.style.color = isDarkMode ? '#94a3b8' : '#64748b')}
       >
         <Italic size={13} />
@@ -105,7 +105,7 @@ export const WhatsAppFormattingToolbar: React.FC<WhatsAppFormattingToolbarProps>
         title="Tachado (~texto~)"
         style={btnStyle}
         onMouseDown={(e) => handleFormat('strike', e)}
-        onMouseEnter={(e) => (e.currentTarget.style.color = '#38bdf8')}
+        onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--brand-light, #38bdf8)')}
         onMouseLeave={(e) => (e.currentTarget.style.color = isDarkMode ? '#94a3b8' : '#64748b')}
       >
         <Strikethrough size={13} />
@@ -116,7 +116,7 @@ export const WhatsAppFormattingToolbar: React.FC<WhatsAppFormattingToolbarProps>
         title="Monoespaçado (```texto```)"
         style={btnStyle}
         onMouseDown={(e) => handleFormat('monospace', e)}
-        onMouseEnter={(e) => (e.currentTarget.style.color = '#38bdf8')}
+        onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--brand-light, #38bdf8)')}
         onMouseLeave={(e) => (e.currentTarget.style.color = isDarkMode ? '#94a3b8' : '#64748b')}
       >
         <Code size={13} />
@@ -129,7 +129,7 @@ export const WhatsAppFormattingToolbar: React.FC<WhatsAppFormattingToolbarProps>
         title="Citação (> texto)"
         style={btnStyle}
         onMouseDown={(e) => handleFormat('quote', e)}
-        onMouseEnter={(e) => (e.currentTarget.style.color = '#38bdf8')}
+        onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--brand-light, #38bdf8)')}
         onMouseLeave={(e) => (e.currentTarget.style.color = isDarkMode ? '#94a3b8' : '#64748b')}
       >
         <Quote size={13} />
@@ -140,7 +140,7 @@ export const WhatsAppFormattingToolbar: React.FC<WhatsAppFormattingToolbarProps>
         title="Lista com Marcadores (- item)"
         style={btnStyle}
         onMouseDown={(e) => handleFormat('bullet', e)}
-        onMouseEnter={(e) => (e.currentTarget.style.color = '#38bdf8')}
+        onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--brand-light, #38bdf8)')}
         onMouseLeave={(e) => (e.currentTarget.style.color = isDarkMode ? '#94a3b8' : '#64748b')}
       >
         <List size={13} />
@@ -151,7 +151,7 @@ export const WhatsAppFormattingToolbar: React.FC<WhatsAppFormattingToolbarProps>
         title="Lista Numerada (1. item)"
         style={btnStyle}
         onMouseDown={(e) => handleFormat('number', e)}
-        onMouseEnter={(e) => (e.currentTarget.style.color = '#38bdf8')}
+        onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--brand-light, #38bdf8)')}
         onMouseLeave={(e) => (e.currentTarget.style.color = isDarkMode ? '#94a3b8' : '#64748b')}
       >
         <ListOrdered size={13} />

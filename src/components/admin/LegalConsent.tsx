@@ -8,7 +8,7 @@ export const LegalConsent: React.FC<{ checked: boolean; onChange: (v: boolean) =
     <span>
       Li e aceito os{' '}
       {LEGAL_PAGES.slice(0, 2).map((p, i) => (
-        <React.Fragment key={p.id}>{i > 0 && ' e a '}<a href={`/${p.id}`} target="_blank" rel="noreferrer" style={{ color: '#14A9D7', fontWeight: 700 }}>{p.title}</a></React.Fragment>
+        <React.Fragment key={p.id}>{i > 0 && ' e a '}<a href={`/${p.id}`} target="_blank" rel="noreferrer" style={{ color: 'var(--brand, #14A9D7)', fontWeight: 700 }}>{p.title}</a></React.Fragment>
       ))}
       {' '}do F5 System, e as demais políticas disponíveis nesses documentos.
     </span>

@@ -1,14 +1,19 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { 
   X, Check, Download, Share2, 
-  Building2, Loader2,
+  Loader2,
   Bell, ChevronDown, ChevronUp, Clock, CheckCircle2, XCircle, Sparkles
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { useAdminState } from '../../context/AdminStateContext';
+import { isPastAppointment } from '../../utils/commitmentAccess';
 import { isPhoneMatch } from '../../services/leadService';
 import { formatPhone } from '../../utils/phoneFormatter';
-import { getAppointmentTheme } from '../../utils/appointmentTheme';
+import { getAppointmentTheme, themeForType } from '../../utils/appointmentTheme';
+import { useReceiptBanner } from './agenda/ReceiptDesign';
+import { ReceiptTop } from './agenda/ReceiptTop';
+import { CARD_FONTS } from './agenda/cardFonts';
+import { isStandardKey } from '../../utils/standardFormats';
 import type { CommercialCommitmentType, AdminTask } from '../../types/admin';
 import { toast } from 'sonner';
 
@@ -41,24 +46,42 @@ interface AdminAppointmentReceiptModalProps {
   receipt: AppointmentReceiptData;
   onClose: () => void;
   tasks?: AdminTask[];
+  /** Ações de quem abriu o comprovante, abaixo dos botões (fora da imagem). */
+  footer?: React.ReactNode;
+  /** Na Agenda: sem a barra de confirmações, baixar e compartilhar. */
+  buttonsOnly?: boolean;
 }
 
 export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModalProps> = ({
   receipt,
   onClose,
   tasks: tasksProp,
+  footer,
+  buttonsOnly,
 }) => {
   const printableCardRef = useRef<HTMLDivElement>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
 
-  const { leads, venues, collaborators, currentUser, tasks: contextTasks } = useAdminState();
+  const { leads, venues, collaborators, currentUser, tasks: contextTasks, typesForVenue, appointmentTypeLabel, appointments } = useAdminState();
   // Quem abre o comprovante sem passar `tasks` (ficha, agendamento) também enxerga as confirmações 1 e 2
   const tasks = tasksProp && tasksProp.length > 0 ? tasksProp : (contextTasks || []);
 
-  const theme = getAppointmentTheme(receipt.type);
-  const themeColor = theme.color;
+  const receiptVenueId = receipt.venueId || venues.find(v => v.name.trim().toLowerCase() === (receipt.venueName || '').trim().toLowerCase())?.id || '';
+  const typeDef = typesForVenue(receiptVenueId).find(t => t.key === receipt.type);
+  const isFactoryKind = receipt.type === 'visit' || receipt.type === 'tasting';
+  const systemTheme = isFactoryKind ? getAppointmentTheme(receipt.type) : themeForType(receipt.type, typeDef?.color, appointmentTypeLabel(receipt.type, receiptVenueId));
+  const look = isStandardKey(receipt.type) ? undefined : typeDef?.settings?.receipt;
+  // cor de destaque escolhida pelo dono substitui a do sistema
+  const theme = look?.accent ? { ...systemTheme, color: look.accent, text: look.accent, soft: `${look.accent}1A`, border: `${look.accent}66` } : systemTheme;
   const typeLabel = theme.fullLabel;
+  // na faixa vai o nome curto: o completo quebra a linha e passa do desenho
+  const bannerTitle = receipt.type === 'visit' ? 'Visita' : receipt.type === 'tasting' ? 'Degustação' : theme.label;
+
+  // o Agendamento padrão usa sempre o visual do sistema
+  const { banner, tone, layout, ink, base } = useReceiptBanner(look, typeDef?.cover, bannerTitle);
+  const dark = tone.dark;
+  const receiptVenue = venues.find(v => v.id === receiptVenueId);
   const formattedCode = receipt.code.startsWith('#') ? receipt.code : `#${receipt.code}`;
 
   // Data em destaque do cartão (dia grande, mês, dia da semana)
@@ -120,7 +143,6 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
   // Estados de imagem pré-convertida para Data URL (evita tainted canvas) e controle de erro
   const [closerPhotoDataUrl, setCloserPhotoDataUrl] = useState<string | null>(null);
   const [venueLogoDataUrl, setVenueLogoDataUrl] = useState<string | null>(null);
-  const [venueLogoFailed, setVenueLogoFailed] = useState(false);
   const [closerPhotoFailed, setCloserPhotoFailed] = useState(false);
 
   // Visualização e acompanhamento de tarefas de Confirmação 1 e 2
@@ -234,9 +256,9 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
       return {
         label: 'Cliente Confirmado (50%)',
         bg: '#EFF6FF',
-        text: '#1D4ED8',
+        text: 'var(--brand-dark, #1D4ED8)',
         border: '#BFDBFE',
-        icon: <Check size={14} color="#2563EB" />,
+        icon: <Check size={14} color="var(--brand, #2563EB)" />,
       };
     }
     return {
@@ -312,7 +334,6 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
   useEffect(() => {
     let isMounted = true;
     setCloserPhotoFailed(false);
-    setVenueLogoFailed(false);
 
     if (effectiveCloserPhoto) {
       convertRemoteUrlToBase64(effectiveCloserPhoto).then(data => {
@@ -345,6 +366,18 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
     return match?.id || '';
   }, [receipt.leadId, receipt.leadPhone, receipt.leadName, leads]);
 
+  // passou da hora e ninguém marcou o que aconteceu: o comprovante não pode continuar dizendo "confirmado"
+  const situation = useMemo(() => {
+    const hhmm = (receipt.timeStr || '').slice(0, 5);
+    const appt: any = (appointments || []).find((a: any) => a.id === receipt.id) || (appointments || []).find((a: any) => a.leadId === targetLeadId && a.date === receipt.dateStr && String(a.time || '').slice(0, 5) === hhmm);
+    const status = String(appt?.status || '');
+    if (status === 'completed') return 'Agendamento realizado';
+    if (status === 'no_show') return 'Não compareceu';
+    if (status === 'cancelled') return 'Agendamento cancelado';
+    if (status === 'rescheduled') return 'Agendamento remarcado';
+    return isPastAppointment(receipt.dateStr, hhmm) ? 'Pendente de registro' : 'Agendamento confirmado';
+  }, [appointments, receipt.id, receipt.dateStr, receipt.timeStr, targetLeadId]);
+
   // Assegura que todas as imagens estejam em Base64 e decodificadas antes de capturar via html2canvas
   const captureReceiptCanvas = async () => {
     if (!printableCardRef.current) throw new Error('Cartão do comprovante não encontrado');
@@ -375,7 +408,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
       scale: 2,
       useCORS: true,
       allowTaint: false,
-      backgroundColor: '#FFFFFF',
+      backgroundColor: tone.bg,
       logging: false,
       imageTimeout: 15000,
       onclone: (doc) => {
@@ -450,7 +483,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
   };
 
   return (
-    <div style={{
+    <div onClick={e => { if (footer && e.target === e.currentTarget) onClose(); }} style={{
       position: 'fixed',
       inset: 0,
       background: 'rgba(15,23,42,0.75)',
@@ -508,45 +541,30 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
             ═══════════════════════════════════════════════════════════════════ */}
         <div
           ref={printableCardRef}
-          style={{ background: '#FFFFFF', width: '100%', flexShrink: 0, display: 'flex', flexDirection: 'column', boxSizing: 'border-box', color: '#0F172A' }}
+          style={{ background: tone.bg, width: '100%', flexShrink: 0, display: 'flex', flexDirection: 'column', boxSizing: 'border-box', color: tone.ink }}
         >
-          <div style={{ height: 8, background: themeColor }} />
+          <ReceiptTop titleClass={look?.font ? CARD_FONTS[look.font].className : undefined} banner={banner} layout={layout} ink={ink} background={base} accent={situation === 'Pendente de registro' ? '#D97706' : theme.color}
+            venueName={receipt.venueName} title={bannerTitle} status={situation}
+            logo={venueLogoDataUrl || effectiveVenueLogo || undefined} logoBackground={receiptVenue?.logoBackground} logoBox={look?.logoBox !== false} />
 
-          <div style={{ padding: '28px 32px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-            <div style={{ width: 76, height: 76, borderRadius: 18, border: '1px solid #E2E8F0', background: '#FFFFFF', padding: 8, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-              {!venueLogoFailed && (venueLogoDataUrl || effectiveVenueLogo) ? (
-                    <img
-                      src={venueLogoDataUrl || effectiveVenueLogo}
-                      alt={receipt.venueName || 'Negócio'}
-                      crossOrigin={(venueLogoDataUrl || effectiveVenueLogo || '').startsWith('data:') ? undefined : 'anonymous'}
-                      onError={() => setVenueLogoFailed(true)}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-                    />
-                  ) : (
-                    <Building2 size={24} color="#0F172A" />
-                  )}
+          <div style={{ margin: '20px 32px 0', borderRadius: 18, background: dark ? `${theme.color}22` : theme.soft, border: `1px solid ${dark ? `${theme.color}55` : theme.border}`, padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+            <div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 700, lineHeight: 1.5, color: tone.soft }}>{receiptDay.weekday}</div>
+              <div style={{ fontSize: '1.3rem', fontWeight: 800, lineHeight: 1.4 }}>{receiptDay.fullDate}</div>
             </div>
-            <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.4, marginTop: 12 }}>{receipt.venueName}</div>
-            <div style={{ fontSize: '0.9rem', fontWeight: 700, lineHeight: 1.4, color: theme.text, marginTop: 14 }}>{theme.fullLabel}</div>
-            <div style={{ fontSize: '1.7rem', fontWeight: 800, lineHeight: 1.35 }}>Agendamento confirmado</div>
-          </div>
-
-          <div style={{ margin: '20px 32px 0', borderRadius: 18, background: theme.soft, border: `1px solid ${theme.border}`, padding: '18px 16px', textAlign: 'center' }}>
-            <div style={{ fontSize: '1rem', fontWeight: 700, lineHeight: 1.5, color: '#334155' }}>{receiptDay.weekday}</div>
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, lineHeight: 1.4 }}>{receiptDay.fullDate}</div>
-            <div style={{ fontSize: '2.6rem', fontWeight: 800, lineHeight: 1.3, color: theme.text }}>{receipt.timeStr}</div>
+            <div style={{ fontSize: '2.3rem', fontWeight: 800, lineHeight: 1.3, color: dark ? theme.color : theme.text }}>{receipt.timeStr}</div>
           </div>
 
           <div style={{ padding: '8px 32px 0' }}>
-            <div style={{ padding: '16px 0', borderBottom: '1px solid #E2E8F0' }}>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: '#475569' }}>Cliente</div>
+            <div style={{ padding: '16px 0', borderBottom: `1px solid ${tone.line}` }}>
+              <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: tone.muted }}>Cliente</div>
               <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.45 }}>{receipt.leadName}</div>
-              <div style={{ fontSize: '0.95rem', lineHeight: 1.45, color: '#334155' }}>
-                {receipt.pax} {receipt.pax === 1 ? 'pessoa' : 'pessoas'}{receipt.leadPhone ? ` • ${formatPhone(receipt.leadPhone) || receipt.leadPhone}` : ''}
+              <div style={{ fontSize: '0.95rem', lineHeight: 1.45, color: tone.soft }}>
+                {[receipt.pax > 0 ? `${receipt.pax} ${receipt.pax === 1 ? 'pessoa' : 'pessoas'}` : '', receipt.leadPhone ? formatPhone(receipt.leadPhone) || receipt.leadPhone : ''].filter(Boolean).join(' • ')}
               </div>
             </div>
 
-            <div style={{ padding: '16px 0', borderBottom: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div style={{ padding: '16px 0', borderBottom: `1px solid ${tone.line}`, display: 'flex', alignItems: 'center', gap: 14 }}>
               <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#1E293B', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FFFFFF', fontWeight: 800, fontSize: '0.95rem' }}>
                 {!closerPhotoFailed && (closerPhotoDataUrl || effectiveCloserPhoto) ? (
                   <img
@@ -572,24 +590,24 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
                 )}
               </div>
               <div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: '#475569' }}>Seu especialista</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: tone.muted }}>Seu especialista</div>
                 <div style={{ fontSize: '1.1rem', fontWeight: 800, lineHeight: 1.45 }}>{receipt.closerName}</div>
-                {receipt.closerRoleTitle && <div style={{ fontSize: '0.9rem', lineHeight: 1.45, color: '#334155' }}>{receipt.closerRoleTitle}</div>}
+                {receipt.closerRoleTitle && <div style={{ fontSize: '0.9rem', lineHeight: 1.45, color: tone.soft }}>{receipt.closerRoleTitle}</div>}
               </div>
             </div>
 
             {receipt.venueAddress && (
-              <div style={{ padding: '16px 0', borderBottom: '1px solid #E2E8F0' }}>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: '#475569' }}>Endereço</div>
+              <div style={{ padding: '16px 0', borderBottom: `1px solid ${tone.line}` }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: tone.muted }}>Endereço</div>
                 <div style={{ fontSize: '1rem', fontWeight: 700, lineHeight: 1.5 }}>{receipt.venueAddress}</div>
               </div>
             )}
           </div>
 
           <div style={{ padding: '18px 32px 24px', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: '#475569' }}>Código do agendamento</div>
-            <div style={{ fontSize: '1.3rem', fontWeight: 800, lineHeight: 1.5, color: theme.text }}>{formattedCode}</div>
-            <div style={{ fontSize: '0.78rem', lineHeight: 1.5, color: '#64748B', marginTop: 8 }}>
+            <div style={{ fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.4, color: tone.muted }}>Código do agendamento</div>
+            <div style={{ fontSize: '1.3rem', fontWeight: 800, lineHeight: 1.5, color: dark ? theme.color : theme.text }}>{formattedCode}</div>
+            <div style={{ fontSize: '0.78rem', lineHeight: 1.5, color: tone.muted, marginTop: 8 }}>
               Agendado por {receipt.createdByName || 'Equipe Comercial'}{receipt.createdAtStr ? ` • ${receipt.createdAtStr}` : ''}
             </div>
           </div>
@@ -616,7 +634,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#2563EB',
+                  color: 'var(--brand, #2563EB)',
                 }}>
                   <Bell size={15} />
                 </div>
@@ -740,6 +758,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
           </div>
         )}
 
+        {!buttonsOnly && (<>
         {/* ═══════════════════════════════════════════════════════════════════
             BARRA DE AÇÕES INFERIOR EM LINHA ÚNICA
             ═══════════════════════════════════════════════════════════════════ */}
@@ -787,8 +806,8 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
                 padding: '9px 12px',
                 borderRadius: '10px',
                 background: showConfirmationTasks ? '#EFF6FF' : '#FFFFFF',
-                border: showConfirmationTasks ? '1.5px solid #2563EB' : '1px solid #CBD5E1',
-                color: showConfirmationTasks ? '#1D4ED8' : '#334155',
+                border: showConfirmationTasks ? '1.5px solid var(--brand, #2563EB)' : '1px solid #CBD5E1',
+                color: showConfirmationTasks ? 'var(--brand-dark, #1D4ED8)' : '#334155',
                 fontSize: '0.78rem',
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -798,7 +817,7 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
               }}
               title="Acompanhar tarefas de Confirmação 1 (dias antes) e Confirmação 2 (horas antes)"
             >
-              <Bell size={14} color={showConfirmationTasks ? '#2563EB' : '#64748B'} />
+              <Bell size={14} color={showConfirmationTasks ? 'var(--brand, #2563EB)' : '#64748B'} />
               <span>Confirmações (1 e 2)</span>
               {showConfirmationTasks ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
             </button>
@@ -816,8 +835,8 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
                 padding: '9px 14px',
                 borderRadius: '10px',
                 background: '#FFFFFF',
-                border: '1px solid #0284C7',
-                color: '#0284C7',
+                border: '1px solid var(--brand, #0284C7)',
+                color: 'var(--brand, #0284C7)',
                 fontSize: '0.78rem',
                 fontWeight: 700,
                 cursor: (isDownloading || isSharing) ? 'not-allowed' : 'pointer',
@@ -863,6 +882,8 @@ export const AdminAppointmentReceiptModal: React.FC<AdminAppointmentReceiptModal
             </button>
           </div>
         </div>
+        </>)}
+        {footer && <div style={{ padding: '0 24px 20px', flexShrink: 0, background: 'var(--adm-bg-card, #FFFFFF)' }}>{footer}</div>}
       </div>
     </div>
   );

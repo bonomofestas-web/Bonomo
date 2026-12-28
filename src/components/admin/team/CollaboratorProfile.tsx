@@ -276,7 +276,7 @@ export const CollaboratorProfile: React.FC<Props> = ({
               className="adm-btn adm-btn-secondary"
               onClick={() => actions.onImpersonate?.(c)}
               title={`Ver o sistema com os olhos de ${c.name}`}
-              style={{ color: '#14A9D7', borderColor: 'rgba(20, 169, 215, 0.4)' }}
+              style={{ color: 'var(--brand, #14A9D7)', borderColor: 'rgba(var(--brand-rgb, 20, 169, 215), 0.4)' }}
             >
               <Eye size={14} /> Ver com os olhos de
             </button>

@@ -283,7 +283,7 @@ export const QuickLeadChat: React.FC<Props> = ({ lead, anchor, onClose, onOpenFu
                   {shownText && <div>{shownText}</div>}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3, fontSize: '0.62rem', color: 'var(--adm-text-muted)', marginTop: 2 }}>
                     {time}
-                    {!incoming && (m.status === 'sending' ? <Clock size={11} /> : m.status === 'failed' ? <AlertCircle size={11} color="#EF4444" /> : m.status === 'read' ? <CheckCheck size={11} color="#14A9D7" /> : m.status === 'delivered' ? <CheckCheck size={11} /> : <Check size={11} />)}
+                    {!incoming && (m.status === 'sending' ? <Clock size={11} /> : m.status === 'failed' ? <AlertCircle size={11} color="#EF4444" /> : m.status === 'read' ? <CheckCheck size={11} color="var(--brand, #14A9D7)" /> : m.status === 'delivered' ? <CheckCheck size={11} /> : <Check size={11} />)}
                   </div>
                 </div>
                 {hovered === m.id && m.status !== 'sending' && (

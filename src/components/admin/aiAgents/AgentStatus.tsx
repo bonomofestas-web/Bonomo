@@ -272,7 +272,7 @@ export const AgentInboxFaces: React.FC<{ leadId: string; funnelId?: string; sdr?
       <div title={faces.map(f => f.title).join(' | ')} style={{ position: 'relative', width: size + (faces.length - 1) * 13, height: size }}>
         {faces.map((f, i) => (
           <div key={f.key} style={faceStyle(size, { position: 'absolute', left: i * 13, top: 0, zIndex: 5 - i,
-            background: f.isBot ? BOT_COLOR : 'rgba(20,169,215,0.2)', color: f.isBot ? '#fff' : 'var(--adm-accent)', borderColor: f.isBot ? BOT_COLOR : 'var(--adm-bg-card)' })}>
+            background: f.isBot ? BOT_COLOR : 'rgba(var(--brand-rgb, 20, 169, 215),0.2)', color: f.isBot ? '#fff' : 'var(--adm-accent)', borderColor: f.isBot ? BOT_COLOR : 'var(--adm-bg-card)' })}>
             {f.face?.avatarUrl ? <img src={f.face.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               : f.isBot ? <Bot size={12} /> : (f.face?.name || '?').charAt(0).toUpperCase()}
           </div>

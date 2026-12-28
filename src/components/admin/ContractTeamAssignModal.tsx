@@ -130,7 +130,7 @@ export const ContractTeamAssignModal: React.FC<Props> = ({ contractIds, masterId
       <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 760, maxHeight: '92vh', display: 'flex', flexDirection: 'column', background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', borderRadius: 16, boxShadow: '0 24px 60px rgba(2,6,23,0.35)', overflow: 'hidden' }}>
         {/* Cabecalho */}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '18px 20px', borderBottom: '1px solid var(--adm-border)' }}>
-          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(2,132,199,0.12)', color: '#0284C7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: 'var(--brand, #0284C7)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <Users size={19} />
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -157,7 +157,7 @@ export const ContractTeamAssignModal: React.FC<Props> = ({ contractIds, masterId
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" onClick={onClose} style={{ padding: '9px 16px', borderRadius: 9, border: '1px solid var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Cancelar</button>
-            <button type="button" disabled={saving || nothing} onClick={apply} style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: '#0284C7', color: '#fff', cursor: nothing ? 'not-allowed' : 'pointer', fontSize: '0.8rem', fontWeight: 800, opacity: saving || nothing ? 0.5 : 1 }}>
+            <button type="button" disabled={saving || nothing} onClick={apply} style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)', cursor: nothing ? 'not-allowed' : 'pointer', fontSize: '0.8rem', fontWeight: 800, opacity: saving || nothing ? 0.5 : 1 }}>
               {saving ? 'Salvando...' : `Aplicar em ${contractIds.length}`}
             </button>
           </div>

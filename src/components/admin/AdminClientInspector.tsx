@@ -1,3 +1,4 @@
+import { isCallsOnlySource } from '../../utils/callSharing';
 import { isModuleEnabled } from '../../utils/entitlements';
 import { DateField, Select } from '../ui';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -49,9 +50,9 @@ const STAGE_CONFIG: Record<ClientStage, { label: string; color: string; bg: stri
   },
   onboarding: { 
     label: 'Onboarding & Boas-Vindas', 
-    color: '#3B82F6', 
-    bg: 'rgba(59, 130, 246, 0.12)', 
-    border: '#3B82F6' 
+    color: 'var(--brand, #3B82F6)', 
+    bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)', 
+    border: 'var(--brand, #3B82F6)' 
   },
   planning: { 
     label: 'Planejamento & Cronograma', 
@@ -287,9 +288,9 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
       return list.map(st => ({
         id: st.id as ClientStage,
         label: st.name,
-        color: st.color || '#3B82F6',
-        bg: `${st.color || '#3B82F6'}1F`,
-        border: `${st.color || '#3B82F6'}66`,
+        color: st.color || 'var(--brand, #3B82F6)',
+        bg: `${st.color || 'var(--brand, #3B82F6)'}1F`,
+        border: `${st.color || 'var(--brand, #3B82F6)'}66`,
       }));
     }
     return STAGES_ORDER.map(stg => ({
@@ -435,7 +436,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
   // WhatsApp Sender Selection para Pós-Venda
   // Regra: so instancias que atendem o FUNIL atual do cliente e estao habilitadas para envio nele (cliente sem funil: por casa)
   const connectedSenderSources = useMemo(() => {
-    const base = (sources || []).filter(s => s.type === 'whatsapp_api' && s.status === 'active' && ((s.configuration as any)?.connectedPhone || s.whatsappInstanceId));
+    const base = (sources || []).filter(s => s.type === 'whatsapp_api' && !isCallsOnlySource(s) && s.status === 'active' && ((s.configuration as any)?.connectedPhone || s.whatsappInstanceId));
     const funnelId = (client as any)?.funnelId as string | undefined;
     return funnelId ? funnelSenders(base, funnels.find(f => f.id === funnelId) || { id: funnelId }, () => true, leadCarriedSourceIds(client as any, (client as any)?.activities)) : base;
   }, [sources, funnels, (client as any)?.funnelId]);
@@ -948,9 +949,9 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
               style={{
                 fontSize: '0.68rem',
                 fontWeight: 800,
-                background: 'rgba(20, 169, 215, 0.14)',
-                color: '#14A9D7',
-                border: '1px solid rgba(20, 169, 215, 0.4)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.14)',
+                color: 'var(--brand, #14A9D7)',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
                 padding: '3px 8px',
                 borderRadius: '6px',
                 display: 'inline-flex',
@@ -960,7 +961,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
               }}
               title="Casa de festas / Negócio física"
             >
-              <Building2 size={11} color="#14A9D7" />
+              <Building2 size={11} color="var(--brand, #14A9D7)" />
               <span>{client.venueName || 'Negócio'}</span>
             </span>
 
@@ -973,9 +974,9 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                   style={{
                     fontSize: '0.68rem',
                     fontWeight: 700,
-                    background: 'rgba(20, 169, 215, 0.15)',
-                    color: '#14A9D7',
-                    border: '1px solid rgba(20, 169, 215, 0.35)',
+                    background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                    color: 'var(--brand, #14A9D7)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                     padding: '2px 8px',
                     borderRadius: '6px',
                     display: 'inline-flex',
@@ -984,12 +985,12 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                     flexShrink: 0,
                   }}
                 >
-                  <TagIcon size={10} color="#14A9D7" />
+                  <TagIcon size={10} color="var(--brand, #14A9D7)" />
                   <span>{tag}</span>
                   <button
                     type="button"
                     onClick={() => handleRemoveTag(tag)}
-                    style={{ background: 'transparent', border: 'none', color: '#14A9D7', cursor: 'pointer', padding: 0, display: 'flex' }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--brand, #14A9D7)', cursor: 'pointer', padding: 0, display: 'flex' }}
                     title={`Remover tag ${tag}`}
                   >
                     <X size={11} />
@@ -1008,9 +1009,9 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                 style={{
                   fontSize: '0.68rem',
                   fontWeight: 700,
-                  background: isTagDropdownOpen ? 'rgba(20, 169, 215, 0.25)' : 'var(--adm-bg-input)',
-                  color: isTagDropdownOpen ? '#14A9D7' : 'var(--adm-text-muted)',
-                  border: `1px dashed ${isTagDropdownOpen ? '#14A9D7' : 'var(--adm-border)'}`,
+                  background: isTagDropdownOpen ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.25)' : 'var(--adm-bg-input)',
+                  color: isTagDropdownOpen ? 'var(--brand, #14A9D7)' : 'var(--adm-text-muted)',
+                  border: `1px dashed ${isTagDropdownOpen ? 'var(--brand, #14A9D7)' : 'var(--adm-border)'}`,
                   padding: '3px 8px',
                   borderRadius: '6px',
                   cursor: 'pointer',
@@ -1131,7 +1132,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                           borderRadius: '6px',
                           background: 'var(--adm-accent)',
                           border: 'none',
-                          color: '#FFFFFF',
+                          color: 'var(--brand-on, #fff)',
                           fontSize: '0.72rem',
                           fontWeight: 700,
                           cursor: 'pointer',
@@ -1178,8 +1179,8 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                         width: '22px',
                         height: '22px',
                         borderRadius: '50%',
-                        background: 'rgba(20, 169, 215, 0.15)',
-                        border: '1px solid rgba(20, 169, 215, 0.35)',
+                        background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                        border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                         color: 'var(--adm-accent)',
                         fontSize: '0.66rem',
                         fontWeight: 800,
@@ -1297,7 +1298,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                               width: '20px',
                               height: '20px',
                               borderRadius: '50%',
-                              background: 'rgba(20, 169, 215, 0.15)',
+                              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
                               fontSize: '0.62rem',
                               fontWeight: 800,
                               display: 'flex',
@@ -1786,7 +1787,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                   <button type="button" onClick={() => setIsAddingSubContact(false)} style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', fontSize: '0.72rem', cursor: 'pointer' }}>
                     Cancelar
                   </button>
-                  <button type="submit" disabled={Boolean(newContactPhoneConflict)} title={newContactPhoneConflict ? duplicatePhoneMessage(newContactPhoneConflict, 'cliente') : undefined} style={{ background: 'var(--adm-accent)', border: 'none', color: '#FFF', borderRadius: '6px', padding: '4px 10px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                  <button type="submit" disabled={Boolean(newContactPhoneConflict)} title={newContactPhoneConflict ? duplicatePhoneMessage(newContactPhoneConflict, 'cliente') : undefined} style={{ background: 'var(--adm-accent)', border: 'none', color: 'var(--brand-on, #fff)', borderRadius: '6px', padding: '4px 10px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
                     Salvar
                   </button>
                 </div>
@@ -1833,7 +1834,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                   style={{
                     ...cardSelectStyle,
                     fontWeight: 800,
-                    color: client.contractStatus === 'contrato_assinado' ? '#10B981' : client.contractStatus === 'sinal_pago' ? '#3B82F6' : '#F59E0B',
+                    color: client.contractStatus === 'contrato_assinado' ? '#10B981' : client.contractStatus === 'sinal_pago' ? 'var(--brand, #3B82F6)' : '#F59E0B',
                   }}
                 >
                   <option value="aguardando_sinal">Aguardando Sinal</option>
@@ -2077,7 +2078,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                       borderRadius: '8px',
                       border: 'none',
                       backgroundColor: 'var(--adm-accent, #B8860B)',
-                      color: '#FFF',
+                      color: 'var(--brand-on, #fff)',
                       fontSize: '0.74rem',
                       fontWeight: 700,
                       cursor: 'pointer',
@@ -2128,7 +2129,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                     borderRadius: '8px',
                     border: 'none',
                     backgroundColor: 'var(--adm-accent, #B8860B)',
-                    color: '#FFF',
+                    color: 'var(--brand-on, #fff)',
                     fontSize: '0.76rem',
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -2256,7 +2257,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
             >
               <Clock size={14} />
               <span>Timeline & Histórico</span>
-              <span style={{ fontSize: '10px', padding: '1px 5px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', fontWeight: 700 }}>
+              <span style={{ fontSize: '10px', padding: '1px 5px', borderRadius: '10px', background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)', color: 'var(--brand, #3B82F6)', fontWeight: 700 }}>
                 {(client.activities || []).length}
               </span>
             </button>
@@ -2589,7 +2590,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                     borderRadius: '8px',
                     border: 'none',
                     backgroundColor: 'var(--adm-accent, #B8860B)',
-                    color: '#FFF',
+                    color: 'var(--brand-on, #fff)',
                     fontSize: '0.78rem',
                     fontWeight: 700,
                     cursor: newNote.trim() ? 'pointer' : 'default',
@@ -2630,7 +2631,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                     borderRadius: '8px',
                     border: 'none',
                     backgroundColor: 'var(--adm-accent, #B8860B)',
-                    color: '#FFF',
+                    color: 'var(--brand-on, #fff)',
                     fontSize: '0.76rem',
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -2711,8 +2712,8 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                                   padding: '1px 6px',
                                   borderRadius: '4px',
                                   fontWeight: 700,
-                                  background: task.priority === 'urgent' || task.priority === 'high' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(59, 130, 246, 0.12)',
-                                  color: task.priority === 'urgent' || task.priority === 'high' ? '#EF4444' : '#3B82F6',
+                                  background: task.priority === 'urgent' || task.priority === 'high' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+                                  color: task.priority === 'urgent' || task.priority === 'high' ? '#EF4444' : 'var(--brand, #3B82F6)',
                                 }}>
                                   {task.priority === 'urgent' ? 'Urgente' : task.priority === 'high' ? 'Alta' : task.priority === 'medium' ? 'Média' : 'Baixa'}
                                 </span>
@@ -2828,9 +2829,9 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                                 activeColor = '#10B981';
                                 activeBorder = 'rgba(16, 185, 129, 0.4)';
                               } else if (statusKey === 'in_progress') {
-                                activeBg = 'rgba(59, 130, 246, 0.15)';
-                                activeColor = '#3B82F6';
-                                activeBorder = 'rgba(59, 130, 246, 0.4)';
+                                activeBg = 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)';
+                                activeColor = 'var(--brand, #3B82F6)';
+                                activeBorder = 'rgba(var(--brand-rgb, 59, 130, 246), 0.4)';
                               } else {
                                 activeBg = 'rgba(245, 158, 11, 0.15)';
                                 activeColor = '#F59E0B';
@@ -3053,7 +3054,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                         height: '18px',
                         borderRadius: '50%',
                         background: 'var(--adm-accent, #B8860B)',
-                        color: '#FFF',
+                        color: 'var(--brand-on, #fff)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -3384,7 +3385,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                     borderRadius: '8px',
                     border: 'none',
                     backgroundColor: 'var(--adm-accent, #B8860B)',
-                    color: '#FFF',
+                    color: 'var(--brand-on, #fff)',
                     fontSize: '0.76rem',
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -3560,7 +3561,7 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
                 style={{
                   background: 'var(--adm-accent, #B8860B)',
                   border: 'none',
-                  color: '#FFF',
+                  color: 'var(--brand-on, #fff)',
                   borderRadius: '8px',
                   padding: '8px 18px',
                   fontSize: '0.80rem',

@@ -197,7 +197,7 @@ export const Select: React.FC<SelectProps> = ({
                   style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '8px 10px', borderRadius: '8px',
                     fontSize: '0.8rem', cursor: o.disabled ? 'not-allowed' : 'pointer', opacity: o.disabled ? 0.45 : 1,
-                    background: i === active ? 'var(--adm-accent-bg, rgba(20,169,215,0.14))' : 'transparent',
+                    background: i === active ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215),0.14))' : 'transparent',
                     color: 'var(--adm-text-title)', fontWeight: isSel ? 800 : 500,
                   }}
                 >

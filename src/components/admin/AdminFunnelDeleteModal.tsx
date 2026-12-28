@@ -772,13 +772,13 @@ export const AdminFunnelDeleteModal: React.FC<AdminFunnelDeleteModalProps> = ({
                     padding: '6px 0',
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#3B82F6' }} />
+                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand, #3B82F6)' }} />
                       <span style={{ fontWeight: 600, color: 'var(--adm-text-title)' }}>Novo Lead (Entrada)</span>
                       <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
                         ({stageStats.novoLeadCount} {stageStats.novoLeadCount === 1 ? 'lead' : 'leads'})
                       </span>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#3B82F6', fontWeight: 600 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--brand, #3B82F6)', fontWeight: 600 }}>
                       <ArrowRight size={13} />
                       <span>
                         {destHasEntryStage ? 'Novo Lead (Entrada Ativa)' : `1ª Etapa (${destFirstStageName})`}

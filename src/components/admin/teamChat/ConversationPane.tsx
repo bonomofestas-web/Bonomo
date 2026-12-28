@@ -96,7 +96,7 @@ export const ConversationPane: React.FC<Props> = ({
     const node = document.getElementById(`team-msg-${id}`);
     if (node) {
       node.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      node.animate?.([{ background: 'rgba(20,169,215,0.18)' }, { background: 'transparent' }], { duration: 1400 });
+      node.animate?.([{ background: 'rgba(var(--brand-rgb, 20, 169, 215),0.18)' }, { background: 'transparent' }], { duration: 1400 });
     }
   };
 
@@ -273,7 +273,7 @@ export const ConversationPane: React.FC<Props> = ({
       />
 
       {dragOver && (
-        <div style={{ position: 'absolute', inset: 0, background: 'rgba(20,169,215,0.12)', border: '2px dashed var(--adm-accent)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: 'var(--adm-accent)', fontWeight: 800, gap: 8 }}>
+        <div style={{ position: 'absolute', inset: 0, background: 'rgba(var(--brand-rgb, 20, 169, 215),0.12)', border: '2px dashed var(--adm-accent)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: 'var(--adm-accent)', fontWeight: 800, gap: 8 }}>
           <Upload size={20} /> Solte para anexar
         </div>
       )}

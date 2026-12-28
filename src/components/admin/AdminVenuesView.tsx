@@ -5,186 +5,40 @@ import { NEUTRAL_COVER } from '../../utils/neutralCover';
 import { toast } from 'sonner';
 import { HeaderActions } from './HeaderActions';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import {
-  Building2, Calendar, Plus, MapPin, 
-  Trash2, Video, ArrowLeft,
-  Users, Target, Play, X, Eye, Phone, Mail, ChevronRight, Film, Loader2,
-  Navigation, Image as ImageIcon, Camera, Pencil, Upload, Check, Power } from 'lucide-react';
+import { WhatsAppBrandIcon } from './WhatsAppBrandIcon';
+import { VenueHighlights } from './venues/VenueHighlights';
+import { VenueIndicators } from './venues/VenueIndicators';
+import { Building2, Calendar, Plus, MapPin, Trash2, ArrowLeft, Users, Target, Phone, Mail, ChevronRight, Loader2, Navigation, Image as ImageIcon, Camera, Pencil, Upload, Check, Power, Gift, FileText, Link2 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { isEventsSegment } from '../../utils/entitlements';
-import { AdminVenueModal } from './AdminVenueModal';
+import { NewBusinessWizard } from './venues/NewBusinessWizard';
 import { AdminVenueBaselineCard } from './AdminVenueBaselineCard';
 import { AdminAgendaAvailabilityModal } from './AdminAgendaAvailabilityModal';
 import { AdminDeleteVenueModal } from './AdminDeleteVenueModal';
-import { resolveMediaUrl } from '../../utils/mediaStorage';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { cloudflareR2Service } from '../../lib/cloudflareR2';
 import type { Venue } from '../../types/admin';
 import { isUserDirector } from '../../utils/accessPermissions';
 
-const StoriesVenueVideoModal: React.FC<{
-  venue: Venue;
-  onClose: () => void;
-}> = ({ venue, onClose }) => {
-  const [resolvedSrc, setResolvedSrc] = useState<string>('');
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    let isMounted = true;
-    if (venue.welcomeVideoUrl) {
-      setIsLoading(true);
-      resolveMediaUrl(venue.welcomeVideoUrl)
-        .then((src) => {
-          if (isMounted) {
-            setResolvedSrc(src);
-            setIsLoading(false);
-          }
-        })
-        .catch(() => {
-          if (isMounted) {
-            setResolvedSrc(venue.welcomeVideoUrl || '');
-            setIsLoading(false);
-          }
-        });
-    } else {
-      setResolvedSrc('');
-      setIsLoading(false);
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [venue.welcomeVideoUrl]);
-
-  return (
-    <div
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99999,
-        background: 'rgba(0, 0, 0, 0.88)',
-        backdropFilter: 'blur(14px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px',
-        animation: 'fadeIn 0.2s ease-out',
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          position: 'relative',
-          width: '100%',
-          maxWidth: '420px',
-          height: '85vh',
-          maxHeight: '740px',
-          background: '#000000',
-          borderRadius: '24px',
-          overflow: 'hidden',
-          border: '1.5px solid rgba(212,175,55,0.4)',
-          boxShadow: '0 25px 60px rgba(0,0,0,0.9), 0 0 40px rgba(212,175,55,0.2)',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        {/* Modal Top Bar */}
-        <div style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          padding: '16px 20px',
-          background: 'linear-gradient(180deg, rgba(0,0,0,0.85) 0%, transparent 100%)',
-          zIndex: 10,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Film size={16} color="var(--adm-accent)" />
-            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#FFF' }}>
-              Vídeo de Indicação • {venue.name}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: 'rgba(255,255,255,0.15)',
-              border: 'none',
-              borderRadius: '50%',
-              width: '32px',
-              height: '32px',
-              color: '#FFF',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Loading Spinner */}
-        {isLoading && (
-          <div style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            background: '#000',
-            zIndex: 5,
-          }}>
-            <Loader2 size={36} className="animate-spin" color="var(--adm-accent)" />
-          </div>
-        )}
-
-        {/* Vertical 9:16 Video Player */}
-        {resolvedSrc ? (
-          <video
-            src={resolvedSrc}
-            controls
-            autoPlay
-            playsInline
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              display: 'block',
-            }}
-          />
-        ) : (
-          !isLoading && (
-            <div style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--adm-text-muted)',
-              padding: '20px',
-              textAlign: 'center',
-            }}>
-              <Video size={48} color="var(--adm-text-muted)" style={{ marginBottom: '12px' }} />
-              <p style={{ fontSize: '0.9rem', color: '#FFF', margin: 0 }}>Nenhum vídeo disponível no momento.</p>
-            </div>
-          )
-        )}
-      </div>
-    </div>
-  );
+/** Símbolo, cor e nome de cada tipo de canal de origem. */
+const originOf = (type?: string): { icon: React.ReactNode; color: string; label: string } => {
+  if (type === 'whatsapp_api') return { icon: <WhatsAppBrandIcon size={20} />, color: '#25D366', label: 'WhatsApp' };
+  if (type === 'referral') return { icon: <Gift size={20} />, color: '#EC4899', label: 'Indicação' };
+  if (type === 'form') return { icon: <FileText size={20} />, color: '#3B82F6', label: 'Formulário' };
+  if (type === 'tracking_link') return { icon: <Link2 size={20} />, color: '#F59E0B', label: 'Link rastreável' };
+  return { icon: <Target size={20} />, color: 'var(--adm-accent)', label: 'Canal' };
 };
 
 interface AdminVenuesViewProps {
   onNavigateToFunnel?: (funnelId: string) => void;
   headerSwitcher?: React.ReactNode;
+  /** Aberto a partir do Workspace: vai direto ao negócio (ou ao cadastro) e o retorno volta para lá. */
+  openVenueId?: string;
+  openCreate?: boolean;
+  onBack?: () => void;
 }
 
-export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFunnel, headerSwitcher }) => {
+export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFunnel, headerSwitcher, openVenueId, openCreate, onBack }) => {
   const { 
     venues, 
     collaborators, 
@@ -199,15 +53,14 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
     activeVenueId,
   } = useAdminState();
 
-  const [viewMode, setViewMode] = useState<'list' | 'detail'>('list');
-  const [selectedVenueId, setSelectedVenueId] = useState<string | null>(null);
+  const [showBaseline, setShowBaseline] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'detail'>(openVenueId ? 'detail' : 'list');
+  const [selectedVenueId, setSelectedVenueId] = useState<string | null>(openVenueId || null);
   const [venueToDelete, setVenueToDelete] = useState<Venue | null>(null);
-  const [isPlayingVideoModal, setIsPlayingVideoModal] = useState(false);
   const [planningVenueId, setPlanningVenueId] = useState<string | null>(null);
 
-  // Modal apenas para CRIAÇÃO de nova casa
-  const [isVenueModalOpen, setIsVenueModalOpen] = useState(false);
-  const [venueToEditModal, setVenueToEditModal] = useState<Venue | null>(null);
+  // cadastro de novo negócio (toma o lugar da tela)
+  const [isVenueModalOpen, setIsVenueModalOpen] = useState(Boolean(openCreate));
 
   // ── Edição Dinâmica & Uploads Nativos R2 ──────────────────────────────────
   const [editingField, setEditingField] = useState<string | null>(null);
@@ -224,12 +77,11 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
   const bannerFileInputRef = useRef<HTMLInputElement>(null);
   const logoFileInputRef = useRef<HTMLInputElement>(null);
   const ballroomFileInputRef = useRef<HTMLInputElement>(null);
-  const videoFileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedVenue = venues.find(v => v.id === selectedVenueId) || null;
 
   // Negócio selecionada no topo (ou conta de uma unidade só): a configuração abre direto nela, sem lista de unidades
-  const lockedVenueId = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' && venues.some(v => v.id === activeVenueId)
+  const lockedVenueId = onBack ? null : activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' && venues.some(v => v.id === activeVenueId)
     ? activeVenueId
     : (venues.length === 1 ? venues[0].id : null);
   useEffect(() => {
@@ -243,22 +95,15 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
 
   // Upload direto para Cloudflare R2 com atualização instantânea e feedback visual
   const handleFileUpload = useCallback(async (
-    field: 'bannerImageUrl' | 'logoUrl' | 'ballroomImageUrl' | 'welcomeVideoUrl',
+    field: 'bannerImageUrl' | 'logoUrl' | 'ballroomImageUrl',
     file: File
   ) => {
     if (!selectedVenue) return;
     setOpenMediaMenu(null);
     setUploadingField(field);
     try {
-      const isVideo = field === 'welcomeVideoUrl';
-      const folder = isVideo ? 'videos' : 'venues';
-      const customKey = isVideo ? `video_indicacao_${selectedVenue.id}.mp4` : undefined;
-      const url = await cloudflareR2Service.uploadFile(file, folder, undefined, customKey);
-
+      const url = await cloudflareR2Service.uploadFile(file, 'venues');
       const updates: Partial<Venue> = { [field]: url };
-      if (isVideo && file.name) {
-        updates.welcomeVideoName = file.name;
-      }
       await updateVenue(selectedVenue.id, updates);
       setUploadSuccessField(field);
       setTimeout(() => setUploadSuccessField(null), 2500);
@@ -309,7 +154,6 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
   const atVenueLimit = typeof venueLimit === 'number' && (venues || []).length > 0 && (venues || []).length >= venueLimit && !currentUser?.isDev;
   const handleOpenCreate = () => {
     if (atVenueLimit) { askUpgrade('venues'); return; }
-    setVenueToEditModal(null);
     setIsVenueModalOpen(true);
   };
 
@@ -324,6 +168,8 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
     setVenueToDelete(v);
   };
 
+  if (isVenueModalOpen) return <NewBusinessWizard onClose={() => { setIsVenueModalOpen(false); if (openCreate) onBack?.(); }} />;
+
   // ───────────────────────────────────────────────────────────────────────────
   // MODE 1: VENUE DETAILS — LANDING PAGE VIEW (com Edição Dinâmica Facebook)
   // ───────────────────────────────────────────────────────────────────────────
@@ -335,7 +181,6 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
       (c.venueIds || []).includes(selectedVenue.id)
     );
     const venueSources = sources.filter(s => s.venueId === selectedVenue.id || s.venueId === 'all');
-    const venueLeads = leads.filter(l => l.venueId === selectedVenue.id);
 
     const bannerCoverUrl = selectedVenue.bannerImageUrl || selectedVenue.ballroomImageUrl
       || NEUTRAL_COVER;
@@ -438,16 +283,6 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
             e.target.value = '';
           }}
         />
-        <input
-          type="file"
-          ref={videoFileInputRef}
-          accept="video/mp4,video/quicktime,video/webm"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            if (e.target.files?.[0]) handleFileUpload('welcomeVideoUrl', e.target.files[0]);
-            e.target.value = '';
-          }}
-        />
 
         {/* Container Centralizado Mais Estreito (Estilo Landing Page Premium) */}
         <div style={{
@@ -461,7 +296,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           <div style={{ display: lockedVenueId ? 'none' : 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
             <button
               type="button"
-              onClick={() => setViewMode('list')}
+              onClick={() => (onBack ? onBack() : setViewMode('list'))}
               style={{
                 background: 'var(--adm-bg-card)',
                 border: '1px solid var(--adm-border)',
@@ -961,99 +796,15 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
             </div>
           </div>
 
-          {/* ── 2. FILEIRA 1 DE MÉTRICAS (4 cards fixos abaixo do banner) ───────── */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: isServices() ? 'repeat(3, 1fr)' : 'repeat(4, 1fr)',
-            gap: '12px',
-          }}>
-            {!isServices() && (
-            /* Aniversariantes */
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '16px',
-              padding: '16px 18px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            }}>
-              <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>
-                Aniversariantes
-              </span>
-              <span style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>
-                {venueDebutantes.length}
-              </span>
-            </div>
-            )}
-
-            {/* Funis Ativos */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '16px',
-              padding: '16px 18px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            }}>
-              <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>
-                Origens Ativas
-              </span>
-              <span style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--adm-accent)' }}>
-                {venueSources.length}
-              </span>
-            </div>
-
-            {/* Total Leads */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '16px',
-              padding: '16px 18px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            }}>
-              <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>
-                Total de Leads
-              </span>
-              <span style={{ fontSize: '1.4rem', fontWeight: 900, color: '#38BDF8' }}>
-                {venueLeads.length}
-              </span>
-            </div>
-
-            {/* Status do Negócio */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '16px',
-              padding: '16px 18px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            }}>
-              <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>
-                Status do Negócio
-              </span>
-              <div style={{ 
-                fontSize: '0.88rem', 
-                fontWeight: 800, 
-                color: selectedVenue.active !== false ? '#10B981' : '#94A3B8', 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '6px', 
-                marginTop: '4px' 
-              }}>
-                <Power size={15} color={selectedVenue.active !== false ? '#10B981' : '#94A3B8'} />
-                <span>{selectedVenue.active !== false ? 'Operando' : 'Desativada (Pausada)'}</span>
-              </div>
-            </div>
-          </div>
+          {/* ── 2. INDICADORES (cada negócio escolhe) ── */}
+          <VenueIndicators
+            key={selectedVenue.id}
+            masterId={currentUser?.masterId || currentUser?.id || ''}
+            venueId={selectedVenue.id}
+            selected={selectedVenue.indicators}
+            local={{ sources: venueSources.length, funnels: funnels.filter(f => f.venueId === selectedVenue.id).length, team: venueCollaborators.length, birthdays: isServices() ? undefined : venueDebutantes.length }}
+            onSave={indicators => void updateVenue(selectedVenue.id, { indicators })}
+          />
 
           {/* ── 3. APRESENTAÇÃO EDITORIAL DA CASA (com edição inline da descrição e foto) ────────── */}
           {!isServices() && (
@@ -1109,7 +860,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                 gap: '5px',
               }}>
                 <ImageIcon size={12} />
-                <span>Foto Oficial dos Convites (RSVP)</span>
+                <span>Foto de apresentação</span>
               </div>
 
               {/* Botão de Trocar Foto dos Convites */}
@@ -1252,7 +1003,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   alignItems: 'center',
                   gap: '5px',
                 }}>
-                  Apresentação da Casa
+                  Apresentação do negócio
                 </span>
                 <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
                   Negócio Oficial F5 System
@@ -1354,7 +1105,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   alignItems: 'center',
                 }}>
                   <span style={{ flex: 1 }}>
-                    {selectedVenue.experienceText ? `"${selectedVenue.experienceText}"` : 'Adicionar texto de tradição e experiência'}
+                    {selectedVenue.experienceText ? `"${selectedVenue.experienceText}"` : 'Adicionar a história do negócio'}
                   </span>
                   <PencilBtn field="experienceText" value={selectedVenue.experienceText || ''} size={11} />
                 </div>
@@ -1363,123 +1114,8 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           </div>
           )}
 
-          {/* ── 4. FILEIRA 2 DE MÉTRICAS: Tradição / Eventos / Convidados (editáveis inline) ── */}
-          {!isServices() && (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '12px',
-          }}>
-            {/* Tradição */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '16px',
-              padding: '16px 18px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            }}>
-              <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>Tradição</span>
-              {editingField === 'yearsInBusiness' ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="number"
-                    autoFocus
-                    value={editingValue}
-                    onChange={e => setEditingValue(Number(e.target.value))}
-                    onBlur={commitEdit}
-                    onKeyDown={handleKeyDown}
-                    style={ghostInput({ width: '70px', textAlign: 'center', fontSize: '1.2rem', fontWeight: 900, minHeight: '32px' })}
-                  />
-                  <span style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>anos</span>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '1.3rem', fontWeight: 900, color: 'var(--adm-accent)' }}>
-                    {selectedVenue.yearsInBusiness ? `+${selectedVenue.yearsInBusiness} Anos` : '—'}
-                  </span>
-                  <PencilBtn field="yearsInBusiness" value={selectedVenue.yearsInBusiness || 0} />
-                </div>
-              )}
-            </div>
-
-            {/* Eventos */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '16px',
-              padding: '16px 18px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            }}>
-              <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>Eventos Realizados</span>
-              {editingField === 'eventsCompleted' ? (
-                <input
-                  type="number"
-                  autoFocus
-                  value={editingValue}
-                  onChange={e => setEditingValue(Number(e.target.value))}
-                  onBlur={commitEdit}
-                  onKeyDown={handleKeyDown}
-                  style={ghostInput({ fontSize: '1.2rem', fontWeight: 900, width: '100%', minHeight: '32px' })}
-                />
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '1.3rem', fontWeight: 900, color: 'var(--adm-text-title)' }}>
-                    {selectedVenue.eventsCompleted ? `+${selectedVenue.eventsCompleted.toLocaleString('pt-BR')}` : '—'}
-                  </span>
-                  <PencilBtn field="eventsCompleted" value={selectedVenue.eventsCompleted || 0} />
-                </div>
-              )}
-            </div>
-
-            {/* Convidados */}
-            <div style={{
-              background: 'var(--adm-bg-card)',
-              border: '1px solid var(--adm-border)',
-              borderRadius: '16px',
-              padding: '16px 18px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-            }}>
-              <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>Convidados Encantados</span>
-              {editingField === 'guestsDelighted' ? (
-                <input
-                  type="number"
-                  autoFocus
-                  value={editingValue}
-                  onChange={e => setEditingValue(Number(e.target.value))}
-                  onBlur={commitEdit}
-                  onKeyDown={handleKeyDown}
-                  style={ghostInput({ fontSize: '1.2rem', fontWeight: 900, width: '100%', minHeight: '32px' })}
-                />
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '1.3rem', fontWeight: 900, color: '#10B981' }}>
-                    {selectedVenue.guestsDelighted ? `+${selectedVenue.guestsDelighted.toLocaleString('pt-BR')}` : '—'}
-                  </span>
-                  <PencilBtn field="guestsDelighted" value={selectedVenue.guestsDelighted || 0} />
-                </div>
-              )}
-            </div>
-          </div>
-
-          )}
-
-          {/* ── Métricas base da casa (referência para o dashboard) ────────── */}
-
-          <AdminVenueBaselineCard
-            masterId={currentUser?.masterId || currentUser?.id || ''}
-            venueId={selectedVenue.id}
-            userId={currentUser?.id}
-            canEdit={currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || isUserDirector(currentUser)}
-          />
+          {/* ── 4. DESTAQUES DO NEGÓCIO ── */}
+          <VenueHighlights key={selectedVenue.id} items={selectedVenue.highlights || []} onSave={highlights => void updateVenue(selectedVenue.id, { highlights })} />
 
           {/* ── 5. SEÇÃO DE EQUIPE VINCULADA À CASA (SEM SOMBRAS CORTADAS) ────────── */}
           <div style={{
@@ -1626,8 +1262,8 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                       letterSpacing: '0.04em',
                       padding: '2px 8px',
                       borderRadius: '8px',
-                      background: collab.role === 'master' ? 'rgba(212,175,55,0.2)' : 'rgba(59,130,246,0.15)',
-                      color: collab.role === 'master' ? 'var(--adm-accent)' : '#60A5FA',
+                      background: collab.role === 'master' ? 'rgba(212,175,55,0.2)' : 'rgba(var(--brand-rgb, 59, 130, 246),0.15)',
+                      color: collab.role === 'master' ? 'var(--adm-accent)' : 'var(--brand-light, #60A5FA)',
                       marginTop: '6px',
                       marginBottom: '12px',
                     }}>
@@ -1676,201 +1312,6 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
             )}
           </div>
 
-          {/* ── 6. VÍDEO OFICIAL DE INDICAÇÃO DA UNIDADE (9:16 STORIES) ────────── */}
-          {!isServices() && (
-          <div style={{
-            background: 'var(--adm-bg-card)',
-            border: '1px solid var(--adm-border)',
-            borderRadius: '24px',
-            padding: '24px 32px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '16px',
-            boxShadow: '0 12px 36px rgba(0,0,0,0.25)',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{
-                  width: '38px',
-                  height: '38px',
-                  borderRadius: '12px',
-                  background: 'var(--adm-accent-bg)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--adm-accent)',
-                }}>
-                  <Video size={20} />
-                </div>
-                <div>
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0 }}>
-                    Vídeo de Indicação do Negócio
-                  </h3>
-                  <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
-                    Material oficial vertical (9:16) utilizado para apresentação e indicação da casa
-                  </p>
-                </div>
-              </div>
-
-              <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>
-                Stories (9:16)
-              </span>
-            </div>
-
-            {selectedVenue.welcomeVideoUrl ? (
-              <div style={{
-                background: 'var(--adm-bg-input)',
-                border: '1px solid var(--adm-border)',
-                borderRadius: '16px',
-                padding: '16px 20px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '16px',
-                flexWrap: 'wrap',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
-                  <div style={{
-                    width: '44px',
-                    height: '44px',
-                    borderRadius: '12px',
-                    background: 'rgba(212,175,55,0.15)',
-                    border: '1px solid rgba(212,175,55,0.3)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}>
-                    {uploadingField === 'welcomeVideoUrl' ? (
-                      <Loader2 size={20} color="var(--adm-accent)" className="animate-spin" />
-                    ) : (
-                      <Play size={20} color="var(--adm-accent)" />
-                    )}
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {uploadingField === 'welcomeVideoUrl' 
-                        ? 'Enviando novo vídeo...' 
-                        : (selectedVenue.welcomeVideoName || 'Vídeo de indicação oficial')}
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: uploadSuccessField === 'welcomeVideoUrl' ? '#10B981' : 'var(--adm-green)', fontWeight: 700, marginTop: '2px' }}>
-                      {uploadSuccessField === 'welcomeVideoUrl' ? '● Vídeo atualizado com sucesso' : '● Pronto para reprodução e compartilhamento'}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setIsPlayingVideoModal(true)}
-                    className="adm-btn-primary"
-                    style={{
-                      padding: '9px 18px',
-                      borderRadius: '12px',
-                      fontSize: '0.82rem',
-                      fontWeight: 800,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    <Eye size={15} />
-                    <span>Assistir Vídeo</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => videoFileInputRef.current?.click()}
-                    disabled={uploadingField === 'welcomeVideoUrl'}
-                    style={{
-                      background: 'rgba(212,175,55,0.12)',
-                      border: '1px solid rgba(212,175,55,0.3)',
-                      color: 'var(--adm-accent)',
-                      borderRadius: '12px',
-                      padding: '9px 14px',
-                      fontSize: '0.8rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <Upload size={14} />
-                    <span>Substituir</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleQuickSave('welcomeVideoUrl', '')}
-                    style={{
-                      background: 'rgba(239, 68, 68, 0.1)',
-                      border: '1px solid rgba(239, 68, 68, 0.25)',
-                      color: '#EF4444',
-                      borderRadius: '12px',
-                      padding: '9px 12px',
-                      fontSize: '0.8rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                    }}
-                    title="Remover Vídeo"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div style={{
-                background: 'var(--adm-bg-input)',
-                border: '1px dashed var(--adm-border)',
-                borderRadius: '16px',
-                padding: '24px',
-                textAlign: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '12px',
-              }}>
-                <div style={{ fontSize: '0.84rem', color: 'var(--adm-text-muted)' }}>
-                  Nenhum vídeo de indicação vertical (9:16) anexado a esta casa de festas.
-                </div>
-                <button
-                  type="button"
-                  onClick={() => videoFileInputRef.current?.click()}
-                  disabled={uploadingField === 'welcomeVideoUrl'}
-                  className="adm-btn-primary"
-                  style={{
-                    padding: '8px 18px',
-                    borderRadius: '12px',
-                    fontSize: '0.8rem',
-                    fontWeight: 800,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                  }}
-                >
-                  {uploadingField === 'welcomeVideoUrl' ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" />
-                      <span>Enviando Vídeo...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Upload size={14} />
-                      <span>Anexar Vídeo de Indicação (9:16)</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
-          )}
-
           {/* ── 7. CANAIS DE ORIGEM & ROTEAMENTO PARA OS FUNIS DA CONTA ────────── */}
           <div style={{
             background: 'var(--adm-bg-card)',
@@ -1901,7 +1342,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                     Canais de Origem & Roteamento de Leads
                   </h3>
                   <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: '2px 0 0 0' }}>
-                    Origens de captação vinculadas a esta casa e seus respectivos funis de conversão
+                    Origens de captação vinculadas a este negócio e seus respectivos funis de conversão
                   </p>
                 </div>
               </div>
@@ -1930,7 +1371,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   color: 'var(--adm-text-muted)',
                   fontSize: '0.84rem',
                 }}>
-                  Nenhuma origem de captação vinculada a esta casa. Configure em <strong>Origens de Leads</strong>.
+                  Nenhuma origem de captação vinculada a este negócio. Configure em <strong>Origens de Leads</strong>.
                 </div>
               ) : (
                 venueSources.map(source => {
@@ -1975,14 +1416,14 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                           width: '40px',
                           height: '40px',
                           borderRadius: '12px',
-                          background: 'rgba(212, 175, 55, 0.12)',
-                          color: 'var(--adm-accent)',
+                          background: `color-mix(in srgb, ${originOf(source.type).color} 16%, transparent)`,
+                          color: originOf(source.type).color,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           flexShrink: 0,
                         }}>
-                          <Target size={20} />
+                          {originOf(source.type).icon}
                         </div>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1998,7 +1439,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                               borderRadius: '6px',
                               padding: '1px 6px',
                             }}>
-                              {source.type?.toUpperCase() || 'CANAL'}
+                              {originOf(source.type).label}
                             </span>
                           </div>
                           <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginTop: '3px' }}>
@@ -2198,8 +1639,8 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                   width: '36px',
                   height: '36px',
                   borderRadius: '10px',
-                  background: 'rgba(59, 130, 246, 0.15)',
-                  color: '#60A5FA',
+                  background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
+                  color: 'var(--brand-light, #60A5FA)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -2235,6 +1676,20 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
             </div>
           </div>
 
+          {/* Métricas base: referência do dashboard, fechadas até alguém pedir */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <button type="button" aria-expanded={showBaseline} onClick={() => setShowBaseline(v => !v)}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'flex-start', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-muted)' }}>
+              <ChevronRight size={15} style={{ transform: showBaseline ? 'rotate(90deg)' : 'none' }} /> Métricas base do dashboard
+            </button>
+            {showBaseline && <AdminVenueBaselineCard
+              masterId={currentUser?.masterId || currentUser?.id || ''}
+              venueId={selectedVenue.id}
+              userId={currentUser?.id}
+              canEdit={currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.role === 'manager' || isUserDirector(currentUser)}
+            />}
+          </div>
+
           {/* ── 9. LINK DISCRETO DE EXCLUSÃO (NO FINAL DA PÁGINA) ──────── */}
           {currentUser?.role === 'master' && (
             <div style={{ textAlign: 'center', padding: '16px 0 8px 0' }}>
@@ -2268,20 +1723,6 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
           )}
         </div>
 
-        {/* ── POPUP MODAL FOR 9:16 VERTICAL STORIES VIDEO PLAYER ─────────────── */}
-        {isPlayingVideoModal && selectedVenue.welcomeVideoUrl && (
-          <StoriesVenueVideoModal
-            venue={selectedVenue}
-            onClose={() => setIsPlayingVideoModal(false)}
-          />
-        )}
-
-        {/* ── MODAL PREMIUM DE CRIAÇÃO (PADRÃO ADMINNEWLEADMODAL) ────── */}
-        <AdminVenueModal
-          isOpen={isVenueModalOpen}
-          onClose={() => setIsVenueModalOpen(false)}
-          venueToEdit={venueToEditModal}
-        />
 
         {/* Modal Seguro de Exclusão */}
         <AdminDeleteVenueModal
@@ -2296,6 +1737,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               if (selectedVenueId === id) {
                 setSelectedVenueId(null);
                 setViewMode('list');
+                onBack?.();
               }
               setVenueToDelete(null);
             }
@@ -2394,7 +1836,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
-              boxShadow: '0 4px 16px rgba(20, 169, 215, 0.35)',
+              boxShadow: '0 4px 16px rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             }}
           >
             <Plus size={18} />
@@ -2640,12 +2082,6 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
         }}
       />
 
-      {/* Modal Premium de Criação (Padrão AdminNewLeadModal) */}
-      <AdminVenueModal
-        isOpen={isVenueModalOpen}
-        onClose={() => setIsVenueModalOpen(false)}
-        venueToEdit={venueToEditModal}
-      />
 
       {/* Modal de Planejamento e Disponibilidade da Casa de Festa */}
       {planningVenueId && (

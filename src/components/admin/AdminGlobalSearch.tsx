@@ -36,7 +36,7 @@ const FilterChip: React.FC<FilterChipProps> = ({ label, onRemove, isLight, onCon
     {label}
     {onConfigure && (
       <button type="button" onClick={onConfigure} title="Configurar o filtro (negócio, atendente, tag)"
-        style={{ display: 'flex', alignItems: 'center', background: 'none', border: 'none', padding: '1px', cursor: 'pointer', color: '#14A9D7', lineHeight: 0 }}>
+        style={{ display: 'flex', alignItems: 'center', background: 'none', border: 'none', padding: '1px', cursor: 'pointer', color: 'var(--brand, #14A9D7)', lineHeight: 0 }}>
         <SlidersHorizontal size={12} />
       </button>
     )}
@@ -439,7 +439,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                       alignItems: 'center',
                       gap: '8px',
                       marginBottom: '10px',
-                      color: '#60A5FA',
+                      color: 'var(--brand-light, #60A5FA)',
                       fontSize: '0.78rem',
                       fontWeight: 700,
                       textTransform: 'uppercase',
@@ -484,8 +484,8 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                             onMouseEnter={e => {
-                              e.currentTarget.style.backgroundColor = isLight ? '#EDF2F7' : 'rgba(59, 130, 246, 0.12)';
-                              e.currentTarget.style.borderColor = '#3B82F6';
+                              e.currentTarget.style.backgroundColor = isLight ? '#EDF2F7' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)';
+                              e.currentTarget.style.borderColor = 'var(--brand, #3B82F6)';
                             }}
                             onMouseLeave={e => {
                               e.currentTarget.style.backgroundColor = isLight ? '#F8FAFC' : '#162238';
@@ -497,8 +497,8 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                                 width: '38px',
                                 height: '38px',
                                 borderRadius: '50%',
-                                backgroundColor: '#3B82F6',
-                                color: '#FFFFFF',
+                                backgroundColor: 'var(--brand, #3B82F6)',
+                                color: 'var(--brand-on, #fff)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -518,8 +518,8 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                                       fontSize: '0.66rem',
                                       padding: '1px 5px',
                                       borderRadius: '4px',
-                                      backgroundColor: 'rgba(59, 130, 246, 0.15)',
-                                      color: isLight ? '#1D4ED8' : '#60A5FA',
+                                      backgroundColor: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
+                                      color: isLight ? 'var(--brand-dark, #1D4ED8)' : 'var(--brand-light, #60A5FA)',
                                       fontWeight: 700,
                                     }}>
                                       {c.code}
@@ -698,7 +698,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                       alignItems: 'center',
                       gap: '8px',
                       marginBottom: '10px',
-                      color: isLight ? '#2563EB' : '#3B82F6',
+                      color: isLight ? 'var(--brand, #2563EB)' : 'var(--brand, #3B82F6)',
                       fontSize: '0.78rem',
                       fontWeight: 700,
                       textTransform: 'uppercase',
@@ -733,8 +733,8 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                             }}
                             onMouseEnter={e => {
-                              e.currentTarget.style.backgroundColor = isLight ? '#EDF2F7' : 'rgba(59, 130, 246, 0.12)';
-                              e.currentTarget.style.borderColor = '#3B82F6';
+                              e.currentTarget.style.backgroundColor = isLight ? '#EDF2F7' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)';
+                              e.currentTarget.style.borderColor = 'var(--brand, #3B82F6)';
                             }}
                             onMouseLeave={e => {
                               e.currentTarget.style.backgroundColor = isLight ? '#F8FAFC' : '#162238';
@@ -750,8 +750,8 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                                   fontSize: '0.66rem',
                                   padding: '1px 6px',
                                   borderRadius: '4px',
-                                  backgroundColor: 'rgba(59, 130, 246, 0.2)',
-                                  color: '#2563EB',
+                                  backgroundColor: 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
+                                  color: 'var(--brand, #2563EB)',
                                   fontWeight: 700,
                                   letterSpacing: '0.5px',
                                 }}>
@@ -773,8 +773,8 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                                   fontSize: '0.68rem',
                                   padding: '1px 6px',
                                   borderRadius: '4px',
-                                  backgroundColor: 'rgba(59, 130, 246, 0.15)',
-                                  color: isLight ? '#1D4ED8' : '#60A5FA',
+                                  backgroundColor: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
+                                  color: isLight ? 'var(--brand-dark, #1D4ED8)' : 'var(--brand-light, #60A5FA)',
                                   fontWeight: 600,
                                 }}>
                                   {getStageRealName(l)}
@@ -989,18 +989,18 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
           alignItems: 'center',
           gap: '6px',
           backgroundColor: isLight ? '#FFFFFF' : '#141E30',
-          border: `1.5px solid ${isOpen ? '#14A9D7' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.12)'}`,
+          border: `1.5px solid ${isOpen ? 'var(--brand, #14A9D7)' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.12)'}`,
           borderRadius: '8px',
           padding: '5px 10px',
           width: '100%',
           boxSizing: 'border-box',
-          boxShadow: isOpen ? '0 0 12px rgba(20, 169, 215, 0.25)' : 'none',
+          boxShadow: isOpen ? '0 0 12px rgba(var(--brand-rgb, 20, 169, 215), 0.25)' : 'none',
           transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           flexWrap: 'nowrap',
           overflow: 'hidden',
         }}
       >
-        <Search size={15} color="#14A9D7" style={{ flexShrink: 0 }} />
+        <Search size={15} color="var(--brand, #14A9D7)" style={{ flexShrink: 0 }} />
 
         {committed && (
           <FilterChip key="chip-query" label={`“${committed}”`} isLight={isLight}
@@ -1133,7 +1133,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
       {optionsOpen && committed && (
         <div onClick={e => e.stopPropagation()} style={{
           position: 'absolute', top: 'calc(100% + 8px)', left: 0, width: '340px', zIndex: 100000, padding: 14, borderRadius: 12,
-          backgroundColor: isLight ? '#FFFFFF' : '#0F172A', border: `1.5px solid ${isLight ? '#CBD5E1' : 'rgba(20,169,215,0.35)'}`,
+          backgroundColor: isLight ? '#FFFFFF' : '#0F172A', border: `1.5px solid ${isLight ? '#CBD5E1' : 'rgba(var(--brand-rgb, 20, 169, 215),0.35)'}`,
           boxShadow: '0 20px 40px -10px rgba(0,0,0,0.35)', display: 'flex', flexDirection: 'column', gap: 10,
         }}>
           <div style={{ fontSize: '0.74rem', fontWeight: 800, color: isLight ? '#0F172A' : '#FFFFFF' }}>Configurar filtro “{committed}”</div>
@@ -1152,7 +1152,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
               {availableTags.map(t => <option key={t} value={t}>#{t}</option>)}
             </Select>
           )}
-          <button type="button" onClick={() => setOptionsOpen(false)} style={{ alignSelf: 'flex-end', padding: '6px 14px', borderRadius: 8, border: 'none', background: '#14A9D7', color: '#fff', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>Pronto</button>
+          <button type="button" onClick={() => setOptionsOpen(false)} style={{ alignSelf: 'flex-end', padding: '6px 14px', borderRadius: 8, border: 'none', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>Pronto</button>
         </div>
       )}
 
@@ -1169,11 +1169,11 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
             maxWidth: '92vw',
             maxHeight: '75vh',
             backgroundColor: isLight ? '#FFFFFF' : '#0F172A',
-            border: `1.5px solid ${isLight ? '#CBD5E1' : 'rgba(20, 169, 215, 0.35)'}`,
+            border: `1.5px solid ${isLight ? '#CBD5E1' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.35)'}`,
             borderRadius: '14px',
             boxShadow: isLight
               ? '0 20px 40px -10px rgba(0, 0, 0, 0.25)'
-              : '0 25px 50px -12px rgba(0, 0, 0, 0.95), 0 0 25px rgba(20, 169, 215, 0.15)',
+              : '0 25px 50px -12px rgba(0, 0, 0, 0.95), 0 0 25px rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
@@ -1192,7 +1192,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ fontSize: '0.74rem', color: isLight ? '#475569' : '#94A3B8', fontWeight: 600 }}>
-                A tela já está sendo filtrada enquanto você digita. <strong style={{ color: '#14A9D7' }}>Enter</strong> guarda o texto como filtro (com opções); ou selecione um resultado:
+                A tela já está sendo filtrada enquanto você digita. <strong style={{ color: 'var(--brand, #14A9D7)' }}>Enter</strong> guarda o texto como filtro (com opções); ou selecione um resultado:
               </span>
             </div>
             <button
@@ -1246,11 +1246,11 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                       gap: '5px',
                       padding: '4px 10px',
                       borderRadius: '6px',
-                      border: `1px solid ${isSelected ? '#14A9D7' : isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}`,
+                      border: `1px solid ${isSelected ? 'var(--brand, #14A9D7)' : isLight ? '#E2E8F0' : 'rgba(255, 255, 255, 0.08)'}`,
                       backgroundColor: isSelected
-                        ? (isLight ? 'rgba(20, 169, 215, 0.12)' : 'rgba(20, 169, 215, 0.22)')
+                        ? (isLight ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.22)')
                         : (isLight ? '#F8FAFC' : 'rgba(255, 255, 255, 0.02)'),
-                      color: isSelected ? '#14A9D7' : (isLight ? '#475569' : '#94A3B8'),
+                      color: isSelected ? 'var(--brand, #14A9D7)' : (isLight ? '#475569' : '#94A3B8'),
                       fontSize: '0.76rem',
                       fontWeight: isSelected ? 700 : 500,
                       cursor: 'pointer',
@@ -1274,7 +1274,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                     onChange={e => setSelectedVenueFilter(e.target.value)}
                     style={{
                       backgroundColor: isLight ? '#F8FAFC' : '#162238',
-                      border: `1px solid ${selectedVenueFilter !== 'all' ? '#14A9D7' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
+                      border: `1px solid ${selectedVenueFilter !== 'all' ? 'var(--brand, #14A9D7)' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
                       borderRadius: '6px',
                       color: isLight ? '#0F172A' : '#E2E8F0',
                       fontSize: '0.74rem',
@@ -1300,7 +1300,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                     onChange={e => setSelectedCollaboratorFilter(e.target.value)}
                     style={{
                       backgroundColor: isLight ? '#F8FAFC' : '#162238',
-                      border: `1px solid ${selectedCollaboratorFilter !== 'all' ? '#14A9D7' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
+                      border: `1px solid ${selectedCollaboratorFilter !== 'all' ? 'var(--brand, #14A9D7)' : isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.1)'}`,
                       borderRadius: '6px',
                       color: isLight ? '#0F172A' : '#E2E8F0',
                       fontSize: '0.74rem',
@@ -1368,13 +1368,13 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
           {currentActiveFunnel && (
             <div style={{
               padding: '7px 20px',
-              backgroundColor: isLight ? 'rgba(20, 169, 215, 0.08)' : 'rgba(20, 169, 215, 0.12)',
-              borderBottom: `1px solid ${isLight ? 'rgba(20, 169, 215, 0.15)' : 'rgba(20, 169, 215, 0.2)'}`,
+              backgroundColor: isLight ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+              borderBottom: `1px solid ${isLight ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)'}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               fontSize: '0.75rem',
-              color: isLight ? '#0284C7' : '#38BDF8',
+              color: isLight ? 'var(--brand, #0284C7)' : 'var(--brand-light, #38BDF8)',
             }}>
               <span>
                 Buscando em todo o sistema. Ao fechar, o filtro será mantido no funil <strong>{currentActiveFunnel.name}</strong>.
@@ -1387,7 +1387,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
           <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
             {!searchQuery.trim() && !hasActiveFilters ? (
               <div style={{ padding: '36px 20px', textAlign: 'center', color: isLight ? '#64748B' : '#94A3B8' }}>
-                <Search size={32} style={{ margin: '0 auto 10px auto', opacity: 0.3 }} color="#14A9D7" />
+                <Search size={32} style={{ margin: '0 auto 10px auto', opacity: 0.3 }} color="var(--brand, #14A9D7)" />
                 <p style={{ margin: '0 0 6px 0', fontWeight: 700, color: isLight ? '#0F172A' : '#FFFFFF' }}>
                   Central de Busca Integrada do F5 System
                 </p>
@@ -1409,9 +1409,9 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                 {unitBlocks.map((blk, bi) => (
                   <div key={blk.key} style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: bi > 0 ? '14px' : 0, borderTop: bi > 0 ? `1px dashed ${isLight ? '#CBD5E1' : 'rgba(255,255,255,0.14)'}` : 'none' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Building2 size={14} color="#14A9D7" />
+                      <Building2 size={14} color="var(--brand, #14A9D7)" />
                       <span style={{ fontSize: '0.78rem', fontWeight: 800, color: isLight ? '#0F172A' : '#FFFFFF' }}>{blk.name}</span>
-                      <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '1px 8px', borderRadius: '999px', background: isLight ? '#E0F2FE' : 'rgba(20,169,215,0.16)', color: isLight ? '#0369A1' : '#7DD3FC' }}>
+                      <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '1px 8px', borderRadius: '999px', background: isLight ? '#E0F2FE' : 'rgba(var(--brand-rgb, 20, 169, 215),0.16)', color: isLight ? 'var(--brand-dark, #0369A1)' : 'var(--brand-light, #7DD3FC)' }}>
                         {blk.count} {blk.count === 1 ? 'resultado' : 'resultados'}
                       </span>
                     </div>
@@ -1437,7 +1437,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
               <span>Pressione <strong>Esc</strong> para fechar</span>
               <span>Filtros instantâneos por <strong>Negócio</strong>, <strong>Colaborador</strong> e <strong>Etiqueta</strong></span>
             </div>
-            <span style={{ color: '#14A9D7', fontWeight: 600 }}>F5 Command Palette</span>
+            <span style={{ color: 'var(--brand, #14A9D7)', fontWeight: 600 }}>F5 Command Palette</span>
           </div>
         </div>
       )}

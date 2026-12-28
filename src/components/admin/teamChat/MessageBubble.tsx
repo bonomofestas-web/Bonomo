@@ -223,7 +223,7 @@ export const MessageBubble: React.FC<Props> = ({
                 type="button"
                 onClick={() => conversation.kind === 'group' && setReadersOpen(o => !o)}
                 title={allRead ? 'Lida' : readers.length > 0 ? `Lida por ${readers.length}` : 'Enviada'}
-                style={{ background: 'none', border: 'none', padding: 0, cursor: conversation.kind === 'group' ? 'pointer' : 'default', display: 'inline-flex', color: allRead ? '#14A9D7' : 'var(--adm-text-muted)' }}
+                style={{ background: 'none', border: 'none', padding: 0, cursor: conversation.kind === 'group' ? 'pointer' : 'default', display: 'inline-flex', color: allRead ? 'var(--brand, #14A9D7)' : 'var(--adm-text-muted)' }}
               >
                 {readers.length > 0 ? <CheckCheck size={13} /> : <Check size={13} />}
               </button>

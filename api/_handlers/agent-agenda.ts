@@ -95,7 +95,7 @@ function freeTimes(config: any, date: string, type: CType, appts: any[], now: { 
 async function venueOfLead(ctx: AgentCtx, lead: any) {
   const venueId = lead.venue_id || ctx.funnel.venueId;
   if (!venueId) throw new AgentError('O lead não tem unidade definida: não dá para consultar a agenda.');
-  const { data: venue } = await db().from('venues').select('id, name, address, google_maps_link, master_id, logo_url').eq('id', venueId).maybeSingle();
+  const { data: venue } = await db().from('venues').select('id, name, address, google_maps_link, master_id, logo_url, logo_background').eq('id', venueId).maybeSingle();
   if (!venue || venue.master_id !== ctx.masterId) throw new AgentError('Unidade do lead não encontrada.');
   return venue;
 }
@@ -346,7 +346,7 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
   if (type === 'tasting') {
     const card = await closerCard(closer?.id);
     receipt = await deliverReceipt(ctx, lead, {
-      type, code, leadName: lead.name, leadPhone: lead.phone, venueName: venue.name || 'Unidade', venueAddress: venue.address, venueLogoUrl: venue.logo_url,
+      type, code, leadName: lead.name, leadPhone: lead.phone, venueName: venue.name || 'Unidade', venueAddress: venue.address, venueLogoUrl: venue.logo_url, venueLogoBackground: venue.logo_background,
       dateStr: p.date, timeStr: p.time, pax, closerName: closer?.name || 'Equipe Comercial', closerRoleTitle: card.role, closerPhotoUrl: card.photo,
       createdByName: ctx.agentName, createdAtStr: stampBr(),
     }, venue.id);
@@ -437,7 +437,8 @@ async function deliverReceipt(ctx: AgentCtx, lead: { id: string; name: string; p
   if (!ctx.scopes.includes('whatsapp:send')) return { sent: false, reason: 'O agente não tem permissão de enviar WhatsApp (whatsapp:send).' };
   if (!storageConfigured()) return { sent: false, reason: 'Armazenamento indisponível.' };
   try {
-    const png = await renderReceiptPng(data);
+    const { data: typeRow } = await db().from('appointment_types').select('cover, settings').eq('master_id', ctx.masterId).eq('venue_id', venueId).eq('key', data.type).maybeSingle();
+    const png = await renderReceiptPng({ ...data, cover: typeRow?.cover || null, look: typeRow?.settings?.receipt || null });
     const clean = data.code.replace(/[^a-zA-Z0-9_-]/g, '') || 'agendamento';
     const key = `whatsapp/receipts/${venueId}/${new Date().toISOString().slice(0, 7)}/comprovante_${clean}_${Date.now()}.png`;
     const url = await putMedia(key, png, 'image/png');
@@ -479,7 +480,7 @@ export async function sendAppointmentReceipt(ctx: AgentCtx, leadRef: string, p: 
   const code = String((tk?.custom_properties as any)?.receiptCode || `#${type === 'visit' ? 'AGV' : 'AGD'}-${String(c.id || '').replace(/\D/g, '').slice(0, 5).padEnd(5, '0')}`);
   const card = await closerCard(c.responsibleCollaboratorId);
   const sent = await deliverReceipt(ctx, lead, {
-    type, code, leadName: lead.name, leadPhone: lead.phone, venueName: venue.name || 'Unidade', venueAddress: venue.address, venueLogoUrl: venue.logo_url,
+    type, code, leadName: lead.name, leadPhone: lead.phone, venueName: venue.name || 'Unidade', venueAddress: venue.address, venueLogoUrl: venue.logo_url, venueLogoBackground: venue.logo_background,
     dateStr: c.date, timeStr: c.time, pax: Number(c.pax) || 2, closerName: c.responsibleName || 'Equipe Comercial', closerRoleTitle: card.role, closerPhotoUrl: card.photo,
     createdByName: ctx.agentName, createdAtStr: stampBr(),
   }, venue.id);

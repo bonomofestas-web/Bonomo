@@ -21,6 +21,7 @@ import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, Dropd
 import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, FormFillingLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
+import { leadPersonName } from '../../utils/leadUtils';
 import { animateList } from '../../utils/animateList';
 import { toast } from 'sonner';
 import { writeUrl, useHistoryNav } from '../../utils/appHistory';
@@ -52,6 +53,7 @@ import { stickerService, type WhatsappSticker } from '../../services/stickerServ
 import { pinnedLeadService } from '../../services/pinnedLeadService';
 import { IcpTargetUserIcon } from './IcpTargetUserIcon';
 import { isFinanceSource } from '../../utils/financeSource';
+import { isCallsOnlySource } from '../../utils/callSharing';
 import { getUserTaskSectors } from '../../utils/taskSector';
 import { isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 // SupplierToggleButton movido para o menu de 3 pontinhos da ficha
@@ -961,7 +963,7 @@ ${d.text}` : d.text);
               alignItems: 'center',
               fontSize: '0.72rem',
               fontWeight: 700,
-              color: '#14A9D7',
+              color: 'var(--brand, #14A9D7)',
               textTransform: 'uppercase',
               letterSpacing: '0.5px',
             }}
@@ -984,9 +986,9 @@ ${d.text}` : d.text);
                     padding: '8px 12px',
                     cursor: 'pointer',
                     background: isSelected
-                      ? (isDarkMode ? 'rgba(20, 169, 215, 0.18)' : '#e0f2fe')
+                      ? (isDarkMode ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)' : '#e0f2fe')
                       : 'transparent',
-                    borderLeft: isSelected ? '3px solid #14A9D7' : '3px solid transparent',
+                    borderLeft: isSelected ? '3px solid var(--brand, #14A9D7)' : '3px solid transparent',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '2px',
@@ -998,7 +1000,7 @@ ${d.text}` : d.text);
                       style={{
                         fontWeight: 700,
                         fontSize: '0.80rem',
-                        color: isSelected ? '#14A9D7' : (isDarkMode ? '#f8fafc' : '#0f172a'),
+                        color: isSelected ? 'var(--brand, #14A9D7)' : (isDarkMode ? '#f8fafc' : '#0f172a'),
                       }}
                     >
                       /{qm.keyword}
@@ -3365,7 +3367,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       (isSelectedLeadPostSale && !isPostSaleNoContract)
     )
   );
-  usePresenceContext(selectedLead ? { type: isSelectedLeadPostSale ? 'client' : 'lead', id: selectedLead.id, label: selectedLead.debutanteName } : null);
+  usePresenceContext(selectedLead ? { type: isSelectedLeadPostSale ? 'client' : 'lead', id: selectedLead.id, label: leadPersonName(selectedLead) } : null);
 
   // ── ABAS SETORIAIS DE WHATSAPP (COMERCIAL E PÓS-VENDA) ─────────────────────────────
   const isPostSaleChat = Boolean(isSelectedLeadPostSale);
@@ -4374,7 +4376,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const attendantSourceId = useAttendantSourceId(selectedLead, currentUser?.id);
   const venueSenderSources = useMemo(() => {
     const allWhatsappSources = (sources || []).filter(
-      s => s.type === 'whatsapp_api' && !isFinanceSource(s) &&
+      s => s.type === 'whatsapp_api' && !isFinanceSource(s) && !isCallsOnlySource(s) &&
         Boolean(getSourceInstanceToken(s) || (s.configuration as any)?.connectedPhone)
     );
 
@@ -8218,7 +8220,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', marginTop: '10px' }}>
                     <button type="button" onClick={() => handleUpdateQuickFilter('my')} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Ver as minhas</button>
                     {canSeeAllConversations && (
-                      <button type="button" onClick={() => handleUpdateQuickFilter('all')} style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: 'var(--adm-accent)', color: '#fff', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Ver todas</button>
+                      <button type="button" onClick={() => handleUpdateQuickFilter('all')} style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Ver todas</button>
                     )}
                   </div>
                 </>
@@ -8403,6 +8405,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 <div
                   key={lead.rowKey}
                   data-lead-row
+                  // no celular o deslize mostra botões fora da linha
+                  className={isMobile ? undefined : 'f5-cv-row'}
                   onPointerDown={isMobile ? (e) => { if (e.pointerType !== 'touch') return; swipeStartRef.current = { x: e.clientX, y: e.clientY, id: lead.rowKey, moved: false }; } : undefined}
                   onPointerMove={isMobile ? (e) => {
                     const st = swipeStartRef.current;
@@ -8773,7 +8777,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 onMouseEnter={(e) => e.currentTarget.style.background = 'var(--adm-bg-input)'}
                                 onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                               >
-                                <Users size={12} color="#3B82F6" />
+                                <Users size={12} color="var(--brand, #3B82F6)" />
                                 <span>Atribuir Responsável</span>
                               </button>
 
@@ -8929,7 +8933,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         ) : isContactMsg ? (
                           <User size={11} color="var(--adm-accent, #6366F1)" style={{ flexShrink: 0 }} />
                         ) : isImageMsg ? (
-                          <ImageIcon size={11} color="#3B82F6" style={{ flexShrink: 0 }} />
+                          <ImageIcon size={11} color="var(--brand, #3B82F6)" style={{ flexShrink: 0 }} />
                         ) : isVideoMsg ? (
                           <Video size={11} color="#EC4899" style={{ flexShrink: 0 }} />
                         ) : isDocMsg ? (
@@ -9137,7 +9141,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               width: '18px',
                               height: '18px',
                               borderRadius: '50%',
-                              background: 'rgba(20, 169, 215, 0.2)',
+                              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)',
                               border: '1.2px solid var(--adm-bg-card)',
                               display: 'flex',
                               alignItems: 'center',
@@ -9161,7 +9165,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               width: '18px',
                               height: '18px',
                               borderRadius: '50%',
-                              background: 'rgba(20, 169, 215, 0.15)',
+                              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
                               border: '1.2px solid var(--adm-accent)',
                               display: 'flex',
                               alignItems: 'center',
@@ -9415,13 +9419,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 borderRadius: '6px',
                                 background: activeRecipient.roleBadge.toLowerCase().includes('debut') || activeRecipient.roleBadge.toLowerCase().includes('homenag')
                                   ? 'rgba(236, 72, 153, 0.12)'
-                                  : 'rgba(59, 130, 246, 0.12)',
+                                  : 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
                                 color: activeRecipient.roleBadge.toLowerCase().includes('debut') || activeRecipient.roleBadge.toLowerCase().includes('homenag')
                                   ? '#EC4899'
-                                  : '#2563EB',
+                                  : 'var(--brand, #2563EB)',
                                 border: activeRecipient.roleBadge.toLowerCase().includes('debut') || activeRecipient.roleBadge.toLowerCase().includes('homenag')
                                   ? '1px solid rgba(236, 72, 153, 0.3)'
-                                  : '1px solid rgba(59, 130, 246, 0.3)',
+                                  : '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.3)',
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
@@ -9608,16 +9612,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       gap: '6px',
                       padding: '7px 12px',
                       borderRadius: '8px',
-                      background: 'rgba(2, 132, 199, 0.12)',
-                      border: '1px solid rgba(2, 132, 199, 0.35)',
-                      color: '#0284C7',
+                      background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
+                      border: '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.35)',
+                      color: 'var(--brand, #0284C7)',
                       fontSize: '0.74rem',
                       fontWeight: 700,
                       cursor: 'pointer',
                       transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                     }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(2, 132, 199, 0.20)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(2, 132, 199, 0.12)'; }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(var(--brand-rgb, 2, 132, 199), 0.20)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)'; }}
                   >
                     <Link2 size={13} />
                     <span>Vincular Contrato</span>
@@ -9777,7 +9781,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         style={{ position: 'relative', width: '40px', height: '40px', flexShrink: 0, borderRadius: '20px', background: isLinkedRowOpen ? 'var(--adm-accent-bg)' : 'var(--adm-bg-card)', border: isLinkedRowOpen ? '1.5px solid var(--adm-accent)' : '1px solid var(--adm-border)', color: isLinkedRowOpen ? 'var(--adm-accent)' : 'var(--adm-text-title)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
                       >
                         <Users size={19} />
-                        <span style={{ position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 9, background: 'var(--adm-accent)', color: '#fff', fontSize: '0.68rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{onePerPerson(availableRecipients).length}</span>
+                        <span style={{ position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 9, background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', fontSize: '0.68rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{onePerPerson(availableRecipients).length}</span>
                       </button>
                     )}
                   </div>
@@ -9921,16 +9925,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           flexShrink: 0,
                           fontFamily: "'Inter', sans-serif",
                           border: isSelected
-                            ? (isProtagonist ? '1.5px solid #EC4899' : isDecisor ? '1.5px solid #10B981' : '1.5px solid #3B82F6')
+                            ? (isProtagonist ? '1.5px solid #EC4899' : isDecisor ? '1.5px solid #10B981' : '1.5px solid var(--brand, #3B82F6)')
                             : '1px solid var(--adm-border)',
                           background: isSelected
-                            ? (isProtagonist ? 'rgba(236, 72, 153, 0.12)' : isDecisor ? 'rgba(16, 185, 129, 0.12)' : 'rgba(59, 130, 246, 0.12)')
+                            ? (isProtagonist ? 'rgba(236, 72, 153, 0.12)' : isDecisor ? 'rgba(16, 185, 129, 0.12)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)')
                             : 'var(--adm-bg-input)',
                           color: isSelected
-                            ? (isProtagonist ? '#DB2777' : isDecisor ? '#059669' : '#2563EB')
+                            ? (isProtagonist ? '#DB2777' : isDecisor ? '#059669' : 'var(--brand, #2563EB)')
                             : 'var(--adm-text-title)',
                           boxShadow: isSelected 
-                            ? (isProtagonist ? '0 1px 6px rgba(236, 72, 153, 0.18)' : isDecisor ? '0 1px 6px rgba(16, 185, 129, 0.18)' : '0 1px 6px rgba(59, 130, 246, 0.18)') 
+                            ? (isProtagonist ? '0 1px 6px rgba(236, 72, 153, 0.18)' : isDecisor ? '0 1px 6px rgba(16, 185, 129, 0.18)' : '0 1px 6px rgba(var(--brand-rgb, 59, 130, 246), 0.18)') 
                             : 'none',
                         }}
                       >
@@ -9952,7 +9956,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             height: '18px',
                             borderRadius: '50%',
                             background: isSelected 
-                              ? (isProtagonist ? '#EC4899' : isDecisor ? '#10B981' : '#3B82F6') 
+                              ? (isProtagonist ? '#EC4899' : isDecisor ? '#10B981' : 'var(--brand, #3B82F6)') 
                               : 'var(--adm-border)',
                             color: isSelected ? '#FFFFFF' : 'var(--adm-text-muted)',
                             fontSize: '0.62rem',
@@ -10004,8 +10008,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               alignItems: 'center',
                               padding: '2px',
                               borderRadius: '4px',
-                              background: 'rgba(59, 130, 246, 0.15)',
-                              color: isSelected ? '#2563EB' : '#3B82F6',
+                              background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
+                              color: isSelected ? 'var(--brand, #2563EB)' : 'var(--brand, #3B82F6)',
                             }}
                           >
                             <Users size={12} style={{ flexShrink: 0 }} />
@@ -10780,7 +10784,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover', border: isDarkMode ? '1.5px solid rgba(255,255,255,0.1)' : '1.5px solid rgba(0,0,0,0.1)', flexShrink: 0 }}
                                   />
                                 ) : (
-                                  <div title={peerTitle(act)} style={{ width: '30px', height: '30px', borderRadius: '50%', background: isDarkMode ? 'rgba(59, 130, 246, 0.2)' : '#e0e7ff', color: '#3B82F6', fontWeight: 800, fontSize: '0.74rem', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1.5px solid rgba(59, 130, 246, 0.35)' }}>
+                                  <div title={peerTitle(act)} style={{ width: '30px', height: '30px', borderRadius: '50%', background: isDarkMode ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)' : '#e0e7ff', color: 'var(--brand, #3B82F6)', fontWeight: 800, fontSize: '0.74rem', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1.5px solid rgba(var(--brand-rgb, 59, 130, 246), 0.35)' }}>
                                     {(peerOfActivity(act).name || 'L').charAt(0).toUpperCase()}
                                   </div>
                                 )
@@ -11582,9 +11586,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           fontWeight: 700,
                                           padding: '1px 5px',
                                           borderRadius: '4px',
-                                          background: isDarkMode ? 'rgba(59, 130, 246, 0.25)' : 'rgba(59, 130, 246, 0.12)',
-                                          color: isDarkMode ? '#93c5fd' : '#2563eb',
-                                          border: '1px solid rgba(59, 130, 246, 0.3)',
+                                          background: isDarkMode ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.25)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+                                          color: isDarkMode ? '#93c5fd' : 'var(--brand, #2563eb)',
+                                          border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.3)',
                                         }}>
                                           {(act as any).channelName || meta?.channelName}
                                         </span>
@@ -12381,7 +12385,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 ? 'rgba(245, 158, 11, 0.18)'
                                 : isAutomaticNote
                                   ? 'rgba(139, 92, 246, 0.18)'
-                                  : 'rgba(2, 132, 199, 0.15)',
+                                  : 'rgba(var(--brand-rgb, 2, 132, 199), 0.15)',
                               border: `1.5px solid ${noteThemeColor}`,
                               color: noteThemeColor,
                               fontSize: '0.72rem',
@@ -12427,7 +12431,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 ) : isAutomaticNote ? (
                                   <Zap size={12} color="#8B5CF6" />
                                 ) : (
-                                  <FileText size={12} color="#0284C7" />
+                                  <FileText size={12} color="var(--brand, #0284C7)" />
                                 )}
                                 <span>{titleLabel}</span>
                               </span>
@@ -12812,7 +12816,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     border: '1px solid var(--adm-border)',
                                     borderRadius: '6px',
                                     padding: '5px 9px',
-                                    color: 'var(--adm-accent, #0284C7)',
+                                    color: 'var(--adm-accent, var(--brand, #0284C7))',
                                     cursor: 'pointer',
                                     display: 'flex',
                                     alignItems: 'center',
@@ -12967,9 +12971,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           gap: '4px',
                                           padding: '4px 10px',
                                           borderRadius: '6px',
-                                          border: '1px solid rgba(59, 130, 246, 0.4)',
-                                          background: 'rgba(59, 130, 246, 0.12)',
-                                          color: '#3B82F6',
+                                          border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.4)',
+                                          background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+                                          color: 'var(--brand, #3B82F6)',
                                           fontSize: '0.70rem',
                                           fontWeight: 700,
                                         }}
@@ -13548,7 +13552,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
                     {/* Card 5: Rentabilidade Geral */}
                     <div style={{
-                      background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.08) 0%, rgba(99, 102, 241, 0.12) 100%)',
+                      background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 59, 130, 246), 0.08) 0%, rgba(99, 102, 241, 0.12) 100%)',
                       border: '1.5px solid rgba(99, 102, 241, 0.35)',
                       borderRadius: '10px',
                       padding: '12px 14px',
@@ -13557,10 +13561,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       gap: '4px',
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#3B82F6', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--brand, #3B82F6)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                           Rentabilidade Geral
                         </span>
-                        <TrendingUp size={14} color="#3B82F6" />
+                        <TrendingUp size={14} color="var(--brand, #3B82F6)" />
                       </div>
                       <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                         R$ {totalRentabilidade.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -13723,8 +13727,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     fontWeight: 700,
                                     padding: '1px 6px',
                                     borderRadius: '4px',
-                                    background: isPaid ? 'rgba(16, 185, 129, 0.12)' : isPending ? 'rgba(245, 158, 11, 0.12)' : 'rgba(59, 130, 246, 0.12)',
-                                    color: isPaid ? '#10B981' : isPending ? '#F59E0B' : '#3B82F6',
+                                    background: isPaid ? 'rgba(16, 185, 129, 0.12)' : isPending ? 'rgba(245, 158, 11, 0.12)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+                                    color: isPaid ? '#10B981' : isPending ? '#F59E0B' : 'var(--brand, #3B82F6)',
                                     display: 'inline-block',
                                   }}>
                                     {isPaid ? 'Pago à Vista' : isPending ? 'A Receber' : 'Parcelado'}
@@ -14356,7 +14360,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         padding: '1px 5px',
                         borderRadius: '10px',
                         background: composerTab === 'notes' ? 'var(--adm-accent)' : 'var(--adm-border)',
-                        color: composerTab === 'notes' ? '#fff' : 'var(--adm-text-muted)',
+                        color: composerTab === 'notes' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                         fontWeight: 700,
                       }}>
                         {notesCount}
@@ -14372,9 +14376,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     style={{
                       padding: '5px 11px',
                       borderRadius: '8px',
-                      background: composerTab === 'tasks' ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                      border: composerTab === 'tasks' ? '1px solid #3B82F6' : '1px solid transparent',
-                      color: composerTab === 'tasks' ? '#60A5FA' : 'var(--adm-text-muted)',
+                      background: composerTab === 'tasks' ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)' : 'transparent',
+                      border: composerTab === 'tasks' ? '1px solid var(--brand, #3B82F6)' : '1px solid transparent',
+                      color: composerTab === 'tasks' ? 'var(--brand-light, #60A5FA)' : 'var(--adm-text-muted)',
                       fontSize: '0.74rem',
                       fontWeight: composerTab === 'tasks' ? 800 : 600,
                       cursor: 'pointer',
@@ -14391,8 +14395,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       fontSize: '0.64rem',
                       padding: '1px 5px',
                       borderRadius: '10px',
-                      background: composerTab === 'tasks' ? '#3B82F6' : 'var(--adm-border)',
-                      color: composerTab === 'tasks' ? '#fff' : 'var(--adm-text-muted)',
+                      background: composerTab === 'tasks' ? 'var(--brand, #3B82F6)' : 'var(--adm-border)',
+                      color: composerTab === 'tasks' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                       fontWeight: 700,
                     }}>
                       {combinedLeadTasks.length}
@@ -14685,7 +14689,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   }
                                   setIsCustomTypeEditing(false);
                                 }}
-                                style={{ padding: '5px 8px', borderRadius: '6px', background: 'var(--adm-accent, #0284C7)', border: 'none', color: '#fff', cursor: 'pointer' }}
+                                style={{ padding: '5px 8px', borderRadius: '6px', background: 'var(--adm-accent, var(--brand, #0284C7))', border: 'none', color: 'var(--brand-on, #fff)', cursor: 'pointer' }}
                               >
                                 <Check size={12} />
                               </button>
@@ -14733,9 +14737,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     gap: '8px',
                                     padding: '7px 10px',
                                     borderRadius: '6px',
-                                    background: quickFollowupType === t ? 'rgba(2, 132, 199, 0.12)' : 'transparent',
+                                    background: quickFollowupType === t ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)' : 'transparent',
                                     border: 'none',
-                                    color: quickFollowupType === t ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-title)',
+                                    color: quickFollowupType === t ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-title)',
                                     fontSize: '0.78rem',
                                     fontWeight: quickFollowupType === t ? 700 : 500,
                                     cursor: 'pointer',
@@ -14744,7 +14748,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 >
                                   {renderTaskTypeLucideIcon(t, 14)}
                                   <span style={{ flex: 1 }}>{t}</span>
-                                  {quickFollowupType === t && <Check size={13} color="var(--adm-accent, #0284C7)" />}
+                                  {quickFollowupType === t && <Check size={13} color="var(--adm-accent, var(--brand, #0284C7))" />}
                                 </button>
                               ))}
 
@@ -14764,7 +14768,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     borderRadius: '6px',
                                     background: 'transparent',
                                     border: 'none',
-                                    color: 'var(--adm-accent, #0284C7)',
+                                    color: 'var(--adm-accent, var(--brand, #0284C7))',
                                     fontSize: '0.76rem',
                                     fontWeight: 600,
                                     cursor: 'pointer',
@@ -14819,9 +14823,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                       setQuickFollowupDate(todayStr);
                                     }}
                                     style={{
-                                      background: 'rgba(2, 132, 199, 0.12)',
-                                      border: '1px solid rgba(2, 132, 199, 0.25)',
-                                      color: 'var(--adm-accent, #0284C7)',
+                                      background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
+                                      border: '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.25)',
+                                      color: 'var(--adm-accent, var(--brand, #0284C7))',
                                       fontSize: '0.68rem',
                                       fontWeight: 700,
                                       cursor: 'pointer',
@@ -14882,12 +14886,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     }}
                                     style={{
                                       background: d.isSelected 
-                                        ? 'var(--adm-accent, #0284C7)' 
-                                        : (d.isToday ? 'rgba(2, 132, 199, 0.15)' : 'transparent'),
+                                        ? 'var(--adm-accent, var(--brand, #0284C7))' 
+                                        : (d.isToday ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.15)' : 'transparent'),
                                       color: d.isSelected 
-                                        ? '#FFFFFF' 
+                                        ? 'var(--brand-on, #fff)' 
                                         : (d.isCurrentMonth ? 'var(--adm-text-title)' : 'var(--adm-text-muted)'),
-                                      border: d.isToday && !d.isSelected ? '1px solid var(--adm-accent, #0284C7)' : 'none',
+                                      border: d.isToday && !d.isSelected ? '1px solid var(--adm-accent, var(--brand, #0284C7))' : 'none',
                                       borderRadius: '6px',
                                       padding: '5px 0',
                                       fontSize: '0.74rem',
@@ -14920,7 +14924,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 {Boolean(quickFollowupTime) && (
                                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', background: 'var(--adm-bg-input)', padding: '4px 8px', borderRadius: '6px' }}>
                                     <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                      <Clock size={12} color="var(--adm-accent, #0284C7)" />
+                                      <Clock size={12} color="var(--adm-accent, var(--brand, #0284C7))" />
                                       Horário:
                                     </span>
                                     <input
@@ -14959,9 +14963,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     style={{
                                       padding: '3px 10px',
                                       borderRadius: '6px',
-                                      background: 'var(--adm-accent, #0284C7)',
+                                      background: 'var(--adm-accent, var(--brand, #0284C7))',
                                       border: 'none',
-                                      color: '#fff',
+                                      color: 'var(--brand-on, #fff)',
                                       fontSize: '0.70rem',
                                       fontWeight: 700,
                                       cursor: 'pointer',
@@ -15180,7 +15184,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           borderRadius: '50%',
                           backgroundColor: 'var(--adm-accent, #6366F1)',
                           border: 'none',
-                          color: '#fff',
+                          color: 'var(--brand-on, #fff)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -15751,7 +15755,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   ) : availableRecipients[0].roleBadge?.toLowerCase().includes('protagonista') ? (
                                     <span title="Protagonista" style={{ display: 'inline-flex', alignItems: 'center' }}><Sparkles size={11} color="#EC4899" /></span>
                                   ) : (
-                                    <span title="Familiar" style={{ display: 'inline-flex', alignItems: 'center' }}><Users size={11} color="#3B82F6" /></span>
+                                    <span title="Familiar" style={{ display: 'inline-flex', alignItems: 'center' }}><Users size={11} color="var(--brand, #3B82F6)" /></span>
                                   )}
                                 </span>
                               </div>
@@ -15829,7 +15833,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                           ) : currentRec.roleBadge?.toLowerCase().includes('protagonista') ? (
                                             <span title="Protagonista" style={{ display: 'inline-flex', alignItems: 'center' }}><Sparkles size={11} color="#EC4899" /></span>
                                           ) : (
-                                            <span title="Familiar" style={{ display: 'inline-flex', alignItems: 'center' }}><Users size={11} color="#3B82F6" /></span>
+                                            <span title="Familiar" style={{ display: 'inline-flex', alignItems: 'center' }}><Users size={11} color="var(--brand, #3B82F6)" /></span>
                                           )}
                                         </span>
                                       </>
@@ -15917,7 +15921,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                                   {rec.name}
                                                 </span>
                                                 {rec.isMain && (
-                                                  <span style={{ fontSize: '0.60rem', padding: '1px 5px', borderRadius: '4px', background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', fontWeight: 800 }}>
+                                                  <span style={{ fontSize: '0.60rem', padding: '1px 5px', borderRadius: '4px', background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)', color: 'var(--brand, #3B82F6)', fontWeight: 800 }}>
                                                     Principal
                                                   </span>
                                                 )}
@@ -15983,8 +15987,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 }}
                                 title="Abrir Central de Origens para escanear o QR Code deste número"
                                 style={{
-                                  background: '#14A9D7',
-                                  color: '#FFFFFF',
+                                  background: 'var(--brand, #14A9D7)',
+                                  color: 'var(--brand-on, #fff)',
                                   border: 'none',
                                   borderRadius: '6px',
                                   padding: '4px 10px',
@@ -15994,7 +15998,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   gap: '5px',
-                                  boxShadow: '0 2px 6px rgba(20, 169, 215, 0.35)',
+                                  boxShadow: '0 2px 6px rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                                   transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                 }}
                               >
@@ -16959,22 +16963,22 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 gap: '8px',
                 padding: '12px 22px',
                 borderRadius: '12px',
-                background: 'var(--adm-accent, #14A9D7)',
-                color: '#ffffff',
+                background: 'var(--adm-accent, var(--brand, #14A9D7))',
+                color: 'var(--brand-on, #fff)',
                 border: 'none',
                 fontSize: '0.88rem',
                 fontWeight: 800,
                 cursor: 'pointer',
-                boxShadow: '0 4px 16px rgba(20, 169, 215, 0.35)',
+                boxShadow: '0 4px 16px rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.transform = 'translateY(-1px)';
-                e.currentTarget.style.boxShadow = '0 6px 20px rgba(20, 169, 215, 0.45)';
+                e.currentTarget.style.boxShadow = '0 6px 20px rgba(var(--brand-rgb, 20, 169, 215), 0.45)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.boxShadow = '0 4px 16px rgba(20, 169, 215, 0.35)';
+                e.currentTarget.style.boxShadow = '0 4px 16px rgba(var(--brand-rgb, 20, 169, 215), 0.35)';
               }}
             >
               <UserPlus size={18} />
@@ -17105,7 +17109,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               opacity: selectedLeadIds.length > 0 ? 1 : 0.5,
             }}
           >
-            <GitBranch size={13} color="#3B82F6" />
+            <GitBranch size={13} color="var(--brand, #3B82F6)" />
             <span>Mover Etapa</span>
           </button>
 
@@ -17508,9 +17512,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 <div style={{
                   padding: '14px',
                   borderRadius: '10px',
-                  background: syncHistoryResult.recoveredCount > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(59, 130, 246, 0.12)',
-                  border: `1px solid ${syncHistoryResult.recoveredCount > 0 ? 'rgba(16, 185, 129, 0.3)' : 'rgba(59, 130, 246, 0.3)'}`,
-                  color: syncHistoryResult.recoveredCount > 0 ? '#10B981' : '#3B82F6',
+                  background: syncHistoryResult.recoveredCount > 0 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+                  border: `1px solid ${syncHistoryResult.recoveredCount > 0 ? 'rgba(16, 185, 129, 0.3)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.3)'}`,
+                  color: syncHistoryResult.recoveredCount > 0 ? '#10B981' : 'var(--brand, #3B82F6)',
                   fontSize: '0.80rem',
                 }}>
                   <div style={{ fontWeight: 800, marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>

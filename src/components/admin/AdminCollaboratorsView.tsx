@@ -1,3 +1,4 @@
+import { realName } from '../../utils/leadUtils';
 import { limitReached, useLimitState } from '../../services/limitService';
 import { askUpgrade } from '../../utils/upgrade';
 import { Select, Switch } from '../ui';
@@ -45,7 +46,8 @@ const VIEW_LABEL: Record<string, string> = {
 };
 
 const describePresence = (r: PresenceRow): PresenceView => {
-  const label = r.entityLabel ? r.entityLabel : '';
+  // registros antigos podem ter gravado o preenchimento no lugar do nome
+  const label = realName(r.entityLabel);
   let activity: string;
   if (r.entityType === 'lead' && label) activity = `atendendo o lead ${label}`;
   else if (r.entityType === 'client' && label) activity = `no contrato de ${label}`;
@@ -1057,15 +1059,15 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
 
               {/* Aviso de Primeiro Acesso por E-mail (Sem Senha Provisória) */}
               <div style={{
-                background: 'rgba(59, 130, 246, 0.08)',
-                border: '1px solid rgba(59, 130, 246, 0.25)',
+                background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
+                border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.25)',
                 borderRadius: '12px',
                 padding: '12px 14px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px',
               }}>
-                <ShieldCheck size={20} color="var(--adm-accent, #3B82F6)" style={{ flexShrink: 0 }} />
+                <ShieldCheck size={20} color="var(--adm-accent, var(--brand, #3B82F6))" style={{ flexShrink: 0 }} />
                 <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
                   <strong style={{ color: 'var(--adm-text-title)' }}>Acesso Seguro por E-mail:</strong> Senhas provisórias foram removidas. O colaborador receberá um convite oficial por e-mail e definirá sua senha pessoal com código de segurança no primeiro acesso.
                 </div>
@@ -1662,8 +1664,8 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                   <div style={{
                     padding: '12px',
                     borderRadius: '12px',
-                    background: 'rgba(20, 169, 215, 0.08)',
-                    border: '1px solid rgba(20, 169, 215, 0.25)',
+                    background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '4px',
@@ -1725,7 +1727,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                         padding: '12px 14px',
                         borderRadius: '12px',
                         border: `1.5px solid ${reassignMode === 'roulette' ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
-                        background: reassignMode === 'roulette' ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
+                        background: reassignMode === 'roulette' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)' : 'var(--adm-bg-input)',
                         cursor: 'pointer',
                         display: 'flex',
                         flexDirection: 'column',
@@ -1756,7 +1758,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                         padding: '12px 14px',
                         borderRadius: '12px',
                         border: `1.5px solid ${reassignMode === 'transfer' ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
-                        background: reassignMode === 'transfer' ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
+                        background: reassignMode === 'transfer' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)' : 'var(--adm-bg-input)',
                         cursor: 'pointer',
                         display: 'flex',
                         flexDirection: 'column',
@@ -1819,7 +1821,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                         padding: '12px 14px',
                         borderRadius: '12px',
                         border: `1.5px solid ${reassignMode === 'open' ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
-                        background: reassignMode === 'open' ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
+                        background: reassignMode === 'open' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)' : 'var(--adm-bg-input)',
                         cursor: 'pointer',
                         display: 'flex',
                         flexDirection: 'column',
@@ -2453,8 +2455,8 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                       <div style={{
                         padding: '16px',
                         borderRadius: '14px',
-                        background: 'rgba(20, 169, 215, 0.08)',
-                        border: '1px solid rgba(20, 169, 215, 0.35)',
+                        background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+                        border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '12px',
@@ -2533,7 +2535,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                                 borderRadius: '8px',
                                 border: 'none',
                                 background: 'var(--adm-accent)',
-                                color: '#fff',
+                                color: 'var(--brand-on, #fff)',
                                 fontSize: '0.8rem',
                                 fontWeight: 700,
                                 cursor: 'pointer',
@@ -2585,7 +2587,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                                 justifyContent: 'space-between',
                                 padding: '12px 14px',
                                 borderRadius: '12px',
-                                background: isChecked ? 'rgba(20, 169, 215, 0.08)' : 'var(--adm-bg-input)',
+                                background: isChecked ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)' : 'var(--adm-bg-input)',
                                 border: `1px solid ${isChecked ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
                                 cursor: 'pointer',
                                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
@@ -2639,7 +2641,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                                     fontWeight: 700,
                                     padding: '3px 8px',
                                     borderRadius: '6px',
-                                    background: 'rgba(20, 169, 215, 0.12)',
+                                    background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
                                     color: 'var(--adm-accent)',
                                   }}>
                                     {l.stage}
@@ -2689,7 +2691,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                                   width: '28px',
                                   height: '28px',
                                   borderRadius: '8px',
-                                  background: isDone ? 'rgba(16, 185, 129, 0.12)' : 'rgba(20, 169, 215, 0.12)',
+                                  background: isDone ? 'rgba(16, 185, 129, 0.12)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
                                   color: isDone ? '#10B981' : 'var(--adm-accent)',
                                   display: 'flex',
                                   alignItems: 'center',

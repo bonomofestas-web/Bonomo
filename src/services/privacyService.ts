@@ -1,7 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 /** Termos, privacidade, exportação e exclusão da conta. Tudo passa por funções do banco ou por /api/account. */
-export interface LegalInfo { name: string | null; document: string | null; email: string | null; city: string | null; ready: boolean; updated_at?: string; support_whatsapp?: string | null; support_url?: string | null }
+export interface LegalInfo { name: string | null; document: string | null; email: string | null; city: string | null; ready: boolean; updated_at?: string; trade_name?: string | null; address?: string | null; state_registration?: string | null; city_registration?: string | null; phone?: string | null; responsible?: string | null; support_whatsapp?: string | null; support_url?: string | null }
 export interface AuditRow { id: number; at: string; actor_email: string | null; table_name: string; op: string; master_id: string | null; changes: Record<string, unknown> | null }
 export interface DeletionStatus {
   is_owner: boolean;
@@ -43,7 +43,7 @@ export const privacyService = {
     try { return await call<LegalInfo>('f5_legal_public'); } catch { return null; }
   },
   legalAdmin: () => call<LegalInfo>('platform_legal'),
-  saveLegal: (p: { name: string; document: string; email: string; city: string; support_whatsapp?: string; support_url?: string }) => call<LegalInfo>('platform_save_legal', { p }),
+  saveLegal: (p: { name: string; document: string; email: string; city: string; trade_name?: string; address?: string; state_registration?: string; city_registration?: string; phone?: string; responsible?: string; support_whatsapp?: string; support_url?: string }) => call<LegalInfo>('platform_save_legal', { p }),
   reactivate: (master: string) => call<void>('platform_reactivate_account', { p_master: master }),
   auditList: (master?: string) => call<AuditRow[]>('platform_audit_list', { p_master: master ?? null, p_limit: 150 }),
   deletionStatus: () => call<DeletionStatus>('account_deletion_status'),

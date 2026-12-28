@@ -92,7 +92,7 @@ export const LeadJourneyTimeline: React.FC<Props> = ({ leadId, masterId, created
         const spent = (s.leftAt ? time(s.leftAt) : end) - time(s.enteredAt);
         return row(
           item.key,
-          <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: s.color || 'var(--adm-accent)', boxShadow: item.current ? `0 0 0 3px ${s.color || '#3B82F6'}40` : 'none' }} />,
+          <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: s.color || 'var(--adm-accent)', boxShadow: item.current ? `0 0 0 3px ${s.color || 'var(--brand, #3B82F6)'}40` : 'none' }} />,
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
               <span style={{ ...title, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</span>

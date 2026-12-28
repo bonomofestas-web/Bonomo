@@ -590,9 +590,9 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
       presenceStatus = {
         label: 'Cliente Confirmado (50%)',
         bg: '#EFF6FF',
-        text: '#1D4ED8',
+        text: 'var(--brand-dark, #1D4ED8)',
         border: '#BFDBFE',
-        icon: <ThumbsUp size={13} style={{ color: '#2563EB' }} />,
+        icon: <ThumbsUp size={13} style={{ color: 'var(--brand, #2563EB)' }} />,
       };
     } else {
       presenceStatus = {
@@ -758,7 +758,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
               cursor: (listPeriodMode === 'week' ? !weekInfo.isCurrentWeek : !monthInfo.isCurrentMonth) ? 'pointer' : 'default',
               padding: '4px 12px',
               borderRadius: '7px',
-              background: (listPeriodMode === 'week' ? !weekInfo.isCurrentWeek : !monthInfo.isCurrentMonth) ? 'var(--adm-accent-bg, rgba(2, 132, 199, 0.08))' : 'transparent',
+              background: (listPeriodMode === 'week' ? !weekInfo.isCurrentWeek : !monthInfo.isCurrentMonth) ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 2, 132, 199), 0.08))' : 'transparent',
               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
@@ -782,9 +782,9 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                   fontWeight: 700,
                   padding: '1px 6px',
                   borderRadius: '5px',
-                  background: 'rgba(2, 132, 199, 0.12)',
+                  background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
                   color: 'var(--adm-accent)',
-                  border: '1px solid rgba(2, 132, 199, 0.25)',
+                  border: '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.25)',
                 }}>
                   Semana Atual
                 </span>
@@ -795,7 +795,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                   padding: '1px 6px',
                   borderRadius: '5px',
                   background: 'var(--adm-accent)',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                 }}>
                   Voltar p/ Hoje
                 </span>
@@ -807,9 +807,9 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                   fontWeight: 700,
                   padding: '1px 6px',
                   borderRadius: '5px',
-                  background: 'rgba(2, 132, 199, 0.12)',
+                  background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
                   color: 'var(--adm-accent)',
-                  border: '1px solid rgba(2, 132, 199, 0.25)',
+                  border: '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.25)',
                 }}>
                   Mês Atual
                 </span>
@@ -820,7 +820,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                   padding: '1px 6px',
                   borderRadius: '5px',
                   background: 'var(--adm-accent)',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                 }}>
                   Voltar p/ Mês
                 </span>
@@ -909,11 +909,11 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                         width: '44px',
                         height: '44px',
                         borderRadius: '12px',
-                        background: 'rgba(2, 132, 199, 0.08)',
+                        background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        color: 'var(--adm-accent, #0284C7)',
+                        color: 'var(--adm-accent, var(--brand, #0284C7))',
                         marginBottom: '4px',
                       }}>
                         {listPeriodMode === 'week' ? <CalendarDays size={22} /> : <Calendar size={22} />}
@@ -946,7 +946,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                         style={{
                           background: isDimmed 
                             ? 'var(--adm-bg-surface-subtle, rgba(255,255,255,0.02))'
-                            : (group.isToday ? 'rgba(2, 132, 199, 0.10)' : 'var(--adm-bg-surface, #F8FAFC)'),
+                            : (group.isToday ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.10)' : 'var(--adm-bg-surface, #F8FAFC)'),
                           borderTop: '1px solid var(--adm-border, #E2E8F0)',
                           borderBottom: '1px solid var(--adm-border, #E2E8F0)',
                           opacity: isDimmed ? 0.72 : 1,
@@ -968,11 +968,11 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                           }}>
                             {/* Data Centralizada */}
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                              <Calendar size={14} style={{ color: isDimmed ? 'var(--adm-text-muted, #94A3B8)' : (group.isToday ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-muted, #64748B)') }} />
+                              <Calendar size={14} style={{ color: isDimmed ? 'var(--adm-text-muted, #94A3B8)' : (group.isToday ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-muted, #64748B)') }} />
                               <span style={{
                                 fontWeight: 800,
                                 fontSize: '0.82rem',
-                                color: isDimmed ? 'var(--adm-text-muted, #64748B)' : (group.isToday ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-title, #1E293B)'),
+                                color: isDimmed ? 'var(--adm-text-muted, #64748B)' : (group.isToday ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-title, #1E293B)'),
                                 letterSpacing: '-0.2px',
                               }}>
                                 {group.title}
@@ -981,7 +981,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                 <span style={{
                                   fontSize: '0.74rem',
                                   fontWeight: 600,
-                                  color: isDimmed ? 'var(--adm-text-muted, #94A3B8)' : (group.isToday ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-muted, #64748B)'),
+                                  color: isDimmed ? 'var(--adm-text-muted, #94A3B8)' : (group.isToday ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-muted, #64748B)'),
                                 }}>
                                   • {group.subtitle}
                                 </span>
@@ -1009,8 +1009,8 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                         gap: '5px',
                                         padding: '2px 8px 2px 4px',
                                         borderRadius: '6px',
-                                        background: 'rgba(2, 132, 199, 0.08)',
-                                        border: '1px solid rgba(2, 132, 199, 0.25)',
+                                        background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)',
+                                        border: '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.25)',
                                         cursor: 'pointer',
                                         transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                                       }}
@@ -1029,7 +1029,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                           }}
                                         />
                                       ) : (
-                                        <Building2 size={12} color="#0284C7" />
+                                        <Building2 size={12} color="var(--brand, #0284C7)" />
                                       )}
                                       <span style={{ fontSize: '0.66rem', fontWeight: 800, color: 'var(--adm-text-title, #1E293B)' }}>
                                         {av.name}
@@ -1291,7 +1291,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                           style={{ background: 'transparent', borderBottom: '1px solid var(--adm-border, #E2E8F0)' }}
                         >
                           <td colSpan={totalColumns} style={{ padding: '14px 20px', textAlign: 'center' }}>
-                            <span style={{ fontSize: '0.74rem', color: isUnavailable ? 'var(--adm-text-muted, #94A3B8)' : 'var(--adm-accent, #0284C7)', fontStyle: 'italic', fontWeight: isUnavailable ? 400 : 600 }}>
+                            <span style={{ fontSize: '0.74rem', color: isUnavailable ? 'var(--adm-text-muted, #94A3B8)' : 'var(--adm-accent, var(--brand, #0284C7))', fontStyle: 'italic', fontWeight: isUnavailable ? 400 : 600 }}>
                               {isUnavailable 
                                 ? `Data indisponível para ${visitsSubFilter === 'visit' ? 'visitas comerciais' : (visitsSubFilter === 'tasting' ? 'degustações' : 'visitas ou degustações')}`
                                 : 'Bloco de atendimento disponível • Nenhum cliente agendado ainda'}
@@ -1501,7 +1501,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                     height: '26px',
                                     borderRadius: '50%',
                                     objectFit: 'cover',
-                                    border: '1.5px solid #3B82F6',
+                                    border: '1.5px solid var(--brand, #3B82F6)',
                                   }}
                                 />
                                 <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--adm-text-title, #334155)', maxWidth: '80px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1568,7 +1568,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                   height: '24px',
                                   borderRadius: '50%',
                                   objectFit: 'cover',
-                                  border: '1.5px solid #14A9D7',
+                                  border: '1.5px solid var(--brand, #14A9D7)',
                                   flexShrink: 0,
                                 }}
                               />
@@ -1615,10 +1615,10 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                         padding: '6px 8px',
                                         borderRadius: '6px',
                                         cursor: 'pointer',
-                                        background: isCur ? 'rgba(20, 169, 215, 0.1)' : 'transparent',
+                                        background: isCur ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.1)' : 'transparent',
                                         fontSize: '0.75rem',
                                         fontWeight: isCur ? 700 : 500,
-                                        color: isCur ? '#14A9D7' : 'var(--adm-text-title, #334155)',
+                                        color: isCur ? 'var(--brand, #14A9D7)' : 'var(--adm-text-title, #334155)',
                                       }}
                                       onMouseEnter={(e) => {
                                         if (!isCur) e.currentTarget.style.background = 'var(--adm-bg-surface, #F1F5F9)';
@@ -1849,8 +1849,8 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                   boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
                                 }}
                                 onMouseEnter={(e) => {
-                                  e.currentTarget.style.borderColor = '#14A9D7';
-                                  e.currentTarget.style.color = '#14A9D7';
+                                  e.currentTarget.style.borderColor = 'var(--brand, #14A9D7)';
+                                  e.currentTarget.style.color = 'var(--brand, #14A9D7)';
                                 }}
                                 onMouseLeave={(e) => {
                                   e.currentTarget.style.borderColor = 'var(--adm-border, #CBD5E1)';

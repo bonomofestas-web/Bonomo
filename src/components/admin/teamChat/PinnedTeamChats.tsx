@@ -39,18 +39,18 @@ export const PinnedTeamChats: React.FC = () => {
               aria-label={`Conversa da equipe: ${title}`}
               style={{
                 width: 30, height: 30, borderRadius: '50%', padding: 0, cursor: 'pointer', overflow: 'hidden',
-                border: unread > 0 ? '2px solid #14A9D7' : '1.5px dashed rgba(20,169,215,0.6)',
-                background: 'rgba(20,169,215,0.14)', color: '#FFFFFF', fontSize: '0.66rem', fontWeight: 800,
+                border: unread > 0 ? '2px solid var(--brand, #14A9D7)' : '1.5px dashed rgba(var(--brand-rgb, 20, 169, 215),0.6)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215),0.14)', color: '#FFFFFF', fontSize: '0.66rem', fontWeight: 800,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'transform 0.15s ease',
               }}
             >
               {other?.avatarUrl ? (
                 <img src={other.avatarUrl} alt={title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : isGroup ? <Users size={14} color="#7DD3FC" /> : <span>{initialsOf(title)}</span>}
+              ) : isGroup ? <Users size={14} color="var(--brand-light, #7DD3FC)" /> : <span>{initialsOf(title)}</span>}
             </button>
             {unread > 0 && (
               <span style={{
-                position: 'absolute', top: -3, right: -3, minWidth: 15, height: 15, borderRadius: 999, background: '#14A9D7', color: '#FFF',
+                position: 'absolute', top: -3, right: -3, minWidth: 15, height: 15, borderRadius: 999, background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)',
                 fontSize: '0.58rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 3px',
                 border: '1.5px solid #0B1120', pointerEvents: 'none',
               }}>
@@ -64,7 +64,7 @@ export const PinnedTeamChats: React.FC = () => {
                 boxShadow: '0 8px 24px rgba(0,0,0,0.45)', display: 'flex', flexDirection: 'column', gap: 3,
               }}>
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#F8FAFC' }}>{title}</span>
-                <span style={{ fontSize: '0.62rem', color: '#7DD3FC', fontWeight: 700 }}>{isGroup ? 'Grupo da equipe' : 'Equipe'}</span>
+                <span style={{ fontSize: '0.62rem', color: 'var(--brand-light, #7DD3FC)', fontWeight: 700 }}>{isGroup ? 'Grupo da equipe' : 'Equipe'}</span>
               </div>
             )}
           </div>

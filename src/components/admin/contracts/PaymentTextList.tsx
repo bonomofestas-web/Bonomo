@@ -10,7 +10,7 @@ export const PaymentTextList: React.FC<{ lines: string[]; limit?: number; fontSi
         {shown.map((l, i) => <li key={i}>{l}</li>)}
       </ul>
       {lines.length > limit && (
-        <button type="button" onClick={() => setAll(v => !v)} style={{ marginTop: 6, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#0284C7', fontWeight: 800, fontSize: '0.74rem' }}>
+        <button type="button" onClick={() => setAll(v => !v)} style={{ marginTop: 6, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--brand, #0284C7)', fontWeight: 800, fontSize: '0.74rem' }}>
           {all ? 'Mostrar menos' : `Ver todas as ${lines.length} linhas`}
         </button>
       )}

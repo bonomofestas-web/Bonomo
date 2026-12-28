@@ -1,4 +1,5 @@
 import { isServices } from './segment';
+import { eventFieldOn, getContractForm } from './contractForm';
 /**
  * Padrão único do nome do contrato / card de pós-venda:
  *   `[Homenageados] [Evento]`
@@ -100,7 +101,7 @@ export function generateContractCode(venueName?: string | null, eventDate?: stri
 
 export function buildContractTitle(input: BuildContractTitleInput): string {
   // Venda de serviço: o contrato leva só o nome de quem contratou
-  if (isServices()) return toList(input.contractors).map(titleCase).join(' e ') || 'Contrato';
+  if (isServices() || !eventFieldOn(getContractForm(), 'eventType')) return toList(input.contractors).map(titleCase).join(' e ') || 'Contrato';
   const kind = normalizeEventKind(input.eventType);
   const contractors = toList(input.contractors);
   const protagonistsRaw = toList(input.protagonists)

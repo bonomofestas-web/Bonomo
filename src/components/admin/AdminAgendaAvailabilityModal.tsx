@@ -1,4 +1,7 @@
 import { DateRangeField, Select , Switch, Checkbox } from '../ui';
+import { CoverButton } from './agenda/CoverPicker';
+import type { CoverValue } from './agenda/coverCatalog';
+import { markCoverId } from './agenda/coverCatalog';
 import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { getAppointmentTheme, themeForType } from '../../utils/appointmentTheme';
 import { toast } from 'sonner';
@@ -7,10 +10,12 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   X, Calendar, Trash2, ShieldAlert, Sparkles,
   Check, Copy, ChevronRight,
-  Plus, Building2, UtensilsCrossed,
+  Plus, Building2, 
   Repeat, CalendarRange, ArrowRight, ArrowLeft, ArrowUp, ArrowDown,
   Edit3, CheckCircle2, AlertCircle, RotateCcw,
-  Users, UserCheck, Send, Search, LayoutGrid, CalendarCheck2, ListChecks, Power, CalendarDays } from 'lucide-react';
+  Users, UserCheck, Send, Search, LayoutGrid, ListChecks, Power, 
+  Settings
+} from 'lucide-react';
 import { AgendaMonthCalendar, DayAgenda, type DayItem } from './agenda/AgendaMonthCalendar';
 import { eventsOnDay } from '../../utils/venueEventDay';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -32,6 +37,9 @@ import {
   agendaAvailabilityService 
 } from '../../services/agendaAvailabilityService';
 import { bySegment, isServices, sp } from '../../utils/segment';
+import { ReceiptDesign } from './agenda/ReceiptDesign';
+import { STANDARD_FORMATS } from '../../utils/standardFormats';
+import { useStandardFormats } from '../../services/standardFormatsService';
 import { pickableScheduleFields, savedScheduleKeys, scheduleRequiredKeys } from '../../utils/scheduleRequirements';
 import { AgendaAuthorship } from './agenda/AgendaAuthorship';
 
@@ -148,6 +156,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
     typesForVenue,
     createAppointmentType,
     updateAppointmentType,
+    currentUser,
   } = useAdminState();
 
   const [selectedVenueId, setSelectedVenueId] = useState<string>(() => {
@@ -157,14 +166,14 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   });
 
   const [activeType, setActiveType] = useState<CommercialCommitmentType>(() => {
-    return initialType || 'visit';
+    return initialType && initialType !== 'padrao' ? initialType : 'visit';
   });
 
   const existingConfig = venueAgendaConfigs.find(c => c.venueId === selectedVenueId) 
     || agendaAvailabilityService.getDefaultConfig(selectedVenueId);
 
   // Modo ativo dentro da Etapa 3: 'hub', 'recurring', 'block', 'override', 'closers'
-  const [activeMode, setActiveMode] = useState<'hub' | 'recurring' | 'block' | 'override' | 'closers' | 'requirements'>('hub');
+  const [activeMode, setActiveMode] = useState<'type' | 'hub' | 'recurring' | 'block' | 'override' | 'closers' | 'requirements'>('hub');
 
   // Distribuição de Closers (Split)
   const [closerDistributionMode, setCloserDistributionMode] = useState<'manual' | 'round_robin'>(() => existingConfig.closerDistributionMode || 'round_robin');
@@ -305,17 +314,23 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   const setCurrentRule = isCustomType
     ? (r: AgendaRecurringRule | ((p: AgendaRecurringRule) => AgendaRecurringRule)) => setCustomRules(prev => ({ ...prev, [activeType]: typeof r === 'function' ? r(customRuleOf(activeType)) : r }))
     : activeType === 'visit' ? setVisitsRule : setTastingsRule;
-  const venueTypes = typesForVenue(selectedVenueId);
+  // o "Agendamento" do sistema não se configura aqui; só o dono da conta cria tipos e define como são marcados
+  const venueTypes = typesForVenue(selectedVenueId).filter(t => t.key !== 'padrao');
+  const isOwner = Boolean(currentUser?.id) && currentUser?.id === (currentUser?.masterId || currentUser?.id);
   const removedTypes = appointmentTypes.filter(t => t.venueId === selectedVenueId && !t.isActive);
   const activeTypeDef = venueTypes.find(t => t.key === activeType);
   const [newTypeName, setNewTypeName] = useState('');
+  const [newTypeArea, setNewTypeArea] = useState<'comercial' | 'pos_venda'>('comercial');
+  const [newTypeCover, setNewTypeCover] = useState<CoverValue | null>(null);
   const [addingType, setAddingType] = useState(false);
+  const [showStandard, setShowStandard] = useState(false);
+  const standardFormats = useStandardFormats(currentUser?.masterId || currentUser?.id || '');
   const [confirmRemoveType, setConfirmRemoveType] = useState(false);
   const theme = isCustomType ? themeForType(activeType, activeTypeDef?.color, activeTypeDef?.label) : getAppointmentTheme(activeType);
   const themeColor = theme.color;
   const themeSoft = theme.soft;
 
-  type PlanningMode = 'hub' | 'recurring' | 'block' | 'override' | 'closers' | 'requirements';
+  type PlanningMode = 'type' | 'hub' | 'recurring' | 'block' | 'override' | 'closers' | 'requirements';
   // Instantâneo das regras ao abrir a grade semanal: "Descartar" volta a ele (antes "Cancelar edição" mantinha as mudanças)
   const recurringSnapshotRef = useRef<{ visits: AgendaRecurringRule; tastings: AgendaRecurringRule } | null>(null);
 
@@ -364,10 +379,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
       if (mode === resolveMode()) toast.info('Escolha outro modo para trocar, ou desative o agendamento no topo.');
       return;
     }
-    if (isCustomType && mode !== 'recurring') { toast.info('Este tipo usa só a grade semanal.'); return; }
+    if (isCustomType && mode === 'period') return;
     return saveRule({ ...currentRule, mode, isFreeMode: mode === 'free', enabled: mode === 'recurring' });
   };
-  const handleToggleFreeModeAutoSave = (willBeFree: boolean) => setAgendaMode('free', willBeFree);
   const handleToggleRecurringAutoSave = (willBeActive: boolean) => setAgendaMode('recurring', willBeActive);
   // Ativar ou desativar o agendamento deste tipo na unidade: desativado, some das opções de compromisso (fica cinza na ficha)
   const handleToggleTypeEnabled = (enabled: boolean) => saveRule({ ...currentRule, disabled: enabled ? undefined : true });
@@ -1080,7 +1094,13 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   const reqFunnels = useMemo(() => (funnels || []).filter(f => !f.isPostSale && (f.venueId === selectedVenueId || (f as any).sharedVenueIds?.includes?.(selectedVenueId))), [funnels, selectedVenueId]);
   const [reqFunnelId, setReqFunnelId] = useState<string>('');
   const reqFunnel = reqFunnels.find(f => f.id === reqFunnelId) || reqFunnels[0];
-  const reqKind = activeType === 'tasting' ? 'tasting' : 'visit';
+  const reqKind: string = activeType;
+  const typeSettings = activeTypeDef?.settings || { mode: 'custom' as const, people: 'optional' as const };
+  const isSimpleType = typeSettings.mode === 'simple';
+  const saveTypeSettings = async (patch: Partial<typeof typeSettings>) => {
+    if (!activeTypeDef) return;
+    if (!(await updateAppointmentType(activeTypeDef.id, { settings: { ...typeSettings, ...patch } }))) toast.error('Não foi possível salvar.');
+  };
   const reqKeys = reqFunnel ? scheduleRequiredKeys(reqFunnel, reqKind) : [];
   const reqIsDefault = reqFunnel ? savedScheduleKeys(reqFunnel, reqKind) === null : true;
   const saveReqKeys = (keys: string[]) => {
@@ -1091,17 +1111,33 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   };
 
   const currentMode = resolveMode();
+  const groupTitle: React.CSSProperties = { fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--adm-text-muted, #64748B)', padding: '8px 8px 4px' };
+
+  const listedTypes = venueTypes.filter(def => !(def.key === 'tasting' && isServices()));
+  const typeLabelOf = (def: { key: string; label: string }) => (def.key === 'visit' ? bySegment('Visitas', 'Agendamentos') : def.key === 'tasting' ? 'Degustações' : def.label);
+  const activeLabel = activeTypeDef ? typeLabelOf(activeTypeDef) : activeType === 'tasting' ? 'Degustações' : 'Visitas';
+  const coverAutoOf = (key: string, label: string) => markCoverId(key === 'visit' ? 'visita' : key === 'tasting' ? 'degustação' : label);
+  const createType = async () => {
+    const name = newTypeName.trim();
+    if (!name) return;
+    const created = await createAppointmentType(selectedVenueId, name, { area: newTypeArea });
+    if (!created) { toast.error('Não foi possível criar o agendamento.'); return; }
+    await updateAppointmentType(created.id, { settings: { mode: 'simple', people: 'off' }, ...(newTypeCover ? { cover: newTypeCover } : {}) });
+    setActiveType(created.key);
+    setAddingType(false); setNewTypeName(''); setNewTypeCover(null); setNewTypeArea('comercial');
+    openMode('hub');
+    toast.success(`"${created.label}" criado. Agora escolha como a agenda dele funciona.`);
+  };
 
   const planningNavItems: { mode: PlanningMode; label: string; icon: React.ReactNode; badge?: string }[] = [
-    { mode: 'hub', label: 'Visão geral', icon: <LayoutGrid size={16} /> },
-    {
-      mode: 'recurring', label: currentMode === 'free' ? 'Modo livre' : 'Grade semanal', icon: currentMode === 'free' ? <CalendarCheck2 size={16} /> : <Repeat size={16} />,
-      badge: currentMode === 'free' ? 'Ativo' : (currentMode === 'recurring' ? `${currentRule.enabledDays.length} dias` : 'Off'),
-    },
-    ...(isCustomType ? [] : [{ mode: 'block' as PlanningMode, label: 'Períodos', icon: <CalendarRange size={16} />, badge: currentMode === 'period' ? 'Ativo' : (activeTypeBlockRules.length > 0 ? String(activeTypeBlockRules.length) : undefined) }]),
-    { mode: 'override', label: 'Datas especiais', icon: <Calendar size={16} />, badge: dateOverrides.length > 0 ? String(dateOverrides.length) : undefined },
-    { mode: 'closers', label: sp('Especialistas'), icon: <Users size={16} />, badge: closerDistributionMode === 'round_robin' ? 'Rodízio' : 'Manual' },
-    { mode: 'requirements', label: 'Dados obrigatórios', icon: <ListChecks size={16} /> },
+    { mode: 'hub', label: 'Funcionamento', icon: <LayoutGrid size={15} /> },
+    ...(currentRule.disabled ? [] : [
+      ...(currentMode === 'recurring' ? [{ mode: 'recurring' as PlanningMode, label: 'Grade semanal', icon: <Repeat size={15} />, badge: `${currentRule.enabledDays.length} dias` }] : []),
+      ...(currentMode === 'period' && !isCustomType ? [{ mode: 'block' as PlanningMode, label: 'Períodos', icon: <CalendarRange size={15} />, badge: activeTypeBlockRules.length > 0 ? String(activeTypeBlockRules.length) : undefined }] : []),
+      { mode: 'override' as PlanningMode, label: 'Datas especiais', icon: <Calendar size={15} />, badge: dateOverrides.length > 0 ? String(dateOverrides.length) : undefined },
+      { mode: 'closers' as PlanningMode, label: sp('Especialistas'), icon: <Users size={15} /> },
+      ...(isSimpleType ? [] : [{ mode: 'requirements' as PlanningMode, label: 'Dados obrigatórios', icon: <ListChecks size={15} /> }]),
+    ]),
   ];
 
   // ═════════════════════════════════════════════════════════════════════════════
@@ -1185,7 +1221,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 Planejamento de Agendamento
               </h2>
               <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: 'var(--adm-text-muted, #64748B)' }}>
-                Quando o negócio recebe {activeType === 'visit' ? 'visitas comerciais' : 'degustações'} e quem atende
+                Crie os tipos de agendamento do negócio e defina quando cada um pode ser marcado
               </p>
             </div>
           </div>
@@ -1213,96 +1249,6 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               </Select>
             </div>
 
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: '3px', background: 'var(--adm-bg-input, #E2E8F0)',
-              padding: '3px', borderRadius: '8px', border: '1px solid var(--adm-border, #CBD5E1)',
-            }}>
-              {venueTypes.filter(def => !(def.key === 'tasting' && isServices())).map(def => {
-                const kind = def.key;
-                const t = themeForType(kind, def.color, def.label);
-                const selected = activeType === kind;
-                return (
-                  <button
-                    key={kind}
-                    type="button"
-                    onClick={() => setActiveType(kind)}
-                    style={{
-                      padding: '5px 12px', borderRadius: '6px', border: 'none',
-                      background: selected ? t.color : 'transparent',
-                      color: selected ? '#FFFFFF' : 'var(--adm-text-muted, #64748B)',
-                      fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
-                      display: 'inline-flex', alignItems: 'center', gap: '5px', transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                      boxShadow: selected ? `0 1px 4px ${t.color}4d` : 'none',
-                    }}
-                  >
-                    {kind === 'visit' ? <Building2 size={13} /> : kind === 'tasting' ? <UtensilsCrossed size={13} /> : <CalendarDays size={13} />}
-                    <span>{kind === 'visit' ? bySegment('Visitas', 'Agendamentos') : kind === 'tasting' ? 'Degustações' : def.label}</span>
-                  </button>
-                );
-              })}
-              {/* Novo tipo de agendamento (ex.: Orçamento) */}
-              {addingType ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <input
-                    autoFocus value={newTypeName} maxLength={60} placeholder="Nome do tipo (ex.: Orçamento)"
-                    onChange={e => setNewTypeName(e.target.value)}
-                    onKeyDown={async e => {
-                      if (e.key === 'Escape') { setAddingType(false); setNewTypeName(''); }
-                      if (e.key === 'Enter' && newTypeName.trim()) {
-                        const created = await createAppointmentType(selectedVenueId, newTypeName.trim());
-                        if (created) { setActiveType(created.key); toast.success(`Tipo "${created.label}" criado. Configure a grade semanal.`); }
-                        else toast.error('Não foi possível criar o tipo.');
-                        setAddingType(false); setNewTypeName('');
-                      }
-                    }}
-                    style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--adm-border, #CBD5E1)', fontSize: '0.78rem', width: '190px', background: 'var(--adm-bg-card, #fff)', color: 'var(--adm-text-title, #0F172A)' }}
-                  />
-                  <button type="button" onClick={() => { setAddingType(false); setNewTypeName(''); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--adm-text-muted, #64748B)' }}><X size={14} /></button>
-                </span>
-              ) : (
-                <button type="button" onClick={() => setAddingType(true)} title="Criar um novo tipo de agendamento neste negócio"
-                  style={{ padding: '5px 10px', borderRadius: '6px', border: '1px dashed var(--adm-border, #CBD5E1)', background: 'transparent', color: 'var(--adm-text-muted, #64748B)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <Plus size={13} /><span>Novo tipo</span>
-                </button>
-              )}
-            </div>
-            {/* Renomear e remover o tipo aberto; tipos removidos podem voltar */}
-            {activeTypeDef && !activeTypeDef.id.startsWith('factory_') && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
-                <input
-                  key={activeTypeDef.id} defaultValue={activeTypeDef.label} maxLength={60}
-                  onBlur={e => { const v = e.target.value.trim(); if (v && v !== activeTypeDef.label) void updateAppointmentType(activeTypeDef.id, { label: v }); }}
-                  style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--adm-border, #CBD5E1)', fontSize: '0.76rem', width: '170px', background: 'var(--adm-bg-card, #fff)', color: 'var(--adm-text-title, #0F172A)' }}
-                  title="Nome do tipo (salva ao sair do campo)"
-                />
-                <div style={{ width: '150px' }} title="Onde o tipo aparece: no comercial (leads) ou no agendamento do pós-venda (clientes)">
-                  <Select value={activeTypeDef.area} onChange={e => void updateAppointmentType(activeTypeDef.id, { area: e.target.value as 'comercial' | 'pos_venda' })} aria-label="Área do tipo">
-                    <option value="comercial">Comercial</option>
-                    <option value="pos_venda">Pós-venda</option>
-                  </Select>
-                </div>
-                {venueTypes.length > 1 && (
-                  <button type="button"
-                    onClick={async () => {
-                      if (!confirmRemoveType) { setConfirmRemoveType(true); setTimeout(() => setConfirmRemoveType(false), 4000); return; }
-                      const next = venueTypes.find(t => t.key !== activeType);
-                      await updateAppointmentType(activeTypeDef.id, { isActive: false });
-                      if (next) setActiveType(next.key);
-                      setConfirmRemoveType(false);
-                      toast.success('Tipo removido. Os agendamentos já marcados continuam no histórico.');
-                    }}
-                    style={{ padding: '4px 9px', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.4)', background: confirmRemoveType ? '#EF4444' : 'transparent', color: confirmRemoveType ? '#fff' : '#EF4444', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <Trash2 size={12} /><span>{confirmRemoveType ? 'Clique de novo para remover' : 'Remover tipo'}</span>
-                  </button>
-                )}
-                {removedTypes.map(t => (
-                  <button key={t.id} type="button" onClick={() => void updateAppointmentType(t.id, { isActive: true })}
-                    style={{ padding: '4px 9px', borderRadius: '6px', border: '1px solid var(--adm-border, #CBD5E1)', background: 'transparent', color: 'var(--adm-text-muted, #64748B)', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer' }}>
-                    Restaurar {t.label}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
@@ -1338,43 +1284,46 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
         </div>
 
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-          {/* NAVEGAÇÃO LATERAL */}
-          <nav
-            aria-label="Seções do planejamento"
-            style={{
-              width: '216px', flexShrink: 0, padding: '14px 10px', display: 'flex', flexDirection: 'column', gap: '4px',
-              borderRight: '1px solid var(--adm-border, #E2E8F0)', background: 'var(--adm-bg-surface, #F8FAFC)', overflowY: 'auto',
-            }}
-          >
-            {planningNavItems.map(item => {
-              const selected = activeMode === item.mode;
+          {/* LATERAL: os agendamentos do negócio */}
+          <nav aria-label="Agendamentos" style={{ width: '220px', flexShrink: 0, padding: '14px 10px', display: 'flex', flexDirection: 'column', gap: '2px', borderRight: '1px solid var(--adm-border, #E2E8F0)', background: 'var(--adm-bg-surface, #F8FAFC)', overflowY: 'auto' }}>
+            <style>{'.f5-type-gear{opacity:0}.f5-type-row:hover .f5-type-gear,.f5-type-row[data-on="true"] .f5-type-gear,.f5-type-gear:focus-visible{opacity:1}@media (hover:none){.f5-type-gear{opacity:1}}'}</style>
+            <div style={groupTitle}>Padrão do sistema</div>
+            <button type="button" aria-current={showStandard ? 'page' : undefined} onClick={() => { setAddingType(false); setShowStandard(true); }}
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '8px', border: 'none', textAlign: 'left', cursor: 'pointer', width: '100%', background: showStandard ? 'rgba(202, 138, 4, 0.14)' : 'transparent', color: 'var(--adm-text-title, #334155)', fontSize: '0.82rem', fontWeight: showStandard ? 800 : 600 }}>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: '#CA8A04' }} />Agendamento
+            </button>
+            <div style={{ ...groupTitle, paddingTop: 14 }}>Personalizados</div>
+            {(['comercial', 'pos_venda'] as const).map(area => {
+              const list = listedTypes.filter(d => ((d as any).area || 'comercial') === area);
+              if (!list.length) return null;
               return (
-                <button
-                  key={item.mode}
-                  type="button"
-                  onClick={() => openMode(item.mode)}
-                  aria-current={selected ? 'page' : undefined}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 10px', borderRadius: '8px',
-                    border: 'none', textAlign: 'left', cursor: 'pointer', width: '100%',
-                    background: selected ? themeSoft : 'transparent',
-                    color: selected ? theme.text : 'var(--adm-text-title, #334155)',
-                    fontSize: '0.82rem', fontWeight: selected ? 800 : 600, transition: 'background .12s',
-                  }}
-                >
-                  <span style={{ color: selected ? themeColor : '#64748B', display: 'inline-flex', flexShrink: 0 }}>{item.icon}</span>
-                  <span style={{ flex: 1, minWidth: 0 }}>{item.label}</span>
-                  {item.badge && (
-                    <span style={{
-                      fontSize: '0.66rem', fontWeight: 800, padding: '1px 7px', borderRadius: '10px',
-                      background: selected ? '#FFFFFF' : 'rgba(100,116,139,0.12)', color: selected ? theme.text : '#64748B',
-                    }}>
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
+                <React.Fragment key={area}>
+                  <div style={{ fontSize: '0.64rem', fontWeight: 700, color: 'var(--adm-text-muted, #64748B)', padding: '4px 8px 2px' }}>{area === 'comercial' ? 'Comercial' : 'Pós-venda'}</div>
+                  {list.map(def => {
+                    const selected = !addingType && !showStandard && activeType === def.key;
+                    const off = Boolean((def.key === 'visit' ? visitsRule : def.key === 'tasting' ? tastingsRule : customRules[def.key])?.disabled);
+                    return (
+                      <div key={def.key} className="f5-type-row" data-on={selected} style={{ position: 'relative', display: 'flex' }}>
+                      <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => { setShowStandard(false); setAddingType(false); setActiveType(def.key); openMode('hub'); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 34px 8px 10px', borderRadius: '8px', border: 'none', textAlign: 'left', cursor: 'pointer', flex: 1, minWidth: 0, background: selected ? themeSoft : 'transparent', color: selected ? theme.text : 'var(--adm-text-title, #334155)', fontSize: '0.82rem', fontWeight: selected ? 800 : 600, opacity: off ? 0.55 : 1 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: themeForType(def.key, def.color, def.label).color }} />
+                        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{typeLabelOf(def)}</span>
+                        {off && <span style={{ fontSize: '0.62rem', color: 'var(--adm-text-muted, #64748B)' }}>desligado</span>}
+                      </button>
+                        <button type="button" className="f5-type-gear" title={`Configurar ${typeLabelOf(def)}`} aria-label={`Configurar ${typeLabelOf(def)}`}
+                          onClick={() => { setShowStandard(false); setAddingType(false); setActiveType(def.key); openMode('type'); }}
+                          style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', width: 26, height: 26, borderRadius: 6, border: 'none', background: selected && activeMode === 'type' ? themeColor : 'var(--adm-bg-card, #FFFFFF)', color: selected && activeMode === 'type' ? '#fff' : 'var(--adm-text-title, #334155)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                          <Settings size={14} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </React.Fragment>
               );
             })}
+            {isOwner && <button type="button" onClick={() => { setShowStandard(false); setAddingType(true); }} style={{ marginTop: '10px', padding: '8px 10px', borderRadius: '8px', border: '1px dashed var(--adm-border, #CBD5E1)', background: addingType ? themeSoft : 'transparent', color: 'var(--adm-text-title, #334155)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'center' }}>
+              <Plus size={14} />Novo agendamento
+            </button>}
           </nav>
 
       {/* CORPO PRINCIPAL */}
@@ -1388,6 +1337,141 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
         gap: '20px',
         background: 'var(--adm-bg-app, #F8FAFC)',
       }}>
+        {showStandard ? (
+          <div style={{ maxWidth: '620px', width: '100%', margin: '0 auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '14px', padding: '20px', display: 'flex', flexDirection: 'column', gap: 10, color: 'var(--adm-text-title)', fontSize: '0.84rem', lineHeight: 1.5 }}>
+            <strong style={{ fontSize: '1.05rem' }}>Agendamento</strong>
+            <span style={{ color: 'var(--adm-text-muted)' }}>É o padrão do sistema. Vale para todos os negócios, está sempre ligado e não pode ser removido.</span>
+            <span><strong>Na própria agenda,</strong> a pessoa marca em qualquer horário.</span>
+            <span><strong>Na agenda de outra pessoa</strong> (colega ou agente), só nos horários que ela liberou em Agenda, Disponibilidade.</span>
+            <span><strong>Não pede</strong> dados da ficha nem número de pessoas. Para exigir isso, crie um agendamento personalizado.</span>
+            <span><strong>A confirmação</strong> usa sempre o visual do sistema.</span>
+            <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <strong style={{ fontSize: '0.86rem' }}>Formatos principais</strong>
+              <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>Os marcados aparecem direto na hora de agendar. Os demais ficam em "Outros".{isOwner ? '' : ' Só o dono da conta altera.'}</span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 8 }}>
+                {STANDARD_FORMATS.filter(f => !(f.id === 'degustacao' && isServices())).map(f => (
+                  <Checkbox key={f.id} size={15} label={f.label} disabled={!isOwner} checked={standardFormats.main.includes(f.id)}
+                    onChange={async e => { if (!(await standardFormats.save(e.target.checked ? [...standardFormats.main, f.id] : standardFormats.main.filter(x => x !== f.id)))) toast.error('Não foi possível salvar.'); }} />
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : addingType ? (
+          <div style={{ maxWidth: '520px', width: '100%', margin: '0 auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '14px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', color: 'var(--adm-text-title)' }}>
+            <strong style={{ fontSize: '1rem' }}>Novo agendamento</strong>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Nome
+              <input autoFocus value={newTypeName} maxLength={60} placeholder="Ex.: Reunião, Entrega, Instalação" onChange={e => setNewTypeName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void createType(); }} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--adm-border, #CBD5E1)', fontSize: '0.86rem', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)' }} />
+            </label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Onde é marcado
+              <Select value={newTypeArea} onChange={e => setNewTypeArea(e.target.value as 'comercial' | 'pos_venda')} aria-label="Área do agendamento">
+                <option value="comercial">Comercial (leads)</option>
+                <option value="pos_venda">Pós-venda (clientes)</option>
+              </Select>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Capa na agenda
+              <CoverButton value={newTypeCover} title={newTypeName || 'Agendamento'} type={newTypeName || undefined} auto={markCoverId(newTypeName)} onSave={v => setNewTypeCover(v)} />
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => { setAddingType(false); setNewTypeName(''); setNewTypeCover(null); }} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
+              <button type="button" disabled={!newTypeName.trim()} onClick={() => void createType()} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer', opacity: newTypeName.trim() ? 1 : 0.5 }}>Criar</button>
+            </div>
+          </div>
+        ) : (
+        <>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', maxWidth: '860px', margin: '0 auto', width: '100%' }}>
+          <strong style={{ fontSize: '1.02rem', color: 'var(--adm-text-title)' }}>{activeLabel}</strong>
+          <div role="tablist" style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            {planningNavItems.map(item => {
+              const selected = activeMode === item.mode;
+              return (
+                <button key={item.mode} type="button" role="tab" aria-selected={selected} onClick={() => openMode(item.mode)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 11px', borderRadius: 999, cursor: 'pointer', fontSize: '0.76rem', fontWeight: 700, border: `1px solid ${selected ? themeColor : 'var(--adm-border, #CBD5E1)'}`, background: selected ? themeSoft : 'transparent', color: selected ? theme.text : 'var(--adm-text-title, #334155)' }}>
+                  {item.icon}{item.label}{item.badge && <span style={{ opacity: 0.65 }}>{item.badge}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ═══ CONFIGURAÇÕES DO TIPO (engrenagem): nome, área, capa, como é marcado ═══ */}
+        {activeMode === 'type' && (
+          <div style={{ maxWidth: '860px', margin: '0 auto', width: '100%', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '14px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', color: 'var(--adm-text-title)' }}>
+            <strong style={{ fontSize: '0.95rem' }}>Configurações do agendamento</strong>
+            {!activeTypeDef || activeTypeDef.id.startsWith('factory_') ? (
+              <span style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Este agendamento é de fábrica: o nome e a área não mudam.</span>
+            ) : (
+              <>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)', maxWidth: 360 }}>Nome
+                  <input key={activeTypeDef.id} defaultValue={activeTypeDef.label} maxLength={60} onBlur={e => { const v = e.target.value.trim(); if (v && v !== activeTypeDef.label) void updateAppointmentType(activeTypeDef.id, { label: v }); }} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--adm-border, #CBD5E1)', fontSize: '0.86rem', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)' }} />
+                </label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)', maxWidth: 360 }}>Onde é marcado
+                  <Select value={activeTypeDef.area} onChange={e => void updateAppointmentType(activeTypeDef.id, { area: e.target.value as 'comercial' | 'pos_venda' })} aria-label="Área do agendamento">
+                    <option value="comercial">Comercial (leads)</option>
+                    <option value="pos_venda">Pós-venda (clientes)</option>
+                  </Select>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Capa na agenda
+                  <CoverButton value={activeTypeDef.cover} title={activeTypeDef.label} type={activeTypeDef.label} auto={coverAutoOf(activeTypeDef.key, activeTypeDef.label)}
+                    onSave={async cover => { if (!(await updateAppointmentType(activeTypeDef.id, { cover }))) throw new Error('Não foi possível salvar a capa.'); }} />
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {venueTypes.length > 1 && (
+                    <button type="button"
+                      onClick={async () => {
+                        if (!confirmRemoveType) { setConfirmRemoveType(true); setTimeout(() => setConfirmRemoveType(false), 4000); return; }
+                        const next = venueTypes.find(t => t.key !== activeType);
+                        await updateAppointmentType(activeTypeDef.id, { isActive: false });
+                        if (next) setActiveType(next.key);
+                        setConfirmRemoveType(false);
+                        openMode('hub');
+                        toast.success('Agendamento removido. Os já marcados continuam no histórico.');
+                      }}
+                      style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(239,68,68,0.4)', background: confirmRemoveType ? '#EF4444' : 'transparent', color: confirmRemoveType ? '#fff' : '#EF4444', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                      <Trash2 size={12} />{confirmRemoveType ? 'Clique de novo para remover' : 'Remover agendamento'}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+            {isOwner && activeTypeDef && !activeTypeDef.id.startsWith('factory_') && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--adm-border, #E2E8F0)', paddingTop: 14, maxWidth: 460 }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Como é marcado</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {([['simple', 'Simplificado', 'Escolhe o lead, a data e marca.'], ['custom', 'Personalizado', 'Exige dados da ficha e pergunta quem vai junto.']] as const).map(([mode, label, hint]) => (
+                    <button key={mode} type="button" aria-pressed={typeSettings.mode === mode} onClick={() => void saveTypeSettings({ mode, people: mode === 'simple' ? 'off' : typeSettings.people === 'off' ? 'optional' : typeSettings.people })}
+                      style={{ flex: 1, minWidth: 180, textAlign: 'left', padding: '10px 12px', borderRadius: 10, cursor: 'pointer', border: `1.5px solid ${typeSettings.mode === mode ? themeColor : 'var(--adm-border, #CBD5E1)'}`, background: typeSettings.mode === mode ? themeSoft : 'transparent', color: 'var(--adm-text-title)' }}>
+                      <span style={{ display: 'block', fontSize: '0.82rem', fontWeight: 800 }}>{label}</span>
+                      <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{hint}</span>
+                    </button>
+                  ))}
+                </div>
+                {!isSimpleType && (
+                  <>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Pessoas que vão junto (sem contar a do agendamento)
+                      <Select value={typeSettings.people} onChange={e => void saveTypeSettings({ people: e.target.value as 'off' | 'optional' | 'required' })} aria-label="Pessoas que vão junto">
+                        <option value="off">Não perguntar</option>
+                        <option value="optional">Perguntar, opcional</option>
+                        <option value="required">Perguntar, obrigatório</option>
+                      </Select>
+                    </div>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>Os campos obrigatórios da ficha, por funil, ficam na aba Dados obrigatórios.</span>
+                  </>
+                )}
+              </div>
+            )}
+            {isOwner && activeTypeDef && !activeTypeDef.id.startsWith('factory_') && (
+              <ReceiptDesign key={activeTypeDef.id} look={typeSettings.receipt} cover={activeTypeDef.cover} label={activeTypeDef.key === 'visit' ? 'Visita' : activeTypeDef.label}
+                venueName={venues.find(v => v.id === selectedVenueId)?.name} logoUrl={venues.find(v => v.id === selectedVenueId)?.logoUrl} logoBackground={venues.find(v => v.id === selectedVenueId)?.logoBackground}
+                onSave={receipt => saveTypeSettings({ receipt })} />
+            )}
+            {removedTypes.length > 0 && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {removedTypes.map(t => <button key={t.id} type="button" onClick={() => void updateAppointmentType(t.id, { isActive: true })} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-muted)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>Restaurar {t.label}</button>)}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ═══ VISÃO GERAL ═══ */}
         {activeMode === 'hub' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '860px', margin: '0 auto', width: '100%' }}>
@@ -1396,49 +1480,38 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               icon={<Power size={20} />}
               color={currentRule.disabled ? '#64748B' : '#16A34A'}
               active={!currentRule.disabled}
-              title={activeType === 'visit' ? bySegment('Visitas ativas', 'Agendamentos ativos') : 'Degustações ativas'}
+              title={`${activeLabel}: ${currentRule.disabled ? 'desligado' : 'ligado'}`}
               description={currentRule.disabled
-                ? `Desativado neste negócio. Na ficha do cliente, ${activeType === 'visit' ? bySegment('a visita', 'o agendamento') : 'a degustação'} aparece apagado, sem poder marcar.`
-                : `Ativo. Escolha abaixo como a agenda funciona: só um modo vale por vez. Dias bloqueados em Datas especiais fecham a agenda em qualquer modo.`}
+                ? 'Desligado neste negócio: aparece apagado na ficha, sem poder marcar.'
+                : 'Pode ser marcado. Escolha abaixo como a agenda dele funciona.'}
               control={<ToggleSwitch checked={!currentRule.disabled} onChange={handleToggleTypeEnabled} activeColor="#16A34A" size="sm" />}
             />
 
-            <OverviewRow
-              icon={<Sparkles size={20} />}
-              color={themeColor}
-              active={currentMode === 'free'}
-              title={sp('Modo livre: agenda do especialista')}
-              description={currentMode === 'free'
-                ? sp('Vale a agenda de disponibilidade de cada especialista (dias, horários, duração e descanso que ele configurou). Grade semanal e períodos ficam ignorados; só os dias bloqueados continuam fechando a agenda.')
-                : sp('Usa a agenda de disponibilidade de cada especialista para marcar. Desliga a grade semanal e os períodos.')}
-              control={<ToggleSwitch checked={currentMode === 'free'} onChange={handleToggleFreeModeAutoSave} activeColor={themeColor} size="sm" />}
-            />
+            {!currentRule.disabled && (
+              <>
+                <div role="radiogroup" aria-label="Como a agenda funciona" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {([['free', sp('Livre: agenda do especialista')], ['recurring', 'Grade semanal'], ...(isCustomType ? [] : [['period', 'Períodos']])] as Array<['free' | 'recurring' | 'period', string]>).map(([mode, label]) => (
+                    <button key={mode} type="button" role="radio" aria-checked={currentMode === mode} onClick={() => { if (mode !== currentMode) void setAgendaMode(mode, true); }}
+                      style={{ flex: '1 1 160px', padding: '10px 12px', borderRadius: 10, cursor: 'pointer', fontSize: '0.82rem', fontWeight: 800, border: `2px solid ${currentMode === mode ? themeColor : 'var(--adm-border, #CBD5E1)'}`, background: currentMode === mode ? themeSoft : 'var(--adm-bg-card)', color: currentMode === mode ? theme.text : 'var(--adm-text-title)' }}>{label}</button>
+                  ))}
+                </div>
+                <OverviewRow
+                  icon={currentMode === 'free' ? <Sparkles size={20} /> : currentMode === 'period' ? <CalendarRange size={20} /> : <Repeat size={20} />}
+                  color={themeColor}
+                  active
+                  title={currentMode === 'free' ? sp('Agenda de cada especialista') : currentMode === 'period' ? 'Períodos' : 'Grade semanal'}
+                  description={currentMode === 'free'
+                    ? sp('Vale a disponibilidade que cada especialista configurou (dias, horários, duração e descanso). Não há grade para preencher aqui.')
+                    : currentMode === 'period'
+                      ? `${activeTypeBlockRules.length} período(s) configurado(s). Fora dos períodos não há agenda.`
+                      : `Aberta em ${currentRule.enabledDays.length} dia(s) da semana, com horários, vagas e limite de pessoas por dia.`}
+                  actionLabel={currentMode === 'free' ? undefined : currentMode === 'period' ? 'Gerenciar períodos' : 'Configurar grade'}
+                  onOpen={currentMode === 'free' ? undefined : () => openMode(currentMode === 'period' ? 'block' : 'recurring')}
+                />
+              </>
+            )}
 
-            <OverviewRow
-              icon={<Repeat size={20} />}
-              color={themeColor}
-              active={currentMode === 'recurring'}
-              title="Grade semanal (recorrente)"
-              description={currentMode === 'recurring'
-                ? `Aberta em ${currentRule.enabledDays.length} dia(s) da semana, com horários, vagas e limite de pessoas por dia.`
-                : 'Dias da semana fixos, com horários, vagas e limite de pessoas. Desliga o modo livre e os períodos.'}
-              control={<ToggleSwitch checked={currentMode === 'recurring'} onChange={handleToggleRecurringAutoSave} activeColor={themeColor} size="sm" />}
-              actionLabel="Configurar grade"
-              onOpen={() => openMode('recurring')}
-            />
-
-            <OverviewRow
-              icon={<CalendarRange size={20} />}
-              color="#0284C7"
-              active={currentMode === 'period'}
-              title="Períodos"
-              badge={`${activeTypeBlockRules.length} configurado(s)`}
-              description={bySegment('Períodos com dias, horários e vagas próprios, como férias ou temporada de eventos. Fora dos períodos não há agenda.', 'Períodos com dias, horários e vagas próprios, como férias ou alta temporada. Fora dos períodos não há agenda.')}
-              control={<ToggleSwitch checked={currentMode === 'period'} onChange={(v: boolean) => setAgendaMode('period', v)} activeColor="#0284C7" size="sm" />}
-              actionLabel="Gerenciar períodos"
-              onOpen={() => openMode('block')}
-            />
-
+            {!currentRule.disabled && (<>
             <OverviewRow
               icon={<Calendar size={20} />}
               color="#DC2626"
@@ -1470,6 +1543,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               actionLabel="Configurar dados"
               onOpen={() => openMode('requirements')}
             />
+            </>)}
           </div>
         )}
 
@@ -1478,7 +1552,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
             <div>
               <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 900, color: 'var(--adm-text-title, #0F172A)' }}>Dados obrigatórios para agendar</h3>
               <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
-                Escolha, para cada funil, o que precisa estar na ficha antes de marcar {activeType === 'visit' ? 'uma visita' : 'uma degustação'}. Sem nenhum campo marcado, o agendamento abre direto na agenda. Os campos são os da ficha do funil: se um campo for apagado lá, ele deixa de ser exigido aqui.
+                Escolha, para cada funil, o que precisa estar na ficha antes de marcar {activeType === 'visit' ? 'uma visita' : activeType === 'tasting' ? 'uma degustação' : `"${activeLabel}"`}. Sem nenhum campo marcado, o agendamento abre direto na agenda. Os campos são os da ficha do funil: se um campo for apagado lá, ele deixa de ser exigido aqui.
               </p>
             </div>
             {reqFunnels.length === 0 ? (
@@ -1741,7 +1815,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <CalendarRange size={22} color="#0284C7" />
+                      <CalendarRange size={22} color="var(--brand, #0284C7)" />
                       <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
                         Blocos de Períodos Especiais
                       </h3>
@@ -1760,13 +1834,13 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                       gap: '8px',
                       padding: '9px 18px',
                       borderRadius: '8px',
-                      background: '#0284C7',
-                      color: '#FFFFFF',
+                      background: 'var(--brand, #0284C7)',
+                      color: 'var(--brand-on, #fff)',
                       border: 'none',
                       fontSize: '0.82rem',
                       fontWeight: 700,
                       cursor: 'pointer',
-                      boxShadow: '0 4px 12px rgba(2,132,199,0.25)',
+                      boxShadow: '0 4px 12px rgba(var(--brand-rgb, 2, 132, 199),0.25)',
                     }}
                   >
                     <Plus size={16} />
@@ -1796,8 +1870,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                       style={{
                         padding: '8px 16px',
                         borderRadius: '8px',
-                        background: '#0284C7',
-                        color: '#FFFFFF',
+                        background: 'var(--brand, #0284C7)',
+                        color: 'var(--brand-on, #fff)',
                         border: 'none',
                         fontSize: '0.80rem',
                         fontWeight: 700,
@@ -1828,8 +1902,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                             width: '38px',
                             height: '38px',
                             borderRadius: '8px',
-                            background: 'rgba(2,132,199,0.12)',
-                            color: '#0284C7',
+                            background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)',
+                            color: 'var(--brand, #0284C7)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1856,7 +1930,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                               borderRadius: '6px',
                               background: 'var(--adm-bg-card)',
                               border: '1px solid var(--adm-border)',
-                              color: '#0284C7',
+                              color: 'var(--brand, #0284C7)',
                               fontSize: '0.78rem',
                               fontWeight: 700,
                               cursor: 'pointer',
@@ -1908,7 +1982,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                   <>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <CalendarRange size={20} color="#0284C7" />
+                        <CalendarRange size={20} color="var(--brand, #0284C7)" />
                         <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
                           {editingBlockId ? 'Editar Período do Bloco' : 'Passo 1: Selecionar o Período do Bloco'}
                         </h3>
@@ -1974,8 +2048,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                         style={{
                           padding: '9px 18px',
                           borderRadius: '8px',
-                          background: '#0284C7',
-                          color: '#FFFFFF',
+                          background: 'var(--brand, #0284C7)',
+                          color: 'var(--brand-on, #fff)',
                           border: 'none',
                           fontSize: '0.82rem',
                           fontWeight: 700,
@@ -2073,7 +2147,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                   textTransform: 'uppercase',
                                   letterSpacing: '-0.02em',
                                 }}
-                                onFocus={e => e.target.style.borderBottomColor = '#0284C7'}
+                                onFocus={e => e.target.style.borderBottomColor = 'var(--brand, #0284C7)'}
                                 onBlur={e => e.target.style.borderBottomColor = 'transparent'}
                               />
                             </div>
@@ -2123,13 +2197,13 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                     gap: '6px',
                                     padding: '7px 14px',
                                     borderRadius: '8px',
-                                    background: '#0284C7',
-                                    color: '#FFFFFF',
+                                    background: 'var(--brand, #0284C7)',
+                                    color: 'var(--brand-on, #fff)',
                                     border: 'none',
                                     fontSize: '0.78rem',
                                     fontWeight: 700,
                                     cursor: 'pointer',
-                                    boxShadow: '0 2px 6px rgba(2,132,199,0.2)',
+                                    boxShadow: '0 2px 6px rgba(var(--brand-rgb, 2, 132, 199),0.2)',
                                   }}
                                   title="Aprova e marca todas as datas pendentes com o horário padrão"
                                 >
@@ -2470,9 +2544,9 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                             style={{
                                               padding: '8px 12px',
                                               borderRadius: '8px',
-                                              background: 'rgba(59, 130, 246, 0.08)',
-                                              border: '1px solid rgba(59, 130, 246, 0.35)',
-                                              color: '#1D4ED8',
+                                              background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
+                                              border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.35)',
+                                              color: 'var(--brand-dark, #1D4ED8)',
                                               fontSize: '0.76rem',
                                               fontWeight: 700,
                                               cursor: 'pointer',
@@ -3345,7 +3419,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
                                 updated.splice(idx + 1, 0, collabId);
                                 setCloserIds(updated);
                               }}
-                              style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '6px', color: '#3B82F6', cursor: 'pointer', padding: '4px', display: 'flex' }}
+                              style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '6px', color: 'var(--brand, #3B82F6)', cursor: 'pointer', padding: '4px', display: 'flex' }}
                             >
                               <Copy size={12} />
                             </button>
@@ -3408,6 +3482,8 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
               </button>
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
         </div>

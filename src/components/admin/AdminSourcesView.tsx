@@ -1,3 +1,4 @@
+import { isReferralsOn } from '../../utils/segment';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { SourcesHealthPanel } from './SourcesHealthPanel';
 import {
@@ -11,6 +12,7 @@ import { FunnelKindIcon, isPostSaleFunnel } from './FunnelKindIcon';
 import { AdminSourceEmbedModal } from './AdminSourceEmbedModal';
 import { AdminWhatsAppConnectModal } from './AdminWhatsAppConnectModal';
 import { isFinanceSource } from '../../utils/financeSource';
+import { isCallsOnlySource } from '../../utils/callSharing';
 import { AdminWhatsAppSyncModal } from './AdminWhatsAppSyncModal';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { uazapiService } from '../../services/uazapiService';
@@ -331,7 +333,7 @@ export const AdminSourcesView: React.FC = () => {
             <Plus size={15} />
             <span>Nova origem</span>
           </button>
-          {[{ id: 'all', label: 'Todas' }, { id: 'whatsapp_api', label: 'WhatsApp' }, { id: 'form', label: 'Formulários' }, { id: 'referral', label: 'Indicações' }].map(f => (
+          {[{ id: 'all', label: 'Todas' }, { id: 'whatsapp_api', label: 'WhatsApp' }, { id: 'form', label: 'Formulários' }, ...(isReferralsOn() ? [{ id: 'referral', label: 'Indicações' }] : [])].map(f => (
             <button
               key={f.id}
               type="button"
@@ -365,12 +367,12 @@ export const AdminSourcesView: React.FC = () => {
             <Compass size={40} style={{ opacity: 0.3, marginBottom: '12px' }} />
             <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Nenhuma origem encontrada</div>
             <div style={{ fontSize: '0.78rem', margin: '4px auto 0 auto', maxWidth: '380px' }}>
-              Conecte um número de WhatsApp, crie um formulário público ou use as indicações do app.
+              {isReferralsOn() ? 'Conecte um número de WhatsApp, crie um formulário público ou use as indicações do app.' : 'Conecte um número de WhatsApp ou crie um formulário público.'}
             </div>
             <button
               type="button"
               onClick={() => openEditor(null)}
-              style={{ marginTop: '16px', background: 'var(--adm-accent)', color: '#FFFFFF', border: 'none', borderRadius: '10px', padding: '10px 20px', fontSize: '0.84rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+              style={{ marginTop: '16px', background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', border: 'none', borderRadius: '10px', padding: '10px 20px', fontSize: '0.84rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '8px' }}
             >
               <Plus size={16} /> Cadastrar primeira origem
             </button>
@@ -485,8 +487,10 @@ export const AdminSourcesView: React.FC = () => {
                                         ID: {funnel.id.slice(0, 8)}
                                       </span>
                                     </span>
+                                  ) : isCallsOnlySource(source) ? (
+                                    <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#10B981' }}>Só ligação</span>
                                   ) : isFinanceSource(source) ? (
-                                    <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0369A1' }}>Fixo do Financeiro</span>
+                                    <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--brand-dark, #0369A1)' }}>Fixo do Financeiro</span>
                                   ) : (
                                     <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#F59E0B' }}>Sem funil</span>
                                   )}

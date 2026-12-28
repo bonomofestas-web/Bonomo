@@ -508,7 +508,7 @@ export const AdminMqlConfigView: React.FC = () => {
               borderRadius: '12px',
               fontSize: '0.82rem',
               fontWeight: 800,
-              boxShadow: '0 4px 16px rgba(20, 169, 215, 0.25)',
+              boxShadow: '0 4px 16px rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
             }}
           >
             <Plus size={16} />
@@ -585,7 +585,7 @@ export const AdminMqlConfigView: React.FC = () => {
         {icpProfiles.length === 0 ? (
           <div style={{
             background: 'var(--adm-bg-card)',
-            border: '1.5px dashed rgba(20, 169, 215, 0.3)',
+            border: '1.5px dashed rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
             borderRadius: '16px',
             padding: '50px 24px',
             textAlign: 'center',
@@ -598,12 +598,12 @@ export const AdminMqlConfigView: React.FC = () => {
               width: '52px',
               height: '52px',
               borderRadius: '14px',
-              background: 'rgba(20, 169, 215, 0.12)',
-              border: '1px solid rgba(20, 169, 215, 0.35)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#14A9D7',
+              color: 'var(--brand, #14A9D7)',
             }}>
               <IcpTargetUserIcon size={26} />
             </div>
@@ -662,9 +662,9 @@ export const AdminMqlConfigView: React.FC = () => {
                     boxShadow: '0 4px 16px rgba(0, 0, 0, 0.1)',
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = '#14A9D7';
+                    e.currentTarget.style.borderColor = 'var(--brand, #14A9D7)';
                     e.currentTarget.style.transform = 'translateY(-2px)';
-                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(20, 169, 215, 0.15)';
+                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(var(--brand-rgb, 20, 169, 215), 0.15)';
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.borderColor = 'var(--adm-border)';
@@ -680,12 +680,12 @@ export const AdminMqlConfigView: React.FC = () => {
                           width: '38px',
                           height: '38px',
                           borderRadius: '10px',
-                          background: isMultiFunnel ? 'rgba(139, 92, 246, 0.15)' : 'rgba(20, 169, 215, 0.15)',
-                          border: `1px solid ${isMultiFunnel ? 'rgba(139, 92, 246, 0.35)' : 'rgba(20, 169, 215, 0.35)'}`,
+                          background: isMultiFunnel ? 'rgba(139, 92, 246, 0.15)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                          border: `1px solid ${isMultiFunnel ? 'rgba(139, 92, 246, 0.35)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.35)'}`,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          color: isMultiFunnel ? '#A78BFA' : '#14A9D7',
+                          color: isMultiFunnel ? '#A78BFA' : 'var(--brand, #14A9D7)',
                           flexShrink: 0,
                         }}>
                           {isMultiFunnel ? <Layers size={18} /> : <GitBranch size={18} />}
@@ -777,7 +777,7 @@ export const AdminMqlConfigView: React.FC = () => {
                               gap: '4px',
                             }}
                           >
-                            <GitBranch size={11} color="#14A9D7" />
+                            <GitBranch size={11} color="var(--brand, #14A9D7)" />
                             <span>{f.name}</span>
                           </span>
                         ))
@@ -812,11 +812,11 @@ export const AdminMqlConfigView: React.FC = () => {
                       width: '26px',
                       height: '26px',
                       borderRadius: '6px',
-                      background: 'rgba(20, 169, 215, 0.1)',
+                      background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.1)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      color: '#14A9D7',
+                      color: 'var(--brand, #14A9D7)',
                     }}>
                       <ArrowRight size={14} />
                     </div>
@@ -891,7 +891,7 @@ export const AdminMqlConfigView: React.FC = () => {
                     <label style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
                       Funis Comerciais Vinculados *
                     </label>
-                    <span style={{ fontSize: '0.66rem', color: '#14A9D7', fontWeight: 700 }}>
+                    <span style={{ fontSize: '0.66rem', color: 'var(--brand, #14A9D7)', fontWeight: 700 }}>
                       Regra: 1 funil possui no máximo 1 ICP ativo
                     </span>
                   </div>
@@ -923,11 +923,11 @@ export const AdminMqlConfigView: React.FC = () => {
                             padding: '10px 14px',
                             borderRadius: '10px',
                             background: isSelected 
-                              ? 'rgba(20, 169, 215, 0.10)' 
+                              ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.10)' 
                               : isBlocked 
                                 ? 'var(--adm-bg-input, #F8FAFC)' 
                                 : 'var(--adm-bg-card, #ffffff)',
-                            border: `1px solid ${isSelected ? '#14A9D7' : 'var(--adm-border, #E2E8F0)'}`,
+                            border: `1px solid ${isSelected ? 'var(--brand, #14A9D7)' : 'var(--adm-border, #E2E8F0)'}`,
                             cursor: isBlocked ? 'not-allowed' : 'pointer',
                             opacity: isBlocked ? 0.65 : 1,
                             transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
@@ -938,8 +938,8 @@ export const AdminMqlConfigView: React.FC = () => {
                               width: '20px',
                               height: '20px',
                               borderRadius: '6px',
-                              background: isSelected ? '#14A9D7' : 'transparent',
-                              border: `1.5px solid ${isSelected ? '#14A9D7' : 'var(--adm-border, #CBD5E1)'}`,
+                              background: isSelected ? 'var(--brand, #14A9D7)' : 'transparent',
+                              border: `1.5px solid ${isSelected ? 'var(--brand, #14A9D7)' : 'var(--adm-border, #CBD5E1)'}`,
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
@@ -947,7 +947,7 @@ export const AdminMqlConfigView: React.FC = () => {
                             }}>
                               {isSelected && <Check size={14} />}
                             </div>
-                            <span style={{ fontSize: '0.80rem', fontWeight: 700, color: isSelected ? '#14A9D7' : 'var(--adm-text-title, #0F172A)' }}>
+                            <span style={{ fontSize: '0.80rem', fontWeight: 700, color: isSelected ? 'var(--brand, #14A9D7)' : 'var(--adm-text-title, #0F172A)' }}>
                               {f.name}
                             </span>
                           </div>
@@ -1130,12 +1130,12 @@ export const AdminMqlConfigView: React.FC = () => {
             width: '46px',
             height: '46px',
             borderRadius: '14px',
-            background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.2) 0%, rgba(20, 169, 215, 0.05) 100%)',
-            border: '1px solid rgba(20, 169, 215, 0.4)',
+            background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.2) 0%, rgba(var(--brand-rgb, 20, 169, 215), 0.05) 100%)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#14A9D7',
+            color: 'var(--brand, #14A9D7)',
             flexShrink: 0,
           }}>
             <IcpTargetUserIcon size={24} />
@@ -1181,9 +1181,9 @@ export const AdminMqlConfigView: React.FC = () => {
                     fontWeight: 700,
                     padding: '2px 7px',
                     borderRadius: '5px',
-                    background: 'rgba(20, 169, 215, 0.1)',
-                    color: '#14A9D7',
-                    border: '1px solid rgba(20, 169, 215, 0.25)',
+                    background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.1)',
+                    color: 'var(--brand, #14A9D7)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                   }}
                 >
                   {f.name}
@@ -1241,17 +1241,17 @@ export const AdminMqlConfigView: React.FC = () => {
 
         {/* Bom */}
         <div style={{
-          background: 'rgba(59, 130, 246, 0.08)',
-          border: '1px solid rgba(59, 130, 246, 0.3)',
+          background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
+          border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.3)',
           borderRadius: '12px',
           padding: '12px 14px',
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
         }}>
-          <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#60A5FA', flexShrink: 0 }} />
+          <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand-light, #60A5FA)', flexShrink: 0 }} />
           <div>
-            <div style={{ fontSize: '0.80rem', fontWeight: 800, color: '#60A5FA' }}>
+            <div style={{ fontSize: '0.80rem', fontWeight: 800, color: 'var(--brand-light, #60A5FA)' }}>
               Situação Boa (70%)
             </div>
             <div style={{ fontSize: '0.70rem', color: 'var(--adm-text-muted)' }}>
@@ -1316,8 +1316,8 @@ export const AdminMqlConfigView: React.FC = () => {
 
         {currentProfile.questions.length === 0 ? (
           <div style={{
-            background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.08) 0%, var(--adm-bg-card) 100%)',
-            border: '1.5px dashed rgba(20, 169, 215, 0.4)',
+            background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.08) 0%, var(--adm-bg-card) 100%)',
+            border: '1.5px dashed rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
             borderRadius: '18px',
             padding: '48px 24px',
             textAlign: 'center',
@@ -1330,12 +1330,12 @@ export const AdminMqlConfigView: React.FC = () => {
               width: '50px',
               height: '50px',
               borderRadius: '14px',
-              background: 'rgba(20, 169, 215, 0.15)',
-              border: '1px solid rgba(20, 169, 215, 0.4)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#14A9D7',
+              color: 'var(--brand, #14A9D7)',
             }}>
               <IcpTargetUserIcon size={26} />
             </div>
@@ -1393,8 +1393,8 @@ export const AdminMqlConfigView: React.FC = () => {
                         width: '26px',
                         height: '26px',
                         borderRadius: '8px',
-                        background: 'rgba(20, 169, 215, 0.15)',
-                        color: '#14A9D7',
+                        background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                        color: 'var(--brand, #14A9D7)',
                         fontWeight: 900,
                         fontSize: '0.78rem',
                         display: 'flex',
@@ -1718,7 +1718,7 @@ export const AdminMqlConfigView: React.FC = () => {
                   <label style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
                     Defina o Texto para as 4 Situações Comerciais:
                   </label>
-                  <span style={{ fontSize: '0.66rem', color: '#14A9D7', fontWeight: 700 }}>
+                  <span style={{ fontSize: '0.66rem', color: 'var(--brand, #14A9D7)', fontWeight: 700 }}>
                     Cálculo automatizado pelo sistema
                   </span>
                 </div>

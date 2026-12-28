@@ -88,7 +88,7 @@ export const ClientVenueEventsCard: React.FC<ClientVenueEventsCardProps> = ({
             color: 'var(--adm-text-muted)',
           }}
         >
-          <CalendarCheck2 size={13} color="#2563EB" />
+          <CalendarCheck2 size={13} color="var(--brand, #2563EB)" />
           <span>Agenda de Eventos do Negócio ({linkedEvents.length})</span>
         </div>
 
@@ -102,9 +102,9 @@ export const ClientVenueEventsCard: React.FC<ClientVenueEventsCardProps> = ({
               gap: '4px',
               padding: '3px 8px',
               borderRadius: '6px',
-              border: '1px solid rgba(37, 99, 235, 0.35)',
-              background: 'rgba(37, 99, 235, 0.10)',
-              color: '#2563EB',
+              border: '1px solid rgba(var(--brand-rgb, 37, 99, 235), 0.35)',
+              background: 'rgba(var(--brand-rgb, 37, 99, 235), 0.10)',
+              color: 'var(--brand, #2563EB)',
               fontSize: '0.68rem',
               fontWeight: 700,
               cursor: 'pointer',

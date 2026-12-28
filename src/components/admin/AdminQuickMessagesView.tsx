@@ -156,8 +156,8 @@ export const AdminQuickMessagesView: React.FC = () => {
               padding: '6px 12px',
               borderRadius: '6px',
               border: 'none',
-              background: statusFilter === 'all' ? '#14A9D7' : 'transparent',
-              color: statusFilter === 'all' ? '#ffffff' : 'var(--adm-text-muted, #94a3b8)',
+              background: statusFilter === 'all' ? 'var(--brand, #14A9D7)' : 'transparent',
+              color: statusFilter === 'all' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted, #94a3b8)',
               fontSize: '0.78rem',
               fontWeight: 600,
               cursor: 'pointer',
@@ -222,8 +222,8 @@ export const AdminQuickMessagesView: React.FC = () => {
               padding: '6px 10px',
               borderRadius: '6px',
               border: 'none',
-              background: viewMode === 'grid' ? '#14A9D7' : 'transparent',
-              color: viewMode === 'grid' ? '#ffffff' : 'var(--adm-text-muted, #94a3b8)',
+              background: viewMode === 'grid' ? 'var(--brand, #14A9D7)' : 'transparent',
+              color: viewMode === 'grid' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted, #94a3b8)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -243,8 +243,8 @@ export const AdminQuickMessagesView: React.FC = () => {
               padding: '6px 10px',
               borderRadius: '6px',
               border: 'none',
-              background: viewMode === 'list' ? '#14A9D7' : 'transparent',
-              color: viewMode === 'list' ? '#ffffff' : 'var(--adm-text-muted, #94a3b8)',
+              background: viewMode === 'list' ? 'var(--brand, #14A9D7)' : 'transparent',
+              color: viewMode === 'list' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted, #94a3b8)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -267,9 +267,9 @@ export const AdminQuickMessagesView: React.FC = () => {
             gap: '6px',
             padding: '8px 14px',
             borderRadius: '9px',
-            background: '#14A9D7',
+            background: 'var(--brand, #14A9D7)',
             border: 'none',
-            color: '#ffffff',
+            color: 'var(--brand-on, #fff)',
             fontWeight: 700,
             fontSize: '0.80rem',
             cursor: 'pointer',
@@ -277,7 +277,7 @@ export const AdminQuickMessagesView: React.FC = () => {
             whiteSpace: 'nowrap',
           }}
           onMouseEnter={(e) => (e.currentTarget.style.background = '#1091b9')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = '#14A9D7')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--brand, #14A9D7)')}
         >
           <Plus size={15} />
           <span>Nova Mensagem Rápida</span>
@@ -379,9 +379,9 @@ export const AdminQuickMessagesView: React.FC = () => {
                       gap: '4px',
                       padding: '4px 8px',
                       borderRadius: '6px',
-                      background: 'rgba(20, 169, 215, 0.15)',
-                      border: '1px solid rgba(20, 169, 215, 0.3)',
-                      color: '#14A9D7',
+                      background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                      border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
+                      color: 'var(--brand, #14A9D7)',
                       fontWeight: 700,
                       fontSize: '0.82rem',
                     }}
@@ -472,7 +472,7 @@ export const AdminQuickMessagesView: React.FC = () => {
                       borderRadius: '6px',
                       display: 'flex',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.color = '#14A9D7')}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--brand, #14A9D7)')}
                     onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--adm-text-muted, #94a3b8)')}
                   >
                     <Edit3 size={15} />
@@ -538,9 +538,9 @@ export const AdminQuickMessagesView: React.FC = () => {
                       gap: '4px',
                       padding: '4px 10px',
                       borderRadius: '8px',
-                      background: 'rgba(20, 169, 215, 0.15)',
-                      border: '1px solid rgba(20, 169, 215, 0.3)',
-                      color: '#14A9D7',
+                      background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                      border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
+                      color: 'var(--brand, #14A9D7)',
                       fontWeight: 700,
                       fontSize: '0.86rem',
                     }}
@@ -618,7 +618,7 @@ export const AdminQuickMessagesView: React.FC = () => {
                       borderRadius: '6px',
                       display: 'flex',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.color = '#14A9D7')}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--brand, #14A9D7)')}
                     onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--adm-text-muted, #94a3b8)')}
                   >
                     <Edit3 size={16} />

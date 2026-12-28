@@ -1,3 +1,4 @@
+import { isCallsOnlySource } from '../../utils/callSharing';
 import { Select } from '../ui';
 import React, { useState } from 'react';
 import { 
@@ -86,7 +87,7 @@ export const AdminPostSaleChannelModal: React.FC<AdminPostSaleChannelModalProps>
 
   // Instâncias de WhatsApp conectadas / disponíveis
   const availableWhatsAppSources = (sources || []).filter(s => {
-    if (s.type !== 'whatsapp_api') return false;
+    if (s.type !== 'whatsapp_api' || isCallsOnlySource(s)) return false;
     // Se o funil possui unidades vinculadas, filtrar pelas unidades do funil
     const funnelVenues = Array.isArray(activeFunnel.sharedVenueIds) && activeFunnel.sharedVenueIds.length > 0
       ? activeFunnel.sharedVenueIds

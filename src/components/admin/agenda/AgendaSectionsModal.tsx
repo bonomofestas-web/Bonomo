@@ -32,7 +32,7 @@ export const AgendaSectionsModal: React.FC<{ venueId: string; venueName: string;
       <div role="dialog" aria-modal="true" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 460, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
           <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Seções da agenda</div>
-          <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{venueName}. Visita, degustação e outros tipos se criam, renomeiam e removem em Disponibilidade.</div>
+          <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{venueName}. Visita, degustação e outros tipos se criam, renomeiam e removem em Configurar agenda.</div>
         </div>
         {ROWS.map(r => (
           <div key={r.key} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

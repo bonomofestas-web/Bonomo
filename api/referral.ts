@@ -84,6 +84,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!(await passesCaptcha(req, body.turnstileToken, 'referral'))) {
     return fail(res, 403, 'Não foi possível confirmar que você é uma pessoa. Recarregue a página e tente de novo.');
   }
+  // Sistema de indicação desligado: o link público também não aceita indicação
+  const { data: flag } = await supabase.from('system_feature_flags').select('status').eq('feature_id', 'birthday_app').maybeSingle();
+  if (flag && flag.status !== 'active') return fail(res, 403, 'As indicações não estão disponíveis no momento.');
+
   const debutanteRef = String(body.debutanteId || body.slug || '').trim();
   const name = String(body.name || '').trim().slice(0, 120);
   const key = phoneKey(body.phone);

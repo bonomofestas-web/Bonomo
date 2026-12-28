@@ -47,7 +47,7 @@ const MODE_CONFIG: Record<CalendarViewMode, {
   commercial_meetings: {
     title: 'Reuniões Comerciais',
     subtitle: 'Agenda de reuniões e apresentações comerciais dos SDRs e Closers',
-    icon: <CalendarCheck size={22} color="#38BDF8" />,
+    icon: <CalendarCheck size={22} color="var(--brand-light, #38BDF8)" />,
     defaultCategory: 'Reunião com Cliente',
     accentColor: '#38BDF8',
     allowedTargetTypes: ['lead'],
@@ -415,7 +415,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
       case 'confirmed':
         return { label: 'Confirmado', bg: 'rgba(16, 185, 129, 0.15)', color: '#10B981', border: 'rgba(16, 185, 129, 0.35)' };
       case 'completed':
-        return { label: 'Concluído', bg: 'rgba(59, 130, 246, 0.15)', color: '#60A5FA', border: 'rgba(59, 130, 246, 0.35)' };
+        return { label: 'Concluído', bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)', color: 'var(--brand-light, #60A5FA)', border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.35)' };
       default:
         return { label: 'Agendado', bg: 'rgba(245, 158, 11, 0.15)', color: '#F59E0B', border: 'rgba(245, 158, 11, 0.35)' };
     }
@@ -1119,9 +1119,9 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                                   onOpenLead(apt.leadId!);
                                 }}
                                 style={{
-                                  background: 'rgba(56, 189, 248, 0.15)',
-                                  color: '#38BDF8',
-                                  border: '1px solid rgba(56, 189, 248, 0.35)',
+                                  background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.15)',
+                                  color: 'var(--brand-light, #38BDF8)',
+                                  border: '1px solid rgba(var(--brand-rgb, 56, 189, 248), 0.35)',
                                   borderRadius: '8px',
                                   padding: '5px 10px',
                                   fontSize: '0.70rem',
@@ -1262,9 +1262,9 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
                         type="button"
                         onClick={() => setFormTargetType('lead')}
                         style={{
-                          background: formTargetType === 'lead' ? '#38BDF8' : 'var(--adm-bg-input)',
+                          background: formTargetType === 'lead' ? 'var(--brand-light, #38BDF8)' : 'var(--adm-bg-input)',
                           color: formTargetType === 'lead' ? '#000' : 'var(--adm-text-body)',
-                          border: `1px solid ${formTargetType === 'lead' ? '#38BDF8' : 'var(--adm-border)'}`,
+                          border: `1px solid ${formTargetType === 'lead' ? 'var(--brand-light, #38BDF8)' : 'var(--adm-border)'}`,
                           borderRadius: '10px',
                           padding: '8px',
                           fontSize: '0.76rem',

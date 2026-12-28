@@ -267,15 +267,15 @@ export const AdminTaskCompletionModal: React.FC<AdminTaskCompletionModalProps> =
             <div style={{
               padding: '10px 12px',
               borderRadius: '8px',
-              background: 'rgba(59, 130, 246, 0.08)',
-              border: '1px solid rgba(59, 130, 246, 0.25)',
+              background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
+              border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.25)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: '10px',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <RefreshCw size={14} color="#3B82F6" />
+                <RefreshCw size={14} color="var(--brand, #3B82F6)" />
                 <div>
                   <strong style={{ fontSize: '0.74rem', color: 'var(--adm-text-title)', display: 'block' }}>
                     Reagendar para data futura
@@ -290,7 +290,7 @@ export const AdminTaskCompletionModal: React.FC<AdminTaskCompletionModalProps> =
                 type="checkbox"
                 checked={shouldReschedule}
                 onChange={(e) => setShouldReschedule(e.target.checked)}
-                style={{ width: '16px', height: '16px', accentColor: '#3B82F6', cursor: 'pointer' }}
+                style={{ width: '16px', height: '16px', accentColor: 'var(--brand, #3B82F6)', cursor: 'pointer' }}
               />
             </div>
           )}

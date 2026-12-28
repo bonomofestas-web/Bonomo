@@ -1258,25 +1258,25 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   width: '36px',
                   height: '36px',
                   borderRadius: '10px',
-                  background: `${funnelBadgeColor || '#3B82F6'}18`,
-                  border: `1.5px solid ${funnelBadgeColor || '#3B82F6'}55`,
+                  background: `${funnelBadgeColor || 'var(--brand, #3B82F6)'}18`,
+                  border: `1.5px solid ${funnelBadgeColor || 'var(--brand, #3B82F6)'}55`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: funnelBadgeColor || '#3B82F6',
+                  color: funnelBadgeColor || 'var(--brand, #3B82F6)',
                   cursor: 'pointer',
                   padding: 0,
-                  boxShadow: `0 2px 10px ${funnelBadgeColor || '#3B82F6'}25`,
+                  boxShadow: `0 2px 10px ${funnelBadgeColor || 'var(--brand, #3B82F6)'}25`,
                   transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   flexShrink: 0,
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.transform = 'scale(1.06)';
-                  e.currentTarget.style.borderColor = funnelBadgeColor || '#3B82F6';
+                  e.currentTarget.style.borderColor = funnelBadgeColor || 'var(--brand, #3B82F6)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.transform = 'scale(1)';
-                  e.currentTarget.style.borderColor = `${funnelBadgeColor || '#3B82F6'}55`;
+                  e.currentTarget.style.borderColor = `${funnelBadgeColor || 'var(--brand, #3B82F6)'}55`;
                 }}
               >
                 {renderFunnelOrStageIcon(funnelIcon, 18, funnelBadgeColor || '#3B82F6')}
@@ -1325,7 +1325,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
 
             {/* A cor do funil e a do negócio (definida em Configuracoes > Negócios): nao e mais personalizavel por funil */}
             <div title="A cor do funil segue a cor do negócio. Para mudar, edite o negócio." style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '6px', fontSize: '0.7rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
-              <span style={{ width: '14px', height: '14px', borderRadius: '50%', background: funnelBadgeColor || '#3B82F6', flexShrink: 0 }} />
+              <span style={{ width: '14px', height: '14px', borderRadius: '50%', background: funnelBadgeColor || 'var(--brand, #3B82F6)', flexShrink: 0 }} />
               Cor do negócio
             </div>
           </div>
@@ -1417,7 +1417,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 ? '#10B981' 
                 : isSavingFunnel 
                   ? 'var(--adm-text-muted)' 
-                  : 'var(--adm-accent, #3B82F6)',
+                  : 'var(--adm-accent, var(--brand, #3B82F6))',
               color: '#FFFFFF',
               border: 'none',
               borderRadius: '8px',
@@ -1425,7 +1425,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               fontSize: '0.84rem',
               fontWeight: 800,
               cursor: isSavingFunnel ? 'not-allowed' : 'pointer',
-              boxShadow: saveSuccessMessage ? '0 2px 10px rgba(16, 185, 129, 0.4)' : '0 2px 10px rgba(59, 130, 246, 0.35)',
+              boxShadow: saveSuccessMessage ? '0 2px 10px rgba(16, 185, 129, 0.4)' : '0 2px 10px rgba(var(--brand-rgb, 59, 130, 246), 0.35)',
               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               display: 'flex',
               alignItems: 'center',
@@ -1611,7 +1611,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                     borderRadius: '7px',
                     border: '1px solid var(--adm-accent)',
                     background: isAddingTeamMember ? 'var(--adm-accent)' : 'var(--adm-accent-bg)',
-                    color: isAddingTeamMember ? '#FFFFFF' : 'var(--adm-accent)',
+                    color: isAddingTeamMember ? 'var(--brand-on, #fff)' : 'var(--adm-accent)',
                     fontSize: '0.68rem',
                     fontWeight: 800,
                     cursor: 'pointer',
@@ -1665,8 +1665,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           gap: '8px',
                           padding: '6px 8px',
                           borderRadius: '8px',
-                          background: (isSdr || isCloser) ? 'rgba(59, 130, 246, 0.08)' : 'var(--adm-bg-input)',
-                          border: `1px solid ${(isSdr || isCloser) ? 'rgba(59, 130, 246, 0.35)' : 'var(--adm-border)'}`,
+                          background: (isSdr || isCloser) ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)' : 'var(--adm-bg-input)',
+                          border: `1px solid ${(isSdr || isCloser) ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.35)' : 'var(--adm-border)'}`,
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
@@ -1693,9 +1693,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                             style={{
                               padding: '3px 7px',
                               borderRadius: '5px',
-                              border: `1px solid ${isSdr ? '#3B82F6' : 'var(--adm-border)'}`,
-                              background: isSdr ? '#3B82F6' : 'transparent',
-                              color: isSdr ? '#FFFFFF' : 'var(--adm-text-muted)',
+                              border: `1px solid ${isSdr ? 'var(--brand, #3B82F6)' : 'var(--adm-border)'}`,
+                              background: isSdr ? 'var(--brand, #3B82F6)' : 'transparent',
+                              color: isSdr ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                               fontSize: '0.62rem',
                               fontWeight: 800,
                               cursor: 'pointer',
@@ -1937,7 +1937,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                           gap: '3px',
                                         }}
                                       >
-                                        <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: s.type === 'whatsapp_api' ? '#10B981' : '#3B82F6' }} />
+                                        <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: s.type === 'whatsapp_api' ? '#10B981' : 'var(--brand, #3B82F6)' }} />
                                         <span>{s.name}</span>
                                       </span>
                                     ))}
@@ -2024,7 +2024,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                           background: !isOnline 
                                             ? 'rgba(239, 68, 68, 0.08)' 
                                             : isEnabled
-                                              ? 'rgba(59, 130, 246, 0.08)'
+                                              ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)'
                                               : 'var(--adm-bg-card)',
                                           border: !isOnline 
                                             ? '1.5px solid rgba(239, 68, 68, 0.4)' 
@@ -2132,7 +2132,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                   padding: '6px 10px',
                                   borderRadius: '6px',
                                   border: venueDistMode === 'manual' ? '1.5px solid var(--adm-accent)' : '1px solid var(--adm-border)',
-                                  background: venueDistMode === 'manual' ? 'rgba(59, 130, 246, 0.15)' : 'var(--adm-bg-card)',
+                                  background: venueDistMode === 'manual' ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)' : 'var(--adm-bg-card)',
                                   color: venueDistMode === 'manual' ? 'var(--adm-accent)' : 'var(--adm-text-muted)',
                                   fontSize: '0.72rem',
                                   fontWeight: 700,
@@ -2495,7 +2495,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               <button 
                 type="button" 
                 onClick={() => setIsDuplicateRulesModalOpen(true)} 
-                style={{ background: 'transparent', border: 'none', color: 'var(--adm-accent, #3B82F6)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left', padding: '2px 0 0 0', display: 'flex', alignItems: 'center', gap: '4px' }}
+                style={{ background: 'transparent', border: 'none', color: 'var(--adm-accent, var(--brand, #3B82F6))', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left', padding: '2px 0 0 0', display: 'flex', alignItems: 'center', gap: '4px' }}
               >
                 <span>Configurar regras</span>
                 <ChevronDown size={12} style={{ transform: 'rotate(-90deg)' }} />
@@ -2537,9 +2537,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                   type="button" 
                   onClick={() => setIsQualificationModalOpen(true)} 
                   style={{ 
-                    background: 'var(--adm-accent-bg, rgba(59, 130, 246, 0.1))', 
-                    border: '1px solid var(--adm-accent, #3B82F6)', 
-                    color: 'var(--adm-accent, #3B82F6)', 
+                    background: 'var(--adm-accent-bg, rgba(var(--brand-rgb, 59, 130, 246), 0.1))', 
+                    border: '1px solid var(--adm-accent, var(--brand, #3B82F6))', 
+                    color: 'var(--adm-accent, var(--brand, #3B82F6))', 
                     fontSize: '0.74rem', 
                     fontWeight: 700, 
                     cursor: 'pointer', 
@@ -2671,7 +2671,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       padding: '8px 12px',
                       background: 'var(--adm-bg-card)',
                       borderBottom: '1px solid var(--adm-border)',
-                      borderTop: `4px solid ${stage.color || '#3B82F6'}`,
+                      borderTop: `4px solid ${stage.color || 'var(--brand, #3B82F6)'}`,
                       display: 'flex',
                       flexDirection: 'column',
                       justifyContent: 'space-between',
@@ -2786,7 +2786,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           onClick={(e) => setColorAnchor(colorAnchor?.id === stage.id ? null : { id: stage.id, el: e.currentTarget })}
                           style={{ display: 'flex', alignItems: 'center', gap: '5px', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.66rem', color: 'var(--adm-text-muted)' }}
                         >
-                          <span style={{ width: '12px', height: '12px', borderRadius: '50%', background: stage.color || '#3B82F6' }} />
+                          <span style={{ width: '12px', height: '12px', borderRadius: '50%', background: stage.color || 'var(--brand, #3B82F6)' }} />
                           Cor
                         </button>
                         {colorAnchor?.id === stage.id && (
@@ -2868,7 +2868,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           label={<span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Sempre fechado <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>· a coluna abre recolhida no funil</span></span>} />
                       )}
                       {/* Orientação: sempre visível, clique para editar */}
-                      <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderLeft: `3px solid ${stage.color || '#3B82F6'}`, borderRadius: '8px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderLeft: `3px solid ${stage.color || 'var(--brand, #3B82F6)'}`, borderRadius: '8px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
                           Orientação da etapa
                         </span>
@@ -3021,9 +3021,9 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                     }}
                                     title="Colar configuração de acesso copiada nesta etapa"
                                     style={{
-                                      background: isThisPasted ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.15)',
-                                      border: isThisPasted ? '1px solid #10B981' : '1px solid var(--adm-accent, #3B82F6)',
-                                      color: isThisPasted ? '#10B981' : 'var(--adm-accent, #3B82F6)',
+                                      background: isThisPasted ? 'rgba(16, 185, 129, 0.2)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
+                                      border: isThisPasted ? '1px solid #10B981' : '1px solid var(--adm-accent, var(--brand, #3B82F6))',
+                                      color: isThisPasted ? '#10B981' : 'var(--adm-accent, var(--brand, #3B82F6))',
                                       borderRadius: '5px',
                                       padding: '2px 6px',
                                       fontSize: '0.62rem',
@@ -3204,8 +3204,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                           gap: '8px',
                                           padding: '5px 8px',
                                           borderRadius: '6px',
-                                          background: isAllowed ? 'rgba(59, 130, 246, 0.12)' : 'transparent',
-                                          border: isAllowed ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid transparent',
+                                          background: isAllowed ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)' : 'transparent',
+                                          border: isAllowed ? '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.3)' : '1px solid transparent',
                                           cursor: 'pointer',
                                           transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                                         }}
@@ -3221,8 +3221,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                             width: '16px',
                                             height: '16px',
                                             borderRadius: '4px',
-                                            border: isAllowed ? '1.5px solid var(--adm-accent, #3B82F6)' : '1px solid var(--adm-border)',
-                                            background: isAllowed ? 'var(--adm-accent, #3B82F6)' : 'transparent',
+                                            border: isAllowed ? '1.5px solid var(--adm-accent, var(--brand, #3B82F6))' : '1px solid var(--adm-border)',
+                                            background: isAllowed ? 'var(--adm-accent, var(--brand, #3B82F6))' : 'transparent',
                                             color: '#FFFFFF',
                                             display: 'flex',
                                             alignItems: 'center',
@@ -3259,8 +3259,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                   type="button"
                                   onClick={() => setActiveAccessModalStageId(null)}
                                   style={{
-                                    background: 'var(--adm-accent, #3B82F6)',
-                                    color: '#FFFFFF',
+                                    background: 'var(--adm-accent, var(--brand, #3B82F6))',
+                                    color: 'var(--brand-on, #fff)',
                                     border: 'none',
                                     borderRadius: '6px',
                                     padding: '6px',
@@ -3337,7 +3337,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       flexDirection: 'column',
                       padding: '14px',
                       gap: '10px',
-                      boxShadow: 'inset 0 0 10px rgba(59, 130, 246, 0.1)',
+                      boxShadow: 'inset 0 0 10px rgba(var(--brand-rgb, 59, 130, 246), 0.1)',
                       flexShrink: 0,
                     }}>
                       <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-accent)', textTransform: 'uppercase' }}>
@@ -3375,7 +3375,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         <button
                           type="button"
                           onClick={() => handleCommitNewStage(index + 1)}
-                          style={{ background: 'var(--adm-accent)', border: 'none', color: '#FFFFFF', borderRadius: '6px', padding: '6px 12px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                          style={{ background: 'var(--adm-accent)', border: 'none', color: 'var(--brand-on, #fff)', borderRadius: '6px', padding: '6px 12px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
                         >
                           Criar
                         </button>
@@ -3405,7 +3405,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         }}>
           <div style={{
             background: '#141118',
-            border: '1.5px solid rgba(59, 130, 246, 0.4)',
+            border: '1.5px solid rgba(var(--brand-rgb, 59, 130, 246), 0.4)',
             borderRadius: '20px',
             maxWidth: '520px',
             width: '100%',
@@ -3495,15 +3495,15 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       style={{
                         padding: '10px 12px',
                         borderRadius: '10px',
-                        background: duplicateRuleConfig.action === opt.id ? 'rgba(59, 130, 246, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                        border: `1.5px solid ${duplicateRuleConfig.action === opt.id ? '#3B82F6' : 'rgba(255, 255, 255, 0.08)'}`,
+                        background: duplicateRuleConfig.action === opt.id ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)' : 'rgba(255, 255, 255, 0.03)',
+                        border: `1.5px solid ${duplicateRuleConfig.action === opt.id ? 'var(--brand, #3B82F6)' : 'rgba(255, 255, 255, 0.08)'}`,
                         cursor: 'pointer',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '2px',
                       }}
                     >
-                      <div style={{ fontSize: '0.78rem', fontWeight: 800, color: duplicateRuleConfig.action === opt.id ? '#3B82F6' : '#FFFFFF' }}>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 800, color: duplicateRuleConfig.action === opt.id ? 'var(--brand, #3B82F6)' : '#FFFFFF' }}>
                         {opt.title}
                       </div>
                       <div style={{ fontSize: '0.68rem', color: '#9E988D' }}>
@@ -3620,7 +3620,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           <button
                             type="button"
                             onClick={() => handleOpenEditQuestionModal(q)}
-                            style={{ background: 'transparent', border: 'none', color: '#38BDF8', fontSize: '0.70rem', fontWeight: 700, cursor: 'pointer' }}
+                            style={{ background: 'transparent', border: 'none', color: 'var(--brand-light, #38BDF8)', fontSize: '0.70rem', fontWeight: 700, cursor: 'pointer' }}
                           >
                             Editar
                           </button>
@@ -3709,7 +3709,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         }}>
           <div style={{
             background: '#141118',
-            border: '1.5px solid rgba(59, 130, 246, 0.4)',
+            border: '1.5px solid rgba(var(--brand-rgb, 59, 130, 246), 0.4)',
             borderRadius: '20px',
             maxWidth: '560px',
             width: '100%',
@@ -4230,7 +4230,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         return (
                           <div style={{
                             background: 'var(--adm-bg-input)',
-                            border: `1px solid ${isHidden ? 'var(--adm-border)' : 'rgba(59, 130, 246, 0.25)'}`,
+                            border: `1px solid ${isHidden ? 'var(--adm-border)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.25)'}`,
                             borderRadius: '10px',
                             padding: '12px 14px',
                             display: 'flex',
@@ -4245,8 +4245,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                 width: '32px',
                                 height: '32px',
                                 borderRadius: '8px',
-                                background: isHidden ? 'rgba(255, 255, 255, 0.05)' : 'rgba(59, 130, 246, 0.12)',
-                                color: isHidden ? 'var(--adm-text-muted)' : '#3B82F6',
+                                background: isHidden ? 'rgba(255, 255, 255, 0.05)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+                                color: isHidden ? 'var(--adm-text-muted)' : 'var(--brand, #3B82F6)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -4326,7 +4326,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         }}
                         style={{
                           background: 'var(--adm-accent)',
-                          color: '#FFFFFF',
+                          color: 'var(--brand-on, #fff)',
                           border: 'none',
                           borderRadius: '8px',
                           padding: '7px 14px',
@@ -4336,7 +4336,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           display: 'flex',
                           alignItems: 'center',
                           gap: '6px',
-                          boxShadow: '0 4px 12px rgba(20, 169, 215, 0.25)',
+                          boxShadow: '0 4px 12px rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                         }}
                       >
                         <Plus size={14} />
@@ -4425,8 +4425,8 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                                       fontWeight: 700,
                                       padding: '1px 6px',
                                       borderRadius: '4px',
-                                      background: 'rgba(20, 169, 215, 0.15)',
-                                      color: '#14A9D7',
+                                      background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                                      color: 'var(--brand, #14A9D7)',
                                     }}>
                                       {sectionName}
                                     </span>
@@ -4575,7 +4575,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       }}
                       style={{
                         background: 'var(--adm-accent)',
-                        color: '#FFFFFF',
+                        color: 'var(--brand-on, #fff)',
                         border: 'none',
                         borderRadius: '8px',
                         padding: '8px 16px',
@@ -4659,7 +4659,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                         if (v && !lossReasons.includes(v)) setLossReasons(prev => [...prev, v]);
                         setNewLossInput('');
                       }}
-                      style={{ background: 'var(--adm-accent)', color: '#FFFFFF', border: 'none', borderRadius: '8px', padding: '8px 16px', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                      style={{ background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', border: 'none', borderRadius: '8px', padding: '8px 16px', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
                     >
                       <Plus size={14} />
                       <span>Adicionar</span>
@@ -4913,7 +4913,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                       }}
                       style={{
                         background: 'var(--adm-accent)',
-                        color: '#FFFFFF',
+                        color: 'var(--brand-on, #fff)',
                         border: 'none',
                         borderRadius: '8px',
                         padding: '8px 18px',
@@ -4949,7 +4949,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                 }}
                 style={{
                   background: 'var(--adm-accent)',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                   border: 'none',
                   borderRadius: '8px',
                   padding: '8px 24px',

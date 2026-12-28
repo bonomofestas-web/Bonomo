@@ -1,5 +1,7 @@
 import { isDemoAccount } from '../../demo/demoMode';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
+import { useMyBranding } from '../../services/brandingService';
+import { BrandLogos, BrandMark } from '../common/LoginBrand';
 import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
@@ -57,6 +59,7 @@ export type AdminTabType =
   | 'venue-events'
   | 'team'
   | 'sources'
+  | 'sites'
   | 'mql'
   | 'sla-settings'
   | 'debutantes'
@@ -105,6 +108,9 @@ interface AdminSidebarProps {
   onToggleCollapse?: () => void;
 }
 
+/** Cor com transparência (a cor pode ser a variável da marca). */
+const alpha = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
+
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   activeTab,
   activeFunnelId,
@@ -137,7 +143,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     postSaleMode,
     isInitialSyncComplete,
     isPlatformAdmin,
+    scopedMasterId,
   } = useAdminState();
+  // Marca própria: a logo do cliente no lugar da F5
+  const myBrand = useMyBranding(scopedMasterId);
   // Diretoria: só o Master nativo (ou dev), fora do modo "olhar com olhos" de colaborador
   const isAccountOwner = Boolean(currentUser && (currentUser.role === 'master' || currentUser.isDev) && !viewingAsCollaborator);
   // seção Diretoria: dono da conta e qualquer cargo do setor Diretoria (inclusive criado à mão)
@@ -422,6 +431,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // 6. Marketing: anúncios e campanhas
   const marketingItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'marketing-ads', label: 'Anúncios', icon: <Megaphone size={15} />, roles: ['master', 'admin'] },
+    { id: 'sites', label: 'Site e páginas', icon: <Globe size={15} />, roles: ['master', 'admin'] },
   ];
 
   // 7. Diretoria: central de Aplicativos (ativar e configurar apps por unidade). Só o Master.
@@ -611,7 +621,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           background: isPostSale
             ? (isFunnelActive ? 'rgba(6, 182, 212, 0.28)' : 'rgba(6, 182, 212, 0.12)')
             : (isFunnelActive ? `${funnelColor}30` : 'rgba(255, 255, 255, 0.08)'),
-          color: (isFunnelActive ? funnelColor : (f.badgeColor || (isPostSale ? '#06B6D4' : 'var(--adm-text-muted)'))),
+          color: (isFunnelActive ? funnelColor : (f.badgeColor || (isPostSale ? 'var(--brand, #06B6D4)' : 'var(--adm-text-muted)'))),
           fontWeight: 800,
           textTransform: 'uppercase',
           letterSpacing: '0.2px',
@@ -628,16 +638,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (!isCollapsed || isMobileOverlay || collapsedSectorFlyout !== sector || !flyoutPosition) return null;
 
     let title = 'Comercial';
-    let accentColor = '#14A9D7';
+    let accentColor = 'var(--brand, #14A9D7)';
     let items = commercialItems;
 
     if (sector === 'pos_venda') {
       title = 'Operação';
-      accentColor = '#06B6D4';
+      accentColor = 'var(--brand, #06B6D4)';
       items = postSaleItems;
     } else if (sector === 'gerencia') {
       title = 'Gerência';
-      accentColor = '#14A9D7';
+      accentColor = 'var(--brand, #14A9D7)';
       items = masterItems;
     }
 
@@ -656,10 +666,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           minWidth: '220px',
           maxWidth: '260px',
           background: '#141118',
-          border: `1.5px solid ${accentColor}66`,
+          border: `1.5px solid ${alpha(accentColor, 40)}`,
           borderRadius: '12px',
           padding: '8px',
-          boxShadow: `0 16px 40px rgba(0,0,0,0.85), 0 0 20px ${accentColor}25`,
+          boxShadow: `0 16px 40px rgba(0,0,0,0.85), 0 0 20px ${alpha(accentColor, 15)}`,
           zIndex: 999999,
           display: 'flex',
           flexDirection: 'column',
@@ -699,8 +709,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   gap: '8px',
                   padding: '7px 10px',
                   borderRadius: '8px',
-                  background: isActive ? `${accentColor}22` : 'transparent',
-                  border: isActive ? `1px solid ${accentColor}88` : '1px solid transparent',
+                  background: isActive ? `${alpha(accentColor, 13)}` : 'transparent',
+                  border: isActive ? `1px solid ${alpha(accentColor, 53)}` : '1px solid transparent',
                   color: isActive ? accentColor : '#E2E8F0',
                   fontSize: '0.74rem',
                   fontWeight: isActive ? 800 : 600,
@@ -742,7 +752,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   onClick={() => { setCollapsedSectorFlyout(null); handleTabClick(tab, f.id); }}
                   style={{
                     display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', width: '100%', textAlign: 'left', cursor: 'pointer',
-                    background: isActive ? `${accentColor}22` : 'transparent', border: isActive ? `1px solid ${accentColor}88` : '1px solid transparent',
+                    background: isActive ? `${alpha(accentColor, 13)}` : 'transparent', border: isActive ? `1px solid ${alpha(accentColor, 53)}` : '1px solid transparent',
                     color: isActive ? accentColor : '#E2E8F0', fontSize: '0.74rem', fontWeight: isActive ? 800 : 600,
                   }}
                   onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)'; }}
@@ -761,7 +771,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   const renderCollapsedSectorButton = (sector: 'comercial' | 'pos_venda' | 'gerencia') => {
     let icon = <DollarSign size={18} />;
-    let accentColor = '#14A9D7';
+    let accentColor = 'var(--brand, #14A9D7)';
     let isSectorActive = false;
 
     // Detecta se algum funil fixado está ativo atualmente
@@ -769,7 +779,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     const isPinnedPostSaleActive = activeTab === 'post-sale-crm' && Boolean(activeFunnelId) && pinnedPostSaleFunnels.some(f => f.id === activeFunnelId);
 
     if (sector === 'comercial') {
-      accentColor = '#14A9D7';
+      accentColor = 'var(--brand, #14A9D7)';
       isSectorActive = isPinnedCommercialActive || ['dashboard', 'crm', 'contacts', 'leads', 'post-sale-visits-tastings'].includes(activeTab);
       // Ícone dinâmico do Comercial
       switch (activeTab) {
@@ -793,7 +803,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           break;
       }
     } else if (sector === 'pos_venda') {
-      accentColor = '#06B6D4';
+      accentColor = 'var(--brand, #06B6D4)';
       isSectorActive = isPinnedPostSaleActive || ['post-sale-crm', 'contracts', 'post-sale-clients', 'debutantes', 'post-sale-appointments', 'venue-events'].includes(activeTab);
       // Ícone dinâmico do Pós-Venda
       switch (activeTab) {
@@ -820,7 +830,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           break;
       }
     } else if (sector === 'gerencia') {
-      accentColor = '#14A9D7';
+      accentColor = 'var(--brand, #14A9D7)';
       isSectorActive = ['mql', 'sources', 'venue-goals', 'tv-mode', 'surveys', 'master-dashboard', 'collaborators', 'venues'].includes(activeTab);
       // Ícone dinâmico da Gerência
       switch (activeTab) {
@@ -887,7 +897,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             alignItems: 'center',
             justifyContent: 'center',
             borderRadius: '10px',
-            background: isSectorActive || isFlyoutOpen ? `${accentColor}22` : 'transparent',
+            background: isSectorActive || isFlyoutOpen ? `${alpha(accentColor, 13)}` : 'transparent',
             border: isSectorActive || isFlyoutOpen ? `1.5px solid ${accentColor}` : '1px solid transparent',
             color: isSectorActive || isFlyoutOpen ? accentColor : '#8096A8',
             cursor: 'pointer',
@@ -906,7 +916,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               height: '14px',
               borderRadius: '2px',
               background: accentColor,
-              boxShadow: `0 0 8px ${accentColor}AA`,
+              boxShadow: `0 0 8px ${alpha(accentColor, 67)}`,
             }} />
           )}
         </button>
@@ -926,7 +936,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           fontSize: '0.58rem',
           fontWeight: 800,
           textTransform: 'uppercase',
-          color: '#14A9D7',
+          color: 'var(--brand, #14A9D7)',
           letterSpacing: '0.6px',
           padding: '4px 6px',
           display: 'flex',
@@ -939,7 +949,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           marginBottom: '2px',
         }}
         onMouseEnter={(e) => {
-          e.currentTarget.style.background = 'rgba(20, 169, 215, 0.08)';
+          e.currentTarget.style.background = 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)';
         }}
         onMouseLeave={(e) => {
           e.currentTarget.style.background = 'transparent';
@@ -948,7 +958,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <span>{title}</span>
         <ChevronDown
           size={12}
-          color="#14A9D7"
+          color="var(--brand, #14A9D7)"
           style={{
             transform: isSectionCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
             transition: 'transform 0.2s ease',
@@ -1089,16 +1099,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             justifyContent: 'center',
             borderRadius: '10px',
             background: isDev
-              ? (isActive ? 'rgba(20, 169, 215, 0.35)' : 'rgba(20, 169, 215, 0.12)')
-              : (isActive ? 'rgba(20, 169, 215, 0.18)' : 'transparent'),
+              ? (isActive ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.35)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)')
+              : (isActive ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)' : 'transparent'),
             border: isDev
-              ? (isActive ? '1.5px solid #38BDF8' : '1px solid rgba(20, 169, 215, 0.3)')
-              : (isActive ? '1px solid #14A9D7' : '1px solid transparent'),
-            color: isDev ? (isActive ? '#38BDF8' : '#7DD3FC') : (isActive ? '#14A9D7' : '#8096A8'),
+              ? (isActive ? '1.5px solid var(--brand-light, #38BDF8)' : '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)')
+              : (isActive ? '1px solid var(--brand, #14A9D7)' : '1px solid transparent'),
+            color: isDev ? (isActive ? 'var(--brand-light, #38BDF8)' : 'var(--brand-light, #7DD3FC)') : (isActive ? 'var(--brand, #14A9D7)' : '#8096A8'),
             cursor: 'pointer',
             transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             position: 'relative',
-            boxShadow: isDev && isActive ? '0 0 10px rgba(56, 189, 248, 0.4)' : 'none',
+            boxShadow: isDev && isActive ? '0 0 10px rgba(var(--brand-rgb, 56, 189, 248), 0.4)' : 'none',
           }}
         >
           {item.icon}
@@ -1110,8 +1120,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               width: '6px',
               height: '6px',
               borderRadius: '50%',
-              background: '#14A9D7',
-              boxShadow: '0 0 6px rgba(20, 169, 215, 0.8)',
+              background: 'var(--brand, #14A9D7)',
+              boxShadow: '0 0 6px rgba(var(--brand-rgb, 20, 169, 215), 0.8)',
             }} />
           )}
           {item.id === 'leads' && unindexedLeadsCount > 0 && (
@@ -1131,7 +1141,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               title={`${teamChatUnread} mensagem(ns) da equipe não lida(s)`}
               style={{
                 position: 'absolute', top: '-2px', right: '-2px', minWidth: '16px', height: '16px', padding: '0 4px',
-                borderRadius: '9999px', background: '#14A9D7', color: '#FFFFFF', fontSize: '0.60rem', fontWeight: 800,
+                borderRadius: '9999px', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontSize: '0.60rem', fontWeight: 800,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1.5px solid #1E293B', lineHeight: 1, zIndex: 2,
               }}
             >
@@ -1173,8 +1183,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               width: '3px',
               height: '14px',
               borderRadius: '2px',
-              background: isDev ? '#38BDF8' : '#14A9D7',
-              boxShadow: isDev ? '0 0 10px rgba(56, 189, 248, 0.9)' : '0 0 8px rgba(20, 169, 215, 0.8)',
+              background: isDev ? 'var(--brand-light, #38BDF8)' : 'var(--brand, #14A9D7)',
+              boxShadow: isDev ? '0 0 10px rgba(var(--brand-rgb, 56, 189, 248), 0.9)' : '0 0 8px rgba(var(--brand-rgb, 20, 169, 215), 0.8)',
             }} />
           )}
         </button>
@@ -1197,30 +1207,30 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           position: 'relative',
           isolation: 'isolate',
           background: isDev
-            ? (isActive ? 'rgba(20, 169, 215, 0.30)' : 'rgba(20, 169, 215, 0.08)')
+            ? (isActive ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.30)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)')
             : 'transparent',
           border: isDev
-            ? (isActive ? '1.5px solid #38BDF8' : '1px solid rgba(20, 169, 215, 0.25)')
+            ? (isActive ? '1.5px solid var(--brand-light, #38BDF8)' : '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)')
             : '1px solid transparent',
           color: isDev
-            ? (isActive ? '#38BDF8' : '#E0F2FE')
-            : (isActive ? '#14A9D7' : '#FFFFFF'),
+            ? (isActive ? 'var(--brand-light, #38BDF8)' : '#E0F2FE')
+            : (isActive ? 'var(--brand, #14A9D7)' : '#FFFFFF'),
           fontWeight: (isDev || isActive) ? 700 : 500,
           fontSize: isSubItem ? '0.70rem' : '0.75rem',
           cursor: 'pointer',
           textAlign: 'left',
           transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-          boxShadow: isDev && isActive ? '0 0 12px rgba(56, 189, 248, 0.35)' : 'none',
+          boxShadow: isDev && isActive ? '0 0 12px rgba(var(--brand-rgb, 56, 189, 248), 0.35)' : 'none',
         }}
       >
         {isActive && !isDev && (
           <motion.span
             layoutId="sb-active-pill"
             transition={{ type: 'spring', stiffness: 500, damping: 40 }}
-            style={{ position: 'absolute', inset: -1, zIndex: -1, borderRadius: '8px', background: 'rgba(20, 169, 215, 0.14)', border: '1px solid #14A9D7' }}
+            style={{ position: 'absolute', inset: -1, zIndex: -1, borderRadius: '8px', background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.14)', border: '1px solid var(--brand, #14A9D7)' }}
           />
         )}
-        <span style={{ color: isDev ? '#38BDF8' : (isActive ? '#14A9D7' : '#8096A8'), display: 'flex', flexShrink: 0 }}>
+        <span style={{ color: isDev ? 'var(--brand-light, #38BDF8)' : (isActive ? 'var(--brand, #14A9D7)' : '#8096A8'), display: 'flex', flexShrink: 0 }}>
           {item.icon}
         </span>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
@@ -1231,9 +1241,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               fontWeight: 800,
               padding: '1px 4px',
               borderRadius: '3px',
-              background: 'rgba(20, 169, 215, 0.18)',
-              color: '#14A9D7',
-              border: '1px solid rgba(20, 169, 215, 0.35)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)',
+              color: 'var(--brand, #14A9D7)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
               textTransform: 'uppercase',
               letterSpacing: '0.2px',
               whiteSpace: 'nowrap',
@@ -1282,7 +1292,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               title={`${teamChatUnread} mensagem(ns) da equipe não lida(s)`}
               style={{
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '18px', height: '18px', padding: '0 5px',
-                borderRadius: '9999px', background: '#14A9D7', color: '#FFFFFF', fontSize: '0.65rem', fontWeight: 800, lineHeight: 1, flexShrink: 0,
+                borderRadius: '9999px', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontSize: '0.65rem', fontWeight: 800, lineHeight: 1, flexShrink: 0,
               }}
             >
               {teamChatUnread > 99 ? '99+' : teamChatUnread}
@@ -1312,7 +1322,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             </span>
           )}
         </span>
-        {isActive && <ChevronRight size={12} color="#14A9D7" style={{ flexShrink: 0 }} />}
+        {isActive && <ChevronRight size={12} color="var(--brand, #14A9D7)" style={{ flexShrink: 0 }} />}
       </button>
     );
   };
@@ -1387,7 +1397,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           alignItems: 'center',
           justifyContent: isCollapsed && !isMobileOverlay ? 'center' : 'space-between',
           paddingBottom: '10px',
-          borderBottom: '1px solid rgba(20, 169, 215, 0.2)',
+          borderBottom: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.2)',
           marginBottom: '10px',
           position: 'relative',
         }}>
@@ -1420,6 +1430,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   e.currentTarget.style.transform = 'scale(1)';
                 }}
               >
+                {myBrand ? (
+                  <span style={{ display: 'flex', transform: isRefreshingLogo ? 'rotate(360deg)' : 'none', transition: 'transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
+                    <BrandMark brand={myBrand} size={40} />
+                  </span>
+                ) : (
                 <img
                   src={entitlements.brand_logo_url || '/f5_mark.png'}
                   alt="F5"
@@ -1436,6 +1451,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     transition: 'transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1)',
                   }}
                 />
+                )}
                 <div
                   className="f5-mark-fallback"
                   style={{
@@ -1443,13 +1459,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     width: '28px',
                     height: '28px',
                     borderRadius: '6px',
-                    background: 'linear-gradient(135deg, #14A9D7 0%, #06B6D4 100%)',
+                    background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #06B6D4 100%)',
                     color: '#080C14',
                     fontWeight: 900,
                     fontSize: '0.72rem',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    boxShadow: '0 0 10px rgba(20, 169, 215, 0.5)',
+                    boxShadow: '0 0 10px rgba(var(--brand-rgb, 20, 169, 215), 0.5)',
                   }}
                 >
                   F5
@@ -1466,8 +1482,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 height: '26px',
                 borderRadius: '6px',
                 background: 'rgba(255, 255, 255, 0.06)',
-                border: '1px solid rgba(20, 169, 215, 0.3)',
-                color: '#14A9D7',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
+                color: 'var(--brand, #14A9D7)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1475,7 +1491,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(20, 169, 215, 0.2)';
+                e.currentTarget.style.background = 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)';
                 e.currentTarget.style.transform = 'scale(1.05)';
               }}
               onMouseLeave={(e) => {
@@ -1502,7 +1518,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 onClick={handleLogoRefresh}
                 style={{
                   display: 'flex',
-                  alignItems: 'center',
+                  flexDirection: 'column',
+                  alignItems: isMobileOverlay ? 'flex-start' : 'center',
                   justifyContent: isMobileOverlay ? 'flex-start' : 'center',
                   width: '100%',
                   cursor: 'pointer',
@@ -1515,6 +1532,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   e.currentTarget.style.transform = 'scale(1)';
                 }}
               >
+                {myBrand ? (
+                  <span style={{ display: 'flex', alignSelf: isMobileOverlay ? 'flex-start' : 'center', opacity: isRefreshingLogo ? 0.75 : 1 }}>
+                    <BrandLogos brand={myBrand} size={isMobileOverlay ? 60 : 50} onDark />
+                  </span>
+                ) : (
                 <img
                   src={entitlements.brand_logo_url || '/f5_logo.png'}
                   alt={entitlements.brand_name || 'F5 System'}
@@ -1532,10 +1554,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     margin: isMobileOverlay ? '0' : '0 auto',
                     transform: isRefreshingLogo ? 'scale(0.96)' : 'none',
                     opacity: isRefreshingLogo ? 0.75 : 1,
-                    filter: isRefreshingLogo ? 'drop-shadow(0 0 8px rgba(20, 169, 215, 0.6))' : 'none',
+                    filter: isRefreshingLogo ? 'drop-shadow(0 0 8px rgba(var(--brand-rgb, 20, 169, 215), 0.6))' : 'none',
                     transition: 'background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease, transform 0.25s ease',
                   }}
                 />
+                )}
                 <div
                   className="f5-logo-fallback"
                   style={{
@@ -1550,8 +1573,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     fontSize: '1.05rem',
                     fontWeight: 900,
                     letterSpacing: '-0.5px',
-                    color: '#14A9D7',
-                    textShadow: '0 0 12px rgba(20, 169, 215, 0.6)',
+                    color: 'var(--brand, #14A9D7)',
+                    textShadow: '0 0 12px rgba(var(--brand-rgb, 20, 169, 215), 0.6)',
                   }}>
                     F5
                   </span>
@@ -1582,8 +1605,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     height: '24px',
                     borderRadius: '6px',
                     background: 'rgba(255, 255, 255, 0.06)',
-                    border: '1px solid rgba(20, 169, 215, 0.25)',
-                    color: '#14A9D7',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
+                    color: 'var(--brand, #14A9D7)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1592,7 +1615,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     zIndex: 2,
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(20, 169, 215, 0.2)';
+                    e.currentTarget.style.background = 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)';
                     e.currentTarget.style.transform = 'translateY(-50%) scale(1.05)';
                   }}
                   onMouseLeave={(e) => {
@@ -1643,7 +1666,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               style={{
                 width: '100%',
                 background: '#141118',
-                border: '1px solid rgba(20, 169, 215, 0.35)',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                 borderRadius: '10px',
                 padding: '6px 8px',
                 display: 'flex',
@@ -1658,7 +1681,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 {renderVenueIconBadge(allowedVenues[0], 26)}
                 {!isCollapsed && (
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: '#14A9D7', fontWeight: 800, letterSpacing: '0.5px' }}>
+                    <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: 'var(--brand, #14A9D7)', fontWeight: 800, letterSpacing: '0.5px' }}>
                       Seu Negócio
                     </div>
                     <div style={{
@@ -1695,8 +1718,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     transition: 'color 0.15s ease, background 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.color = '#14A9D7';
-                    e.currentTarget.style.background = 'rgba(20, 169, 215, 0.15)';
+                    e.currentTarget.style.color = 'var(--brand, #14A9D7)';
+                    e.currentTarget.style.background = 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)';
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.color = '#94A3B8';
@@ -1720,19 +1743,19 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 const rect = e.currentTarget.getBoundingClientRect();
                 setVenuePopoverPos({ top: rect.top, left: rect.right + 8 });
                 setCustomTooltip(null);
-                e.currentTarget.style.borderColor = '#14A9D7';
+                e.currentTarget.style.borderColor = 'var(--brand, #14A9D7)';
                 e.currentTarget.style.transform = 'scale(1.05)';
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = isVenueDropdownOpen ? '#14A9D7' : 'rgba(20, 169, 215, 0.35)';
+                e.currentTarget.style.borderColor = isVenueDropdownOpen ? 'var(--brand, #14A9D7)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.35)';
                 e.currentTarget.style.transform = 'scale(1)';
               }}
               style={{
                 width: '38px',
                 height: '38px',
                 margin: '0 auto',
-                background: isVenueDropdownOpen ? 'rgba(20, 169, 215, 0.16)' : '#141118',
-                border: isVenueDropdownOpen ? '1.5px solid #14A9D7' : '1px solid rgba(20, 169, 215, 0.35)',
+                background: isVenueDropdownOpen ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.16)' : '#141118',
+                border: isVenueDropdownOpen ? '1.5px solid var(--brand, #14A9D7)' : '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                 borderRadius: '10px',
                 display: 'flex',
                 alignItems: 'center',
@@ -1741,15 +1764,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
-              {shownVenue ? renderVenueIconBadge(shownVenue, 28) : <Globe size={18} color="#14A9D7" />}
+              {shownVenue ? renderVenueIconBadge(shownVenue, 28) : <Globe size={18} color="var(--brand, #14A9D7)" />}
             </button>
           ) : (
             <div
               onClick={() => setIsVenueDropdownOpen(v => !v)}
               style={{
                 width: '100%',
-                background: isVenueDropdownOpen ? 'rgba(20, 169, 215, 0.12)' : '#141118',
-                border: `1px solid ${isVenueDropdownOpen ? '#14A9D7' : 'rgba(20, 169, 215, 0.35)'}`,
+                background: isVenueDropdownOpen ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : '#141118',
+                border: `1px solid ${isVenueDropdownOpen ? 'var(--brand, #14A9D7)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.35)'}`,
                 borderRadius: '10px',
                 padding: '6px 8px',
                 display: 'flex',
@@ -1765,7 +1788,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
                 {renderVenueIconBadge(shownVenue, 24)}
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: '#14A9D7', fontWeight: 800, letterSpacing: '0.5px' }}>
+                  <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: 'var(--brand, #14A9D7)', fontWeight: 800, letterSpacing: '0.5px' }}>
                     Negócio
                   </div>
                   <div style={{
@@ -1802,8 +1825,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   transition: 'color 0.15s ease, background 0.15s ease',
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.color = '#14A9D7';
-                  e.currentTarget.style.background = 'rgba(20, 169, 215, 0.15)';
+                  e.currentTarget.style.color = 'var(--brand, #14A9D7)';
+                  e.currentTarget.style.background = 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.color = '#94A3B8';
@@ -1827,10 +1850,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 width: isCollapsed ? '230px' : undefined,
                 marginTop: isCollapsed ? '0px' : '6px',
                 background: '#141118',
-                border: '1.5px solid rgba(20, 169, 215, 0.45)',
+                border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.45)',
                 borderRadius: '12px',
                 padding: '6px',
-                boxShadow: '0 12px 32px rgba(0,0,0,0.85), 0 0 20px rgba(20, 169, 215, 0.18)',
+                boxShadow: '0 12px 32px rgba(0,0,0,0.85), 0 0 20px rgba(var(--brand-rgb, 20, 169, 215), 0.18)',
                 zIndex: 999999,
                 display: 'flex',
                 flexDirection: 'column',
@@ -1848,9 +1871,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     width: '100%',
                     padding: '8px 10px',
                     borderRadius: '8px',
-                    background: activeVenueId === null ? 'rgba(20, 169, 215, 0.2)' : 'transparent',
-                    border: activeVenueId === null ? '1px solid #14A9D7' : '1px solid transparent',
-                    color: activeVenueId === null ? '#14A9D7' : '#FFFFFF',
+                    background: activeVenueId === null ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)' : 'transparent',
+                    border: activeVenueId === null ? '1px solid var(--brand, #14A9D7)' : '1px solid transparent',
+                    color: activeVenueId === null ? 'var(--brand, #14A9D7)' : '#FFFFFF',
                     fontSize: '0.76rem',
                     fontWeight: activeVenueId === null ? 700 : 500,
                     textAlign: 'left',
@@ -1879,9 +1902,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                       width: '100%',
                       padding: '8px 10px',
                       borderRadius: '8px',
-                      background: isSelected ? 'rgba(20, 169, 215, 0.2)' : 'transparent',
-                      border: isSelected ? '1px solid #14A9D7' : '1px solid transparent',
-                      color: isSelected ? '#14A9D7' : '#FFFFFF',
+                      background: isSelected ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)' : 'transparent',
+                      border: isSelected ? '1px solid var(--brand, #14A9D7)' : '1px solid transparent',
+                      color: isSelected ? 'var(--brand, #14A9D7)' : '#FFFFFF',
                       fontSize: '0.76rem',
                       fontWeight: isSelected ? 700 : 500,
                       textAlign: 'left',
@@ -1939,15 +1962,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <div
           style={{
             marginBottom: '10px',
-            background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.14) 0%, rgba(20, 169, 215, 0.04) 100%)',
-            border: '1px solid rgba(20, 169, 215, 0.35)',
+            background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.14) 0%, rgba(var(--brand-rgb, 20, 169, 215), 0.04) 100%)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             borderRadius: '10px',
             padding: isCollapsed ? '6px 4px' : '7px 9px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '8px',
-            boxShadow: '0 4px 14px rgba(20, 169, 215, 0.10)',
+            boxShadow: '0 4px 14px rgba(var(--brand-rgb, 20, 169, 215), 0.10)',
           }}
         >
           {isCollapsed ? (
@@ -1986,7 +2009,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     fontWeight: 800,
                     textTransform: 'uppercase',
                     letterSpacing: '0.5px',
-                    color: '#14A9D7',
+                    color: 'var(--brand, #14A9D7)',
                     lineHeight: 1.1,
                   }}>
                     Vendo com os olhos
@@ -2077,39 +2100,39 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         }}>
           {isDevUser && (
             <div style={{
-              background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.16) 0%, rgba(15, 23, 42, 0.75) 100%)',
-              border: '1.5px solid rgba(56, 189, 248, 0.45)',
+              background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 14, 165, 233), 0.16) 0%, rgba(15, 23, 42, 0.75) 100%)',
+              border: '1.5px solid rgba(var(--brand-rgb, 56, 189, 248), 0.45)',
               borderRadius: '12px',
               padding: isCollapsed ? '6px 2px' : '8px 6px',
-              boxShadow: '0 4px 18px rgba(14, 165, 233, 0.15)',
+              boxShadow: '0 4px 18px rgba(var(--brand-rgb, 14, 165, 233), 0.15)',
             }}>
               {!isCollapsed && (
                 <div style={{
                   fontSize: '0.58rem',
                   fontWeight: 900,
                   textTransform: 'uppercase',
-                  color: '#38BDF8',
+                  color: 'var(--brand-light, #38BDF8)',
                   letterSpacing: '0.8px',
                   padding: '0 6px 6px 6px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  borderBottom: '1px solid rgba(56, 189, 248, 0.2)',
+                  borderBottom: '1px solid rgba(var(--brand-rgb, 56, 189, 248), 0.2)',
                   marginBottom: '6px',
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <Sliders size={12} color="#38BDF8" />
+                    <Sliders size={12} color="var(--brand-light, #38BDF8)" />
                     <span>Desenvolvedor & Suporte</span>
                   </div>
                   <span style={{
                     fontSize: '0.48rem',
-                    background: 'rgba(56, 189, 248, 0.25)',
-                    color: '#38BDF8',
+                    background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.25)',
+                    color: 'var(--brand-light, #38BDF8)',
                     padding: '1px 5px',
                     borderRadius: '4px',
                     fontWeight: 900,
-                    border: '1px solid rgba(56, 189, 248, 0.45)',
-                    boxShadow: '0 0 8px rgba(56, 189, 248, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 56, 189, 248), 0.45)',
+                    boxShadow: '0 0 8px rgba(var(--brand-rgb, 56, 189, 248), 0.3)',
                   }}>
                     ROOT
                   </span>
@@ -2164,12 +2187,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             width: '44px',
             height: '44px',
             borderRadius: '14px',
-            background: 'rgba(20, 169, 215, 0.12)',
-            border: '1px solid rgba(20, 169, 215, 0.35)',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#14A9D7',
+            color: 'var(--brand, #14A9D7)',
           }}>
             <Sparkles size={22} />
           </div>
@@ -2190,40 +2213,40 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           {/* 0. Exclusive Developer Group: Destaque no Topo com Estilo Tech-Blue */}
           {isDevUser && (
             <div style={{
-              background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.16) 0%, rgba(15, 23, 42, 0.75) 100%)',
-              border: '1.5px solid rgba(56, 189, 248, 0.45)',
+              background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 14, 165, 233), 0.16) 0%, rgba(15, 23, 42, 0.75) 100%)',
+              border: '1.5px solid rgba(var(--brand-rgb, 56, 189, 248), 0.45)',
               borderRadius: '12px',
               padding: isCollapsed ? '6px 2px' : '8px 6px',
               marginBottom: '4px',
-              boxShadow: '0 4px 18px rgba(14, 165, 233, 0.15)',
+              boxShadow: '0 4px 18px rgba(var(--brand-rgb, 14, 165, 233), 0.15)',
             }}>
               {!isCollapsed && (
                 <div style={{
                   fontSize: '0.58rem',
                   fontWeight: 900,
                   textTransform: 'uppercase',
-                  color: '#38BDF8',
+                  color: 'var(--brand-light, #38BDF8)',
                   letterSpacing: '0.8px',
                   padding: '0 6px 6px 6px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  borderBottom: '1px solid rgba(56, 189, 248, 0.2)',
+                  borderBottom: '1px solid rgba(var(--brand-rgb, 56, 189, 248), 0.2)',
                   marginBottom: '6px',
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <Sliders size={12} color="#38BDF8" />
+                    <Sliders size={12} color="var(--brand-light, #38BDF8)" />
                     <span>Desenvolvedor & Suporte</span>
                   </div>
                   <span style={{
                     fontSize: '0.48rem',
-                    background: 'rgba(56, 189, 248, 0.25)',
-                    color: '#38BDF8',
+                    background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.25)',
+                    color: 'var(--brand-light, #38BDF8)',
                     padding: '1px 5px',
                     borderRadius: '4px',
                     fontWeight: 900,
-                    border: '1px solid rgba(56, 189, 248, 0.45)',
-                    boxShadow: '0 0 8px rgba(56, 189, 248, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 56, 189, 248), 0.45)',
+                    boxShadow: '0 0 8px rgba(var(--brand-rgb, 56, 189, 248), 0.3)',
                   }}>
                     ROOT
                   </span>
@@ -2387,7 +2410,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </div>
           <div className="f5-menu-sec" style={{ order: menuPreset.orderOf('marketing'), display: menuPreset.isHidden('marketing') ? 'none' : 'flex', flexDirection: 'column', gap: isCollapsed ? '8px' : '10px' }}>
           {/* 6. Setor Marketing */}
-          {canUseMarketing(effectiveUser) && isModuleEnabled(entitlements, 'marketing') && (
+          {canUseMarketing(effectiveUser) && (isModuleEnabled(entitlements, 'marketing') || isModuleEnabled(entitlements, 'sites')) && (
             <div>
               {!isCollapsed && <div style={{
                 fontSize: '0.56rem',
@@ -2459,7 +2482,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             <div style={{
               borderRadius: '50%',
               padding: '1.5px',
-              background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.8) 0%, rgba(212, 175, 55, 0.6) 100%)',
+              background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.8) 0%, rgba(212, 175, 55, 0.6) 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -2487,7 +2510,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 </div>
                 <div style={{
                   fontSize: '0.66rem',
-                  color: '#14A9D7',
+                  color: 'var(--brand, #14A9D7)',
                   fontWeight: 600,
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -2546,6 +2569,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         </div>
       )}
 
+      {/* Assinatura discreta quando o workspace usa a própria marca */}
+      {myBrand && !isCollapsed && (
+        <div style={{ flexShrink: 0, textAlign: 'center', fontSize: '0.56rem', fontWeight: 600, letterSpacing: '0.3px', color: '#64748B', padding: '4px 0 6px' }}>
+          Desenvolvido por F5 System
+        </div>
+      )}
+
       {/* Flyout Flutuante Fora do Scroll da Sidebar */}
       {isCollapsed && !isMobileOverlay && collapsedSectorFlyout && renderSectorFlyout(collapsedSectorFlyout)}
 
@@ -2557,7 +2587,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           left: `${customTooltip.left}px`,
           transform: 'translateY(-50%)',
           background: '#141118',
-          border: '1px solid rgba(20, 169, 215, 0.45)',
+          border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.45)',
           borderRadius: '7px',
           padding: '5px 10px',
           color: '#FFFFFF',
@@ -2565,7 +2595,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           fontWeight: 700,
           fontFamily: "'Poppins', sans-serif",
           whiteSpace: 'nowrap',
-          boxShadow: '0 8px 24px rgba(0,0,0,0.85), 0 0 12px rgba(20, 169, 215, 0.25)',
+          boxShadow: '0 8px 24px rgba(0,0,0,0.85), 0 0 12px rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
           zIndex: 9999999,
           pointerEvents: 'none',
         }}>

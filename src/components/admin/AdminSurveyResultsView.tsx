@@ -116,7 +116,7 @@ export const AdminSurveyResultsView: React.FC<Props> = ({ surveyId, masterId, on
                   type="button"
                   title="Gráfico de Pizza"
                   onClick={() => setChartModeByQ(p => ({ ...p, [q.id]: 'pie' }))}
-                  style={{ padding: '3px 7px', border: 'none', cursor: 'pointer', background: choiceMode === 'pie' ? '#0284C7' : 'transparent', color: choiceMode === 'pie' ? '#fff' : 'var(--adm-text-muted)', display: 'inline-flex', alignItems: 'center' }}
+                  style={{ padding: '3px 7px', border: 'none', cursor: 'pointer', background: choiceMode === 'pie' ? 'var(--brand, #0284C7)' : 'transparent', color: choiceMode === 'pie' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)', display: 'inline-flex', alignItems: 'center' }}
                 >
                   <PieIcon size={12} />
                 </button>
@@ -124,7 +124,7 @@ export const AdminSurveyResultsView: React.FC<Props> = ({ surveyId, masterId, on
                   type="button"
                   title="Gráfico de Barras"
                   onClick={() => setChartModeByQ(p => ({ ...p, [q.id]: 'bar' }))}
-                  style={{ padding: '3px 7px', border: 'none', cursor: 'pointer', background: choiceMode === 'bar' ? '#0284C7' : 'transparent', color: choiceMode === 'bar' ? '#fff' : 'var(--adm-text-muted)', display: 'inline-flex', alignItems: 'center' }}
+                  style={{ padding: '3px 7px', border: 'none', cursor: 'pointer', background: choiceMode === 'bar' ? 'var(--brand, #0284C7)' : 'transparent', color: choiceMode === 'bar' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)', display: 'inline-flex', alignItems: 'center' }}
                 >
                   <BarChart2 size={12} />
                 </button>
@@ -261,7 +261,7 @@ export const AdminSurveyResultsView: React.FC<Props> = ({ surveyId, masterId, on
 
       <div style={{ display: 'flex', gap: 4, padding: '0 20px', borderBottom: '1px solid var(--adm-border)' }}>
         {([['resumo', 'Resumo'], ['ficha', 'Ficha a ficha'], ['respostas', 'Respostas']] as const).map(([k, l]) => (
-          <button key={k} type="button" onClick={() => setTab(k)} style={{ padding: '10px 16px', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 800, color: tab === k ? '#0284C7' : 'var(--adm-text-muted)', borderBottom: tab === k ? '2px solid #0284C7' : '2px solid transparent' }}>{l}</button>
+          <button key={k} type="button" onClick={() => setTab(k)} style={{ padding: '10px 16px', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 800, color: tab === k ? 'var(--brand, #0284C7)' : 'var(--adm-text-muted)', borderBottom: tab === k ? '2px solid var(--brand, #0284C7)' : '2px solid transparent' }}>{l}</button>
         ))}
       </div>
 
@@ -274,7 +274,7 @@ export const AdminSurveyResultsView: React.FC<Props> = ({ surveyId, masterId, on
               <div style={card}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <TrendingUp size={16} color="#0284C7" />
+                    <TrendingUp size={16} color="var(--brand, #0284C7)" />
                     <h4 style={{ margin: 0, fontSize: '0.92rem', color: 'var(--adm-text-title)' }}>Evolução das Respostas</h4>
                   </div>
                   <div style={{ display: 'inline-flex', borderRadius: 6, border: '1px solid var(--adm-border)', overflow: 'hidden' }}>
@@ -283,7 +283,7 @@ export const AdminSurveyResultsView: React.FC<Props> = ({ surveyId, masterId, on
                         key={g}
                         type="button"
                         onClick={() => setTimelineGranularity(g)}
-                        style={{ padding: '4px 10px', border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, background: timelineGranularity === g ? '#0284C7' : 'transparent', color: timelineGranularity === g ? '#fff' : 'var(--adm-text-muted)' }}
+                        style={{ padding: '4px 10px', border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, background: timelineGranularity === g ? 'var(--brand, #0284C7)' : 'transparent', color: timelineGranularity === g ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)' }}
                       >
                         {l}
                       </button>
@@ -320,7 +320,7 @@ export const AdminSurveyResultsView: React.FC<Props> = ({ surveyId, masterId, on
               </div>
               <div style={{ maxHeight: 520, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {searched.map(r => (
-                  <button key={r.id} type="button" onClick={() => setFichaId(r.id)} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: 8, border: `1px solid ${ficha?.id === r.id ? '#0284C7' : 'transparent'}`, background: ficha?.id === r.id ? 'rgba(2,132,199,0.08)' : 'transparent', cursor: 'pointer' }}>
+                  <button key={r.id} type="button" onClick={() => setFichaId(r.id)} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: 8, border: `1px solid ${ficha?.id === r.id ? 'var(--brand, #0284C7)' : 'transparent'}`, background: ficha?.id === r.id ? 'rgba(var(--brand-rgb, 2, 132, 199),0.08)' : 'transparent', cursor: 'pointer' }}>
                     <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{nameOf(r)}</div>
                     <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>{STATUS_LABEL[r.status]} · {fmt(r.completedAt || r.startedAt)}</div>
                   </button>

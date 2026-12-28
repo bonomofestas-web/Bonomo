@@ -57,11 +57,11 @@ export const LimitBanner: React.FC = () => {
   };
   if (!hasHit && (held?.count || 0) > 0) {
     return (
-      <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: '#1D4ED8', color: '#fff', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
+      <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0, padding: '9px 14px', background: 'var(--brand-dark, #1D4ED8)', color: 'var(--brand-on, #fff)', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center' }}>
         <AlertTriangle size={15} />
         <span>{held!.count} {held!.count === 1 ? 'contato ficou retido' : 'contatos ficaram retidos'} quando o limite do plano foi atingido.</span>
-        <button type="button" disabled={busy} onClick={() => void act(heldLeadsService.release)} style={{ ...supportBtn, color: '#1D4ED8' }}>Liberar agora</button>
-        <button type="button" disabled={busy} onClick={() => { if (window.confirm('Descartar os contatos retidos? Eles não serão criados.')) void act(heldLeadsService.discard); }} style={{ ...supportBtn, color: '#1D4ED8' }}>Descartar</button>
+        <button type="button" disabled={busy} onClick={() => void act(heldLeadsService.release)} style={{ ...supportBtn, color: 'var(--brand-dark, #1D4ED8)' }}>Liberar agora</button>
+        <button type="button" disabled={busy} onClick={() => { if (window.confirm('Descartar os contatos retidos? Eles não serão criados.')) void act(heldLeadsService.discard); }} style={{ ...supportBtn, color: 'var(--brand-dark, #1D4ED8)' }}>Descartar</button>
       </div>
     );
   }
@@ -117,7 +117,7 @@ export const BillingLock: React.FC<{ billing: BillingState; onLogout: () => void
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
         <button type="button" style={button} onClick={onLogout}><LogOut size={14} /> Sair</button>
         <button type="button" style={button} onClick={() => window.location.reload()}><RefreshCw size={14} /> Já foi resolvido</button>
-        <button type="button" style={{ ...button, background: 'var(--adm-accent)', borderColor: 'var(--adm-accent)', color: '#fff' }} onClick={() => void talkToSupport()}><LifeBuoy size={14} /> Falar com o suporte</button>
+        <button type="button" style={{ ...button, background: 'var(--adm-accent)', borderColor: 'var(--adm-accent)', color: 'var(--brand-on, #fff)' }} onClick={() => void talkToSupport()}><LifeBuoy size={14} /> Falar com o suporte</button>
       </div>
     </div>
   </div>

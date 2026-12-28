@@ -260,18 +260,18 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
     if (stageMatch) {
       return {
         label: stageMatch.name.toUpperCase(),
-        color: stageMatch.color || '#3B82F6',
-        bg: `${stageMatch.color || '#3B82F6'}18`,
-        border: `${stageMatch.color || '#3B82F6'}44`,
+        color: stageMatch.color || 'var(--brand, #3B82F6)',
+        bg: `${stageMatch.color || 'var(--brand, #3B82F6)'}18`,
+        border: `${stageMatch.color || 'var(--brand, #3B82F6)'}44`,
       };
     }
 
     if (rawStage === 'onboarding') {
       return {
         label: 'ONBOARDING & BOAS-VINDAS',
-        color: '#3B82F6',
-        bg: 'rgba(59, 130, 246, 0.12)',
-        border: 'rgba(59, 130, 246, 0.3)',
+        color: 'var(--brand, #3B82F6)',
+        bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+        border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.3)',
       };
     }
 
@@ -422,9 +422,9 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
             style={{
               padding: '6px 12px',
               borderRadius: '8px',
-              border: statusFilter === 'in_progress' ? '1px solid #3B82F6' : '1px solid var(--adm-border)',
-              background: statusFilter === 'in_progress' ? 'rgba(59, 130, 246, 0.18)' : 'var(--adm-bg-card)',
-              color: statusFilter === 'in_progress' ? '#3B82F6' : 'var(--adm-text-muted)',
+              border: statusFilter === 'in_progress' ? '1px solid var(--brand, #3B82F6)' : '1px solid var(--adm-border)',
+              background: statusFilter === 'in_progress' ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.18)' : 'var(--adm-bg-card)',
+              color: statusFilter === 'in_progress' ? 'var(--brand, #3B82F6)' : 'var(--adm-text-muted)',
               fontSize: '0.72rem',
               fontWeight: 700,
               cursor: 'pointer',

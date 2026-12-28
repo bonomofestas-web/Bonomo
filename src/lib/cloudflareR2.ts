@@ -1,3 +1,4 @@
+import { compressImageBlob, extensionForCompressed } from '../utils/mediaCompression';
 /**
  * Cloudflare R2 Storage Client (Presigned URL approach)
  * 
@@ -34,8 +35,21 @@ export const cloudflareR2Service = {
     onProgress?: (progress: R2UploadProgress) => void,
     customKey?: string
   ): Promise<string> {
-    const contentType = file.type || 'application/octet-stream';
-    let fileName = (file as File).name;
+    // Toda foto sobe mais leve. O que pode ir para o WhatsApp (conversa e documentos do cliente) continua JPEG,
+    // porque WebP lá não é foto garantida; a marca da plataforma fica como está, porque também vai em e-mail.
+    let body: File | Blob = file;
+    let name = (file as File).name || '';
+    if (/^image\/(jpe?g|png)$/i.test(file.type) && !folder.includes('platform/brand')) {
+      const sendable = Boolean(customKey) || /whatsapp|contrat|contract|proposta|document|agent-chat/i.test(folder);
+      const result = await compressImageBlob(file, { outputType: sendable ? 'image/jpeg' : 'image/webp', maxDimension: 2048, quality: 0.84 });
+      const ext = extensionForCompressed(result.blob.type);
+      if (result.compressed && ext) {
+        body = result.blob;
+        if (name) name = `${name.replace(/\.[^.]+$/, '')}.${ext}`;
+      }
+    }
+    const contentType = body.type || 'application/octet-stream';
+    let fileName = name;
     if (!fileName || fileName === 'upload.bin') {
       const mime = contentType.toLowerCase();
       const extFromMime = 
@@ -53,7 +67,7 @@ export const cloudflareR2Service = {
     }
 
     try {
-      return await this.uploadToR2(file, fileName, contentType, folder, onProgress, customKey);
+      return await this.uploadToR2(body, fileName, contentType, folder, onProgress, customKey);
     } catch (r2Err) {
       // Reserva: R2 fora do ar ou cheio → Supabase Storage (bucket media-fallback, leitura pública como o R2)
       console.warn('[upload] R2 falhou, usando Supabase Storage:', r2Err);
@@ -61,9 +75,9 @@ export const cloudflareR2Service = {
       if (!isSupabaseConfigured) throw r2Err;
       const ext = fileName.includes('.') ? fileName.split('.').pop() : 'bin';
       const path = customKey ? `${folder}/${customKey}` : `${folder}/${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${ext}`;
-      const { error } = await supabase.storage.from('media-fallback').upload(path, file, { contentType });
+      const { error } = await supabase.storage.from('media-fallback').upload(path, body, { contentType });
       if (error) throw r2Err;
-      onProgress?.({ percentage: 100, loadedBytes: file.size, totalBytes: file.size, formattedProgress: '100% (Concluído)' });
+      onProgress?.({ percentage: 100, loadedBytes: body.size, totalBytes: body.size, formattedProgress: '100% (Concluído)' });
       return supabase.storage.from('media-fallback').getPublicUrl(path).data.publicUrl;
     }
   },
@@ -104,6 +118,8 @@ export const cloudflareR2Service = {
       const xhr = new XMLHttpRequest();
       xhr.open('PUT', presignedUrl);
       xhr.setRequestHeader('Content-Type', contentType);
+      // nome novo a cada envio: o navegador guarda o arquivo em vez de buscar de novo (quem regrava o mesmo nome não)
+      if (!customKey) xhr.setRequestHeader('cache-control', 'max-age=31536000');
 
       if (xhr.upload && onProgress) {
         xhr.upload.onprogress = (event) => {

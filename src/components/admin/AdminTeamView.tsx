@@ -61,7 +61,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
       case 'dev':
         return { label: 'Diretoria / Master', bg: 'rgba(212, 175, 55, 0.15)', color: '#D4AF37', border: 'rgba(212, 175, 55, 0.35)', icon: Crown };
       case 'admin':
-        return { label: 'Gerente Geral', bg: 'rgba(59, 130, 246, 0.15)', color: '#60A5FA', border: 'rgba(59, 130, 246, 0.35)', icon: ShieldCheck };
+        return { label: 'Gerente Geral', bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)', color: 'var(--brand-light, #60A5FA)', border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.35)', icon: ShieldCheck };
       case 'closer':
         return { label: 'Closer (Fechamento)', bg: 'rgba(16, 185, 129, 0.15)', color: '#10B981', border: 'rgba(16, 185, 129, 0.35)', icon: Handshake };
       case 'sdr':
@@ -90,7 +90,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           {!embedded && <h1 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Equipe</h1>}
-          <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#14A9D7', background: 'rgba(20, 169, 215, 0.12)', border: '1px solid rgba(20, 169, 215, 0.3)', padding: '3px 10px', borderRadius: '20px', whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--brand, #14A9D7)', background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)', border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)', padding: '3px 10px', borderRadius: '20px', whiteSpace: 'nowrap' }}>
             {sortedCollaborators.length} membros
           </span>
         </div>
@@ -160,7 +160,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                 minHeight: '250px',
                 boxSizing: 'border-box',
                 position: 'relative',
-                boxShadow: isMe ? '0 4px 16px rgba(20, 169, 215, 0.15)' : '0 2px 8px rgba(0,0,0,0.06)',
+                boxShadow: isMe ? '0 4px 16px rgba(var(--brand-rgb, 20, 169, 215), 0.15)' : '0 2px 8px rgba(0,0,0,0.06)',
                 transition: 'transform 0.15s ease, box-shadow 0.15s ease',
               }}
               onMouseEnter={(e) => {
@@ -169,7 +169,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.boxShadow = isMe ? '0 4px 16px rgba(20, 169, 215, 0.15)' : '0 2px 8px rgba(0,0,0,0.06)';
+                e.currentTarget.style.boxShadow = isMe ? '0 4px 16px rgba(var(--brand-rgb, 20, 169, 215), 0.15)' : '0 2px 8px rgba(0,0,0,0.06)';
               }}
             >
               {/* Conversar no chat da equipe */}
@@ -209,7 +209,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                   top: '8px',
                   right: '8px',
                   background: 'var(--adm-accent)',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                   fontSize: '0.58rem',
                   fontWeight: 800,
                   padding: '2px 6px',
@@ -243,7 +243,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                     width: '64px',
                     height: '64px',
                     borderRadius: '50%',
-                    background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.2) 0%, rgba(20, 169, 215, 0.05) 100%)',
+                    background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.2) 0%, rgba(var(--brand-rgb, 20, 169, 215), 0.05) 100%)',
                     border: isMe ? '2.5px solid var(--adm-accent)' : '2px solid var(--adm-border)',
                     display: 'flex',
                     alignItems: 'center',

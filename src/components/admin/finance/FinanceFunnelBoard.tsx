@@ -144,13 +144,13 @@ export const FinanceFunnelBoard: React.FC<Props> = ({ summaries, onOpen }) => {
         </Select>
         <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
           {([['board', 'Funil', LayoutGrid], ['list', 'Lista', List]] as const).map(([k, label, Icon]) => (
-            <button key={k} type="button" onClick={() => setView(k)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800, background: view === k ? 'rgba(2,132,199,0.14)' : 'transparent', color: view === k ? '#0284C7' : 'var(--adm-text-muted)' }}><Icon size={14} /> {label}</button>
+            <button key={k} type="button" onClick={() => setView(k)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800, background: view === k ? 'rgba(var(--brand-rgb, 2, 132, 199),0.14)' : 'transparent', color: view === k ? 'var(--brand, #0284C7)' : 'var(--adm-text-muted)' }}><Icon size={14} /> {label}</button>
           ))}
         </div>
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         {TAG_FILTERS.map(f => (
-          <button key={f.key} type="button" onClick={() => setTag(f.key)} style={{ padding: '5px 12px', borderRadius: 999, cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, border: tag === f.key ? '1px solid #0284C7' : '1px solid var(--adm-border)', background: tag === f.key ? 'rgba(2,132,199,0.12)' : 'transparent', color: tag === f.key ? '#0284C7' : 'var(--adm-text-title)' }}>{f.label}</button>
+          <button key={f.key} type="button" onClick={() => setTag(f.key)} style={{ padding: '5px 12px', borderRadius: 999, cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, border: tag === f.key ? '1px solid var(--brand, #0284C7)' : '1px solid var(--adm-border)', background: tag === f.key ? 'rgba(var(--brand-rgb, 2, 132, 199),0.12)' : 'transparent', color: tag === f.key ? 'var(--brand, #0284C7)' : 'var(--adm-text-title)' }}>{f.label}</button>
         ))}
         {waiting > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{waiting} contratos ainda aguardam aprovação (menu Aprovação)</span>}
       </div>

@@ -7,6 +7,57 @@
 
 ---
 
+## Publicado na v6.44.0 (28/12/2026)
+
+- Correção: mensagens de contatos com "bot" no nome (ex.: Le Botton, Boticário, Kubota) apareciam como nota de automação e não contavam como resposta do cliente na espera. (JÁ PUBLICADO na v6.42.1, commit 63050ec; não repetir no próximo deploy)
+
+- Novo negócio é cadastrado em etapas, na própria tela, para qualquer tipo de negócio, com aviso ao tentar sair no meio.
+
+- Contrato: os campos da entrega do serviço viram uma lista única, todos renomeáveis e excluíveis, com as marcações "Data da agenda", "Define o tipo do contrato" e outras. A base de um negócio novo é genérica (entrega do serviço com data na agenda) e festa virou modelo opcional. Migração 20270201280000 só troca contas sem nenhum contrato e sem personalização.
+
+- Configurações ganham a aba Workspace: resumo visual com negócios vinculados, números (leads, clientes, contratos, equipe, avatares, funis) e o contrato à parte, no botão "Configurar contrato" (edição por etapas, com prévia). A aba Negócios sai das Configurações: os negócios ficam num carrossel no Workspace, com os botões Acessar, Configurar e Novo negócio. "Configurar workspace" reúne nome e contrato; o resumo separa Avatares (com situação e funis onde atuam) da Equipe, lado a lado, e um botão redondo de "+" para criar o próximo negócio quando sobra espaço. No negócio, os três números fixos viraram Destaques personalizáveis (migrações 20270201290000 e 20270201300000, aplicar antes do app); os indicadores do topo são escolhidos por negócio (padrão: clientes, contratos, leads e origens), os canais de origem mostram o símbolo de cada um, as métricas base ficam recolhidas e o vídeo de indicação saiu da tela.
+
+- Calendário financeiro (correção): parcelas "A conferir" voltam a aparecer, em categoria própria e sem contar como atraso. (JÁ PUBLICADO na v6.42.1, commit 63050ec; não repetir no próximo deploy)
+- Produtividade: clicar num bloco aproxima em 8x e centraliza nele.
+
+- Produtividade: o mouse mostra o detalhe em todos os blocos de tela, com o nome do lead ou cliente em atendimento; clientes aparecem identificados e abrem a ficha certa.
+
+- Agenda e tarefas: o lead vinculado aparece em destaque (foto, nome, telefone) com um clique para abrir.
+
+- Agenda: logo da casa no começo dos cartões (solta por padrão, pintada com a cor do nome do evento quando some no fundo; com quadrado, em faixa ou sem logo; vale para todos os negócios), em Configurar agenda; idade numa linha só ("40 anos"); fonte escolhida passa a aparecer no portal.
+
+- Agendamentos personalizados: o dono escolhe a cor de destaque e a fonte do cartão (comprovante e capa na agenda).
+
+- Agenda: cada marco pode ser Grande ou Compacto, com imagem e palavra alinhadas entre festas e agendamentos.
+
+- Acervo de imagens da conta (com nome), com enquadramento, zoom e cor de fundo nas capas e confirmações. A imagem é enviada em um só lugar (a Capa), e o comprovante usa a mesma. Migração 20270201270000_acervo_de_imagens_da_agenda.sql.
+- Agenda, Agendamentos e aba de agendamento do lead: só o SDR, o especialista, a gerência comercial e a direção alteram presença ou editam.
+
+- Agendamento padrão com formatos (reunião, online, visita etc.): o dono escolhe os principais, o resto fica em "Outros". Migração 20270201260000_formatos_do_agendamento.sql.
+
+- Comprovante na Agenda só com os botões. Agendamento passado sem registro mostra "Pendente de registro", e a tela de Agendamentos ganhou o filtro Pendentes.
+
+- Agendamentos: só Lista e Tabela, com o botão "Ver no calendário" (abre a Agenda em Programação com os mesmos filtros) e o botão Agendar corrigido. No comprovante aberto pela Agenda, botões Abrir lead e Ver em Agendamentos no lugar de Fechar.
+
+- Comprovante: fundo claro ou escuro e foto de fundo por tipo de agendamento, imagem dissolvendo sem corte, e logo no fundo certo (o do negócio). Dois modelos (padrão, com logo e nome no canto, ou logo centralizada), com ou sem quadrado atrás da logo e intensidade ajustável da imagem. Só nos personalizados (o padrão usa o visual do sistema); o que for escolhido vale também para a capa na Agenda, com as duas prévias. Ilustração nova de degustação.
+
+- Agenda: clicar num agendamento de lead abre o comprovante, com as ações de presença e o botão do lead embaixo.
+
+- Agenda: novo "Agendamento" do sistema, sempre livre. Na própria agenda marca em qualquer horário; na agenda de outra pessoa, só na disponibilidade que ela liberou. Não pede ficha nem troca o especialista do lead.
+- Tipos criados pelo dono da conta: modo Simplificado ou Personalizado (campos obrigatórios da ficha por funil e pessoas que vão junto: não perguntar, opcional ou obrigatório). Só o dono cria tipos.
+- Configuração de agendamentos reorganizada: o Agendamento padrão no topo, os personalizados abaixo com engrenagem em cada um, e só o modo ativo aparece.
+- Conta demo: segundo negócio de serviços com agenda preenchida.
+- Migração nova: 20270201250000_agendamento_simples_ou_personalizado.sql
+- Comprovante de agendamento com a capa do tipo (na tela e no que o agente envia). Ao publicar, incluir api/_assets/capas no commit.
+
+- **Marcos da Agenda**: todo agendamento aparece com capa ilustrada. Em "Configurar agenda" cada pessoa escolhe, por tipo, se vê com capa, em linha ou oculto, e o dono do espaço salva o padrão da equipe; com botões que levam à configuração de agendamentos e à do contrato, onde os tipos são criados. A capa se escolhe no tipo de agendamento, no tipo e nas datas do "Configurar contrato", do acervo ou com imagem própria.
+- Migrações `20270201230000_capas_da_agenda.sql` e `20270201240000_marcos_da_agenda.sql`: rodar em produção antes de publicar o sistema.
+
+- Agenda: uma cor e um ícone por tipo; o que é de avatar de IA leva o selo "IA" em vez do roxo; itens no mesmo horário ficam lado a lado, sem sombra (com vários dias, o excedente vira "+N"); lateral sem barra de rolagem visível e agenda até o fim da tela. Visitas e degustações marcadas por avatar passam a contar em "Criado por". Dias do mês e horários mais altos, com uma informação por linha em cada ficha e os dias da semana fixos no topo. Mês redesenhado: uma linha por item com o nome do cliente, festas em barra, degustações do mesmo horário em uma sessão, tarefas em uma linha, canceladas e remarcadas fora do mês, sinais no lugar da situação por extenso, semanas da mesma altura e painel com tudo do dia. Ícone por tipo de festa (15 anos, casamento, criança até 14 anos, bebê, aniversário, formatura, corporativo). Festas com capa ilustrada por tipo (Programação, Dia, painel e detalhe). Em Dia e 3 dias, degustações e tarefas do mesmo horário viram um bloco com os nomes dentro.
+- Capas de festa com ilustrações próprias em WebP (11 a 33 KB cada); 15 anos tem três versões sorteadas a cada abertura da Agenda.
+- Fotos enviadas pela tela passam a ser reduzidas (até 2048 px) antes de guardar: WebP, ou JPEG nas conversas e documentos. Vale para novos envios.
+- Passo de publicação (manual, ainda não rodado em produção): `supabase/manual/20261227_apagar_tarefas_kommo_antes_de_dezembro.sql` apaga 175 tarefas do Kommo anteriores a 01/12/2026, com cópia e script de desfazer.
+
 ## v6.42.0 (publicada em 27/12/2026)
 
 - Avatares revisam as tarefas do lead, inclusive concluídas e canceladas (`list_tasks`), e editam ou apagam as que criaram ou que estão só com eles, em qualquer situação. A tarefa apagada deixa uma cópia no histórico do lead.
@@ -52,6 +103,18 @@
 - **Pós-venda, conversa duplicada (correção, já em produção):** mensagem no número de um subfunil (ex.: Financeiro) criava uma segunda ficha para quem já tinha contrato. A ficha agora nasce vinculada ao card do contrato e as existentes (32) foram vinculadas. — **migração `20270201120000_pos_venda_numero_do_contrato_no_mesmo_card.sql`** (staging e produção aplicadas em 27/12).
 
 ## Acumulado a partir de 25/12/2026 (próxima release depois da v6.32.0)
+
+- **Marca do workspace no sistema inteiro:** a cor escolhida substitui o azul no menu, botões, abas e destaques (variáveis `--brand*`; sem cor própria nada muda; cores de etapas, funis e status não mudam). Topo do menu com as logos maiores (negócios ou logo única) e "Desenvolvido por F5 System" no rodapé.
+- **Construtor de páginas, segunda rodada:** estrutura Container > Blocos (máximo 2 lado a lado) > Elementos, com nomes editáveis; painel no padrão Elementor (Conteúdo, Estilo, Avançado em seções), altura/largura/preenchimento/margem digitados, posição livre dos elementos, fontes do Google por item, fundo e cantos por container e bloco, menu âncora e apagar/duplicar no rodapé do painel.
+- **Tipografia:** fonte com prévia, 23 fontes do Google com todos os pesos, negrito, itálico, sublinhado, riscado, maiúsculas, altura da linha e espaço entre letras, por item.
+- **Estilo por tipo de item:** container e bloco sem tipografia própria, com uma seção por parte de dentro (título, descrição, depoimento, nome...); perguntas e listas com estilo por parte; seleção com moldura, etiqueta e caminho Container > Bloco > item.
+- **Produtividade ao vivo:** no dia de hoje a tela se atualiza sozinha (15 s com um colaborador aberto, 1 min na equipe); o medidor de uso passa a enviar a cada 30 s (1 min parado) em vez de 2 e 5 min.
+- **Produtividade e equipe:** atendimento mostra o nome do lead no lugar de "Indicação Externa" (vale também para os dias já registrados).
+- **Bloco Código HTML:** para pixel e etiquetas; invisível e executado só em `nome.sistemaf5.com.br` (nunca no sistema, na prévia ou em `/s/`). `vercel.json` passa a ter duas políticas de conteúdo (sistema restrito; sites de clientes aceitam scripts). Conferir os cabeçalhos dos dois endereços no deploy. Voltar do painel foi para o cabeçalho; elementos em 2 colunas.
+- **Nova página:** começa no endereço quando o negócio já está selecionado, logos com margem e estilos conforme o ramo (casa de festas ou empresa).
+
+- **Marca própria (tela de login):** recurso de plano `marca_propria` (desligado por padrão, a Gestão liga). Em Configurar workspace > Tela de login: endereço `empresa.app.sistemaf5.com.br`, uma logo ou as logos dos negócios, cor (vale também dentro do sistema), frase e até 8 fotos em carrossel. Migration `20270201310000_marca_propria.sql` (staging aplicada, produção pendente). No deploy: ligar `*.app.sistemaf5.com.br` no projeto da Vercel, adicionar `https://*.app.sistemaf5.com.br/**` nos Redirect URLs do Supabase.
+- **Site e páginas (construtor):** menu Marketing > Site e páginas (o setor volta a aparecer para quem tem o recurso). Modo construção em tela inteira com elementos, blocos prontos, modelos, ajustes por aparelho, camadas flutuantes, prévia, desfazer, versões, blocos salvos e publicação em `/s/empresa/caminho`. Formulário da página é o de Origens (lead no funil). Recurso de plano `sites` (desligado por padrão) e limite `pages_per_venue`, definidos na Gestão. Sem revisão por IA nesta etapa. Criação em etapas (negócio, endereço, estilo com prévia), endereço por negócio `nome.sistemaf5.com.br` com consulta de disponibilidade, 6 estilos com fotos livres (Unsplash, em `public/sites/`). Migration `20270201330000_endereco_do_site_por_negocio.sql` (staging aplicada, produção pendente). No deploy: ligar `*.sistemaf5.com.br` na Vercel. Migration `20270201320000_sites_e_paginas.sql` (staging aplicada, produção pendente).
 
 > Desde 25/12/2026 as atualizações são acumuladas aqui e sobem juntas quando o usuário pedir.
 > Cada item: o que mudou, arquivos principais e se há migração (staging aplicado / produção pendente).
@@ -877,3 +940,34 @@ Publicado em produção como v6.38.0 em 27/12/2026 (tudo acima).
 - PDF dentro do sistema é desenhado pelo próprio F5, sem depender do leitor do navegador.
 
 Publicado em produção como v6.39.0 em 27/12/2026 (tudo acima, a partir da correção v6.38.1).
+
+### Desempenho (28/12/2026, sem custo extra)
+- Índices novos (migração 20270201340000): mensagens recentes da conta (no staging, de 5,0 s para 7 ms com o banco aquecido) e carga do funil.
+- Arquivos do app ficam guardados no navegador até a próxima versão (antes eram conferidos a cada abertura).
+- Fotos e arquivos enviados pela tela passam a ser guardados no navegador (vale para os novos).
+- Cartões do funil e linhas do atendimento fora da tela não são desenhados; fotos carregam só quando aparecem.
+- Testar: abrir funil e atendimento, rolar listas longas, abrir os balões de etiqueta e valor no cartão, deslizar conversa no celular, enviar uma foto de perfil.
+
+
+### Número compartilhado para ligação (28/12/2026)
+- Em cada número (tela da origem e Configurações > Ligações) marca-se em quais outros negócios ele também liga. Origem e mensagens não mudam. Sem migração.
+- Quem atende um negócio marcado liga e recebe pelo número. A marcação antiga "ligação global" continua valendo para todos os negócios, só para ligar.
+- A tela de ligação mostra o negócio do número e se ele é compartilhado; a configuração mostra o que cada negócio pega emprestado.
+- Testar: marcar um número do negócio A para o B; ligar para um contato do B; retornar a ligação e ver quem toca; conferir que um negócio não marcado não vê o número.
+- Retorno de ligação: volta para o contato da última ligação feita por aquele número para aquele telefone (até 30 dias), mesmo que o número seja de outro negócio. Testar: ligar do contato do A usando o número do B e retornar.
+
+
+### Número só de ligação (28/12/2026)
+- No cadastro do número: "Atendimento e ligação" ou "Só ligação". Só ligação não tem funil, não acusa erro, não recebe mensagem nem cria lead e não aparece para envio. Sem migração.
+- Os negócios que ligam por ele são marcados no número; chamada de desconhecido perdida avisa as equipes desses negócios.
+- Testar: cadastrar e conectar um número como Só ligação, marcar os negócios, ligar e receber; mandar uma mensagem para ele e conferir que nada entra.
+
+
+### Indicação desligada some do sistema (28/12/2026)
+- Com o app do aniversariante desligado (chave já existente, desligada em produção): origens de indicação e o filtro "Indicações" saem de Origens, o funil e a ficha não mostram selo nem validação de indicação, e o link público não aceita indicação. Nada é apagado; religar traz tudo de volta.
+- Testar: Origens, funil, ficha do lead, lista de leads, nova tarefa e chamado de suporte.
+
+
+### Empresa responsável nos documentos (28/12/2026)
+- Realizar festas e eventos LTDA (CNPJ 29.802.828/0001-45) nos termos, políticas, rodapés e e-mails (migração 20270201350000).
+- Documentos com vigência 28/12/2026: cada usuário aceita de novo no próximo acesso.

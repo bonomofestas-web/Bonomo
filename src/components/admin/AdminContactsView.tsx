@@ -703,7 +703,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
             backgroundColor: isLight ? '#F8FAFC' : 'rgba(255, 255, 255, 0.02)',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Users size={16} color={isLight ? '#2563EB' : '#60A5FA'} />
+              <Users size={16} color={isLight ? 'var(--brand, #2563EB)' : 'var(--brand-light, #60A5FA)'} />
               <span style={{ fontSize: '0.84rem', fontWeight: 700, color: isLight ? '#0F172A' : '#FFFFFF' }}>
                 Contatos
               </span>
@@ -712,8 +712,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                 fontWeight: 600,
                 padding: '1px 6px',
                 borderRadius: '6px',
-                backgroundColor: isLight ? '#EFF6FF' : 'rgba(59, 130, 246, 0.2)',
-                color: isLight ? '#1D4ED8' : '#60A5FA',
+                backgroundColor: isLight ? '#EFF6FF' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
+                color: isLight ? 'var(--brand-dark, #1D4ED8)' : 'var(--brand-light, #60A5FA)',
               }}>
                 {serverMode ? searchTotal : totalContacts}
               </span>
@@ -780,7 +780,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                         flex: 1, padding: '6px 4px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, whiteSpace: 'nowrap',
                         background: item.active ? (isLight ? '#FFFFFF' : '#1E3A5F') : 'transparent',
                         boxShadow: item.active && isLight ? '0 1px 3px rgba(15,23,42,0.12)' : 'none',
-                        color: item.active ? '#2563EB' : muted,
+                        color: item.active ? 'var(--brand, #2563EB)' : muted,
                       }}>
                       {item.label}
                     </button>
@@ -836,7 +836,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
 
                 {hasActive && (
                   <button type="button" onClick={() => { setCreatedRange({ start: '', end: '' }); setVenueFilter('all'); setSortKey('recent'); setListFilter('all'); }}
-                    style={{ alignSelf: 'flex-start', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: '0.72rem', fontWeight: 700, color: '#2563EB' }}>
+                    style={{ alignSelf: 'flex-start', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand, #2563EB)' }}>
                     Limpar filtros
                   </button>
                 )}
@@ -883,9 +883,9 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                       padding: '10px 14px',
                       borderBottom: `1px solid ${isLight ? '#F1F5F9' : 'rgba(255, 255, 255, 0.04)'}`,
                       backgroundColor: isSelected
-                        ? (isLight ? '#EFF6FF' : 'rgba(59, 130, 246, 0.15)')
+                        ? (isLight ? '#EFF6FF' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)')
                         : 'transparent',
-                      borderLeft: isSelected ? '3px solid #2563EB' : '3px solid transparent',
+                      borderLeft: isSelected ? '3px solid var(--brand, #2563EB)' : '3px solid transparent',
                       cursor: 'pointer',
                       transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                       display: 'flex',
@@ -909,7 +909,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                           height: '36px',
                           borderRadius: '50%',
                           objectFit: 'cover',
-                          border: isSelected ? '2px solid #2563EB' : `1px solid ${isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.12)'}`,
+                          border: isSelected ? '2px solid var(--brand, #2563EB)' : `1px solid ${isLight ? '#CBD5E1' : 'rgba(255, 255, 255, 0.12)'}`,
                           flexShrink: 0,
                           boxShadow: 'none',
                         }}
@@ -919,8 +919,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                         width: '36px',
                         height: '36px',
                         borderRadius: '50%',
-                        backgroundColor: isSelected ? '#2563EB' : (isLight ? '#E2E8F0' : '#1E293B'),
-                        color: isSelected ? '#FFFFFF' : (isLight ? '#475569' : '#FFFFFF'),
+                        backgroundColor: isSelected ? 'var(--brand, #2563EB)' : (isLight ? '#E2E8F0' : '#1E293B'),
+                        color: isSelected ? 'var(--brand-on, #fff)' : (isLight ? '#475569' : '#FFFFFF'),
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -952,8 +952,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                             fontWeight: 700,
                             padding: '1px 5px',
                             borderRadius: '4px',
-                            backgroundColor: isLight ? '#EFF6FF' : 'rgba(59, 130, 246, 0.2)',
-                            color: isLight ? '#1D4ED8' : '#60A5FA',
+                            backgroundColor: isLight ? '#EFF6FF' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
+                            color: isLight ? 'var(--brand-dark, #1D4ED8)' : 'var(--brand-light, #60A5FA)',
                             letterSpacing: '0.3px',
                             flexShrink: 0,
                           }}>
@@ -970,7 +970,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                         fontSize: '0.72rem',
                         color: isLight ? '#64748B' : '#94A3B8',
                       }}>
-                        <Phone size={10} color={isLight ? '#2563EB' : '#60A5FA'} />
+                        <Phone size={10} color={isLight ? 'var(--brand, #2563EB)' : 'var(--brand-light, #60A5FA)'} />
                         <span>{formatPhone(c.primaryPhone) || c.primaryPhone}</span>
                       </div>
                       {(activeContractIds.has(c.id) || c.isSupplier || c.isCollaborator) && (
@@ -1054,7 +1054,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                       width: '54px',
                       height: '54px',
                       borderRadius: '50%',
-                      backgroundColor: isLight ? '#2563EB' : '#1E293B',
+                      backgroundColor: isLight ? 'var(--brand, #2563EB)' : '#1E293B',
                       color: '#FFFFFF',
                       display: 'flex',
                       alignItems: 'center',
@@ -1062,7 +1062,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                       fontSize: '1.2rem',
                       fontWeight: 700,
                       boxShadow: 'none',
-                      border: `1px solid ${isLight ? '#2563EB' : 'rgba(255, 255, 255, 0.15)'}`,
+                      border: `1px solid ${isLight ? 'var(--brand, #2563EB)' : 'rgba(255, 255, 255, 0.15)'}`,
                     }}>
                       {(cleanDisplayName(selectedContact.name) || 'C')
                         .split(' ')
@@ -1089,9 +1089,9 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                           fontWeight: 700,
                           padding: '2px 7px',
                           borderRadius: '6px',
-                          backgroundColor: isLight ? '#EFF6FF' : 'rgba(59, 130, 246, 0.2)',
-                          color: isLight ? '#1D4ED8' : '#60A5FA',
-                          border: `1px solid ${isLight ? '#BFDBFE' : 'rgba(59, 130, 246, 0.35)'}`,
+                          backgroundColor: isLight ? '#EFF6FF' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
+                          color: isLight ? 'var(--brand-dark, #1D4ED8)' : 'var(--brand-light, #60A5FA)',
+                          border: `1px solid ${isLight ? '#BFDBFE' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.35)'}`,
                         }}>
                           {selectedContact.code}
                         </span>
@@ -1155,7 +1155,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                       flexWrap: 'wrap',
                     }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <Phone size={12} color={isLight ? '#2563EB' : '#60A5FA'} />
+                        <Phone size={12} color={isLight ? 'var(--brand, #2563EB)' : 'var(--brand-light, #60A5FA)'} />
                         {formatPhone(selectedContact.primaryPhone) || selectedContact.primaryPhone}
                       </span>
                       {selectedContact.email && (
@@ -1301,7 +1301,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                             background: 'transparent', color: isLight ? '#0F172A' : '#E2E8F0', fontSize: '0.78rem', fontWeight: 600,
                           }}
                         >
-                          <Edit3 size={14} color="#2563EB" />
+                          <Edit3 size={14} color="var(--brand, #2563EB)" />
                           <span>Editar Dados</span>
                         </button>
 
@@ -1331,7 +1331,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                     ['fornecedor', selectedContact.isSupplier ? 'Fornecedor & Orçamentos' : 'Contratos & Orçamentos'],
                   ] as const).map(([k, label]) => (
                     <button key={k} type="button" onClick={() => setDetailTab(k)}
-                      style={{ padding: '7px 16px', borderRadius: '8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700, border: 'none', background: detailTab === k ? 'rgba(37,99,235,0.14)' : 'transparent', color: detailTab === k ? '#2563EB' : (isLight ? '#64748B' : '#94A3B8') }}>
+                      style={{ padding: '7px 16px', borderRadius: '8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700, border: 'none', background: detailTab === k ? 'rgba(var(--brand-rgb, 37, 99, 235),0.14)' : 'transparent', color: detailTab === k ? 'var(--brand, #2563EB)' : (isLight ? '#64748B' : '#94A3B8') }}>
                       {label}
                     </button>
                   ))}
@@ -1371,7 +1371,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                       alignItems: 'center',
                       gap: '8px',
                     }}>
-                      <User size={16} color={isLight ? '#2563EB' : '#3B82F6'} />
+                      <User size={16} color={isLight ? 'var(--brand, #2563EB)' : 'var(--brand, #3B82F6)'} />
                       Dados Cadastrais & Pessoais
                     </h3>
 
@@ -1455,7 +1455,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                           Endereço Completo
                         </span>
                         <strong style={{ color: isLight ? '#0F172A' : '#FFFFFF', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <MapPin size={13} color={isLight ? '#2563EB' : '#60A5FA'} style={{ flexShrink: 0 }} />
+                          <MapPin size={13} color={isLight ? 'var(--brand, #2563EB)' : 'var(--brand-light, #60A5FA)'} style={{ flexShrink: 0 }} />
                           {selectedContact.street ? (
                             `${selectedContact.street}, ${selectedContact.streetNumber || selectedContact.number || 'S/N'}${selectedContact.complement ? ` - ${selectedContact.complement}` : ''} • ${selectedContact.neighborhood || ''} • ${selectedContact.city || ''}/${selectedContact.state || ''}`
                           ) : 'Endereço não cadastrado'}
@@ -1626,8 +1626,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                           padding: '8px 14px',
                           borderRadius: '8px',
                           border: 'none',
-                          background: '#2563EB',
-                          color: '#FFFFFF',
+                          background: 'var(--brand, #2563EB)',
+                          color: 'var(--brand-on, #fff)',
                           fontSize: '0.78rem',
                           fontWeight: 700,
                           cursor: 'pointer',
@@ -1923,7 +1923,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                           alignItems: 'center',
                           gap: '8px',
                         }}>
-                          <Briefcase size={16} color={isLight ? '#2563EB' : '#3B82F6'} />
+                          <Briefcase size={16} color={isLight ? 'var(--brand, #2563EB)' : 'var(--brand, #3B82F6)'} />
                           Leads Comerciais ({commercialLeads.length})
                         </h3>
                         <span style={{ fontSize: '0.74rem', color: isLight ? '#64748B' : '#94A3B8' }}>
@@ -1973,11 +1973,11 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                                     width: '38px',
                                     height: '38px',
                                     borderRadius: '8px',
-                                    backgroundColor: isLight ? '#EFF6FF' : 'rgba(59, 130, 246, 0.15)',
+                                    backgroundColor: isLight ? '#EFF6FF' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    color: isLight ? '#2563EB' : '#3B82F6',
+                                    color: isLight ? 'var(--brand, #2563EB)' : 'var(--brand, #3B82F6)',
                                   }}>
                                     <Briefcase size={18} />
                                   </div>
@@ -1992,8 +1992,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                                         fontWeight: 700,
                                         padding: '1px 6px',
                                         borderRadius: '4px',
-                                        backgroundColor: isLight ? '#EFF6FF' : 'rgba(59, 130, 246, 0.2)',
-                                        color: isLight ? '#1D4ED8' : '#60A5FA',
+                                        backgroundColor: isLight ? '#EFF6FF' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
+                                        color: isLight ? 'var(--brand-dark, #1D4ED8)' : 'var(--brand-light, #60A5FA)',
                                         letterSpacing: '0.5px',
                                       }}>
                                         LEAD
@@ -2015,8 +2015,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                                         fontSize: '0.70rem',
                                         padding: '2px 8px',
                                         borderRadius: '6px',
-                                        backgroundColor: isLight ? '#EFF6FF' : 'rgba(59, 130, 246, 0.2)',
-                                        color: isLight ? '#1D4ED8' : '#60A5FA',
+                                        backgroundColor: isLight ? '#EFF6FF' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
+                                        color: isLight ? 'var(--brand-dark, #1D4ED8)' : 'var(--brand-light, #60A5FA)',
                                         fontWeight: 600,
                                       }}>
                                         Etapa: {getStageRealName(lead)}
@@ -2050,9 +2050,9 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                                       alignItems: 'center',
                                       gap: '5px',
                                       padding: '7px 12px',
-                                      backgroundColor: isLight ? '#EFF6FF' : 'rgba(59, 130, 246, 0.2)',
-                                      color: isLight ? '#1D4ED8' : '#60A5FA',
-                                      border: `1px solid ${isLight ? '#BFDBFE' : 'rgba(59, 130, 246, 0.35)'}`,
+                                      backgroundColor: isLight ? '#EFF6FF' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
+                                      color: isLight ? 'var(--brand-dark, #1D4ED8)' : 'var(--brand-light, #60A5FA)',
+                                      border: `1px solid ${isLight ? '#BFDBFE' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.35)'}`,
                                       borderRadius: '6px',
                                       fontSize: '0.78rem',
                                       fontWeight: 600,
@@ -2369,7 +2369,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                 alignItems: 'center',
                 gap: '8px',
               }}>
-                <Users size={18} color="#2563EB" />
+                <Users size={18} color="var(--brand, #2563EB)" />
                 Cadastrar Novo Contato
               </h2>
               <button
@@ -2501,9 +2501,9 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                   style={{
                     padding: '8px 16px',
                     borderRadius: '6px',
-                    backgroundColor: '#2563EB',
+                    backgroundColor: 'var(--brand, #2563EB)',
                     border: 'none',
-                    color: '#FFFFFF',
+                    color: 'var(--brand-on, #fff)',
                     fontWeight: 600,
                     cursor: 'pointer',
                     fontSize: '0.82rem',
@@ -2559,7 +2559,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                 alignItems: 'center',
                 gap: '8px',
               }}>
-                <Edit3 size={18} color="#2563EB" />
+                <Edit3 size={18} color="var(--brand, #2563EB)" />
                 Editar Dados do Contato
               </h2>
               <button
@@ -2840,9 +2840,9 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                   style={{
                     padding: '7px 16px',
                     borderRadius: '6px',
-                    backgroundColor: '#2563EB',
+                    backgroundColor: 'var(--brand, #2563EB)',
                     border: 'none',
-                    color: '#FFFFFF',
+                    color: 'var(--brand-on, #fff)',
                     fontWeight: 600,
                     cursor: 'pointer',
                     fontSize: '0.82rem',

@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { isUuid, generateUuid } from '../utils/uuid';
 import type { EventSchedule, EventScheduleStatus, EventShift } from '../types/admin';
+import { fallbackEventType } from '../utils/contractForm';
 
 export interface GetEventSchedulesParams {
   masterId: string;
@@ -239,7 +240,7 @@ export const eventScheduleService = {
         contract_id: params.contractId,
         contact_id: params.contactId,
         title: params.title.trim(),
-        event_type: params.eventType || '15_anos',
+        event_type: params.eventType || fallbackEventType('15_anos'),
         event_date: params.eventDate,
         shift: effectiveShift,
         start_time: params.startTime || '20:00',
@@ -276,7 +277,7 @@ export const eventScheduleService = {
           master_id: params.masterId,
           venue_id: params.venueId,
           title: params.title.trim(),
-          event_type: params.eventType || '15_anos',
+          event_type: params.eventType || fallbackEventType('15_anos'),
           event_date: params.eventDate,
           start_time: params.startTime || '20:00',
           end_time: params.endTime || '02:00',
@@ -442,7 +443,7 @@ function mapRowToEventSchedule(row: any): EventSchedule {
     contractId: row.contract_id,
     contactId: row.contact_id,
     title: row.title,
-    eventType: row.event_type || '15_anos',
+    eventType: row.event_type || fallbackEventType('15_anos'),
     eventDate: row.event_date ? String(row.event_date).split('T')[0] : '',
     shift: (row.shift as EventShift) || 'noite',
     startTime: row.start_time || '20:00',

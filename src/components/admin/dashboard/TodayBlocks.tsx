@@ -10,7 +10,7 @@ import { Avatar } from './TeamPodiums';
 import { AiTag } from './AiTag';
 import { BOT_COLOR } from '../aiAgents/AgentStatus';
 
-const BLUE = '#0284C7';
+const BLUE = 'var(--brand, #0284C7)';
 const ORANGE = '#D97706';
 const GRAY = '#94A3B8';
 const GOOD = '#10B981';
@@ -34,7 +34,7 @@ const Chip: React.FC<{ pct: number | null; empty?: string }> = ({ pct, empty = '
   const color = v === 0 ? '#64748B' : v > 0 ? GOOD : BAD;
   const Icon = v < 0 ? ArrowDownRight : ArrowUpRight;
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', padding: '2px 7px', borderRadius: '6px', background: `${color}1F`, color, fontSize: '0.72rem', fontWeight: 800 }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', padding: '2px 7px', borderRadius: '6px', background: `color-mix(in srgb, ${color} 12%, transparent)`, color, fontSize: '0.72rem', fontWeight: 800 }}>
       <Icon size={12} />{v > 0 ? '+' : ''}{v.toLocaleString('pt-BR')}%
     </span>
   );
@@ -79,7 +79,7 @@ export const KpiCard: React.FC<{ data: TodayData; metric: string; style?: KpiSty
       {refTxt && <span style={muted}>{refTxt}</span>}
       {style === 'bars' && (
         <div title="Últimos 14 dias" style={{ display: 'flex', alignItems: 'flex-end', gap: '2px', height: '28px' }}>
-          {k.spark.map((v, i) => <span key={i} style={{ flex: 1, height: `${Math.max(6, (v / max) * 100)}%`, borderRadius: '2px 2px 0 0', background: i === k.spark.length - 1 ? BLUE : 'rgba(2,132,199,0.3)' }} />)}
+          {k.spark.map((v, i) => <span key={i} style={{ flex: 1, height: `${Math.max(6, (v / max) * 100)}%`, borderRadius: '2px 2px 0 0', background: i === k.spark.length - 1 ? BLUE : 'rgba(var(--brand-rgb, 2, 132, 199),0.3)' }} />)}
         </div>
       )}
       {style === 'line' && (
@@ -223,7 +223,7 @@ export const LossFunnel: React.FC<{ data: TodayData }> = ({ data }) => {
               const inset = ((upper - (upper - step)) / upper) * 50;
               return (
                 <div key={f.id} style={{ width: `${upper}%`, margin: '0 auto', padding: '9px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', color: '#fff',
-                  background: f.worst ? '#DC2626' : ['#0EA5E9', '#0C93D4', '#0284C7', '#0374B0', '#075985', '#0C4A6E'][i % 6], clipPath: `polygon(0 0, 100% 0, ${100 - inset}% 100%, ${inset}% 100%)` }}>
+                  background: f.worst ? '#DC2626' : ['var(--brand, #0EA5E9)', '#0C93D4', 'var(--brand, #0284C7)', '#0374B0', '#075985', '#0C4A6E'][i % 6], clipPath: `polygon(0 0, 100% 0, ${100 - inset}% 100%, ${inset}% 100%)` }}>
                   <span style={{ fontSize: '0.8rem', fontWeight: 800 }}>{f.label}</span>
                   <span style={{ fontSize: '0.78rem', fontVariantNumeric: 'tabular-nums' }}>
                     <DrillTarget k={`d|funnel|${f.id}`}><strong style={{ fontSize: '1rem' }}>{f.count.toLocaleString('pt-BR')}</strong></DrillTarget>
@@ -269,7 +269,7 @@ export const ActionAlerts: React.FC<{ data: TodayData; onOpenLead?: (id: string)
           const [icon, color] = ALERT_ICON[a.kind];
           return (
             <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', border: '1px solid var(--adm-border)', borderRadius: '10px' }}>
-              <span style={{ width: 32, height: 32, borderRadius: 8, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: `${color}1F`, color }}>{icon}</span>
+              <span style={{ width: 32, height: 32, borderRadius: 8, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: `color-mix(in srgb, ${color} 12%, transparent)`, color }}>{icon}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ ...title, display: 'block', fontSize: '0.8rem', fontWeight: 800 }}>{a.title}</span>
                 <span style={{ ...muted, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.detail}</span>
@@ -365,7 +365,7 @@ export const HeatMap: React.FC<{ data: TodayData }> = ({ data }) => {
             <React.Fragment key={d}>
               <span style={{ ...muted, alignSelf: 'center' }}>{d}</span>
               {data.heat.cells[row].map((v, col) => (
-                <span key={col} title={`${d} ${data.heat.hours[col]}: ${v} ${v === 1 ? 'lead' : 'leads'}`} style={{ height: 24, borderRadius: 3, background: v ? `rgba(2,132,199,${0.2 + (v / max) * 0.8})` : 'var(--adm-bg-input)' }} />
+                <span key={col} title={`${d} ${data.heat.hours[col]}: ${v} ${v === 1 ? 'lead' : 'leads'}`} style={{ height: 24, borderRadius: 3, background: v ? `rgba(var(--brand-rgb, 2, 132, 199),${0.2 + (v / max) * 0.8})` : 'var(--adm-bg-input)' }} />
               ))}
             </React.Fragment>
           ))}

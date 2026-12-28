@@ -357,7 +357,7 @@ export const AdminCalendarWeekView: React.FC<AdminCalendarWeekViewProps> = ({
                 textOverflow: 'ellipsis',
                 borderRight: index < 6 ? '1px solid #E2E8F0' : 'none',
                 background: wd.isToday ? '#EFF6FF' : 'transparent',
-                color: wd.isToday ? '#0284C7' : '#334155',
+                color: wd.isToday ? 'var(--brand, #0284C7)' : '#334155',
                 fontWeight: wd.isToday ? 900 : 700,
               }}
             >
@@ -416,7 +416,7 @@ export const AdminCalendarWeekView: React.FC<AdminCalendarWeekViewProps> = ({
                 style={{
                   padding: '4px',
                   borderRight: index < 6 ? '1px solid #E2E8F0' : 'none',
-                  background: wd.isToday ? 'rgba(2, 132, 199, 0.03)' : 'transparent',
+                  background: wd.isToday ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.03)' : 'transparent',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '3px',
@@ -558,7 +558,7 @@ export const AdminCalendarWeekView: React.FC<AdminCalendarWeekViewProps> = ({
                 onDrop={(e) => handleDropOnColumn(e, wd.dateStr)}
                 style={{
                   position: 'relative',
-                  background: wd.isToday ? 'rgba(2, 132, 199, 0.02)' : 'transparent',
+                  background: wd.isToday ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.02)' : 'transparent',
                   borderRight: colIndex < 6 ? '1px solid #E2E8F0' : 'none',
                 }}
                 onDoubleClick={(e) => {
@@ -609,8 +609,8 @@ export const AdminCalendarWeekView: React.FC<AdminCalendarWeekViewProps> = ({
                       alignItems: 'center',
                     }}
                   >
-                    <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#0284C7', marginLeft: '-3px' }} />
-                    <div style={{ flex: 1, height: '2px', background: '#0284C7', boxShadow: '0 0 6px rgba(2, 132, 199, 0.4)' }} />
+                    <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--brand, #0284C7)', marginLeft: '-3px' }} />
+                    <div style={{ flex: 1, height: '2px', background: 'var(--brand, #0284C7)', boxShadow: '0 0 6px rgba(var(--brand-rgb, 2, 132, 199), 0.4)' }} />
                   </div>
                 )}
 

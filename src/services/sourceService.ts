@@ -384,6 +384,9 @@ export const sourceService = {
   async ensureDefaultReferralSources(venues: Venue[], funnels: CommercialFunnel[]): Promise<void> {
     if (!isSupabaseConfigured || venues.length === 0) return;
     try {
+      // sistema de indicação desligado: não cria nem conserta origem de indicação
+      const { data: flag } = await supabase.from('system_feature_flags').select('status').eq('feature_id', 'birthday_app').maybeSingle();
+      if (flag && flag.status !== 'active') return;
       const existingSources = await this.getAll();
 
       for (const venue of venues) {

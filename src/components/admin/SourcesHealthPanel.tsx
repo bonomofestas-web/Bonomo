@@ -1,3 +1,4 @@
+import { isCallsOnlySource } from '../../utils/callSharing';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -18,7 +19,7 @@ export const SourcesHealthPanel: React.FC = () => {
     const funnelName = (id?: string) => funnels.find(f => f.id === id)?.name || 'funil removido';
     const tokenOf = (s: any) => String(s.whatsappInstanceId || s.configuration?.token || s.configuration?.instanceToken || s.configuration?.instanceKey || '').trim();
 
-    const withoutFunnel = wa.filter(s => !s.funnelId);
+    const withoutFunnel = wa.filter(s => !s.funnelId && !isCallsOnlySource(s));
     // "Somente recebe": instancia desabilitada para envio em pelo menos um funil que ela atende
     const receiveOnly = wa.filter(s => funnels.some(f => canSourceServeFunnel(s, f.id) && getSendDisabledIds(f).includes(s.id)));
 

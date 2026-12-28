@@ -70,7 +70,7 @@ export async function funnelNumbers(masterId: string, funnelId: string, agentId:
   }
   return own
     .filter((s: any) => s.status !== 'inactive' && tokenOf(s) && !disabled.includes(s.id)
-      && s.configuration?.role !== 'financeiro' && !String(s.name || '').startsWith('Financeiro • '))
+      && s.configuration?.role !== 'financeiro' && s.configuration?.role !== 'calls' && !String(s.name || '').startsWith('Financeiro • '))
     .map((s: any) => ({
       id: s.id as string, name: String(s.name || 'WhatsApp'),
       phone: s.configuration?.connectedPhone || null,

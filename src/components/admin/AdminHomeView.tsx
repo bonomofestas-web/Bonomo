@@ -749,10 +749,10 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     if (combined.includes('whatsapp')) {
       return {
         label: task.customType || 'Follow-up WhatsApp',
-        icon: <MessageSquare size={12} color="#0284C7" />,
-        color: '#0284C7',
-        bg: 'rgba(2, 132, 199, 0.12)',
-        border: 'rgba(2, 132, 199, 0.3)',
+        icon: <MessageSquare size={12} color="var(--brand, #0284C7)" />,
+        color: 'var(--brand, #0284C7)',
+        bg: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
+        border: 'rgba(var(--brand-rgb, 2, 132, 199), 0.3)',
       };
     }
     if (combined.includes('liga') || combined.includes('call')) {
@@ -803,10 +803,10 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     if (combined.includes('follow') || task.isFollowUp) {
       return {
         label: task.customType || 'Follow-up',
-        icon: <Target size={12} color="#0284C7" />,
-        color: '#0284C7',
-        bg: 'rgba(2, 132, 199, 0.12)',
-        border: 'rgba(2, 132, 199, 0.3)',
+        icon: <Target size={12} color="var(--brand, #0284C7)" />,
+        color: 'var(--brand, #0284C7)',
+        bg: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
+        border: 'rgba(var(--brand-rgb, 2, 132, 199), 0.3)',
       };
     }
     return {
@@ -1471,9 +1471,9 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                                       display: 'inline-flex',
                                       alignItems: 'center',
                                       gap: '5px',
-                                      background: 'rgba(96, 165, 250, 0.08)',
-                                      border: '1px solid rgba(96, 165, 250, 0.22)',
-                                      color: '#2563EB',
+                                      background: 'rgba(var(--brand-rgb, 96, 165, 250), 0.08)',
+                                      border: '1px solid rgba(var(--brand-rgb, 96, 165, 250), 0.22)',
+                                      color: 'var(--brand, #2563EB)',
                                       borderRadius: '16px',
                                       padding: '3px 10px',
                                       fontSize: '0.70rem',
@@ -1606,7 +1606,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
               <Calendar size={16} />
             </div>
             {(dayAppointments.length + dayTasks.length) > 0 && (
-              <span style={{ minWidth: 22, height: 22, borderRadius: 999, background: 'var(--adm-accent)', color: '#FFFFFF', fontSize: '0.7rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 6px', boxSizing: 'border-box' }}>
+              <span style={{ minWidth: 22, height: 22, borderRadius: 999, background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', fontSize: '0.7rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 6px', boxSizing: 'border-box' }}>
                 {dayAppointments.length + dayTasks.length}
               </span>
             )}
@@ -1823,7 +1823,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                       {/* Live Badge */}
                       <div style={{
                         background: 'var(--adm-accent)',
-                        color: '#FFFFFF',
+                        color: 'var(--brand-on, #fff)',
                         fontSize: '0.64rem',
                         fontWeight: 700,
                         padding: '2px 7px',
@@ -2122,7 +2122,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
                                   {lead.lastMessageText ? `${incoming ? '' : 'Você: '}${lead.lastMessageText}` : 'Sem mensagens ainda'}
                                 </span>
                                 {unread > 0 && (
-                                  <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--adm-accent)', color: '#FFFFFF', fontSize: '0.64rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxSizing: 'border-box' }}>{unread > 99 ? '99+' : unread}</span>
+                                  <span style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', fontSize: '0.64rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxSizing: 'border-box' }}>{unread > 99 ? '99+' : unread}</span>
                                 )}
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, overflow: 'hidden' }}>

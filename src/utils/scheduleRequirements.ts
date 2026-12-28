@@ -39,7 +39,8 @@ export function getScheduleValues(lead: Partial<Lead> | null | undefined): Sched
 
 /* ───────── Dados exigidos por funil ───────── */
 
-export type ScheduleKind = 'visit' | 'tasting';
+/** 'visit', 'tasting' ou a chave de um tipo criado pelo negócio. */
+export type ScheduleKind = string;
 type FunnelLike = { customFields?: any[]; sheetLayout?: any; duplicateRuleConfig?: any } | null | undefined;
 
 /** Padrão de quem nunca configurou: os seis dados de festa de antes. Configurado (mesmo vazio) vale o que o funil escolheu. */
@@ -77,7 +78,8 @@ export function pickableScheduleFields(funnel: FunnelLike): Array<{ key: string;
 
 /** Chaves exigidas para agendar este tipo neste funil. Campo apagado do funil deixa de ser exigido. */
 export function scheduleRequiredKeys(funnel: FunnelLike, kind: ScheduleKind): string[] {
-  const saved = savedScheduleKeys(funnel, kind);
+  // tipo criado que nunca foi configurado segue o que o funil pede para visita
+  const saved = savedScheduleKeys(funnel, kind) ?? (kind !== 'visit' && kind !== 'tasting' ? savedScheduleKeys(funnel, 'visit') : null);
   const raw = saved ?? (isServices() ? [] : LEGACY_SCHEDULE_KEYS);
   const valid = new Set(pickableScheduleFields(funnel).map(f => f.key));
   // os dados de festa legados continuam valendo mesmo se o funil não os desenha, desde que não tenham sido apagados

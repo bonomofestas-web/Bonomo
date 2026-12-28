@@ -108,7 +108,7 @@ export const AdminFinanceView: React.FC<{ section?: 'aprovacao' | 'geral' | 'soo
 
   const header = (title: string, sub: string) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-      <span style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(2,132,199,0.12)', color: '#0284C7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Wallet size={20} /></span>
+      <span style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: 'var(--brand, #0284C7)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Wallet size={20} /></span>
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{title}</div>
         <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{sub}</div>
@@ -213,7 +213,7 @@ export const AdminFinanceView: React.FC<{ section?: 'aprovacao' | 'geral' | 'soo
         <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{filtered.length} aguardando</span>
         <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
           {([['cards', 'Quadro', LayoutGrid], ['list', 'Lista', List]] as const).map(([k, label, Icon]) => (
-            <button key={k} type="button" onClick={() => setView(k)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800, background: view === k ? 'rgba(2,132,199,0.14)' : 'transparent', color: view === k ? '#0284C7' : 'var(--adm-text-muted)' }}><Icon size={14} /> {label}</button>
+            <button key={k} type="button" onClick={() => setView(k)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800, background: view === k ? 'rgba(var(--brand-rgb, 2, 132, 199),0.14)' : 'transparent', color: view === k ? 'var(--brand, #0284C7)' : 'var(--adm-text-muted)' }}><Icon size={14} /> {label}</button>
           ))}
         </div>
       </div>

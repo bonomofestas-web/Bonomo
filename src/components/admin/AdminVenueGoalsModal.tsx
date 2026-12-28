@@ -220,7 +220,7 @@ export const AdminVenueGoalsModal: React.FC<AdminVenueGoalsModalProps> = ({
               padding: '12px',
             }}>
               <label style={labelStyle}>
-                <Users size={15} color="#3B82F6" />
+                <Users size={15} color="var(--brand, #3B82F6)" />
                 <span>Meta de Leads / Captação</span>
               </label>
               <input

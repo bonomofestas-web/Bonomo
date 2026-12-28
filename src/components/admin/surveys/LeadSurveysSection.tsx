@@ -71,7 +71,7 @@ export const LeadSurveysSection: React.FC<Props> = ({ lead }) => {
               {published.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
             </Select>
           </div>
-          <button type="button" disabled={!pick || busy} onClick={() => { const s = published.find(x => x.id === pick); if (s) void send(s.id, s.slug, s.title); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 8, border: 'none', background: '#0284C7', color: '#fff', fontSize: '0.76rem', fontWeight: 800, cursor: pick ? 'pointer' : 'default', opacity: pick ? 1 : 0.5 }}>
+          <button type="button" disabled={!pick || busy} onClick={() => { const s = published.find(x => x.id === pick); if (s) void send(s.id, s.slug, s.title); }} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 8, border: 'none', background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)', fontSize: '0.76rem', fontWeight: 800, cursor: pick ? 'pointer' : 'default', opacity: pick ? 1 : 0.5 }}>
             <Send size={13} /> Gerar link
           </button>
         </div>

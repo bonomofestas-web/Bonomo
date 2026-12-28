@@ -2,10 +2,14 @@ import { isServices, bySegment, sp } from '../../utils/segment';
 import { scheduledByNameOf } from '../../utils/leadUtils';
 import { getCommitment } from '../../utils/commitmentAccess';
 import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
+import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { Select , MonthYearSwitcher, DateField } from '../ui';
 import { canManageCommercial } from '../../utils/accessPermissions';
 import { getAppointmentTheme, themeForType } from '../../utils/appointmentTheme';
-import { ruleForType } from '../../utils/agendaSlots';
+import { ruleForType, standardSlots, STANDARD_TYPE_KEY } from '../../utils/agendaSlots';
+import { STANDARD_FORMATS, standardKeyOf } from '../../utils/standardFormats';
+import { useStandardFormats } from '../../services/standardFormatsService';
+import { specialistAvailabilityService, type SpecialistAvailability } from '../../services/specialistAvailabilityService';
 import { formatMonthYear } from '../ui';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { eventsOnDay, venueEventWarning } from '../../utils/venueEventDay';
@@ -148,6 +152,32 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, typeOptions, isVisitConfigured, isTastingConfigured, venueConfig, currentLead]);
 
+  // "Agendamento" padrão: marca rápido na agenda de quem vai atender
+  const isStandard = type === STANDARD_TYPE_KEY;
+  const typeSettings = typeOptions.find(o => o.key === type)?.settings;
+  const isSimple = isStandard || typeSettings?.mode === 'simple';
+  const peopleMode: 'off' | 'optional' | 'required' = isSimple ? 'off' : typeSettings?.people || 'optional';
+  const [ownerId, setOwnerId] = useState<string>(currentUser?.id || '');
+  // formato do Agendamento padrão: os principais da conta à mostra, os demais em "Outros"
+  const formats = useStandardFormats(currentUser?.masterId || currentUser?.id || '');
+  const catalog = STANDARD_FORMATS.filter(f => !(f.id === 'degustacao' && isServices()));
+  const mainFormats = catalog.filter(f => formats.main.includes(f.id));
+  const [pickedFormat, setPickedFormat] = useState('');
+  const [otherFormats, setOtherFormats] = useState(false);
+  const format = pickedFormat || (mainFormats[0] || catalog[0]).id;
+  // o que vai para o banco: no padrão, o formato faz parte da chave
+  const saveType = type === STANDARD_TYPE_KEY ? standardKeyOf(format) : type;
+  const [specialists, setSpecialists] = useState<SpecialistAvailability[]>([]);
+  useEffect(() => {
+    if (!isStandard) return;
+    let alive = true;
+    void specialistAvailabilityService.list(currentUser?.masterId || currentUser?.id || '').then(rows => { if (alive) setSpecialists(rows); });
+    return () => { alive = false; };
+  }, [isStandard, currentUser?.id, currentUser?.masterId]);
+  const slotsFor = (dateStr: string) => (isStandard
+    ? standardSlots(dateStr, ownerId, ownerId === currentUser?.id, targetVenueId === 'all' ? '' : targetVenueId, specialists, appointments)
+    : agendaAvailabilityService.getAvailableSlots(dateStr, type, targetVenueId, appointments, venueConfig, venueEvents));
+
   // Calendário de Navegação (Etapa 3)
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => {
     const d = new Date();
@@ -188,6 +218,16 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     });
   }, [collaborators, targetVenueId]);
 
+  // no Agendamento padrão qualquer pessoa do negócio pode atender, inclusive quem está marcando
+  const ownerOptions = useMemo(() => {
+    const list = collaborators.filter(c => {
+      if (c.active === false || (c as any).isDev || c.id === currentUser?.id) return false;
+      const ids = c.venueIds?.length ? c.venueIds : (c.venueId && c.venueId !== 'all' ? [c.venueId] : []);
+      return !ids.length || targetVenueId === 'all' || ids.includes(targetVenueId);
+    }).map(c => ({ id: c.id, name: c.name }));
+    return currentUser ? [{ id: currentUser.id, name: `${currentUser.name} (você)` }, ...list] : list;
+  }, [collaborators, currentUser, targetVenueId]);
+
   const leadFunnel = useMemo(() => {
     if (!currentLead?.funnelId) return undefined;
     return funnels.find(f => f.id === currentLead.funnelId || f.name === currentLead.funnelId);
@@ -195,9 +235,11 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
 
   // Dados exigidos para agendar: configurados por funil e por tipo (Agendamento > Dados obrigatórios). O que já está na ficha vem preenchido.
-  const requiredKeys = useMemo(() => scheduleRequiredKeys(leadFunnel, type === 'tasting' ? 'tasting' : 'visit'), [leadFunnel, type]);
+  const requiredKeys = useMemo(() => (isSimple ? [] : scheduleRequiredKeys(leadFunnel, type)), [leadFunnel, type, isSimple]);
   const [fichaEdits, setFichaEdits] = useState<Record<string, string>>({});
   useEffect(() => { setFichaEdits({}); }, [currentLead?.id]);
+  useEffect(() => { setSelectedTime(''); }, [ownerId, type]);
+  useEffect(() => { setPax(p => (peopleMode === 'off' ? 0 : p === 0 && peopleMode === 'required' ? 1 : p)); }, [peopleMode, type]);
   const fichaValues = useMemo(() => Object.fromEntries(requiredKeys.map(k => [k, fichaEdits[k] ?? getScheduleFieldValue(currentLead, k)])) as Record<string, string>, [requiredKeys, fichaEdits, currentLead]);
   const fichaMissing = requiredKeys.filter(k => !isScheduleValueFilled(k, leadFunnel, fichaValues[k]));
   const saveFicha = () => {
@@ -210,8 +252,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     const all: WizardStepKey[] = initialLead
       ? ['ficha', 'datetime', 'pax_closer', 'confirmations']
       : ['lead_select', 'ficha', 'datetime', 'pax_closer', 'confirmations'];
-    return requiredKeys.length ? all : all.filter(k => k !== 'ficha');
-  }, [initialLead, requiredKeys]);
+    return all.filter(k => (k !== 'ficha' || requiredKeys.length > 0) && (k !== 'pax_closer' || !isStandard));
+  }, [initialLead, requiredKeys, isStandard]);
 
   const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
   const activeStepKey: WizardStepKey = wizardSteps[Math.min(currentStepIdx, wizardSteps.length - 1)] || 'datetime';
@@ -467,14 +509,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       let spotsCount = 0;
 
       if (!isPast) {
-        const avail = agendaAvailabilityService.getAvailableSlots(
-          dateStr,
-          type,
-          targetVenueId,
-          appointments,
-          venueConfig,
-          venueEvents
-        );
+        const avail = slotsFor(dateStr);
         // Audio 2: No dia de hoje, desconsidera horários que já passaram em relação à hora atual local
         const validSlots = dateStr === todayStr
           ? avail.slots.filter(s => s.isAvailable && s.time >= bookingCutoffStr && s.time > currentTimeStr)
@@ -501,19 +536,12 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       firstDayIndex,
       days,
     };
-  }, [calendarMonth, todayStr, currentTimeStr, bookingCutoffStr, type, targetVenueId, appointments, venueConfig, venueEvents]);
+  }, [calendarMonth, todayStr, currentTimeStr, bookingCutoffStr, type, targetVenueId, appointments, venueConfig, venueEvents, ownerId, specialists]);
 
   // Slots do dia selecionado
   const selectedDayAvailability = useMemo(() => {
     if (!selectedDate || selectedDate < todayStr) return { isDayAvailable: false, slots: [], isFreeMode: false };
-    const avail = agendaAvailabilityService.getAvailableSlots(
-      selectedDate,
-      type,
-      targetVenueId,
-      appointments,
-      venueConfig,
-      venueEvents
-    );
+    const avail = slotsFor(selectedDate);
     // Audio 2: Bloquear e ocultar horários no próprio dia de hoje que já passaram em relação à hora atual local
     if (selectedDate === todayStr) {
       const activeSlots = avail.slots.filter(s => s.time >= bookingCutoffStr && s.time > currentTimeStr);
@@ -524,7 +552,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       };
     }
     return avail;
-  }, [selectedDate, todayStr, currentTimeStr, bookingCutoffStr, type, targetVenueId, appointments, venueConfig, venueEvents]);
+  }, [selectedDate, todayStr, currentTimeStr, bookingCutoffStr, type, targetVenueId, appointments, venueConfig, venueEvents, ownerId, specialists]);
 
   // Limite máximo de PAX respeitando a regra configurada na agenda para o horário escolhido
   const selectedSlotPaxLimit = useMemo(() => {
@@ -605,6 +633,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       return;
     }
 
+    const saveName = isStandard ? appointmentTypeLabel(saveType, targetVenueId) : typeName;
     setIsSubmitting(true);
     setIsCheckingRealtime(true);
     setErrorMessage('');
@@ -613,7 +642,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
     try {
       // 0. Leitura direta do banco: se o lead não tinha marcação ao abrir esta tela e agora tem, não marca por cima
       if (!baselineRef.current?.had) {
-        const open = await appointmentService.getOpenForLead(currentLead.id, type);
+        const open = await appointmentService.getOpenForLead(currentLead.id, saveType);
         if (open.length > 0) {
           const o = open[0];
           const by = collaborators.find(c => c.id === o.scheduledById)?.name || o.scheduledByName;
@@ -632,10 +661,10 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         venueId: targetVenueId,
         date: selectedDate,
         time: selectedTime,
-        type,
+        type: saveType,
         pax,
-        maxConcurrent: selectedDayAvailability.isFreeMode || canOverride ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxBookings ?? activeRule?.maxConcurrentPerSlot),
-        maxPax: selectedDayAvailability.isFreeMode || canOverride ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxPax ?? activeRule?.maxPaxPerSlot),
+        maxConcurrent: isStandard || selectedDayAvailability.isFreeMode || canOverride ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxBookings ?? activeRule?.maxConcurrentPerSlot),
+        maxPax: isStandard || selectedDayAvailability.isFreeMode || canOverride ? Number.MAX_SAFE_INTEGER : (chosenSlot?.maxPax ?? activeRule?.maxPaxPerSlot),
       });
 
       if (!realtimeCheck.available) {
@@ -662,8 +691,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       const receiptCode = `#${prefix}-${randomCode}`;
 
       // Avança atomicamente o ponteiro da Lista de Ordem se o agendamento seguiu o Split Automático
-      let finalCloserId = responsibleId;
-      if (!isCloserFixed && isAutoSplitConfigured && (!responsibleId || responsibleId === autoSplitCloserId)) {
+      let finalCloserId = isStandard ? ownerId : responsibleId;
+      if (!isStandard && !isCloserFixed && isAutoSplitConfigured && (!responsibleId || responsibleId === autoSplitCloserId)) {
         const consumed = await consumeCloserRoundRobinSlot(targetVenueId);
         if (consumed?.id) {
           finalCloserId = consumed.id;
@@ -680,7 +709,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
       // Agenda no Lead / Supabase (atualiza Closer e SDR no lead automaticamente)
       if (scheduleCommercialCommitment) {
-        const saved = await scheduleCommercialCommitment(currentLead.id, type, {
+        const saved = await scheduleCommercialCommitment(currentLead.id, saveType, {
           date: selectedDate,
           time: selectedTime,
           pax,
@@ -692,7 +721,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
           sdrName: sdrUser?.name || undefined,
           reminder1: cleanReminder1,
           reminder2: cleanReminder2,
-          capacity: !selectedDayAvailability.isFreeMode && !canOverride && chosenSlot ? { maxConcurrent: chosenSlot.maxBookings, maxPax: chosenSlot.maxPax } : undefined,
+          capacity: !isStandard && !selectedDayAvailability.isFreeMode && !canOverride && chosenSlot ? { maxConcurrent: chosenSlot.maxBookings, maxPax: chosenSlot.maxPax } : undefined,
         } as any);
         if (!saved) {
           await refreshAppointments();
@@ -701,12 +730,12 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       }
 
       // Cria a tarefa no mural de agendamentos (db_visits_tastings)
-      const titlePrefix = type === 'visit' || type === 'tasting' ? getAppointmentTheme(type).fullLabel : typeName;
+      const titlePrefix = type === 'visit' || type === 'tasting' ? getAppointmentTheme(type).fullLabel : saveName;
       const taskTitle = `${titlePrefix}: ${currentLead.name} (${targetVenue?.name || 'Negócio'})`;
 
       await addTask({
         title: taskTitle,
-        description: `Agendamento confirmado (${receiptCode})\nLocal: ${targetVenue?.name}\nHorário: ${selectedTime}\nAcompanhantes: Até ${pax} pessoas\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nSDR: ${sdrUser?.name || 'Equipe'}\nObs: ${notes || 'Sem observações.'}`,
+        description: `Agendamento confirmado (${receiptCode})\nLocal: ${targetVenue?.name}\nHorário: ${selectedTime}\n${pax > 0 ? `Acompanhantes: Até ${pax} pessoas\n` : ''}${isStandard ? 'Responsável' : bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nSDR: ${sdrUser?.name || 'Equipe'}\nObs: ${notes || 'Sem observações.'}`,
         dueDate: selectedDate,
         dueTime: selectedTime,
         venueId: targetVenueId,
@@ -717,7 +746,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
         createdById: currentUser?.id || 'admin',
         createdByName: currentUser?.name || 'Administrador',
         type: 'meeting', 
-        customType: typeName,
+        customType: saveName,
         status: 'todo',
         priority: 'high',
         
@@ -726,7 +755,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
           leadName: currentLead.name,
           leadPhone: currentLead.phone,
           leadEmail: currentLead.email,
-          commitmentType: type,
+          commitmentType: saveType,
           scheduledTime: selectedTime,
           pax,
           receiptCode,
@@ -745,7 +774,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       if (cleanReminder1) {
         const c1Date = computeConfirm1DateStr(confirm1Days);
         await addTask({
-          title: `Confirmação 1 (${confirm1Days}d antes): ${typeName} • ${currentLead.name}`,
+          title: `Confirmação 1 (${confirm1Days}d antes): ${saveName} • ${currentLead.name}`,
           description: `Primeira confirmação (${confirm1Days} dia(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Negócio'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Confirmar presença e lembrar endereço do negócio.'}`,
           dueDate: c1Date,
           dueTime: confirm1Time,
@@ -763,7 +792,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
           customProperties: {
             isFollowUp: true,
             confirmationStep: 1,
-            commitmentType: type,
+            commitmentType: saveType,
             commitmentDate: selectedDate,
             commitmentTime: selectedTime,
             closerName: assignedUser?.name,
@@ -777,7 +806,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       if (cleanReminder2) {
         const c2 = computeConfirm2DateTime(confirm2Hours);
         await addTask({
-          title: `Confirmação 2 (${confirm2Hours}h antes): ${typeName} • ${currentLead.name}`,
+          title: `Confirmação 2 (${confirm2Hours}h antes): ${saveName} • ${currentLead.name}`,
           description: `Reforço final (${confirm2Hours} hora(s) antes) com ${currentLead.name} para ${selectedDate.split('-').reverse().join('/')} às ${selectedTime} (${targetVenue?.name || 'Negócio'}).\n${bySegment('Especialista', 'Closer')}: ${assignedUser?.name || 'Equipe'}\nOrientações: ${followUpNotes || 'Enviar mensagem de confirmação e localização.'}`,
           dueDate: c2.date,
           dueTime: c2.time,
@@ -795,7 +824,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
           customProperties: {
             isFollowUp: true,
             confirmationStep: 2,
-            commitmentType: type,
+            commitmentType: saveType,
             commitmentDate: selectedDate,
             commitmentTime: selectedTime,
             closerName: assignedUser?.name,
@@ -817,7 +846,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       setCompletedReceipt({
         id: receiptCode,
         leadId: currentLead.id,
-        type,
+        type: saveType,
         code: receiptCode,
         leadName: currentLead.name,
         leadPhone: currentLead.phone,
@@ -951,7 +980,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                 stepKey === 'lead_select' ? 'Lead ou cliente' :
                 stepKey === 'ficha' ? 'Dados para agendar' :
                 stepKey === 'datetime' ? 'Data e horário' :
-                stepKey === 'pax_closer' ? sp('Pessoas e especialista') : 'Confirmações';
+                stepKey === 'pax_closer' ? (peopleMode === 'off' ? sp('Especialista') : sp('Pessoas e especialista')) : 'Confirmações';
               return (
                 <li key={stepKey} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 4px' }}>
                   <span style={{
@@ -977,8 +1006,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               { label: 'Lead', value: currentLead?.name },
               { label: 'Negócio', value: currentLead ? targetVenue?.name : undefined },
               { label: 'Data', value: selectedDate && selectedTime ? `${selectedDate.split('-').reverse().join('/')} às ${selectedTime}` : undefined },
-              { label: 'Pessoas', value: activeStepKey === 'pax_closer' || activeStepKey === 'confirmations' ? `${pax}` : undefined },
-              { label: bySegment('Especialista', 'Closer'), value: commercialCollaborators.find(c => c.id === responsibleId)?.name },
+              ...(peopleMode === 'off' ? [] : [{ label: 'Pessoas', value: activeStepKey === 'pax_closer' || activeStepKey === 'confirmations' ? `${pax}` : undefined }]),
+              { label: isStandard ? 'Responsável' : bySegment('Especialista', 'Closer'), value: isStandard ? collaborators.find(c => c.id === ownerId)?.name || currentUser?.name : commercialCollaborators.find(c => c.id === responsibleId)?.name },
             ].map(row => (
               <div key={row.label} style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
                 <span style={{ fontSize: '0.64rem', fontWeight: 700, color: '#94A3B8' }}>{row.label}</span>
@@ -1008,7 +1037,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               {activeStepKey === 'lead_select' && 'Quem é o lead ou cliente?'}
               {activeStepKey === 'ficha' && 'Dados para agendar'}
               {activeStepKey === 'datetime' && 'Escolha a data e o horário'}
-              {activeStepKey === 'pax_closer' && (isCloserFixed || isAutoSplitConfigured ? 'Número de pessoas (PAX)' : sp('Número de pessoas e especialista'))}
+              {activeStepKey === 'pax_closer' && (peopleMode === 'off' ? sp('Quem vai atender') : isCloserFixed || isAutoSplitConfigured ? 'Pessoas que vão junto' : sp('Pessoas e especialista'))}
               {activeStepKey === 'confirmations' && 'Confirmações e notificações'}
             </h2>
           </div>
@@ -1376,7 +1405,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                       flexShrink: 0,
                     }}>
                       {targetVenue?.logoUrl ? (
-                        <img src={targetVenue.logoUrl} alt={targetVenue.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                        <SmartVenueLogo src={targetVenue.logoUrl} alt={targetVenue.name} background={targetVenue.logoBackground} size={34} />
                       ) : (
                         <Building2 size={18} color="#D4AF37" />
                       )}
@@ -1390,6 +1419,28 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                       </div>
                     </div>
                   </div>
+                  {isStandard && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155' }}>Formato</span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {[...mainFormats, ...catalog.filter(f => !formats.main.includes(f.id) && (otherFormats || f.id === format))].map(f => (
+                          <button key={f.id} type="button" aria-pressed={format === f.id} onClick={() => setPickedFormat(f.id)}
+                            style={{ padding: '7px 12px', borderRadius: 999, cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, border: `1.5px solid ${format === f.id ? themeColor : '#CBD5E1'}`, background: format === f.id ? themeColor : '#FFFFFF', color: format === f.id ? '#FFFFFF' : '#334155' }}>{f.label}</button>
+                        ))}
+                        {mainFormats.length < catalog.length && (
+                          <button type="button" aria-expanded={otherFormats} onClick={() => setOtherFormats(o => !o)}
+                            style={{ padding: '7px 12px', borderRadius: 999, cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, border: '1.5px dashed #CBD5E1', background: 'transparent', color: '#64748B' }}>{otherFormats ? 'Menos' : 'Outros'}</button>
+                        )}
+                      </div>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', marginTop: 6 }}>Na agenda de quem</span>
+                      <Select value={ownerId} onChange={e => setOwnerId(e.target.value)}>
+                        {ownerOptions.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                      </Select>
+                      <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                        {ownerId === currentUser?.id ? 'Na sua agenda você marca em qualquer horário.' : 'Só aparecem os horários que a pessoa liberou na disponibilidade dela.'}
+                      </span>
+                    </div>
+                  )}
                   {/* Calendário e Seleção de Horários */}
                   <div style={{
                     borderRadius: '14px',
@@ -1747,7 +1798,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               </div>
 
               {/* Seletor de PAX / Acompanhantes (respeitando limite configurado da agenda) */}
-              <div style={{
+              {peopleMode !== 'off' && <div style={{
                 padding: '20px',
                 borderRadius: '14px',
                 background: '#F8FAFC',
@@ -1758,7 +1809,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                   <label style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', margin: 0 }}>
-                    Quantas pessoas participarão (PAX / Acompanhantes)?
+                    Quantas pessoas vão junto, sem contar a própria? {peopleMode === 'required' ? '*' : '(opcional)'}
                   </label>
                   {selectedSlotPaxLimit.isLimited ? (
                     <span style={{
@@ -1787,7 +1838,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginTop: '4px' }}>
-                  {[1, 2, 3, 4, 5, 6].map(num => {
+                  {(peopleMode === 'optional' ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6]).map(num => {
                     const overLimit = selectedSlotPaxLimit.isLimited && num > selectedSlotPaxLimit.maxAllowedPax;
                     return (
                       <button
@@ -1817,11 +1868,12 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                     <span style={{ fontSize: '0.76rem', color: '#64748B', fontWeight: 700 }}>Outro:</span>
                     <input
                       type="number"
-                      min={1}
+                      min={peopleMode === 'required' ? 1 : 0}
                       max={selectedSlotPaxLimit.isLimited ? selectedSlotPaxLimit.maxAllowedPax : 50}
                       value={pax}
                       onChange={e => {
-                        const val = Math.max(1, Number(e.target.value) || 1);
+                        const min = peopleMode === 'required' ? 1 : 0;
+                        const val = Math.max(min, Number(e.target.value) || min);
                         const clamped = selectedSlotPaxLimit.isLimited ? Math.min(val, selectedSlotPaxLimit.maxAllowedPax) : val;
                         setPax(clamped);
                       }}
@@ -1839,20 +1891,20 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                     />
                   </div>
                 </div>
-              </div>
+              </div>}
 
               {/* Closer / Anfitrião: Automático (sem seletor) vs Manual (somente habilitados) */}
               {(isCloserFixed || isAutoSplitConfigured) ? (
                 <div style={{
                   padding: '14px 16px',
                   borderRadius: '12px',
-                  background: isCloserFixed ? 'rgba(59, 130, 246, 0.06)' : 'rgba(16, 185, 129, 0.07)',
-                  border: `1px solid ${isCloserFixed ? 'rgba(59, 130, 246, 0.30)' : 'rgba(16, 185, 129, 0.35)'}`,
+                  background: isCloserFixed ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.06)' : 'rgba(16, 185, 129, 0.07)',
+                  border: `1px solid ${isCloserFixed ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.30)' : 'rgba(16, 185, 129, 0.35)'}`,
                   display: 'flex',
                   alignItems: 'center',
                   gap: '12px',
                 }}>
-                  {isCloserFixed ? <Lock size={18} color="#2563EB" /> : <Sparkles size={18} color="#059669" />}
+                  {isCloserFixed ? <Lock size={18} color="var(--brand, #2563EB)" /> : <Sparkles size={18} color="#059669" />}
                   <div>
                     <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>
                       {isCloserFixed
@@ -1990,8 +2042,8 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
               <div style={{
                 padding: '16px',
                 borderRadius: '12px',
-                background: enableConfirm1 && notificationViability.canUseConfirm1 ? 'rgba(59, 130, 246, 0.05)' : '#F8FAFC',
-                border: `1.5px solid ${enableConfirm1 && notificationViability.canUseConfirm1 ? 'rgba(59, 130, 246, 0.35)' : '#E2E8F0'}`,
+                background: enableConfirm1 && notificationViability.canUseConfirm1 ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.05)' : '#F8FAFC',
+                border: `1.5px solid ${enableConfirm1 && notificationViability.canUseConfirm1 ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.35)' : '#E2E8F0'}`,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '10px',
@@ -2015,9 +2067,9 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                       padding: '5px 12px',
                       borderRadius: '8px',
                       border: '1px solid',
-                      borderColor: enableConfirm1 && notificationViability.canUseConfirm1 ? '#3B82F6' : '#CBD5E1',
-                      background: enableConfirm1 && notificationViability.canUseConfirm1 ? '#3B82F6' : '#FFFFFF',
-                      color: enableConfirm1 && notificationViability.canUseConfirm1 ? '#FFFFFF' : '#64748B',
+                      borderColor: enableConfirm1 && notificationViability.canUseConfirm1 ? 'var(--brand, #3B82F6)' : '#CBD5E1',
+                      background: enableConfirm1 && notificationViability.canUseConfirm1 ? 'var(--brand, #3B82F6)' : '#FFFFFF',
+                      color: enableConfirm1 && notificationViability.canUseConfirm1 ? 'var(--brand-on, #fff)' : '#64748B',
                       fontSize: '0.74rem',
                       fontWeight: 800,
                       cursor: notificationViability.canUseConfirm1 ? 'pointer' : 'not-allowed',
@@ -2044,9 +2096,9 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
                               padding: '6px 11px',
                               borderRadius: '7px',
                               border: '1px solid',
-                              borderColor: isSel ? '#3B82F6' : '#CBD5E1',
-                              background: disabledDay ? '#F1F5F9' : (isSel ? 'rgba(59, 130, 246, 0.14)' : '#FFFFFF'),
-                              color: disabledDay ? '#94A3B8' : (isSel ? '#1D4ED8' : '#334155'),
+                              borderColor: isSel ? 'var(--brand, #3B82F6)' : '#CBD5E1',
+                              background: disabledDay ? '#F1F5F9' : (isSel ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.14)' : '#FFFFFF'),
+                              color: disabledDay ? '#94A3B8' : (isSel ? 'var(--brand-dark, #1D4ED8)' : '#334155'),
                               fontSize: '0.74rem',
                               fontWeight: isSel ? 800 : 600,
                               cursor: disabledDay ? 'not-allowed' : 'pointer',

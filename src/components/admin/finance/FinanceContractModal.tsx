@@ -107,7 +107,7 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
       <div onClick={e => e.stopPropagation()} style={embedded ? { width: '100%', height: '100%', minWidth: 0, background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden' } : { width: '100%', maxWidth: 1480, height: '94vh', background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', borderRadius: 16, boxShadow: '0 24px 60px rgba(2,6,23,0.35)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {/* Topo */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', borderBottom: '1px solid var(--adm-border)', flexShrink: 0 }}>
-          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(2,132,199,0.12)', color: '#0284C7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Wallet size={19} /></span>
+          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: 'var(--brand, #0284C7)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Wallet size={19} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.contract_title}</div>
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}>{c.contract_code} · {snap.payerName || snap.name} · {venueName}</div>
@@ -208,7 +208,7 @@ export const FinanceContractModal: React.FC<Props> = ({ review, onClose, onChang
               {([['docs', 'Documentos', FileText], ['whatsapp', 'WhatsApp', MessageSquare]] as const).map(([k, label, Icon]) => (
                 <button key={k} type="button" onClick={() => setTab(k)}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 8, cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800, border: 'none',
-                    background: tab === k ? 'rgba(2,132,199,0.14)' : 'transparent', color: tab === k ? '#0284C7' : 'var(--adm-text-muted)' }}>
+                    background: tab === k ? 'rgba(var(--brand-rgb, 2, 132, 199),0.14)' : 'transparent', color: tab === k ? 'var(--brand, #0284C7)' : 'var(--adm-text-muted)' }}>
                   <Icon size={14} /> {label}
                 </button>
               ))}

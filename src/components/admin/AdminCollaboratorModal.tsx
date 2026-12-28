@@ -365,8 +365,8 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
           {/* Informação de Primeiro Acesso por E-mail */}
           {/* Informação de Acesso Seguro por E-mail (Sem Senha Provisória) */}
           <div style={{
-            background: 'rgba(20, 169, 215, 0.08)',
-            border: '1px solid rgba(20, 169, 215, 0.3)',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
             borderRadius: '12px',
             padding: '12px 14px',
             display: 'flex',
@@ -374,7 +374,7 @@ export const AdminCollaboratorModal: React.FC<AdminCollaboratorModalProps> = ({
             gap: '10px',
           }}>
             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-body)', lineHeight: 1.45 }}>
-              <strong style={{ color: 'var(--adm-accent, #14A9D7)' }}>Acesso Seguro por E-mail:</strong> Senhas provisórias foram descontinuadas. O colaborador acessa com código de segurança enviado por e-mail e define sua própria senha pessoal no primeiro acesso.
+              <strong style={{ color: 'var(--adm-accent, var(--brand, #14A9D7))' }}>Acesso Seguro por E-mail:</strong> Senhas provisórias foram descontinuadas. O colaborador acessa com código de segurança enviado por e-mail e define sua própria senha pessoal no primeiro acesso.
             </div>
           </div>
 

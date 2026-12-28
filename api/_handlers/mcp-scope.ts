@@ -1176,7 +1176,7 @@ async function prepareSend(ctx: AgentCtx, leadRef: string, numberId?: string, li
   const { data: srcs } = await db().from('sources')
     .select('id, name, type, funnel_id, venue_id, whatsapp_instance_id, configuration, status')
     .eq('type', 'whatsapp_api').in('venue_id', venueIds);
-  const wa = (srcs || []).filter((s: any) => !isFinance(s) && s.status !== 'inactive' && tokenOf(s) && !funnelOf(ctx, lead).sendDisabledIds.includes(s.id));
+  const wa = (srcs || []).filter((s: any) => !isFinance(s) && s.configuration?.role !== 'calls' && s.status !== 'inactive' && tokenOf(s) && !funnelOf(ctx, lead).sendDisabledIds.includes(s.id));
   const { data: mine } = await db().from('funnel_attendant_numbers').select('source_id')
     .eq('master_id', ctx.masterId).eq('funnel_id', lead.funnel_id).eq('collaborator_id', ctx.agentId).maybeSingle();
   const carried = new Set<string>([lead.source_id, ...(convo || []).map((a: any) => a.metadata?.senderSourceId || a.metadata?.instanceId || a.metadata?.sourceId)].filter(Boolean));
@@ -1430,7 +1430,7 @@ export async function getProfilePhoto(ctx: AgentCtx, leadRef: string) {
   const { data: srcs } = await db().from('sources')
     .select('id, name, type, funnel_id, whatsapp_instance_id, configuration, status')
     .eq('type', 'whatsapp_api').in('venue_id', (venues || []).map((v: any) => String(v.id)));
-  const usable = (srcs || []).filter((s: any) => !isFinance(s) && s.status !== 'inactive' && tokenOf(s));
+  const usable = (srcs || []).filter((s: any) => !isFinance(s) && s.configuration?.role !== 'calls' && s.status !== 'inactive' && tokenOf(s));
   const source: any = usable.find((s: any) => s.id === lead.source_id) || usable.find((s: any) => s.funnel_id === lead.funnel_id);
   if (!source) throw new AgentError('Nenhum número de WhatsApp disponível para consultar a foto.');
 

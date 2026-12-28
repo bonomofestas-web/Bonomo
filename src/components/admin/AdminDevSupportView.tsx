@@ -187,9 +187,9 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
           display: 'inline-flex',
           alignItems: 'center',
           gap: '5px',
-          background: 'rgba(20, 169, 215, 0.15)',
-          color: '#14A9D7',
-          border: '1px solid rgba(20, 169, 215, 0.35)',
+          background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+          color: 'var(--brand, #14A9D7)',
+          border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
           fontSize: '0.72rem',
           fontWeight: 700,
           padding: '3px 9px',
@@ -250,7 +250,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
         onClick={() => setSelectedTicketId(ticket.id)}
         style={{
           background: isSelected ? colors.selectedBg : colors.cardBg,
-          border: `1px solid ${isSelected ? '#14A9D7' : colors.cardBorder}`,
+          border: `1px solid ${isSelected ? 'var(--brand, #14A9D7)' : colors.cardBorder}`,
           borderRadius: '14px',
           padding: '14px',
           cursor: 'pointer',
@@ -259,12 +259,12 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
           flexDirection: 'column',
           gap: '10px',
           boxShadow: isSelected 
-            ? '0 0 16px rgba(20, 169, 215, 0.3)' 
+            ? '0 0 16px rgba(var(--brand-rgb, 20, 169, 215), 0.3)' 
             : isDark ? '0 2px 8px rgba(0,0,0,0.25)' : '0 2px 8px rgba(0,0,0,0.05)',
         }}
         onMouseEnter={(e) => {
           if (!isSelected) {
-            e.currentTarget.style.borderColor = 'rgba(20, 169, 215, 0.5)';
+            e.currentTarget.style.borderColor = 'rgba(var(--brand-rgb, 20, 169, 215), 0.5)';
             e.currentTarget.style.transform = 'translateY(-1px)';
           }
         }}
@@ -281,11 +281,11 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
             <span style={{
               fontSize: '0.75rem',
               fontWeight: 800,
-              color: '#14A9D7',
-              background: 'rgba(20, 169, 215, 0.12)',
+              color: 'var(--brand, #14A9D7)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
               padding: '2px 7px',
               borderRadius: '6px',
-              border: '1px solid rgba(20, 169, 215, 0.25)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
             }}>
               {ticket.ticketCode}
             </span>
@@ -341,7 +341,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {mediaUrl && (
-              <span title="Possui captura de tela" style={{ color: '#14A9D7', display: 'flex', alignItems: 'center' }}>
+              <span title="Possui captura de tela" style={{ color: 'var(--brand, #14A9D7)', display: 'flex', alignItems: 'center' }}>
                 <ImageIcon size={13} />
               </span>
             )}
@@ -391,13 +391,13 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
             width: '46px',
             height: '46px',
             borderRadius: '14px',
-            background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.25) 0%, rgba(20, 169, 215, 0.08) 100%)',
-            border: '1px solid rgba(20, 169, 215, 0.45)',
+            background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.25) 0%, rgba(var(--brand-rgb, 20, 169, 215), 0.08) 100%)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.45)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#14A9D7',
-            boxShadow: '0 0 20px rgba(20, 169, 215, 0.25)',
+            color: 'var(--brand, #14A9D7)',
+            boxShadow: '0 0 20px rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
           }}>
             <Headset size={24} />
           </div>
@@ -412,9 +412,9 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                 textTransform: 'uppercase',
                 padding: '2px 8px',
                 borderRadius: '6px',
-                background: 'rgba(20, 169, 215, 0.15)',
-                color: '#14A9D7',
-                border: '1px solid rgba(20, 169, 215, 0.35)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                color: 'var(--brand, #14A9D7)',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
               }}>
                 DEV SUPPORT
               </span>
@@ -446,8 +446,8 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
               gap: '6px',
               padding: '7px 14px',
               borderRadius: '9px',
-              border: viewMode === 'kanban' ? '1px solid #14A9D7' : '1px solid transparent',
-              background: viewMode === 'kanban' ? 'rgba(20, 169, 215, 0.18)' : 'transparent',
+              border: viewMode === 'kanban' ? '1px solid var(--brand, #14A9D7)' : '1px solid transparent',
+              background: viewMode === 'kanban' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)' : 'transparent',
               color: viewMode === 'kanban' ? (isDark ? '#FFFFFF' : '#0F172A') : colors.textSubtitle,
               fontSize: '0.76rem',
               fontWeight: viewMode === 'kanban' ? 800 : 500,
@@ -455,7 +455,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
-            <LayoutGrid size={15} color={viewMode === 'kanban' ? '#14A9D7' : colors.textSubtitle} />
+            <LayoutGrid size={15} color={viewMode === 'kanban' ? 'var(--brand, #14A9D7)' : colors.textSubtitle} />
             <span>Kanban</span>
           </button>
 
@@ -468,8 +468,8 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
               gap: '6px',
               padding: '7px 14px',
               borderRadius: '9px',
-              border: viewMode === 'list' ? '1px solid #14A9D7' : '1px solid transparent',
-              background: viewMode === 'list' ? 'rgba(20, 169, 215, 0.18)' : 'transparent',
+              border: viewMode === 'list' ? '1px solid var(--brand, #14A9D7)' : '1px solid transparent',
+              background: viewMode === 'list' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)' : 'transparent',
               color: viewMode === 'list' ? (isDark ? '#FFFFFF' : '#0F172A') : colors.textSubtitle,
               fontSize: '0.76rem',
               fontWeight: viewMode === 'list' ? 800 : 500,
@@ -477,7 +477,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
-            <List size={15} color={viewMode === 'list' ? '#14A9D7' : colors.textSubtitle} />
+            <List size={15} color={viewMode === 'list' ? 'var(--brand, #14A9D7)' : colors.textSubtitle} />
             <span>Lista</span>
           </button>
         </div>
@@ -509,7 +509,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
           width: '320px',
           maxWidth: '100%',
         }}>
-          <Search size={16} color="#14A9D7" />
+          <Search size={16} color="var(--brand, #14A9D7)" />
           <input
             type="text"
             placeholder="Buscar por código (#TKT), colaborador..."
@@ -597,11 +597,11 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
           {/* Contador de chamados filtrados */}
           <span style={{
             fontSize: '0.74rem',
-            color: '#14A9D7',
-            background: 'rgba(20, 169, 215, 0.12)',
+            color: 'var(--brand, #14A9D7)',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
             padding: '6px 12px',
             borderRadius: '8px',
-            border: '1px solid rgba(20, 169, 215, 0.25)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
             fontWeight: 700,
           }}>
             {filteredTickets.length} chamado(s)
@@ -630,7 +630,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
             {/* COLUNA 1: NOVAS SOLICITAÇÕES */}
             <div style={{
               background: colors.kanbanColBg,
-              border: '1px solid rgba(20, 169, 215, 0.25)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
               borderRadius: '16px',
               display: 'flex',
               flexDirection: 'column',
@@ -642,20 +642,20 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                background: 'rgba(20, 169, 215, 0.08)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#14A9D7', boxShadow: '0 0 8px #14A9D7' }} />
+                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand, #14A9D7)', boxShadow: '0 0 8px var(--brand, #14A9D7)' }} />
                   <span style={{ fontSize: '0.84rem', fontWeight: 800, color: colors.textTitle }}>Novas Solicitações</span>
                 </div>
                 <span style={{
-                  background: 'rgba(20, 169, 215, 0.2)',
-                  color: '#14A9D7',
+                  background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)',
+                  color: 'var(--brand, #14A9D7)',
                   fontSize: '0.72rem',
                   fontWeight: 800,
                   padding: '2px 8px',
                   borderRadius: '20px',
-                  border: '1px solid rgba(20, 169, 215, 0.35)',
+                  border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                 }}>
                   {newTickets.length}
                 </span>
@@ -837,11 +837,11 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                           <td style={{ padding: '12px 16px' }}>
                             <span style={{
                               fontWeight: 800,
-                              color: '#14A9D7',
-                              background: 'rgba(20, 169, 215, 0.12)',
+                              color: 'var(--brand, #14A9D7)',
+                              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
                               padding: '3px 8px',
                               borderRadius: '6px',
-                              border: '1px solid rgba(20, 169, 215, 0.25)',
+                              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                             }}>
                               {ticket.ticketCode}
                             </span>
@@ -896,7 +896,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                           <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                             <div style={{ display: 'inline-flex', gap: '6px' }}>
                               {mediaUrl && (
-                                <span title="Captura de tela anexada" style={{ color: '#14A9D7' }}>
+                                <span title="Captura de tela anexada" style={{ color: 'var(--brand, #14A9D7)' }}>
                                   <ImageIcon size={14} />
                                 </span>
                               )}
@@ -925,9 +925,9 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                                 setSelectedTicketId(ticket.id);
                               }}
                               style={{
-                                background: isSelected ? '#14A9D7' : 'rgba(20, 169, 215, 0.12)',
-                                color: isSelected ? '#FFFFFF' : '#14A9D7',
-                                border: '1px solid rgba(20, 169, 215, 0.35)',
+                                background: isSelected ? 'var(--brand, #14A9D7)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+                                color: isSelected ? 'var(--brand-on, #fff)' : 'var(--brand, #14A9D7)',
+                                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                                 borderRadius: '8px',
                                 padding: '6px 12px',
                                 fontSize: '0.72rem',
@@ -979,11 +979,11 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                   <span style={{
                     fontSize: '0.82rem',
                     fontWeight: 900,
-                    color: '#14A9D7',
-                    background: 'rgba(20, 169, 215, 0.15)',
+                    color: 'var(--brand, #14A9D7)',
+                    background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
                     padding: '3px 8px',
                     borderRadius: '6px',
-                    border: '1px solid rgba(20, 169, 215, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                   }}>
                     {activeTicket.ticketCode}
                   </span>
@@ -1018,7 +1018,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
             {/* Status Selector Bar */}
             <div style={{
               padding: '10px 18px',
-              background: 'rgba(20, 169, 215, 0.05)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.05)',
               borderBottom: `1px solid ${colors.tableTrBorder}`,
               display: 'flex',
               alignItems: 'center',
@@ -1033,9 +1033,9 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                   type="button"
                   onClick={() => handleChangeStatus('new')}
                   style={{
-                    background: activeTicket.status === 'new' ? '#14A9D7' : 'rgba(20, 169, 215, 0.12)',
-                    color: activeTicket.status === 'new' ? '#FFFFFF' : '#14A9D7',
-                    border: '1px solid rgba(20, 169, 215, 0.35)',
+                    background: activeTicket.status === 'new' ? 'var(--brand, #14A9D7)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+                    color: activeTicket.status === 'new' ? 'var(--brand-on, #fff)' : 'var(--brand, #14A9D7)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                     borderRadius: '6px',
                     padding: '4px 8px',
                     fontSize: '0.68rem',
@@ -1096,7 +1096,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                 borderRadius: '12px',
                 padding: '12px 14px',
               }}>
-                <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', color: '#14A9D7', marginBottom: '6px' }}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--brand, #14A9D7)', marginBottom: '6px' }}>
                   Descrição Inicial do Erro
                 </div>
                 <p style={{ fontSize: '0.78rem', color: colors.textBody, lineHeight: 1.5, margin: 0 }}>
@@ -1122,7 +1122,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                   {(activeTicket.imageUrl || activeTicket.screenshotUrl) && (
                     <div>
                       <div style={{ fontSize: '0.7rem', color: colors.textSubtitle, marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <ImageIcon size={12} color="#14A9D7" />
+                        <ImageIcon size={12} color="var(--brand, #14A9D7)" />
                         <span>Captura de Tela:</span>
                       </div>
                       <img
@@ -1134,7 +1134,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                           maxHeight: '160px',
                           objectFit: 'cover',
                           borderRadius: '8px',
-                          border: '1px solid rgba(20, 169, 215, 0.3)',
+                          border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                           cursor: 'pointer',
                         }}
                       />
@@ -1182,9 +1182,9 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                           alignSelf: isDev ? 'flex-end' : 'flex-start',
                           maxWidth: '85%',
                           background: isDev 
-                            ? 'linear-gradient(135deg, rgba(20, 169, 215, 0.2) 0%, rgba(20, 169, 215, 0.08) 100%)' 
+                            ? 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.2) 0%, rgba(var(--brand-rgb, 20, 169, 215), 0.08) 100%)' 
                             : (isDark ? '#1E293B' : '#F1F5F9'),
-                          border: `1px solid ${isDev ? 'rgba(20, 169, 215, 0.4)' : (isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)')}`,
+                          border: `1px solid ${isDev ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.4)' : (isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)')}`,
                           borderRadius: '12px',
                           padding: '10px 12px',
                           color: colors.textTitle,
@@ -1199,7 +1199,7 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                           gap: '8px',
                           marginBottom: '4px',
                           fontSize: '0.65rem',
-                          color: isDev ? '#14A9D7' : colors.textSubtitle,
+                          color: isDev ? 'var(--brand, #14A9D7)' : colors.textSubtitle,
                           fontWeight: 700,
                         }}>
                           <span>{msg.senderName} ({isDev ? 'Dev / Suporte' : 'Usuário'})</span>
@@ -1219,17 +1219,17 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                     gap: '8px',
                     padding: '6px 12px',
                     fontSize: '0.72rem',
-                    color: '#38BDF8',
+                    color: 'var(--brand-light, #38BDF8)',
                     fontStyle: 'italic',
-                    background: 'rgba(56, 189, 248, 0.1)',
+                    background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.1)',
                     borderRadius: '10px',
                     width: 'fit-content',
-                    border: '1px solid rgba(56, 189, 248, 0.2)',
+                    border: '1px solid rgba(var(--brand-rgb, 56, 189, 248), 0.2)',
                   }}>
                     <div style={{ display: 'flex', gap: '3px', alignItems: 'center' }}>
-                      <span style={{ width: '4px', height: '4px', background: '#38BDF8', borderRadius: '50%' }} />
-                      <span style={{ width: '4px', height: '4px', background: '#38BDF8', borderRadius: '50%' }} />
-                      <span style={{ width: '4px', height: '4px', background: '#38BDF8', borderRadius: '50%' }} />
+                      <span style={{ width: '4px', height: '4px', background: 'var(--brand-light, #38BDF8)', borderRadius: '50%' }} />
+                      <span style={{ width: '4px', height: '4px', background: 'var(--brand-light, #38BDF8)', borderRadius: '50%' }} />
+                      <span style={{ width: '4px', height: '4px', background: 'var(--brand-light, #38BDF8)', borderRadius: '50%' }} />
                     </div>
                     <span>{collaboratorTyping} está digitando...</span>
                   </div>
@@ -1271,10 +1271,10 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                 type="submit"
                 disabled={!messageDraft.trim() || isSendingMessage}
                 style={{
-                  background: '#14A9D7',
+                  background: 'var(--brand, #14A9D7)',
                   border: 'none',
                   borderRadius: '10px',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                   padding: '9px 14px',
                   fontSize: '0.78rem',
                   fontWeight: 800,
@@ -1320,9 +1320,9 @@ export const AdminDevSupportView: React.FC<{ embedded?: boolean }> = ({ embedded
                 position: 'absolute',
                 top: '-12px',
                 right: '-12px',
-                background: '#14A9D7',
+                background: 'var(--brand, #14A9D7)',
                 border: 'none',
-                color: '#FFFFFF',
+                color: 'var(--brand-on, #fff)',
                 width: '32px',
                 height: '32px',
                 borderRadius: '50%',

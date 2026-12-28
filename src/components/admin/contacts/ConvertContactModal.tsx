@@ -87,7 +87,7 @@ export const ConvertContactModal: React.FC<Props> = ({ masterId, contact, target
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {impact.leads.map(l => (
-                  <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.76rem', color: 'var(--adm-text-title)' }}><Target size={13} color="#0284C7" /> Lead comercial <strong>{l.name}</strong>{l.funnelName ? ` · ${l.funnelName}` : ''}{l.stageName ? ` (${l.stageName})` : ''}</div>
+                  <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.76rem', color: 'var(--adm-text-title)' }}><Target size={13} color="var(--brand, #0284C7)" /> Lead comercial <strong>{l.name}</strong>{l.funnelName ? ` · ${l.funnelName}` : ''}{l.stageName ? ` (${l.stageName})` : ''}</div>
                 ))}
                 {impact.clients.map(c => (
                   <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.76rem', color: 'var(--adm-text-title)' }}><Heart size={13} color="#EC4899" /> Cliente de pós-venda <strong>{c.name}</strong>{c.funnelName ? ` · ${c.funnelName}` : ''} (sem contrato)</div>

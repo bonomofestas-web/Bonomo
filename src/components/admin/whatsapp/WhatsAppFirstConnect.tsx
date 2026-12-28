@@ -1,4 +1,5 @@
 // Mensagens sem nenhum número conectado: aviso e conexão rápida (nome, unidade, funil e QR Code) sem sair da tela.
+import { isCallsOnlySource } from '../../../utils/callSharing';
 import React, { useState } from 'react';
 import { Loader2, QrCode, Smartphone, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -18,7 +19,7 @@ export const WhatsAppFirstConnect: React.FC<{ children: React.ReactNode }> = ({ 
   const [busy, setBusy] = useState(false);
 
   const venueIds = new Set(scopedVenues.map(v => v.id));
-  const mine = sources.filter(s => s.type === 'whatsapp_api' && venueIds.has(s.venueId));
+  const mine = sources.filter(s => s.type === 'whatsapp_api' && !isCallsOnlySource(s) && venueIds.has(s.venueId));
   const none = isInitialSyncComplete && !mine.some(s => (s.configuration as { connectedPhone?: string } | undefined)?.connectedPhone);
   // Quem já tem conversa (o número só caiu) continua vendo a caixa; o aviso vai no topo
   const hasHistory = none && leads.some(l => l.lastMessageAt && venueIds.has(l.venueId));

@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
+import { callShareOf, callSharedWith, isCallShared } from '../../src/utils/callSharing.js';
 
 /**
  * /api/calls?action=... — ligações de voz pelo F5 (Orkesio). Tudo escopado pelo Master de quem chama.
@@ -97,7 +98,8 @@ const phoneKey = (v: unknown) => { const d = digits(v); return d.length > 11 && 
 
 /** Números (origens WhatsApp) do Master de quem chama. */
 async function masterSources(who: Caller) {
-  const { data: vs } = await who.svc.from('venues').select('id').eq('master_id', who.masterId);
+  const { data: vs } = await who.svc.from('venues').select('id, name').eq('master_id', who.masterId);
+  const venueNames = new Map((vs || []).map((v: any) => [String(v.id), String(v.name || '')]));
   const venueIds = (vs || []).map((v: any) => String(v.id));
   const cols = 'id, master_id, venue_id, funnel_id, name, status, whatsapp_instance_id, configuration, type, calls_enabled';
   const [a, b] = await Promise.all([
@@ -108,7 +110,7 @@ async function masterSources(who: Caller) {
   return [...(a.data || []), ...((b as any).data || [])].filter((s: any) => {
     if (seen.has(s.id)) return false; seen.add(s.id);
     return s.status !== 'inactive' && s.calls_enabled !== false && TOKEN_RE.test(sourceToken(s));
-  });
+  }).map((s: any) => ({ ...s, venueName: venueNames.get(String(s.venue_id)) || '' }));
 }
 
 /** Solta linhas presas (sem sinal do navegador) e itens vencidos da fila. */
@@ -150,7 +152,9 @@ async function pickLine(who: Caller, lead: any, usePool = true, preferredId?: st
   const sources = await masterSources(who);
   const pref = (preferredId && sources.find((s: any) => s.id === preferredId))
     || (lead ? (sources.find((s: any) => s.id === lead.source_id) || sources.find((s: any) => lead.funnel_id && String(s.funnel_id) === String(lead.funnel_id))) : null);
-  const pool = usePool ? sources.filter((s: any) => s.configuration?.calls_pool === true && s.id !== pref?.id) : [];
+  // Número compartilhado só entra para o contato de um negócio marcado nele (ligação avulsa, sem contato: qualquer compartilhado)
+  const serves = (s: any) => (lead ? callSharedWith(s.configuration, lead.venue_id) : isCallShared(s.configuration));
+  const pool = usePool ? sources.filter((s: any) => serves(s) && s.id !== pref?.id) : [];
   const { data: recent } = await who.svc.from('lead_calls').select('source_id, started_at').eq('master_id', who.masterId)
     .in('source_id', pool.map((s: any) => s.id).concat(pref ? [pref.id] : [])).order('started_at', { ascending: false }).limit(300);
   const last = new Map<string, string>();
@@ -184,10 +188,16 @@ async function queuePosition(who: Caller, row: any) {
 
 /** Linha liberou: chama o primeiro da fila que pode usá-la. */
 async function promoteQueue(who: Caller, freedSource: any) {
-  const { data: items } = await who.svc.from('call_queue').select('id, preferred_source_id, use_pool')
+  const { data: items } = await who.svc.from('call_queue').select('id, lead_id, preferred_source_id, use_pool')
     .eq('master_id', who.masterId).eq('status', 'waiting').order('created_at', { ascending: true }).limit(50);
-  const pool = freedSource?.configuration?.calls_pool === true;
-  const next = (items || []).find((i: any) => i.preferred_source_id === freedSource.id || (i.use_pool && pool));
+  const leadIds = Array.from(new Set((items || []).map((i: any) => i.lead_id).filter(Boolean)));
+  const venueByLead = new Map<string, string>();
+  if (leadIds.length && isCallShared(freedSource?.configuration)) {
+    const { data: ls } = await who.svc.from('leads').select('id, venue_id').eq('master_id', who.masterId).in('id', leadIds);
+    (ls || []).forEach((l: any) => venueByLead.set(String(l.id), String(l.venue_id || '')));
+  }
+  const serves = (i: any) => (i.lead_id ? callSharedWith(freedSource?.configuration, venueByLead.get(String(i.lead_id))) : isCallShared(freedSource?.configuration));
+  const next = (items || []).find((i: any) => i.preferred_source_id === freedSource.id || (i.use_pool && serves(i)));
   if (!next) return;
   await who.svc.from('call_queue').update({ status: 'ready', chosen_source_id: freedSource.id, ready_at: new Date().toISOString(), expires_at: new Date(Date.now() + 10 * 60_000).toISOString() })
     .eq('id', next.id).eq('status', 'waiting');
@@ -247,6 +257,14 @@ async function notifyMissed(who: Caller, call: any, src: any) {
   if (!ids.size && funnel) {
     const arr = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
     [...arr(funnel.team_member_ids), ...arr(funnel.assigned_sdr_ids), ...arr(funnel.closer_ids)].forEach(i => ids.add(i));
+  }
+  // número só de ligação não tem funil: avisa a equipe dos negócios marcados nele
+  if (!ids.size && src?.configuration?.role === 'calls') {
+    const share = callShareOf(src.configuration);
+    if (share !== 'all' && share.length) {
+      const { data: fs } = await who.svc.from('commercial_funnels').select('team_member_ids, assigned_sdr_ids, closer_ids').eq('master_id', who.masterId).in('venue_id', share);
+      (fs || []).forEach((f: any) => [f.team_member_ids, f.assigned_sdr_ids, f.closer_ids].forEach(v => Array.isArray(v) && v.forEach((i: unknown) => ids.add(String(i)))));
+    }
   }
   if (!ids.size) return;
   const { data: people } = await who.svc.from('collaborators').select('id, active').in('id', Array.from(ids));
@@ -318,7 +336,7 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
     const { pref, ordered } = await pickLine(who, lead, true, typeof b.preferredSourceId === 'string' ? b.preferredSourceId : undefined);
     const busy = await liveByName(who, ordered.map((s: any) => s.id));
     send(res, 200, { lines: ordered.map((s: any) => ({
-      id: s.id, name: s.name, phone: String(s.configuration?.connectedPhone || ''), conversation: s.id === pref?.id, pool: s.configuration?.calls_pool === true,
+      id: s.id, name: s.name, phone: String(s.configuration?.connectedPhone || ''), conversation: s.id === pref?.id, pool: isCallShared(s.configuration), venueName: s.venueName,
       busyBy: busy.find((x: any) => x.sourceId === s.id)?.name || null, busySince: busy.find((x: any) => x.sourceId === s.id)?.startedAt || null,
     })) });
     return true;
@@ -344,7 +362,7 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
     if (own) { send(res, 409, { error: 'Você já está em uma ligação.' }); return true; }
     // quem já está na fila não entra de novo
     const { data: mine } = await who.svc.from('call_queue').select('id, created_at, status').eq('master_id', who.masterId).eq('collaborator_id', who.me).in('status', ['waiting', 'ready']).maybeSingle();
-    if (!candidates.length) { send(res, 409, { error: 'Nenhum número disponível para ligar. Peça à gestão para ativar a ligação global em algum número.' }); return true; }
+    if (!candidates.length) { send(res, 409, { error: 'Nenhum número disponível para ligar. Peça à gestão para compartilhar um número com este negócio, em Configurações > Ligações.' }); return true; }
     for (const src of candidates) {
       const row = await reserve(who, src, lead, phone, src.id !== pref?.id);
       if (row) {
@@ -369,7 +387,8 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
     await sweep(who);
     const { data: q } = await who.svc.from('call_queue').select('id, lead_id, phone, preferred_source_id, status, chosen_source_id, created_at').eq('master_id', who.masterId).eq('collaborator_id', who.me).in('status', ['waiting', 'ready']).maybeSingle();
     if (!q) { send(res, 200, { item: null }); return true; }
-    const { pref, ordered } = await pickLine(who, q.lead_id ? { id: q.lead_id, source_id: q.preferred_source_id } : null);
+    const queued = await leadOf(who, q.lead_id);
+    const { pref, ordered } = await pickLine(who, queued ? { ...queued, source_id: q.preferred_source_id } : null);
     const busy = await liveByName(who, ordered.map((s: any) => s.id));
     send(res, 200, { item: { ...q, position: await queuePosition(who, q), busy, prefId: pref?.id || null } });
     return true;
@@ -396,6 +415,23 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
     await who.svc.from('call_queue').update({ status: 'started' }).eq('id', q.id);
     send(res, 200, { queued: false, callId: row.id, sourceId: src.id, sourceName: src.name, phone: q.phone, leadId: q.lead_id, viaPool: src.id !== lead?.source_id, settings: await settingsOf(who) });
     return true;
+  }
+
+  if (action === 'call-origin') {
+    // Retorno de ligação: o contato é o da última ligação que saiu deste número para este telefone,
+    // mesmo que o número seja de outro negócio e o telefone também tenha ficha nele
+    const sourceId = String(b.sourceId || '');
+    const tail = digits(b.phone).slice(-8);
+    if (!UUID_RE.test(sourceId) || tail.length < 8) { send(res, 200, { origin: null }); return true; }
+    const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    const { data: last } = await who.svc.from('lead_calls').select('lead_id').eq('master_id', who.masterId).eq('source_id', sourceId).eq('direction', 'out')
+      .not('lead_id', 'is', null).like('phone', `%${tail}`).gte('started_at', since).order('started_at', { ascending: false }).limit(1).maybeSingle();
+    let origin = null;
+    if (last?.lead_id) {
+      const { data: l } = await who.svc.from('leads').select('id, master_id, name, sdr_id, closer_id').eq('id', String(last.lead_id)).maybeSingle();
+      if (l && (!l.master_id || String(l.master_id) === who.masterId)) origin = { leadId: l.id, name: l.name || '', sdrId: l.sdr_id || '', closerId: l.closer_id || '' };
+    }
+    send(res, 200, { origin }); return true;
   }
 
   if (action === 'call-incoming') {

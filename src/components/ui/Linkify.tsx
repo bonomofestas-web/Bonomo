@@ -12,7 +12,7 @@ export const Linkify: React.FC<{ text: string }> = ({ text }) => (
       const url = part.slice(0, part.length - tail.length);
       return (
         <React.Fragment key={i}>
-          <a href={linkHref(url)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} style={{ color: '#0284C7', textDecoration: 'underline', overflowWrap: 'anywhere' }}>{url}</a>
+          <a href={linkHref(url)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} style={{ color: 'var(--brand, #0284C7)', textDecoration: 'underline', overflowWrap: 'anywhere' }}>{url}</a>
           {tail}
         </React.Fragment>
       );

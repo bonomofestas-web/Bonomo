@@ -122,12 +122,12 @@ export const AdminDevUsersManagerView: React.FC = () => {
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            background: 'rgba(20, 169, 215, 0.12)',
-            border: '1px solid rgba(20, 169, 215, 0.35)',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             borderRadius: '20px',
             padding: '4px 12px',
             fontSize: '0.7rem',
-            color: '#14A9D7',
+            color: 'var(--brand, #14A9D7)',
             fontWeight: 800,
             letterSpacing: '0.8px',
             textTransform: 'uppercase',
@@ -158,7 +158,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
             setIsCreateModalOpen(true);
           }}
           style={{
-            background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
+            background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
             color: '#080C14',
             border: 'none',
             borderRadius: '12px',
@@ -169,7 +169,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            boxShadow: '0 6px 20px rgba(20, 169, 215, 0.35)',
+            boxShadow: '0 6px 20px rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >
@@ -235,9 +235,9 @@ export const AdminDevUsersManagerView: React.FC = () => {
             width: '48px',
             height: '48px',
             borderRadius: '12px',
-            background: 'rgba(20, 169, 215, 0.15)',
-            border: '1px solid rgba(20, 169, 215, 0.4)',
-            color: '#14A9D7',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
+            color: 'var(--brand, #14A9D7)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -398,7 +398,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
                         width: '46px',
                         height: '46px',
                         borderRadius: '50%',
-                        background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.25) 0%, rgba(20, 169, 215, 0.1) 100%)',
+                        background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.25) 0%, rgba(var(--brand-rgb, 20, 169, 215), 0.1) 100%)',
                         border: '1.5px solid #D4AF37',
                         display: 'flex',
                         alignItems: 'center',
@@ -511,7 +511,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
                           fontSize: '0.74rem',
                           color: 'var(--adm-text-body)',
                         }}>
-                          <Building2 size={13} color="#14A9D7" />
+                          <Building2 size={13} color="var(--brand, #14A9D7)" />
                           <span><strong>{masterVenues.length}</strong> Negócios</span>
                         </div>
 
@@ -687,8 +687,8 @@ export const AdminDevUsersManagerView: React.FC = () => {
                                 width: '34px',
                                 height: '34px',
                                 borderRadius: '50%',
-                                background: 'rgba(20, 169, 215, 0.12)',
-                                border: '1px solid rgba(20, 169, 215, 0.3)',
+                                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+                                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -696,7 +696,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
                                 flexShrink: 0,
                                 fontSize: '0.74rem',
                                 fontWeight: 800,
-                                color: '#14A9D7',
+                                color: 'var(--brand, #14A9D7)',
                               }}>
                                 {(collab.avatarUrl && !collab.avatarUrl.includes('unsplash.com')) ? (
                                   <img 
@@ -725,8 +725,8 @@ export const AdminDevUsersManagerView: React.FC = () => {
                                 textTransform: 'uppercase',
                                 padding: '2px 6px',
                                 borderRadius: '6px',
-                                background: 'rgba(20, 169, 215, 0.12)',
-                                color: '#14A9D7',
+                                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+                                color: 'var(--brand, #14A9D7)',
                               }}>
                                 {collab.role}
                               </span>
@@ -831,7 +831,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
 
             <form onSubmit={handleCreateMaster} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                   Nome do Master / Empresa *
                 </label>
                 <input
@@ -855,7 +855,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                   E-mail Oficial do Master *
                 </label>
                 <input
@@ -879,8 +879,8 @@ export const AdminDevUsersManagerView: React.FC = () => {
               </div>
 
               <div style={{
-                background: 'rgba(20, 169, 215, 0.08)',
-                border: '1px solid rgba(20, 169, 215, 0.25)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                 borderRadius: '10px',
                 padding: '10px 12px',
                 fontSize: '0.72rem',
@@ -894,7 +894,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
                 type="submit"
                 disabled={isCreating}
                 style={{
-                  background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
+                  background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
                   color: '#080C14',
                   border: 'none',
                   borderRadius: '12px',

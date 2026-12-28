@@ -1291,6 +1291,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           continue;
         }
 
+        // Número só de ligação: mensagem não vira lead nem conversa
+        if (matchedSource.configuration?.role === 'calls') continue;
+
         // DEDUPLICAÇÃO DE MENSAGEM: o mesmo wamid só é duplicata se já foi gravado POR ESTA MESMA ORIGEM/INSTÂNCIA.
         // Nunca descarta mensagem só porque o contato é lead em outro funil.
         const waMessageId = safeMessageId(msg.key?.id || msg.id || msg.messageid || payload?.messageId || payload?.id);

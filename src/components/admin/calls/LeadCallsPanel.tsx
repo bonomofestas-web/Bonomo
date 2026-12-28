@@ -19,7 +19,7 @@ const dayLabel = (iso: string): string => {
 
 /** Aba "Ligações" do lead: central com todas as ligações dele, com filtro de realizadas e recebidas. */
 export const LeadCallsPanel: React.FC<{ leadId: string; isDark: boolean }> = ({ leadId, isDark }) => {
-  const { sources, collaborators } = useAdminState();
+  const { callSources: sources, collaborators } = useAdminState();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
 

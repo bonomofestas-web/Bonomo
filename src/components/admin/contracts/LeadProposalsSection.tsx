@@ -89,9 +89,9 @@ export const LeadProposalsSection: React.FC<Props> = ({ lead, onOpenContract, op
             {p.status === 'expired' ? ` · oferta venceu em ${fmtDate(p.validUntil)}, pré-reserva apagada` : ''}
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            {p.fileUrl && <a href={p.fileUrl} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: '#0284C7', textDecoration: 'none' }}><ExternalLink size={12} /> Arquivo</a>}
+            {p.fileUrl && <a href={p.fileUrl} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand, #0284C7)', textDecoration: 'none' }}><ExternalLink size={12} /> Arquivo</a>}
             {p.status === 'active' && canEdit && (
-              <button type="button" onClick={() => setForm({ kind: 'convert', proposal: p })} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0, border: 'none', background: 'none', fontSize: '0.72rem', fontWeight: 800, color: '#0284C7', cursor: 'pointer' }}>
+              <button type="button" onClick={() => setForm({ kind: 'convert', proposal: p })} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0, border: 'none', background: 'none', fontSize: '0.72rem', fontWeight: 800, color: 'var(--brand, #0284C7)', cursor: 'pointer' }}>
                 <FileSignature size={12} /> Virar contrato
               </button>
             )}
@@ -105,7 +105,7 @@ export const LeadProposalsSection: React.FC<Props> = ({ lead, onOpenContract, op
             )}
             {p.status === 'expired' && canEdit && (
               <>
-                <button type="button" onClick={() => setForm({ kind: 'renew', proposal: p })} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0, border: 'none', background: 'none', fontSize: '0.72rem', fontWeight: 800, color: '#0284C7', cursor: 'pointer' }}>
+                <button type="button" onClick={() => setForm({ kind: 'renew', proposal: p })} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0, border: 'none', background: 'none', fontSize: '0.72rem', fontWeight: 800, color: 'var(--brand, #0284C7)', cursor: 'pointer' }}>
                   <Copy size={12} /> Gerar nova proposta
                 </button>
                 <button type="button" onClick={() => void cancel(p)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0, border: 'none', background: 'none', fontSize: '0.72rem', fontWeight: 800, color: '#DC2626', cursor: 'pointer' }}>

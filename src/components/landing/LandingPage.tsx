@@ -1,3 +1,4 @@
+import { CompanyFooter } from '../public/CompanyFooter';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   CheckCircle2, XCircle, MessageCircle, ArrowRight, BarChart3, Check, ChevronDown, Clock, Eye, FileSpreadsheet, Layers, Menu, MessageSquare, ShieldCheck, Smartphone,
@@ -292,6 +293,8 @@ export default function LandingPage() {
           <img src="/f5_logo.png" alt="F5 System" />
           <span><TrendingUp size={14} /> F5 System: o reset que o seu comercial precisava.</span>
           <small><Layers size={12} /> As telas exibem dados fictícios. Recursos variam conforme o plano.</small>
+          <small><a href="/termos" style={{ color: 'inherit' }}>Termos de Uso</a><a href="/privacidade" style={{ color: 'inherit' }}>Política de Privacidade</a></small>
+          <CompanyFooter />
         </div>
       </footer>
 

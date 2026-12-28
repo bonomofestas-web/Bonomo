@@ -563,7 +563,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     textTitle: isLight ? '#0F172A' : '#F8FAFC',
     textBody: isLight ? '#334155' : '#CBD5E1',
     textMuted: isLight ? '#64748B' : '#94A3B8',
-    primary: '#0284C7',
+    primary: 'var(--brand, #0284C7)',
     success: '#059669',
     danger: '#DC2626',
     warning: '#D97706',
@@ -876,7 +876,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
             overflow: 'hidden',
           }}>
             {canEditTeam && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 16px', borderBottom: `1px solid ${colors.border}`, backgroundColor: selectMode ? (isLight ? '#E0F2FE' : 'rgba(2,132,199,0.15)') : colors.bgCardSub, fontSize: '0.76rem', color: colors.textTitle }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 16px', borderBottom: `1px solid ${colors.border}`, backgroundColor: selectMode ? (isLight ? '#E0F2FE' : 'rgba(var(--brand-rgb, 2, 132, 199),0.15)') : colors.bgCardSub, fontSize: '0.76rem', color: colors.textTitle }}>
                 {!selectMode ? (
                   <button type="button" onClick={() => setSelectMode(true)} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderRadius: 8, border: `1px solid ${colors.border}`, backgroundColor: 'transparent', color: colors.textTitle, fontWeight: 700, cursor: 'pointer', fontSize: '0.74rem' }}>
                     <CheckSquare size={13} /> Selecionar
@@ -934,11 +934,11 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                       style={{
                         borderBottom: `1px solid ${colors.borderSub}`,
                         cursor: 'pointer',
-                        backgroundColor: selectMode && pickedIds.has(ctr.id) ? (isLight ? '#E0F2FE' : 'rgba(2,132,199,0.15)') : undefined,
+                        backgroundColor: selectMode && pickedIds.has(ctr.id) ? (isLight ? '#E0F2FE' : 'rgba(var(--brand-rgb, 2, 132, 199),0.15)') : undefined,
                         transition: 'background-color 0.1s ease',
                       }}
                       onMouseEnter={e => (e.currentTarget.style.backgroundColor = colors.bgCardSub)}
-                      onMouseLeave={e => (e.currentTarget.style.backgroundColor = selectMode && pickedIds.has(ctr.id) ? (isLight ? '#E0F2FE' : 'rgba(2,132,199,0.15)') : 'transparent')}
+                      onMouseLeave={e => (e.currentTarget.style.backgroundColor = selectMode && pickedIds.has(ctr.id) ? (isLight ? '#E0F2FE' : 'rgba(var(--brand-rgb, 2, 132, 199),0.15)') : 'transparent')}
                     >
                       {canEditTeam && selectMode && (
                         <td style={{ padding: '12px 8px 12px 16px' }}>
@@ -953,7 +953,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                           fontSize: '0.76rem',
                           padding: '3px 8px',
                           borderRadius: '4px',
-                          backgroundColor: isLight ? '#E0F2FE' : 'rgba(2, 132, 199, 0.15)',
+                          backgroundColor: isLight ? '#E0F2FE' : 'rgba(var(--brand-rgb, 2, 132, 199), 0.15)',
                           color: colors.primary,
                         }}>
                           {ctr.contractCode}
@@ -1138,7 +1138,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                       fontWeight: 800,
                       padding: '2px 8px',
                       borderRadius: '4px',
-                      backgroundColor: isLight ? '#E0F2FE' : 'rgba(2, 132, 199, 0.15)',
+                      backgroundColor: isLight ? '#E0F2FE' : 'rgba(var(--brand-rgb, 2, 132, 199), 0.15)',
                       color: colors.primary,
                     }}>
                       {selectedContract.contractCode}
@@ -1780,8 +1780,8 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
             <div style={{
               padding: '12px',
               borderRadius: '6px',
-              backgroundColor: isLight ? '#E0F2FE' : 'rgba(2, 132, 199, 0.1)',
-              border: `1px solid ${isLight ? '#BAE6FD' : 'rgba(2, 132, 199, 0.25)'}`,
+              backgroundColor: isLight ? '#E0F2FE' : 'rgba(var(--brand-rgb, 2, 132, 199), 0.1)',
+              border: `1px solid ${isLight ? '#BAE6FD' : 'rgba(var(--brand-rgb, 2, 132, 199), 0.25)'}`,
               fontSize: '0.76rem',
               color: colors.textTitle,
               lineHeight: '1.4',
@@ -1811,7 +1811,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
                         gap: '10px',
                         padding: '10px 12px',
                         borderRadius: '6px',
-                        backgroundColor: isChecked ? (isLight ? '#E0F2FE' : 'rgba(2, 132, 199, 0.15)') : colors.bgCardSub,
+                        backgroundColor: isChecked ? (isLight ? '#E0F2FE' : 'rgba(var(--brand-rgb, 2, 132, 199), 0.15)') : colors.bgCardSub,
                         border: `1px solid ${isChecked ? colors.primary : colors.borderSub}`,
                         cursor: 'pointer',
                       }}

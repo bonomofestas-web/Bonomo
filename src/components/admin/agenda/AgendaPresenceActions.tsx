@@ -10,7 +10,8 @@ import { DateField } from '../../ui';
 import { AdminEditCommitmentModal } from '../AdminEditCommitmentModal';
 import type { AgendaItem } from './agendaTypes';
 
-interface Props { item: AgendaItem; onDone: () => void; onOpenLead: (leadId: string) => void }
+/** Sem `onOpenLead`, quem chama já mostra o botão do lead. */
+interface Props { item: AgendaItem; onDone: () => void; onOpenLead?: (leadId: string) => void }
 
 const btn = (tone: 'ok' | 'warn' | 'bad' | 'neutral'): React.CSSProperties => {
   const c = { ok: '#16A34A', warn: '#D97706', bad: '#DC2626', neutral: 'var(--adm-text-title)' }[tone];
@@ -28,9 +29,9 @@ export const AgendaPresenceActions: React.FC<Props> = ({ item, onDone, onOpenLea
   const [edit, setEdit] = useState(false);
 
   const isSlot = item.kind === 'tasting' || item.kind === 'visit';
-  if (!isSlot || !item.apptId) return item.leadId ? <OpenLead onClick={() => onOpenLead(item.leadId!)} /> : null;
-  const allowed = canManageCommercial(currentUser) || (!!currentUser?.id && (item.actors || []).includes(currentUser.id));
+  if (!isSlot || !item.apptId) return item.leadId && onOpenLead ? <OpenLead onClick={() => onOpenLead(item.leadId!)} /> : null;
   const lead = item.leadId ? (leads || []).find((l: any) => l.id === item.leadId) : undefined;
+  const allowed = canManageCommercial(currentUser) || (!!currentUser?.id && [...(item.actors || []), lead?.sdrId, lead?.closerId].includes(currentUser.id));
   const closed = ['completed', 'cancelled', 'no_show', 'rescheduled'].includes(item.apptStatus || '');
 
   const run = async (status: 'confirmed' | 'completed' | 'no_show' | 'cancelled', why?: string) => {
@@ -91,7 +92,7 @@ export const AgendaPresenceActions: React.FC<Props> = ({ item, onDone, onOpenLea
           </div>
         </div>
       )}
-      {item.leadId && <OpenLead onClick={() => onOpenLead(item.leadId!)} />}
+      {item.leadId && onOpenLead && <OpenLead onClick={() => onOpenLead(item.leadId!)} />}
       {edit && lead && <AdminEditCommitmentModal lead={lead} type={item.kind as 'visit' | 'tasting'} onClose={() => { setEdit(false); onDone(); }} />}
     </div>
   );

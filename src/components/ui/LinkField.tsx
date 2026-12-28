@@ -10,7 +10,7 @@ export const LinkField: React.FC<{ value: unknown; onCommit: (v: string) => void
     return (
       <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, width: '100%' }}>
         <a href={linkHref(current)} target="_blank" rel="noopener noreferrer" title={current}
-          style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#0284C7', fontSize: '0.78rem', fontWeight: 700, textDecoration: 'underline' }}>
+          style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--brand, #0284C7)', fontSize: '0.78rem', fontWeight: 700, textDecoration: 'underline' }}>
           {current}
         </a>
         {!disabled && (

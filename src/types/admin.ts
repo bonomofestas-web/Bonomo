@@ -194,6 +194,10 @@ export interface Venue {
   yearsInBusiness: number;
   eventsCompleted: number;
   guestsDelighted: number;
+  /** Números ou frases que apresentam o negócio (rótulo e valor livres). */
+  highlights?: Array<{ label: string; value: string }>;
+  /** Indicadores do topo escolhidos para este negócio. */
+  indicators?: string[];
   googleMapsEmbedUrl: string;
   googleMapsLink: string;
   wazeLink: string;
@@ -826,6 +830,9 @@ export interface DeletedLeadRecord {
 export type CommercialCommitmentType = 'visit' | 'tasting' | (string & {});
 
 /** Tipo de agendamento de uma unidade (visita, degustação, orçamento...). */
+/** Visual da confirmação enviada ao cliente; `photo` substitui a ilustração do topo. */
+export interface ReceiptLook { theme: 'light' | 'dark'; logoBox?: boolean; layout?: 'classic' | 'center'; dim?: number; color?: string; accent?: string; font?: 'simple' | 'elegant' | 'script' }
+export interface AppointmentTypeSettings { mode: 'simple' | 'custom'; people: 'off' | 'optional' | 'required'; receipt?: ReceiptLook }
 export interface AppointmentTypeDef {
   id: string;
   masterId: string;
@@ -839,6 +846,10 @@ export interface AppointmentTypeDef {
   rule?: AgendaRecurringRule | null;
   sort: number;
   isActive: boolean;
+  /** Simplificado só marca; personalizado exige dados da ficha e pergunta quem vai junto. Vazio = personalizado (como antes). */
+  settings?: AppointmentTypeSettings | null;
+  /** Capa escolhida na Agenda; vazio usa a automática. */
+  cover?: import('../components/admin/agenda/coverCatalog').CoverValue | null;
 }
 export type CommercialCommitmentStatus = 
   | 'not_scheduled' 
@@ -1824,6 +1835,7 @@ export type AdminTabType =
   | 'agenda'
   | 'tasks'
   | 'quick-messages'
+  | 'sites'
   | 'team-calendar'
   | 'dashboard'
   | 'crm'

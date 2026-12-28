@@ -735,7 +735,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   borderRadius: '8px',
                   background: isActive ? 'var(--adm-bg-card, #FFFFFF)' : 'transparent',
                   border: isActive ? '1px solid var(--adm-border, #CBD5E1)' : '1px solid transparent',
-                  color: isActive ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-muted, #64748B)',
+                  color: isActive ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-muted, #64748B)',
                   cursor: 'pointer',
                   fontWeight: 700,
                   fontSize: '0.78rem',
@@ -781,7 +781,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   borderRadius: '6px',
                   border: 'none',
                   background: sectorFilter === sec.id ? 'var(--adm-bg-card, #FFFFFF)' : 'transparent',
-                  color: sectorFilter === sec.id ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-muted, #64748B)',
+                  color: sectorFilter === sec.id ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-muted, #64748B)',
                   fontWeight: 700,
                   fontSize: '0.72rem',
                   cursor: 'pointer',
@@ -814,7 +814,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                 borderRadius: '6px',
                 border: 'none',
                 background: visitsSubFilter === 'all' ? 'var(--adm-bg-card, #FFFFFF)' : 'transparent',
-                color: visitsSubFilter === 'all' ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-muted, #64748B)',
+                color: visitsSubFilter === 'all' ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-muted, #64748B)',
                 fontWeight: 700,
                 fontSize: '0.72rem',
                 cursor: 'pointer',
@@ -901,19 +901,19 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   display: 'flex',
                   alignItems: 'center',
                   gap: '5px',
-                  background: hasActiveFilters ? 'rgba(2, 132, 199, 0.16)' : 'var(--adm-bg-card, #FFFFFF)',
-                  color: hasActiveFilters ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-muted, #64748B)',
-                  border: `1px solid ${hasActiveFilters ? 'var(--adm-accent, #0284C7)' : 'var(--adm-border, #CBD5E1)'}`,
+                  background: hasActiveFilters ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.16)' : 'var(--adm-bg-card, #FFFFFF)',
+                  color: hasActiveFilters ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-muted, #64748B)',
+                  border: `1px solid ${hasActiveFilters ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-border, #CBD5E1)'}`,
                   cursor: 'pointer',
                   transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                  boxShadow: hasActiveFilters ? '0 1px 4px rgba(2, 132, 199, 0.2)' : 'none',
+                  boxShadow: hasActiveFilters ? '0 1px 4px rgba(var(--brand-rgb, 2, 132, 199), 0.2)' : 'none',
                 }}
                 title={hasActiveFilters ? 'Filtros ativos. Clique para ajustar.' : 'Filtrar compromissos'}
               >
                 <Filter size={12} />
                 <span>Filtros</span>
                 {hasActiveFilters && (
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--adm-accent, #0284C7)' }} />
+                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--adm-accent, var(--brand, #0284C7))' }} />
                 )}
               </button>
 
@@ -1162,8 +1162,8 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   marginTop: '4px',
                   padding: '8px 12px',
                   borderRadius: '8px',
-                  background: 'var(--adm-accent, #0284C7)',
-                  color: '#FFFFFF',
+                  background: 'var(--adm-accent, var(--brand, #0284C7))',
+                  color: 'var(--brand-on, #fff)',
                   border: 'none',
                   fontSize: '0.78rem',
                   fontWeight: 800,
@@ -1221,9 +1221,9 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
             style={{
               padding: '6px 16px',
               borderRadius: '8px',
-              background: '#0284C7',
-              border: '1px solid #0284C7',
-              color: '#FFFFFF',
+              background: 'var(--brand, #0284C7)',
+              border: '1px solid var(--brand, #0284C7)',
+              color: 'var(--brand-on, #fff)',
               fontSize: '0.76rem',
               fontWeight: 800,
               letterSpacing: '0.4px',
@@ -1231,7 +1231,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              boxShadow: '0 2px 8px rgba(2, 132, 199, 0.3)',
+              boxShadow: '0 2px 8px rgba(var(--brand-rgb, 2, 132, 199), 0.3)',
             }}
           >
             <Plus size={15} />
@@ -1265,7 +1265,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
             flexShrink: 0,
             letterSpacing: '0.5px',
           }}>
-            <Building2 size={13} color="var(--adm-accent, #0284C7)" />
+            <Building2 size={13} color="var(--adm-accent, var(--brand, #0284C7))" />
             Filtrar Negócio:
           </span>
 
@@ -1279,21 +1279,21 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
               gap: '6px',
               padding: '6px 14px',
               borderRadius: '8px',
-              background: (activeVenueId === 'all' || !activeVenueId) ? 'var(--adm-accent-bg, rgba(2, 132, 199, 0.12))' : 'var(--adm-bg-card, #FFFFFF)',
-              border: (activeVenueId === 'all' || !activeVenueId) ? '1.5px solid var(--adm-accent, #0284C7)' : '1px solid var(--adm-border, #E2E8F0)',
-              color: (activeVenueId === 'all' || !activeVenueId) ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-title, #1E293B)',
+              background: (activeVenueId === 'all' || !activeVenueId) ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 2, 132, 199), 0.12))' : 'var(--adm-bg-card, #FFFFFF)',
+              border: (activeVenueId === 'all' || !activeVenueId) ? '1.5px solid var(--adm-accent, var(--brand, #0284C7))' : '1px solid var(--adm-border, #E2E8F0)',
+              color: (activeVenueId === 'all' || !activeVenueId) ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-title, #1E293B)',
               fontSize: '0.76rem',
               fontWeight: (activeVenueId === 'all' || !activeVenueId) ? 800 : 600,
               cursor: 'pointer',
               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               flexShrink: 0,
-              boxShadow: (activeVenueId === 'all' || !activeVenueId) ? '0 2px 6px rgba(2, 132, 199, 0.15)' : 'none',
+              boxShadow: (activeVenueId === 'all' || !activeVenueId) ? '0 2px 6px rgba(var(--brand-rgb, 2, 132, 199), 0.15)' : 'none',
             }}
           >
             <span>Todos os Negócios</span>
             <span style={{
-              background: (activeVenueId === 'all' || !activeVenueId) ? 'var(--adm-accent, #0284C7)' : 'var(--adm-bg-input, #F1F5F9)',
-              color: (activeVenueId === 'all' || !activeVenueId) ? '#FFFFFF' : 'var(--adm-text-muted, #64748B)',
+              background: (activeVenueId === 'all' || !activeVenueId) ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-bg-input, #F1F5F9)',
+              color: (activeVenueId === 'all' || !activeVenueId) ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted, #64748B)',
               fontSize: '0.64rem',
               padding: '1px 6px',
               borderRadius: '10px',
@@ -1317,15 +1317,15 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   gap: '8px',
                   padding: '4px 14px 4px 6px',
                   borderRadius: '8px',
-                  background: isSelected ? 'var(--adm-accent-bg, rgba(2, 132, 199, 0.12))' : 'var(--adm-bg-card, #FFFFFF)',
-                  border: isSelected ? '1.5px solid var(--adm-accent, #0284C7)' : '1px solid var(--adm-border, #E2E8F0)',
-                  color: isSelected ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-title, #1E293B)',
+                  background: isSelected ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 2, 132, 199), 0.12))' : 'var(--adm-bg-card, #FFFFFF)',
+                  border: isSelected ? '1.5px solid var(--adm-accent, var(--brand, #0284C7))' : '1px solid var(--adm-border, #E2E8F0)',
+                  color: isSelected ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-title, #1E293B)',
                   fontSize: '0.76rem',
                   fontWeight: isSelected ? 800 : 600,
                   cursor: 'pointer',
                   transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   flexShrink: 0,
-                  boxShadow: isSelected ? '0 2px 6px rgba(2, 132, 199, 0.15)' : 'none',
+                  boxShadow: isSelected ? '0 2px 6px rgba(var(--brand-rgb, 2, 132, 199), 0.15)' : 'none',
                 }}
               >
                 {venue.logoUrl ? (
@@ -1335,13 +1335,13 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                     width: '24px',
                     height: '24px',
                     borderRadius: '6px',
-                    background: 'rgba(2, 132, 199, 0.12)',
+                    background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     fontSize: '0.64rem',
                     fontWeight: 800,
-                    color: '#0284C7',
+                    color: 'var(--brand, #0284C7)',
                     flexShrink: 0,
                   }}>
                     {venue.name.charAt(0)}
@@ -1483,12 +1483,12 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                     width: '32px',
                     height: '32px',
                     borderRadius: '10px',
-                    background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
+                    background: 'linear-gradient(135deg, var(--brand, #0284C7) 0%, var(--brand-dark, #0369A1) 100%)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#FFFFFF',
-                    boxShadow: '0 4px 12px rgba(2, 132, 199, 0.3)',
+                    color: 'var(--brand-on, #fff)',
+                    boxShadow: '0 4px 12px rgba(var(--brand-rgb, 2, 132, 199), 0.3)',
                   }}>
                     <Plus size={18} strokeWidth={2.5} />
                   </div>
@@ -1546,10 +1546,10 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = '#0284C7';
-                  e.currentTarget.style.background = 'rgba(2, 132, 199, 0.08)';
+                  e.currentTarget.style.borderColor = 'var(--brand, #0284C7)';
+                  e.currentTarget.style.background = 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)';
                   e.currentTarget.style.transform = 'translateY(-2px)';
-                  e.currentTarget.style.boxShadow = '0 8px 20px rgba(2, 132, 199, 0.15)';
+                  e.currentTarget.style.boxShadow = '0 8px 20px rgba(var(--brand-rgb, 2, 132, 199), 0.15)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.borderColor = 'var(--adm-border, #E2E8F0)';
@@ -1563,8 +1563,8 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                     width: '36px',
                     height: '36px',
                     borderRadius: '10px',
-                    background: 'rgba(2, 132, 199, 0.12)',
-                    color: '#0284C7',
+                    background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
+                    color: 'var(--brand, #0284C7)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1575,8 +1575,8 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                     fontSize: '0.66rem',
                     fontWeight: 800,
                     textTransform: 'uppercase',
-                    color: '#0284C7',
-                    background: 'rgba(2, 132, 199, 0.10)',
+                    color: 'var(--brand, #0284C7)',
+                    background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.10)',
                     padding: '2px 8px',
                     borderRadius: '6px',
                   }}>
@@ -1735,10 +1735,10 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                   boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = '#0284C7';
-                  e.currentTarget.style.background = 'rgba(2, 132, 199, 0.08)';
+                  e.currentTarget.style.borderColor = 'var(--brand, #0284C7)';
+                  e.currentTarget.style.background = 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)';
                   e.currentTarget.style.transform = 'translateY(-2px)';
-                  e.currentTarget.style.boxShadow = '0 8px 20px rgba(2, 132, 199, 0.15)';
+                  e.currentTarget.style.boxShadow = '0 8px 20px rgba(var(--brand-rgb, 2, 132, 199), 0.15)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.borderColor = 'var(--adm-border, #E2E8F0)';
@@ -1887,11 +1887,11 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
                     width: '32px',
                     height: '32px',
                     borderRadius: '10px',
-                    background: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
+                    background: 'linear-gradient(135deg, var(--brand, #0284C7) 0%, var(--brand-dark, #0369A1) 100%)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#FFFFFF',
+                    color: 'var(--brand-on, #fff)',
                   }}>
                     <Sliders size={16} />
                   </div>

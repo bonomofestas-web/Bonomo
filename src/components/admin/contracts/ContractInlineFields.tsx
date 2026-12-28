@@ -210,7 +210,7 @@ export const ContractInlineFields: React.FC<Props> = ({ contract, masterId, read
       </div>
       {form.fields.length > 0 && (
         <div>
-          <Heading icon={<FileText size={14} color="#14A9D7" />}>Outros dados do contrato</Heading>
+          <Heading icon={<FileText size={14} color="var(--brand, #14A9D7)" />}>Outros dados do contrato</Heading>
           <ContractExtraFields form={form} values={extra} onChange={changeExtra} readOnly={readOnly} inputStyle={inputStyle} />
         </div>
       )}

@@ -10,16 +10,16 @@ import { currentPresenceEntity } from './usePresence';
  *   Na caixa de conversas, ler tambem conta: ali a janela e de 3 min.
  * - Varias abas abertas: so a aba em uso conta (uma "licenca" curta no localStorage).
  * - Computador e celular ao mesmo tempo: cada aparelho envia os seus intervalos e o banco conta o periodo uma vez so.
- * - Envia a cada 2 min e guarda o que sobrar ao recarregar ou fechar (localStorage).
+ * - Envia a cada 30 s (1 min parado), para a tela de produtividade acompanhar ao vivo, e guarda o que sobrar ao recarregar ou fechar (localStorage).
  */
 const STEP_MS = 10_000;
 /** Aba em segundo plano: o navegador atrasa o relogio para ~1 passo por minuto. Acima disso e computador dormindo. */
 const MAX_GAP_MS = 90_000;
-const FLUSH_MS = 120_000;
+const FLUSH_MS = 30_000;
 const ACTIVE_MS = 60_000;
 const READING_MS = 180_000;
 /** Parado, o envio pode ser mais espacado. */
-const IDLE_FLUSH_MS = 300_000;
+const IDLE_FLUSH_MS = 60_000;
 /** Ultima acao em qualquer aba do sistema. */
 const INPUT_KEY = 'f5_usage_input';
 const LEASE_KEY = 'f5_usage_lease';

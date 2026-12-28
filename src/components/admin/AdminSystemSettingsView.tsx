@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
-import { Archive, Building2, Phone, Sparkles, Users, Bot, Wrench } from 'lucide-react';
+import { Archive, Layers, Phone, Sparkles, Users, Bot, Wrench } from 'lucide-react';
 import { ArchivedPanel } from './ArchivedPanel';
+import { WorkspacePanel } from './contracts/WorkspacePanel';
 import { CallSettingsPanel } from './calls/CallSettingsPanel';
 import { FioreSettingsPanel } from './fiore/FioreSettingsPanel';
 import { AdminVenuesView } from './AdminVenuesView';
 import { AdminCollaboratorsView } from './AdminCollaboratorsView';
 import { AdminAiAgentsPanel } from './AdminAiAgentsPanel';
-import { bySegment } from '../../utils/segment';
 import { isModuleEnabled } from '../../utils/entitlements';
 import { useAdminState } from '../../context/AdminStateContext';
 
-type SystemSection = 'unidades' | 'colaboradores' | 'agentes' | 'agentes_sistema' | 'assistente' | 'ligacoes' | 'arquivados';
+type SystemSection = 'workspace' | 'colaboradores' | 'agentes' | 'agentes_sistema' | 'assistente' | 'ligacoes' | 'arquivados';
 
 interface AdminSystemSettingsViewProps {
   initialSection?: SystemSection;
@@ -20,7 +20,7 @@ interface AdminSystemSettingsViewProps {
 }
 
 const SECTIONS: Array<{ id: SystemSection; label: string; description: string; icon: React.ReactNode }> = [
-  { id: 'unidades', label: 'Negócios', get description() { return bySegment('Seus negócios, dados de contato, metas e métricas base.', 'Seus negócios, dados de contato, metas e métricas base.'); }, icon: <Building2 size={15} /> },
+  { id: 'workspace', label: 'Workspace', description: 'Resumo do workspace aberto: negócios, equipe, números e contrato.', icon: <Layers size={15} /> },
   { id: 'colaboradores', label: 'Colaboradores', description: 'Equipe, cargos, permissões e negócios de cada pessoa.', icon: <Users size={15} /> },
   { id: 'agentes', label: 'Avatares', description: 'Avatares de IA da equipe: converse, acompanhe a esteira e escolha onde cada um atua.', icon: <Bot size={15} /> },
   { id: 'agentes_sistema', label: 'Agentes', description: 'Agentes do sistema (resumir, transcrever...): fornecidos e configurados pela equipe do F5.', icon: <Wrench size={15} /> },
@@ -36,7 +36,7 @@ const SECTIONS: Array<{ id: SystemSection; label: string; description: string; i
  * O compartilhamento entre unidades fica em Minha conta (exclusivo do Master).
  */
 export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = ({
-  initialSection = 'unidades',
+  initialSection = 'workspace',
   onNavigateTab,
   onNavigateToFunnel,
   onOpenLead,
@@ -47,6 +47,8 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
   const MODULE_OF: Partial<Record<SystemSection, string>> = { agentes: 'agentes', agentes_sistema: 'agentes', ligacoes: 'ligacoes', assistente: 'assistente' };
   const sections = SECTIONS.filter(s => (s.id !== 'arquivados' || canRestore) && (!MODULE_OF[s.id] || isModuleEnabled(entitlements, MODULE_OF[s.id]!)));
   const [activeSection, setActiveSection] = useState<SystemSection>(initialSection);
+  // o negócio é aberto por dentro do Workspace (não tem mais aba própria)
+  const [business, setBusiness] = useState<{ venueId?: string; create?: boolean } | null>(null);
   const current = sections.find(s => s.id === activeSection) || sections[0];
 
   return (
@@ -72,7 +74,7 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
       }}>
         <div style={{ paddingBottom: '14px' }}>
           <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Configurações</h1>
-          <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>{current.description}</p>
+          <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>{business?.create ? 'Cadastrando um novo negócio' : current.description}</p>
         </div>
         <div role="tablist" style={{ display: 'flex', gap: '4px' }}>
           {sections.map(s => {
@@ -83,7 +85,7 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setActiveSection(s.id)}
+                onClick={() => { setActiveSection(s.id); setBusiness(null); }}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -110,8 +112,10 @@ export const AdminSystemSettingsView: React.FC<AdminSystemSettingsViewProps> = (
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-        {current.id === 'unidades' ? (
-          <AdminVenuesView onNavigateToFunnel={onNavigateToFunnel} />
+        {current.id === 'workspace' ? (
+          business
+            ? <AdminVenuesView onNavigateToFunnel={onNavigateToFunnel} openVenueId={business.venueId} openCreate={business.create} onBack={() => setBusiness(null)} />
+            : <WorkspacePanel onOpenSection={setActiveSection} onOpenBusiness={venueId => setBusiness({ venueId })} onNewBusiness={() => setBusiness({ create: true })} onEnterBusiness={() => onNavigateTab?.('home')} />
         ) : current.id === 'colaboradores' ? (
           <AdminCollaboratorsView onNavigateTab={onNavigateTab as any} />
         ) : current.id === 'ligacoes' ? (

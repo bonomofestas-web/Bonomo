@@ -25,7 +25,7 @@ export const StageHintStrip: React.FC<{ hint?: string }> = ({ hint }) => {
     window.dispatchEvent(new Event(EVENT));
   };
   const long = text.length > 80 || text.includes('\n');
-  const link: React.CSSProperties = { background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--adm-accent, #3B82F6)', fontSize: '10px', fontWeight: 700 };
+  const link: React.CSSProperties = { background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--adm-accent, var(--brand, #3B82F6))', fontSize: '10px', fontWeight: 700 };
 
   return (
     <div style={{ flexShrink: 0, padding: '6px 8px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', display: 'flex', flexDirection: 'column', gap: '4px', whiteSpace: 'normal' }}>

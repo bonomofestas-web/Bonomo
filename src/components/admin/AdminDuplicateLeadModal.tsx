@@ -113,7 +113,7 @@ export const AdminDuplicateLeadModal: React.FC<AdminDuplicateLeadModalProps> = (
       id: 'merge_keep_newest',
       title: 'Mesclar e manter o mais novo',
       description: 'Unifica mensagens, tarefas e anotações. Prevalecem os dados do lead mais novo; campos que estavam vazios são preenchidos com os dados do mais antigo.',
-      icon: <GitMerge size={16} color="#3B82F6" />,
+      icon: <GitMerge size={16} color="var(--brand, #3B82F6)" />,
     },
     {
       id: 'keep_oldest',
@@ -265,9 +265,9 @@ export const AdminDuplicateLeadModal: React.FC<AdminDuplicateLeadModalProps> = (
                     fontWeight: 800,
                     padding: '2px 8px',
                     borderRadius: '999px',
-                    background: 'rgba(59, 130, 246, 0.2)',
-                    color: '#60A5FA',
-                    border: '1px solid rgba(59, 130, 246, 0.35)',
+                    background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
+                    color: 'var(--brand-light, #60A5FA)',
+                    border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.35)',
                   }}
                 >
                   Card Atual

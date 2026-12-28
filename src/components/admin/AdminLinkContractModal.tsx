@@ -81,7 +81,7 @@ export const AdminLinkContractModal: React.FC<Props> = ({ isOpen, clientId, mast
         {!picked ? (
           <>
             {venueName && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', fontSize: '0.72rem', fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: 'rgba(2,132,199,0.12)', color: '#0369A1' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', fontSize: '0.72rem', fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: 'var(--brand-dark, #0369A1)' }}>
                 <Building2 size={12} /> Contratos do negócio {venueName}
               </div>
             )}
@@ -129,7 +129,7 @@ export const AdminLinkContractModal: React.FC<Props> = ({ isOpen, clientId, mast
               <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: 2 }}>
                 {fmtDate(picked.eventDate)} · {picked.guestCount || 0} convidados · {picked.venueName || 'Negócio'}
               </div>
-              <button type="button" onClick={() => setPicked(null)} style={{ marginTop: 6, fontSize: '0.7rem', color: '#0284C7', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>Trocar contrato</button>
+              <button type="button" onClick={() => setPicked(null)} style={{ marginTop: 6, fontSize: '0.7rem', color: 'var(--brand, #0284C7)', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>Trocar contrato</button>
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
               Ao confirmar, o nome do contrato passa a ser o título da ficha, e tipo do evento, data, convidados, pacote e valor são preenchidos a partir dele.
@@ -137,7 +137,7 @@ export const AdminLinkContractModal: React.FC<Props> = ({ isOpen, clientId, mast
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" onClick={onClose} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', cursor: 'pointer', color: 'var(--adm-text-title)' }}>Cancelar</button>
-              <button type="button" disabled={saving} onClick={confirm} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#0284C7', color: '#fff', fontWeight: 800, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
+              <button type="button" disabled={saving} onClick={confirm} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)', fontWeight: 800, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Vinculando...' : 'Confirmar vínculo'}
               </button>
             </div>

@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { isDemoMode } from '../demo/demoMode';
 import { isUserManager } from '../utils/accessPermissions';
 import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
+import { callShareOf, callSharedWith, isCallsOnlySource } from '../utils/callSharing';
 import {
   callApi, connectSource, disconnectSource, dropConnection, isConnected, dialNumber, phoneTail, uploadRecording,
   type CallQueueItem, type CallSettings, type CallLine,
@@ -35,6 +36,7 @@ export interface LiveCall {
   error?: string;
 }
 
+interface CallOrigin { leadId: string; name: string; sdrId: string; closerId: string }
 export interface CallTarget { leadId?: string; phone: string; name?: string; avatarUrl?: string; preferredSourceId?: string }
 
 /** Ligação de alguém do time em andamento (todas do Master, para o selo "em ligação"). */
@@ -88,7 +90,7 @@ const READY_SECONDS = 5;
 const COOLDOWN_MS = 4000;
 
 export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentUser, scopedMasterId, leads, funnels, collaborators, sources, entitlements, addLeadActivity } = useAdminState() as any;
+  const { currentUser, scopedMasterId, leads, funnels, collaborators, callSources: sources, acrossVenues, entitlements, addLeadActivity } = useAdminState() as any;
   // Ligações desligadas na Gestão: nenhum botão, toque, selo ou painel de ligação aparece. Quem pode ligar é decidido pelo funil (canCallLead).
   const canCall = isModuleEnabled(entitlements, 'ligacoes') && Boolean(currentUser);
   const masterId: string | null = scopedMasterId || currentUser?.masterId || currentUser?.id || null;
@@ -154,15 +156,25 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!l || l.isClient || !l.funnelId) continue;
       if (l.sdrId === currentUser.id || l.closerId === currentUser.id) myFunnels.add(l.funnelId);
     }
+    const allFunnels: any[] = acrossVenues?.funnels || funnels || [];
+    const inTeam = (f: any) => [...(f.teamMemberIds || []), ...(f.assignedSdrIds || []), ...(f.closerIds || []), ...(f.allowedCollaboratorIds || [])].includes(currentUser.id);
+    // negócios em que a pessoa atende: equipe de algum funil ou responsável por algum contato
+    const myVenues = new Set<string>();
+    for (const f of allFunnels) if (f.venueId && inTeam(f)) myVenues.add(f.venueId);
+    for (const l of (acrossVenues?.dashboardLeads || leads || []) as any[]) {
+      if (l?.venueId && (l.sdrId === currentUser.id || l.closerId === currentUser.id)) myVenues.add(l.venueId);
+    }
     return (sources as any[] || []).filter(s => {
-      if (s.type !== 'whatsapp_api' || s.status === 'inactive' || s.callsEnabled === false || !s.funnelId) return false;
+      if (s.type !== 'whatsapp_api' || s.status === 'inactive' || s.callsEnabled === false || (!s.funnelId && !isCallsOnlySource(s))) return false;
       if (masterId && s.masterId && s.masterId !== masterId) return false;
       if (myFunnels.has(s.funnelId)) return true;
-      const f = (funnels as any[] || []).find(x => x.id === s.funnelId);
-      if (!f) return false;
-      return [...(f.teamMemberIds || []), ...(f.assignedSdrIds || []), ...(f.closerIds || []), ...(f.allowedCollaboratorIds || [])].includes(currentUser.id);
+      // compartilhado a dedo: quem atende um negócio marcado também recebe (a marcação antiga, sem lista, segue só para ligar)
+      const share = callShareOf(s.configuration);
+      if (share !== 'all' && share.some(id => myVenues.has(id))) return true;
+      const f = allFunnels.find(x => x.id === s.funnelId);
+      return !!f && inTeam(f);
     }).map(s => s.id as string);
-  }, [canCall, currentUser, sources, funnels, leads, masterId]);
+  }, [canCall, currentUser, sources, funnels, leads, acrossVenues, masterId]);
 
   listenRef.current = listenIds;
   const sourceName = (id: string) => (stateRef.current.sources as any[] || []).find(s => s.id === id)?.name || 'WhatsApp';
@@ -186,6 +198,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (src.funnelId && l.funnelId === src.funnelId) score += 100;
         if (l.sourceId && l.sourceId === src.id) score += 50;
         if (src.venueId && l.venueId === src.venueId) score += 20;
+        else if (callSharedWith(src.configuration, l.venueId)) score += 20;
         if (score < 20) continue; // sem relação com o número chamado
       } else score = 1;
       const stage = String(l.stage || '');
@@ -306,7 +319,18 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const me = s.currentUser;
     if (!me || liveRef.current) return; // já em ligação: toca só nos outros aparelhos
     const phone = call.phone || call.from || '';
-    const lead = findLeadByPhone(phone, sourceId);
+    const key = `${sourceId}:${call.id || phone}`;
+    if (incomingKey.current === key) return;
+    // quem ligou para este telefone por último manda: o retorno volta para o mesmo contato
+    const origin: CallOrigin | null = await callApi<{ origin: CallOrigin | null }>('call-origin', { sourceId, phone })
+      .then(r => r.origin || null).catch(() => null); // sem resposta: segue pela busca por telefone
+    if (liveRef.current) return;
+    const lead = origin ? (s.leads as any[]).find(l => l.id === origin!.leadId) : findLeadByPhone(phone, sourceId);
+    // contato fora da lista desta tela (outro negócio): só toca para quem responde por ele
+    if (origin && !lead) {
+      const owners = [origin.sdrId, origin.closerId].filter(Boolean);
+      if (owners.length > 0 && !owners.includes(me.id)) return;
+    }
     if (lead) {
       const funnel = (s.funnels as any[]).find(f => f.id === lead.funnelId);
       const stage = funnel?.stages?.find((x: any) => x.id === lead.stage);
@@ -315,15 +339,14 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const recipients = getLeadNotificationRecipientIds(funnel, stage, lead, collabs, { masterId: mid || undefined });
       if (recipients.length > 0 && !recipients.includes(me.id)) return; // não é comigo
     }
-    const key = `${sourceId}:${call.id || phone}`;
     if (incomingKey.current === key) return;
     incomingKey.current = key;
     let callId: string | null = null;
-    try { callId = (await callApi<{ callId: string | null }>('call-incoming', { sourceId, phone, leadId: lead?.id, providerCallId: call.id || undefined })).callId; } catch { /* segue tocando */ }
+    try { callId = (await callApi<{ callId: string | null }>('call-incoming', { sourceId, phone, leadId: lead?.id || origin?.leadId, providerCallId: call.id || undefined })).callId; } catch { /* segue tocando */ }
     sdkCall.current = call;
     stopRing.current = startRingtone();
     setLiveBoth({
-      callId, leadId: lead?.id, phone, name: lead?.name || phone || 'Número desconhecido', avatarUrl: lead?.avatarUrl,
+      callId, leadId: lead?.id || origin?.leadId, phone, name: lead?.name || origin?.name || phone || 'Número desconhecido', avatarUrl: lead?.avatarUrl,
       direction: 'in', sourceId, sourceName: sourceName(sourceId), viaPool: false, state: 'ringing', startedAt: Date.now(), muted: false,
     });
     startHeartbeat();

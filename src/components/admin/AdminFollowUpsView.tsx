@@ -268,7 +268,7 @@ export const AdminFollowUpsView: React.FC<AdminFollowUpsViewProps> = ({ onOpenLe
               type="button"
               onClick={() => setSelectedDate(todayStr)}
               style={{
-                background: 'rgba(20, 169, 215, 0.12)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
                 border: '1px solid var(--adm-accent)',
                 color: 'var(--adm-accent)',
                 borderRadius: '8px',
@@ -401,7 +401,7 @@ export const AdminFollowUpsView: React.FC<AdminFollowUpsViewProps> = ({ onOpenLe
               key={hour}
               style={{
                 background: 'var(--adm-bg-card)',
-                border: hasTasks ? '1px solid rgba(20, 169, 215, 0.35)' : '1px solid var(--adm-border)',
+                border: hasTasks ? '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)' : '1px solid var(--adm-border)',
                 borderRadius: '14px',
                 padding: '14px 18px',
                 display: 'flex',
@@ -420,7 +420,7 @@ export const AdminFollowUpsView: React.FC<AdminFollowUpsViewProps> = ({ onOpenLe
                 justifyContent: 'center',
                 padding: '6px',
                 borderRadius: '10px',
-                background: hasTasks ? 'rgba(20, 169, 215, 0.12)' : 'var(--adm-bg-input)',
+                background: hasTasks ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : 'var(--adm-bg-input)',
                 border: `1px solid ${hasTasks ? 'var(--adm-accent)' : 'var(--adm-border)'}`,
               }}>
                 <span style={{ fontSize: '0.92rem', fontWeight: 900, color: hasTasks ? 'var(--adm-accent)' : 'var(--adm-text-title)' }}>
@@ -466,9 +466,9 @@ export const AdminFollowUpsView: React.FC<AdminFollowUpsViewProps> = ({ onOpenLe
                             <span style={{
                               fontSize: '0.68rem',
                               fontWeight: 800,
-                              background: 'rgba(20, 169, 215, 0.15)',
+                              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
                               color: 'var(--adm-accent)',
-                              border: '1px solid rgba(20, 169, 215, 0.3)',
+                              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                               padding: '2px 7px',
                               borderRadius: '6px',
                             }}>

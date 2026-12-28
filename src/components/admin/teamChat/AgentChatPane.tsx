@@ -146,7 +146,7 @@ export const AgentChatPane: React.FC<Props> = ({ agentId, variant = 'full', onBa
       onDrop={e => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); setDragOver(false); addFiles(Array.from(e.dataTransfer.files || [])); }}
     >
       {dragOver && (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 20, background: 'rgba(20,169,215,0.12)', border: '2px dashed var(--adm-accent)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: 'var(--adm-accent)', fontWeight: 800, gap: 8 }}>
+        <div style={{ position: 'absolute', inset: 0, zIndex: 20, background: 'rgba(var(--brand-rgb, 20, 169, 215),0.12)', border: '2px dashed var(--adm-accent)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: 'var(--adm-accent)', fontWeight: 800, gap: 8 }}>
           <Upload size={20} /> Solte para anexar
         </div>
       )}

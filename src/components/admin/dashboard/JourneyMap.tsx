@@ -8,7 +8,7 @@ import type { CloseTimes } from '../../../hooks/useCommercialDashboardData';
 import { EmptyHint, Panel, SectionTitle } from './DashboardKpi';
 import { DrillTarget } from './DrillDown';
 
-const BLUE = '#0284C7';
+const BLUE = 'var(--brand, #0284C7)';
 const muted: React.CSSProperties = { fontSize: '0.72rem', color: 'var(--adm-text-muted)', fontVariantNumeric: 'tabular-nums' };
 const title: React.CSSProperties = { color: 'var(--adm-text-title)', fontVariantNumeric: 'tabular-nums' };
 const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString('pt-BR');

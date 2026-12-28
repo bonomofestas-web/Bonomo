@@ -1,8 +1,8 @@
 import { LeadSummaryTab } from './LeadSummaryTab';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { bySegment, isServices } from '../../utils/segment';
+import { bySegment, isServices, isReferralsOn } from '../../utils/segment';
 import { LeadJourneyTimeline } from './LeadJourneyTimeline';
-import { isRealReferralLead, scheduledByNameOf } from '../../utils/leadUtils';
+import { isRealReferralLead, leadPersonName, scheduledByNameOf } from '../../utils/leadUtils';
 import { DateField, Select, Checkbox, DropdownMenu, FieldHelp, MoneyField, LinkField, LongTextField } from '../ui';
 import { SheetTabs, sheetTabsConfig, firstSheetTab } from './sheet/SheetTabs';
 import { sectionTitleStyle, cardStyle, cardRowStyle, fieldGroupStyle, fieldGroupFirstStyle, cardLabelStyle, cardValueStyle, seamlessInputStyle } from './sheet/sheetStyles';
@@ -111,7 +111,7 @@ const maskCpfInput = (value: string): string => {
 };
 
 const STAGE_CONFIGS: Record<CrmStage, { label: string; color: string; bg: string; border: string }> = {
-  new_lead: { label: 'Novo Lead', color: '#60A5FA', bg: 'rgba(96,165,250,0.12)', border: '#60A5FA' },
+  new_lead: { label: 'Novo Lead', color: 'var(--brand-light, #60A5FA)', bg: 'rgba(var(--brand-rgb, 96, 165, 250),0.12)', border: 'var(--brand-light, #60A5FA)' },
   in_analysis: { label: 'Em Análise / Contato', color: '#FBBF24', bg: 'rgba(251,191,36,0.12)', border: '#FBBF24' },
   meeting_scheduled: { label: 'Reunião / Degustação', color: '#A78BFA', bg: 'rgba(167,139,250,0.12)', border: '#A78BFA' },
   contract_signed: { label: 'Ganho', color: '#10B981', bg: 'rgba(16,185,129,0.12)', border: '#10B981' },
@@ -386,7 +386,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
             width: '32px',
             height: '32px',
             borderRadius: '50%',
-            background: contact.isPrimaryDecisionMaker ? 'rgba(16, 185, 129, 0.15)' : 'rgba(20, 169, 215, 0.15)',
+            background: contact.isPrimaryDecisionMaker ? 'rgba(16, 185, 129, 0.15)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
             color: contact.isPrimaryDecisionMaker ? '#10B981' : 'var(--adm-accent)',
             fontSize: '0.74rem',
             fontWeight: 800,
@@ -394,7 +394,7 @@ const SubContactCard: React.FC<SubContactCardProps> = ({
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
-            border: `1px solid ${contact.isPrimaryDecisionMaker ? 'rgba(16, 185, 129, 0.35)' : 'rgba(20, 169, 215, 0.3)'}`,
+            border: `1px solid ${contact.isPrimaryDecisionMaker ? 'rgba(16, 185, 129, 0.35)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.3)'}`,
           }}>
             {draftName ? draftName.trim().substring(0, 2).toUpperCase() : 'CT'}
           </div>
@@ -825,7 +825,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   // outras oportunidades do mesmo contato podem não ter vindo na carga
   const leadContactId = lead?.contactId;
   useEffect(() => { if (leadContactId) void loadContactLeads(leadContactId); }, [leadContactId, loadContactLeads]);
-  usePresenceContext(lead ? { type: 'lead', id: lead.id, label: lead.debutanteName } : null);
+  usePresenceContext(lead ? { type: 'lead', id: lead.id, label: leadPersonName(lead) } : null);
 
   const [isCloseDealModalOpen, setIsCloseDealModalOpen] = useState(false);
   const [localHighlightMissing, setLocalHighlightMissing] = useState(false);
@@ -863,12 +863,12 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       type="button"
       onClick={() => setActiveTab('tarefa')} data-label="Tarefa" data-active={activeTab === 'tarefa'}
       style={{
-        background: 'transparent', border: 'none', borderBottom: activeTab === 'tarefa' ? '2px solid #14A9D7' : '2px solid transparent',
+        background: 'transparent', border: 'none', borderBottom: activeTab === 'tarefa' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
         padding: '3px 8px', color: activeTab === 'tarefa' ? '#FFFFFF' : 'rgba(255,255,255,0.6)', fontSize: '0.70rem',
         fontWeight: activeTab === 'tarefa' ? 800 : 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px',
       }}
     >
-      <CheckSquare size={12} color={activeTab === 'tarefa' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
+      <CheckSquare size={12} color={activeTab === 'tarefa' ? 'var(--brand, #14A9D7)' : 'rgba(255,255,255,0.6)'} />
       <span>Tarefa</span>
     </button>
   );
@@ -1463,7 +1463,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       (lead.debutanteId && lead.debutanteId.trim() !== '' && lead.debutanteId !== 'none') ||
       (lead.debutanteName && !['Indicação Externa', 'WhatsApp Direto', 'teste', 'Sem indicação', 'Direto', 'Lead sem nome'].includes(lead.debutanteName.trim()))
     );
-    return hasReferralFlag && hasValidDebutante;
+    return isReferralsOn() && hasReferralFlag && hasValidDebutante;
   }, [lead.source, (lead as any).referralCode, lead.debutanteId, lead.debutanteName]);
 
   const originTag = useMemo(() => {
@@ -1542,7 +1542,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         border: `${color}55`,
       };
     }
-    const fallback = STAGE_CONFIGS[effectiveStage as CrmStage] || { label: effectiveStage, color: '#3B82F6', bg: 'rgba(59,130,246,0.12)', border: '#3B82F6' };
+    const fallback = STAGE_CONFIGS[effectiveStage as CrmStage] || { label: effectiveStage, color: 'var(--brand, #3B82F6)', bg: 'rgba(var(--brand-rgb, 59, 130, 246),0.12)', border: 'var(--brand, #3B82F6)' };
     return {
       ...fallback,
       icon: (effectiveStage as string) || 'layers',
@@ -2427,9 +2427,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         borderRadius: '6px',
                         fontSize: '0.72rem',
                         fontWeight: isSelected ? 800 : 500,
-                        background: isSelected ? 'rgba(20, 169, 215, 0.15)' : 'var(--adm-bg-input)',
-                        color: isSelected ? '#14A9D7' : 'var(--adm-text-muted)',
-                        border: isSelected ? '1px solid rgba(20, 169, 215, 0.4)' : '1px solid var(--adm-border)',
+                        background: isSelected ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)' : 'var(--adm-bg-input)',
+                        color: isSelected ? 'var(--brand, #14A9D7)' : 'var(--adm-text-muted)',
+                        border: isSelected ? '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)' : '1px solid var(--adm-border)',
                         cursor: 'pointer',
                       }}
                     >
@@ -2537,7 +2537,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       {/* ── 1. CABEÇALHO DARK & F5 SYSTEM CIANO (COM ESPAÇAMENTO REFINADO) ──────── */}
       <div style={{
         padding: '12px 14px 10px',
-        borderBottom: '1px solid rgba(20, 169, 215, 0.25)',
+        borderBottom: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
         background: 'linear-gradient(180deg, #0B111A 0%, #0F1724 100%)',
         color: '#FFFFFF',
         flexShrink: 0,
@@ -2557,7 +2557,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   height: '32px',
                   borderRadius: '50%',
                   objectFit: 'cover',
-                  border: '1.5px solid rgba(20, 169, 215, 0.5)',
+                  border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.5)',
                   flexShrink: 0,
                 }}
               />
@@ -2575,7 +2575,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 color: '#FFFFFF',
                 cursor: effectiveReadOnly ? 'default' : 'text',
               }}
-              onFocus={(e) => { if (!effectiveReadOnly) { e.target.style.background = 'rgba(255,255,255,0.08)'; e.target.style.borderColor = 'rgba(20, 169, 215, 0.5)'; } }}
+              onFocus={(e) => { if (!effectiveReadOnly) { e.target.style.background = 'rgba(255,255,255,0.08)'; e.target.style.borderColor = 'rgba(var(--brand-rgb, 20, 169, 215), 0.5)'; } }}
               onBlur={(e) => { e.target.style.background = 'transparent'; e.target.style.borderColor = 'transparent'; }}
               title={effectiveReadOnly ? 'Nome bloqueado para edição' : 'Clique para editar o nome do lead'}
             />
@@ -2901,8 +2901,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     title={isCollapsed ? "Expandir ficha do lead" : "Recolher ficha do lead"}
                     style={{
                       background: 'rgba(255, 255, 255, 0.08)',
-                      border: '1px solid rgba(20, 169, 215, 0.3)',
-                      color: '#14A9D7',
+                      border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
+                      color: 'var(--brand, #14A9D7)',
                       borderRadius: '6px',
                       padding: '4px 6px',
                       cursor: 'pointer',
@@ -3004,16 +3004,16 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '5px',
-            background: isPostSale ? 'rgba(6, 182, 212, 0.15)' : 'rgba(20, 169, 215, 0.12)',
-            border: `1px solid ${isPostSale ? 'rgba(6, 182, 212, 0.4)' : 'rgba(20, 169, 215, 0.35)'}`,
+            background: isPostSale ? 'rgba(6, 182, 212, 0.15)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+            border: `1px solid ${isPostSale ? 'rgba(6, 182, 212, 0.4)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.35)'}`,
             borderRadius: '6px',
             padding: '2px 7px',
           }}>
-            <Tag size={11} color={isPostSale ? '#06B6D4' : '#14A9D7'} />
+            <Tag size={11} color={isPostSale ? '#06B6D4' : 'var(--brand, #14A9D7)'} />
             <span style={{ fontSize: '0.60rem', color: 'rgba(255,255,255,0.6)', fontWeight: 700, textTransform: 'uppercase' }}>
               {isPostSale ? 'CLIENTE:' : 'CÓDIGO:'}
             </span>
-            <span style={{ fontSize: '0.70rem', fontWeight: 900, color: isPostSale ? '#06B6D4' : '#14A9D7', letterSpacing: '0.6px', fontFamily: "'Poppins', monospace" }}>
+            <span style={{ fontSize: '0.70rem', fontWeight: 900, color: isPostSale ? '#06B6D4' : 'var(--brand, #14A9D7)', letterSpacing: '0.6px', fontFamily: "'Poppins', monospace" }}>
               {isPostSale ? (lead.code ? (lead.code.startsWith('LEAD-') ? `CLI-${lead.code.replace('LEAD-', '')}` : lead.code) : 'CLI-NOVO') : (lead.code || 'LEAD-NOVO')}
             </span>
             <button
@@ -3028,7 +3028,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: copiedCode ? '#10B981' : (isPostSale ? '#06B6D4' : '#14A9D7'),
+                color: copiedCode ? '#10B981' : (isPostSale ? '#06B6D4' : 'var(--brand, #14A9D7)'),
                 cursor: 'pointer',
                 padding: '1px 2px',
                 display: 'flex',
@@ -3175,7 +3175,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 maxHeight: '440px',
                 overflowY: 'auto',
                 background: '#0F1724',
-                border: '1px solid rgba(20, 169, 215, 0.4)',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
                 borderRadius: '10px',
                 boxShadow: '0 16px 40px rgba(0,0,0,0.85)',
                 zIndex: 99999,
@@ -3189,7 +3189,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               <div style={{
                 fontSize: '0.62rem',
                 fontWeight: 800,
-                color: '#14A9D7',
+                color: 'var(--brand, #14A9D7)',
                 textTransform: 'uppercase',
                 letterSpacing: '0.5px',
                 padding: '6px 8px 4px',
@@ -3199,7 +3199,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 borderBottom: '1px solid rgba(255,255,255,0.06)',
                 marginBottom: '2px',
               }}>
-                <GitBranch size={11} color="#14A9D7" />
+                <GitBranch size={11} color="var(--brand, #14A9D7)" />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   Etapas: {leadFunnel?.name || 'Funil Atual'}
                 </span>
@@ -3515,9 +3515,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
             style={{
               fontSize: '0.68rem',
               fontWeight: 800,
-              background: 'rgba(20, 169, 215, 0.14)',
-              color: '#14A9D7',
-              border: '1px solid rgba(20, 169, 215, 0.4)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.14)',
+              color: 'var(--brand, #14A9D7)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
               padding: '3px 8px',
               borderRadius: '6px',
               display: 'inline-flex',
@@ -3533,10 +3533,10 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 : 'Negócio vinculado (alteração restrita à Gerência e Master)'
             }
           >
-            <Building2 size={11} color="#14A9D7" />
+            <Building2 size={11} color="var(--brand, #14A9D7)" />
             <span>{leadVenue?.name || lead.venueName || 'Negócio'}</span>
             {canChangeLeadVenue(currentUser) && (
-              <ArrowRightLeft size={10} color="#14A9D7" style={{ opacity: 0.7 }} />
+              <ArrowRightLeft size={10} color="var(--brand, #14A9D7)" style={{ opacity: 0.7 }} />
             )}
           </button>
 
@@ -3592,9 +3592,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               style={{
                 fontSize: '0.68rem',
                 fontWeight: 700,
-                background: 'rgba(20, 169, 215, 0.15)',
-                color: '#14A9D7',
-                border: '1px solid rgba(20, 169, 215, 0.35)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                color: 'var(--brand, #14A9D7)',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                 padding: '2px 8px',
                 borderRadius: '6px',
                 display: 'inline-flex',
@@ -3608,7 +3608,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 <button
                   type="button"
                   onClick={() => handleRemoveTag(tag)}
-                  style={{ background: 'transparent', border: 'none', color: '#14A9D7', cursor: 'pointer', padding: 0, display: 'flex' }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--brand, #14A9D7)', cursor: 'pointer', padding: 0, display: 'flex' }}
                   title={`Remover tag ${tag}`}
                 >
                   <X size={10} />
@@ -3632,9 +3632,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 style={{
                   fontSize: '0.68rem',
                   fontWeight: 700,
-                  background: isTagDropdownOpen ? 'rgba(20, 169, 215, 0.25)' : 'rgba(255, 255, 255, 0.06)',
-                  color: isTagDropdownOpen ? '#14A9D7' : '#A0988A',
-                  border: `1px dashed ${isTagDropdownOpen ? '#14A9D7' : 'rgba(255, 255, 255, 0.2)'}`,
+                  background: isTagDropdownOpen ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.25)' : 'rgba(255, 255, 255, 0.06)',
+                  color: isTagDropdownOpen ? 'var(--brand, #14A9D7)' : '#A0988A',
+                  border: `1px dashed ${isTagDropdownOpen ? 'var(--brand, #14A9D7)' : 'rgba(255, 255, 255, 0.2)'}`,
                   padding: '2px 8px',
                   borderRadius: '6px',
                   cursor: 'pointer',
@@ -3782,7 +3782,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         }}
                         style={{
                           background: 'var(--adm-accent)',
-                          color: '#FFFFFF',
+                          color: 'var(--brand-on, #fff)',
                           border: 'none',
                           borderRadius: '6px',
                           padding: '4px 8px',
@@ -3811,7 +3811,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                borderBottom: activeTab === 'principal' ? '2px solid #14A9D7' : '2px solid transparent',
+                borderBottom: activeTab === 'principal' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
                 padding: '3px 8px',
                 color: activeTab === 'principal' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
                 fontSize: '0.70rem',
@@ -3823,7 +3823,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
-              <FileText size={12} color={activeTab === 'principal' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
+              <FileText size={12} color={activeTab === 'principal' ? 'var(--brand, #14A9D7)' : 'rgba(255,255,255,0.6)'} />
               <span>Ficha do Cliente</span>
             </button>
 
@@ -3833,7 +3833,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                borderBottom: activeTab === 'comercial' ? '2px solid #14A9D7' : '2px solid transparent',
+                borderBottom: activeTab === 'comercial' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
                 padding: '3px 8px',
                 color: activeTab === 'comercial' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
                 fontSize: '0.70rem',
@@ -3845,7 +3845,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
-              <Shield size={12} color={activeTab === 'comercial' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
+              <Shield size={12} color={activeTab === 'comercial' ? 'var(--brand, #14A9D7)' : 'rgba(255,255,255,0.6)'} />
               <span>Origem</span>
             </button>
           </SheetTabs>
@@ -3858,7 +3858,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                borderBottom: activeTab === 'principal' ? '2px solid #14A9D7' : '2px solid transparent',
+                borderBottom: activeTab === 'principal' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
                 padding: '3px 8px',
                 color: activeTab === 'principal' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
                 fontSize: '0.70rem',
@@ -3870,7 +3870,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
-              <FileText size={12} color={activeTab === 'principal' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
+              <FileText size={12} color={activeTab === 'principal' ? 'var(--brand, #14A9D7)' : 'rgba(255,255,255,0.6)'} />
               <span>Principal</span>
             </button>
 
@@ -3882,7 +3882,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 style={{
                   background: 'transparent',
                   border: 'none',
-                  borderBottom: activeTab === 'mql' ? '2px solid #14A9D7' : '2px solid transparent',
+                  borderBottom: activeTab === 'mql' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
                   padding: '3px 8px',
                   color: activeTab === 'mql' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
                   fontSize: '0.70rem',
@@ -3915,7 +3915,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                borderBottom: activeTab === 'origem' ? '2px solid #14A9D7' : '2px solid transparent',
+                borderBottom: activeTab === 'origem' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
                 padding: '3px 8px',
                 color: activeTab === 'origem' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
                 fontSize: '0.70rem',
@@ -3927,7 +3927,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
-              <Globe size={12} color={activeTab === 'origem' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
+              <Globe size={12} color={activeTab === 'origem' ? 'var(--brand, #14A9D7)' : 'rgba(255,255,255,0.6)'} />
               <span>Origem</span>
             </button>
 
@@ -3937,7 +3937,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                borderBottom: activeTab === 'jornada' ? '2px solid #14A9D7' : '2px solid transparent',
+                borderBottom: activeTab === 'jornada' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
                 padding: '3px 8px',
                 color: activeTab === 'jornada' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
                 fontSize: '0.70rem',
@@ -3949,15 +3949,15 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >
-              <Route size={12} color={activeTab === 'jornada' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
+              <Route size={12} color={activeTab === 'jornada' ? 'var(--brand, #14A9D7)' : 'rgba(255,255,255,0.6)'} />
               <span>Jornada</span>
               {(journeyData.hasVisit || journeyData.hasTasting || journeyData.isWon) && (
                 <span style={{
                   width: '6px',
                   height: '6px',
                   borderRadius: '50%',
-                  background: journeyData.isWon ? '#10B981' : '#14A9D7',
-                  boxShadow: '0 0 6px rgba(20,169,215,0.6)'
+                  background: journeyData.isWon ? '#10B981' : 'var(--brand, #14A9D7)',
+                  boxShadow: '0 0 6px rgba(var(--brand-rgb, 20, 169, 215),0.6)'
                 }} />
               )}
             </button>
@@ -3992,7 +3992,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                borderBottom: activeTab === 'resumo' ? '2px solid #14A9D7' : '2px solid transparent',
+                borderBottom: activeTab === 'resumo' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
                 padding: '3px 8px',
                 color: activeTab === 'resumo' ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
                 fontSize: '0.70rem',
@@ -4003,7 +4003,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 gap: '4px',
               }}
             >
-              <FileText size={12} color={activeTab === 'resumo' ? '#14A9D7' : 'rgba(255,255,255,0.6)'} />
+              <FileText size={12} color={activeTab === 'resumo' ? 'var(--brand, #14A9D7)' : 'rgba(255,255,255,0.6)'} />
               <span>Resumo</span>
             </button>
 
@@ -4321,8 +4321,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           width: '20px',
                           height: '20px',
                           borderRadius: '50%',
-                          background: 'rgba(20, 169, 215, 0.15)',
-                          border: '1px solid rgba(20, 169, 215, 0.35)',
+                          background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                          border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                           color: 'var(--adm-accent)',
                           fontSize: '0.64rem',
                           fontWeight: 800,
@@ -4443,8 +4443,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               width: '20px',
                               height: '20px',
                               borderRadius: '50%',
-                              background: 'rgba(20, 169, 215, 0.15)',
-                              border: '1px solid rgba(20, 169, 215, 0.35)',
+                              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                               color: 'var(--adm-accent)',
                               fontSize: '0.64rem',
                               fontWeight: 800,
@@ -4732,7 +4732,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           width: '8px',
                           height: '8px',
                           borderRadius: '50%',
-                          background: (lead.temperature === 'hot') ? '#EF4444' : (lead.temperature === 'cold') ? '#3B82F6' : (lead.temperature === 'warm') ? '#F59E0B' : '#94A3B8',
+                          background: (lead.temperature === 'hot') ? '#EF4444' : (lead.temperature === 'cold') ? 'var(--brand, #3B82F6)' : (lead.temperature === 'warm') ? '#F59E0B' : '#94A3B8',
                         }} />
                         <span style={{ fontSize: '0.80rem', fontWeight: 700, color: lead.temperature ? 'var(--adm-text-title)' : 'var(--adm-text-muted)' }}>
                           {lead.temperature ? optLabel('temperature', lead.temperature, lead.temperature === 'hot' ? 'Quente' : lead.temperature === 'cold' ? 'Frio' : 'Morno') : 'Sem Temperatura'}
@@ -5509,11 +5509,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         borderRadius: '7px',
                         background: 'var(--adm-accent)',
                         border: 'none',
-                        color: '#FFFFFF',
+                        color: 'var(--brand-on, #fff)',
                         fontSize: '0.76rem',
                         fontWeight: 700,
                         cursor: 'pointer',
-                        boxShadow: '0 2px 6px rgba(20, 169, 215, 0.3)',
+                        boxShadow: '0 2px 6px rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                       }}
                     >
                       Desvincular e Vincular a este
@@ -5553,15 +5553,15 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       width: '34px',
                       height: '34px',
                       borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #14A9D7 0%, #0D82A6 100%)',
-                      color: '#FFFFFF',
+                      background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #0D82A6 100%)',
+                      color: 'var(--brand-on, #fff)',
                       fontSize: '0.80rem',
                       fontWeight: 800,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       flexShrink: 0,
-                      boxShadow: '0 2px 6px rgba(20,169,215,0.3)',
+                      boxShadow: '0 2px 6px rgba(var(--brand-rgb, 20, 169, 215),0.3)',
                     }}>
                       {draftName ? draftName.trim().substring(0, 2).toUpperCase() : 'CT'}
                     </div>
@@ -6131,7 +6131,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 <form onSubmit={handleAddSubContact} style={{
                   ...cardStyle,
                   border: '1.5px solid var(--adm-accent)',
-                  boxShadow: '0 4px 16px rgba(20, 169, 215, 0.15)',
+                  boxShadow: '0 4px 16px rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '10px',
@@ -6461,6 +6461,9 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 const statusColor = status === 'completed' ? '#10B981' : status === 'scheduled' ? kindTheme.color : '#EF4444';
                 const statusLabel = status === 'completed' ? 'Realizada' : status === 'scheduled' ? 'Agendada' : status === 'no_show' ? 'Não compareceu' : 'Cancelada';
                 const canReschedule = status === 'no_show' || status === 'cancelled';
+                // marcar presença, remarcar, cancelar ou editar: SDR e especialista do agendamento, gerência comercial e direção
+                const linked: any = (appointments || []).find((a: any) => a.id === (commitment as any)?.appointmentId);
+                const locked = effectiveReadOnly || !(canManageCommercial(effectiveUser as any) || [linked?.responsibleCollaboratorId, linked?.sdrId, (lead as any).sdrId, (lead as any).closerId].includes(effectiveUser?.id || '-'));
                 const KindIcon = kind === 'tasting' ? Utensils : CalendarIcon;
                 const actionBtn: React.CSSProperties = {
                   padding: '5px 10px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer',
@@ -6553,7 +6556,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         )}
                         {status === 'scheduled' && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            {!effectiveReadOnly && !isPresenceTooEarly(commitment.date, commitment.time) && (
+                            {!locked && !isPresenceTooEarly(commitment.date, commitment.time) && (
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); setCompletionResult(''); setCompletionFeedback(''); setCompletingCommitmentType(kind); }}
@@ -6565,7 +6568,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                             </button>
                             )}
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap' }}>
-                            {!effectiveReadOnly && (
+                            {!locked && (
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); handleRequestSchedule(kind); }}
@@ -6576,7 +6579,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               <span>Remarcar</span>
                             </button>
                             )}
-                            {!effectiveReadOnly && (
+                            {!locked && (
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); setCancellationReason(''); setCancellingCommitmentType(kind); }}
@@ -6601,8 +6604,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                                 aria-label="Mais ações do agendamento"
                                 minWidth={180}
                                 items={[
-                                  { id: 'edit', label: 'Editar', icon: <Pencil size={14} />, onSelect: () => setEditCommitmentType(kind), hidden: effectiveReadOnly },
-                                  { id: 'delete', label: 'Excluir', icon: <Trash2 size={14} />, danger: true, separatorBefore: true, hidden: effectiveReadOnly || !canDeleteAppointment(currentUser),
+                                  { id: 'edit', label: 'Editar', icon: <Pencil size={14} />, onSelect: () => setEditCommitmentType(kind), hidden: locked },
+                                  { id: 'delete', label: 'Excluir', icon: <Trash2 size={14} />, danger: true, separatorBefore: true, hidden: locked || !canDeleteAppointment(currentUser),
                                     onSelect: () => {
                                       if (!window.confirm(`Excluir esta ${kindTheme.label.toLowerCase()}? Ela sai da agenda e das tarefas. Para mudar a data mantendo o histórico, use Remarcar.`)) return;
                                       void deleteCommercialCommitment(lead.id, kind).then(ok => { if (ok) toast.success('Agendamento excluído.'); else toast.error('Não foi possível excluir o agendamento.'); });
@@ -6616,7 +6619,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
                         
 
-                        {!effectiveReadOnly && canReschedule && (
+                        {!locked && canReschedule && (
                           <div>
                             <button
                               type="button"
@@ -6723,7 +6726,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         onClick={() => { setIsCommitmentAddOpen(false); if (hasOpenCommitment('visit')) { toast.error('Já existe uma visita em aberto neste negócio. Remarque ou cancele antes de marcar outra.'); return; } handleRequestSchedule('visit'); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
-                        <CalendarIcon size={13} color={(leadVenueConfig as any)?.visitsRule?.disabled ? '#94A3B8' : '#3B82F6'} /> <span style={(leadVenueConfig as any)?.visitsRule?.disabled ? { opacity: 0.45 } : undefined}>{bySegment('Registrar Visita', 'Registrar reunião ou visita')}{(leadVenueConfig as any)?.visitsRule?.disabled ? ' (indisponível)' : ''}</span>
+                        <CalendarIcon size={13} color={(leadVenueConfig as any)?.visitsRule?.disabled ? '#94A3B8' : 'var(--brand, #3B82F6)'} /> <span style={(leadVenueConfig as any)?.visitsRule?.disabled ? { opacity: 0.45 } : undefined}>{bySegment('Registrar Visita', 'Registrar reunião ou visita')}{(leadVenueConfig as any)?.visitsRule?.disabled ? ' (indisponível)' : ''}</span>
                       </button>}
                       {!isServices() && venueTypeDefs.some(t => t.key === 'tasting') && <button
                         type="button"
@@ -6752,7 +6755,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                         onClick={() => { setIsCommitmentAddOpen(false); setProposalTrigger(n => n + 1); }}
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
                       >
-                        <FileText size={13} color="#0284C7" /> <span>Registrar Proposta</span>
+                        <FileText size={13} color="var(--brand, #0284C7)" /> <span>Registrar Proposta</span>
                       </button>
                     </div>
                   </>
@@ -6844,14 +6847,14 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       ? 'rgba(99, 102, 241, 0.12)'
                       : (leadSource?.type === 'whatsapp_api' || lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp') || leadSource?.name?.toLowerCase().includes('samsung'))
                         ? 'rgba(37, 211, 102, 0.15)'
-                        : 'rgba(59, 130, 246, 0.15)',
+                        : 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
                   color: isReferralLead
                     ? '#D4AF37'
                     : (lead.source === 'cadastro_interno' || (lead as any).createdBy)
                       ? '#6366F1'
                       : (leadSource?.type === 'whatsapp_api' || lead.source === 'whatsapp' || lead.sourceName?.toLowerCase().includes('whatsapp') || leadSource?.name?.toLowerCase().includes('samsung'))
                         ? '#10B981'
-                        : '#60A5FA',
+                        : 'var(--brand-light, #60A5FA)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
@@ -7349,8 +7352,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
         {activeTab === 'comercial' && (
           <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div style={{
-              background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.12) 0%, rgba(99, 102, 241, 0.06) 100%)',
-              border: '1px solid rgba(59, 130, 246, 0.35)',
+              background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 59, 130, 246), 0.12) 0%, rgba(99, 102, 241, 0.06) 100%)',
+              border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.35)',
               borderRadius: '12px',
               padding: '14px 16px',
               display: 'flex',
@@ -7358,8 +7361,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               gap: '6px',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Shield size={16} color="#3B82F6" />
-                <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#3B82F6' }}>
+                <Shield size={16} color="var(--brand, #3B82F6)" />
+                <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--brand, #3B82F6)' }}>
                   Ficha do Lead Comercial
                 </span>
               </div>
@@ -7552,7 +7555,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                 style={{
                   background: 'var(--adm-accent)',
                   border: 'none',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                   borderRadius: '8px',
                   padding: '8px 18px',
                   fontSize: '0.8rem',

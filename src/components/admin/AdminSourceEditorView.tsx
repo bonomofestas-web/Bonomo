@@ -1,4 +1,6 @@
 import { toast } from 'sonner';
+import { callShareOf, callSharePatch, type CallShare } from '../../utils/callSharing';
+import { CallSharePicker } from './calls/CallSharePicker';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { callApi } from '../../services/callService';
 import { Select, Switch } from '../ui';
@@ -88,8 +90,9 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
   // WhatsApp Specifics
   const [whatsappInstanceId, setWhatsappInstanceId] = useState('');
   const [subSources, setSubSources] = useState<WhatsAppSubSource[]>([]);
-  // Ligação global: padrão desligado; só liga quem o Master marcar
-  const [callsPool, setCallsPool] = useState(false);
+  // Negócios em que o número também liga: padrão nenhum; só o que o Master marcar
+  const [callShare, setCallShare] = useState<CallShare>([]);
+  const [isCallsOnly, setIsCallsOnly] = useState(false);
   const [isAddSubModalOpen, setIsAddSubModalOpen] = useState(false);
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
   const [isFunnelModalOpen, setIsFunnelModalOpen] = useState(false);
@@ -154,7 +157,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
 
       const config = (sourceToEdit.configuration as any) || {};
       setSubSources(config.subSources || []);
-      setCallsPool(config.calls_pool === true);
+      setCallShare(callShareOf(config));
+      setIsCallsOnly(config.role === 'calls');
       setConnectedPhone(config.connectedPhone || '');
       setConnectedProfileName(config.connectedProfileName || '');
       setConnectedAvatar(config.connectedAvatar || '');
@@ -189,6 +193,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       setSlug('');
       setStatus('active');
       setCallsEnabled(true);
+      setCallShare([]);
+      setIsCallsOnly(false);
       setSubSources([]);
       setConnectedPhone('');
       setConnectedProfileName('');
@@ -357,6 +363,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
     }
   };
 
+  const callsOnly = type === 'whatsapp_api' && isCallsOnly;
+
   // Sub-origens
   const handleRemoveSubSource = (subId: string) => {
     setSubSources(prev => prev.filter(s => s.id !== subId));
@@ -399,7 +407,10 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           subSources,
           // Regra: um numero pertence a UM funil (origem) e nao envia por outro. Compartilhamento removido.
           senderFunnelIds: [],
-          calls_pool: callsPool,
+          ...(callsOnly
+            // só ligação: o negócio do número sempre entra na lista, e não há sub-origem
+            ? { role: 'calls' as const, subSources: [], ...callSharePatch(callShare === 'all' ? venues.map(v => v.id) : Array.from(new Set([venueId, ...callShare]))) }
+            : callShare === 'all' ? { calls_pool: true } : callSharePatch(callShare)),
           ...((sourceToEdit?.configuration as any)?.inbox_id ? { inbox_id: (sourceToEdit?.configuration as any).inbox_id } : {}),
         } : {}),
         ...(type === 'form' ? {
@@ -424,10 +435,10 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           name: name.trim(),
           venueId,
           type,
-          funnelId,
+          funnelId: callsOnly ? '' : funnelId,
           whatsappInstanceId: whatsappInstanceId || undefined,
           status,
-          callsEnabled: type === 'whatsapp_api' ? callsEnabled : undefined,
+          callsEnabled: type === 'whatsapp_api' ? callsOnly || callsEnabled : undefined,
           slug: type === 'form' ? formattedSlug : undefined,
           configuration,
         });
@@ -437,10 +448,10 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           name: name.trim(),
           venueId,
           type,
-          funnelId,
+          funnelId: callsOnly ? '' : funnelId,
           whatsappInstanceId: whatsappInstanceId || undefined,
           status,
-          callsEnabled: type === 'whatsapp_api' ? callsEnabled : undefined,
+          callsEnabled: type === 'whatsapp_api' ? callsOnly || callsEnabled : undefined,
           slug: type === 'form' ? formattedSlug : undefined,
           configuration,
         });
@@ -541,9 +552,9 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 borderRadius: '8px',
                 fontSize: '0.72rem',
                 fontWeight: 800,
-                background: type === 'whatsapp_api' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.15)',
-                color: type === 'whatsapp_api' ? '#10B981' : '#3B82F6',
-                border: `1px solid ${type === 'whatsapp_api' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(59, 130, 246, 0.35)'}`,
+                background: type === 'whatsapp_api' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
+                color: type === 'whatsapp_api' ? '#10B981' : 'var(--brand, #3B82F6)',
+                border: `1px solid ${type === 'whatsapp_api' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.35)'}`,
               }}>
                 {type === 'whatsapp_api' ? 'WhatsApp Oficial' : 'Formulário Web Público'}
               </span>
@@ -672,8 +683,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           <div style={{
             padding: '18px 22px',
             borderRadius: '16px',
-            border: `2px solid ${type === 'whatsapp_api' ? '#10B981' : '#3B82F6'}`,
-            background: type === 'whatsapp_api' ? 'rgba(16, 185, 129, 0.08)' : 'rgba(59, 130, 246, 0.08)',
+            border: `2px solid ${type === 'whatsapp_api' ? '#10B981' : 'var(--brand, #3B82F6)'}`,
+            background: type === 'whatsapp_api' ? 'rgba(16, 185, 129, 0.08)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
             display: 'flex',
             alignItems: 'center',
             gap: '16px',
@@ -682,8 +693,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
               width: '46px',
               height: '46px',
               borderRadius: '12px',
-              background: type === 'whatsapp_api' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.2)',
-              color: type === 'whatsapp_api' ? '#10B981' : '#3B82F6',
+              background: type === 'whatsapp_api' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
+              color: type === 'whatsapp_api' ? '#10B981' : 'var(--brand, #3B82F6)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -692,7 +703,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
               {type === 'whatsapp_api' ? <PhoneCall size={22} /> : <FileText size={22} />}
             </div>
             <div>
-              <div style={{ fontSize: '0.96rem', fontWeight: 800, color: type === 'whatsapp_api' ? '#10B981' : '#3B82F6' }}>
+              <div style={{ fontSize: '0.96rem', fontWeight: 800, color: type === 'whatsapp_api' ? '#10B981' : 'var(--brand, #3B82F6)' }}>
                 {type === 'whatsapp_api' ? 'WhatsApp Oficial (Instância Conectada)' : 'Formulário Web Público'}
               </div>
               <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
@@ -747,8 +758,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
               style={{
                 padding: '20px',
                 borderRadius: '16px',
-                border: `2px solid ${type === 'form' ? '#3B82F6' : 'var(--adm-border)'}`,
-                background: type === 'form' ? 'rgba(59, 130, 246, 0.08)' : 'var(--adm-bg-input)',
+                border: `2px solid ${type === 'form' ? 'var(--brand, #3B82F6)' : 'var(--adm-border)'}`,
+                background: type === 'form' ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)' : 'var(--adm-bg-input)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'flex-start',
@@ -760,8 +771,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 width: '44px',
                 height: '44px',
                 borderRadius: '12px',
-                background: type === 'form' ? 'rgba(59, 130, 246, 0.2)' : 'var(--adm-bg-card)',
-                color: type === 'form' ? '#3B82F6' : 'var(--adm-text-muted)',
+                background: type === 'form' ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.2)' : 'var(--adm-bg-card)',
+                color: type === 'form' ? 'var(--brand, #3B82F6)' : 'var(--adm-text-muted)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -770,7 +781,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 <FileText size={22} />
               </div>
               <div>
-                <div style={{ fontSize: '0.94rem', fontWeight: 800, color: type === 'form' ? '#3B82F6' : 'var(--adm-text-title)' }}>
+                <div style={{ fontSize: '0.94rem', fontWeight: 800, color: type === 'form' ? 'var(--brand, #3B82F6)' : 'var(--adm-text-title)' }}>
                   Formulário Web Público
                 </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', marginTop: '4px', lineHeight: '1.4' }}>
@@ -781,6 +792,21 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           </div>
         )}
       </div>
+
+      {type === 'whatsapp_api' && !isFinanceSource(sourceToEdit) && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '18px 20px', borderRadius: 16, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)' }}>
+          <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Para que serve este número</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {([[false, 'Atendimento e ligação'], [true, 'Só ligação']] as const).map(([only, label]) => (
+              <button key={label} type="button" aria-pressed={isCallsOnly === only} onClick={() => setIsCallsOnly(only)}
+                style={{ padding: '8px 14px', borderRadius: 999, fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', border: `1px solid ${isCallsOnly === only ? '#10B981' : 'var(--adm-border)'}`, background: isCallsOnly === only ? 'rgba(16,185,129,0.12)' : 'transparent', color: isCallsOnly === only ? '#10B981' : 'var(--adm-text-muted)' }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {isCallsOnly && <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>Sem funil. Mensagens que chegarem neste número não entram no sistema e não criam lead; ele também não aparece para enviar mensagem. Marque abaixo os negócios que ligam por ele.</div>}
+        </div>
+      )}
 
       {/* ── BLOCO 2: DADOS PRINCIPAIS DA ORIGEM ─────────────────────────── */}
       <div style={{
@@ -976,12 +1002,12 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
             )}
 
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: '5px' }}>
-              Define o negócio responsável pelos leads que entrarem por este canal.
+              {callsOnly ? 'Negócio a que o número pertence.' : 'Define o negócio responsável pelos leads que entrarem por este canal.'}
             </div>
           </div>
 
           {/* Funil de Destino Automático */}
-          <div ref={funnelDropdownRef} style={{ position: 'relative' }}>
+          <div ref={funnelDropdownRef} style={{ position: 'relative', display: callsOnly ? 'none' : undefined }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
               <label style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Layers size={14} style={{ color: 'var(--adm-accent)' }} />
@@ -1433,7 +1459,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
         </div>
       </div>
 
-      {type === 'whatsapp_api' && currentSourceId && (
+      {type === 'whatsapp_api' && currentSourceId && !callsOnly && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '14px 16px', borderRadius: 14, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)' }}>
           <div>
             <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--adm-text-title)' }}>Usar este número para ligações</div>
@@ -1498,6 +1524,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
             )}
           </div>
 
+          {!callsOnly && (<>
           {/* 2. Sub-origens Inteligentes (Modal Popup) */}
           <div style={{
             borderTop: '1px solid var(--adm-border)',
@@ -1624,16 +1651,12 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
               </div>
             )}
           </div>
+          </>)}
 
           {type === 'whatsapp_api' && (
-            <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-              <div>
-                <div style={{ fontSize: '0.94rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Disponível para ligação global</div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--adm-text-muted)', marginTop: '2px' }}>
-                  Permite que quem tem a permissão de ligar use este número quando a linha da conversa estiver ocupada. Não faz o número receber ligações.
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                <div style={{ fontSize: '0.94rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{callsOnly ? 'Ligação' : 'Ligação em outros negócios'}</div>
               {currentSourceId && (
                 <button type="button" onClick={async () => {
                   try {
@@ -1646,19 +1669,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                   Testar ligação
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setCallsPool(v => !v)}
-                style={{
-                  padding: '6px 14px', borderRadius: '999px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer',
-                  border: '1px solid var(--adm-border)',
-                  background: callsPool ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
-                  color: callsPool ? '#10B981' : 'var(--adm-text-muted)',
-                }}
-              >
-                {callsPool ? 'ATIVADA' : 'DESATIVADA'}
-              </button>
               </div>
+              <CallSharePicker venues={venues} value={callsOnly && callShare !== 'all' ? Array.from(new Set([venueId, ...callShare])) : callShare} onChange={setCallShare} callsOnly={callsOnly} />
             </div>
           )}
 
@@ -1808,8 +1820,8 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
               width: '36px',
               height: '36px',
               borderRadius: '10px',
-              background: 'rgba(59, 130, 246, 0.15)',
-              color: '#3B82F6',
+              background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
+              color: 'var(--brand, #3B82F6)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -1970,7 +1982,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       )}
 
       {/* ── BLOCO 4: PAINEL DE TRIAGEM & ACOMPANHAMENTO DE LEADS (NA EDIÇÃO) ─── */}
-      {currentSourceId && (
+      {currentSourceId && !callsOnly && (
         <div style={{
           background: 'var(--adm-bg-card)',
           border: '1px solid var(--adm-border)',

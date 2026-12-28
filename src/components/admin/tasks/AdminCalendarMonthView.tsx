@@ -275,7 +275,7 @@ export const AdminCalendarMonthView: React.FC<AdminCalendarMonthViewProps> = ({
                 flexDirection: 'column',
                 justifyContent: 'space-between',
                 transition: 'background 0.15s ease',
-                background: !cell.isCurrentMonth ? 'var(--adm-bg-surface, #F8FAFC)' : cell.isToday ? 'rgba(2, 132, 199, 0.12)' : 'var(--adm-bg-card, #FFFFFF)',
+                background: !cell.isCurrentMonth ? 'var(--adm-bg-surface, #F8FAFC)' : cell.isToday ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)' : 'var(--adm-bg-card, #FFFFFF)',
                 borderRight: (index + 1) % 7 !== 0 ? '1px solid var(--adm-border, #E2E8F0)' : 'none',
                 borderBottom: '1px solid var(--adm-border, #E2E8F0)',
                 opacity: !cell.isCurrentMonth ? 0.6 : 1,
@@ -283,10 +283,10 @@ export const AdminCalendarMonthView: React.FC<AdminCalendarMonthViewProps> = ({
                 boxSizing: 'border-box',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = cell.isToday ? 'rgba(2, 132, 199, 0.2)' : 'var(--adm-bg-surface, #F1F5F9)';
+                e.currentTarget.style.background = cell.isToday ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.2)' : 'var(--adm-bg-surface, #F1F5F9)';
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = !cell.isCurrentMonth ? 'var(--adm-bg-surface, #F8FAFC)' : cell.isToday ? 'rgba(2, 132, 199, 0.12)' : 'var(--adm-bg-card, #FFFFFF)';
+                e.currentTarget.style.background = !cell.isCurrentMonth ? 'var(--adm-bg-surface, #F8FAFC)' : cell.isToday ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)' : 'var(--adm-bg-card, #FFFFFF)';
               }}
               title="Clique para ver o dia detalhado"
             >
@@ -308,8 +308,8 @@ export const AdminCalendarMonthView: React.FC<AdminCalendarMonthViewProps> = ({
                     alignItems: 'center',
                     justifyContent: 'center',
                     borderRadius: '50%',
-                    background: cell.isToday ? '#0284C7' : 'transparent',
-                    color: cell.isToday ? '#FFFFFF' : cell.isCurrentMonth ? 'var(--adm-text-title, #0F172A)' : 'var(--adm-text-muted, #94A3B8)',
+                    background: cell.isToday ? 'var(--brand, #0284C7)' : 'transparent',
+                    color: cell.isToday ? 'var(--brand-on, #fff)' : cell.isCurrentMonth ? 'var(--adm-text-title, #0F172A)' : 'var(--adm-text-muted, #94A3B8)',
                   }}
                 >
                   {cell.dayNumber}

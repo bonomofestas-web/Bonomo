@@ -1,6 +1,6 @@
 // Linha do tempo grande do dia de uma pessoa: várias faixas alinhadas pelo horário, com zoom, detalhe ao passar o mouse
 // e seleção de um período (clicando num bloco ou arrastando).
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CALL_COLOR, CALL_ICON, KINDS, STATE, actionKind, chip, clock, duration, muted, screenGroup, title } from './theme';
 import { viewLabel, type PersonDay, type Span } from './model';
 
@@ -10,7 +10,7 @@ const LABEL_W = 104;
 
 interface Tip { x: number; y: number; head: string; lines: string[]; color: string }
 
-export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (id: string) => string; selected: Span | null; onSelect: (s: Span | null) => void }> = ({ day, dayStart, leadName, selected, onSelect }) => {
+export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (id: string) => string; isClient: (id: string) => boolean; selected: Span | null; onSelect: (s: Span | null) => void }> = ({ day, dayStart, leadName, isClient, selected, onSelect }) => {
   const [zoom, setZoom] = useState(1);
   const [full, setFull] = useState(false);
   const [tip, setTip] = useState<Tip | null>(null);
@@ -45,7 +45,22 @@ export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (i
     onMouseMove: (e: React.MouseEvent) => setTip({ x: e.clientX, y: e.clientY, head, lines: lines.filter(Boolean), color }),
     onMouseLeave: () => setTip(null),
   });
-  const pick = (s: Span) => (e: React.MouseEvent) => { e.stopPropagation(); if (!dragged.current) onSelect(s); };
+  // clicar num bloco aproxima em 8x e leva a linha do tempo até ele
+  const [focus, setFocus] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (focus === null || !el) return;
+    el.scrollLeft = x(focus) - el.clientWidth / 2;
+    setFocus(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, px]);
+  const pick = (s: Span) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (dragged.current) return;
+    onSelect(s);
+    setZoom(z => Math.max(z, 8));
+    setFocus((s.from + s.to) / 2);
+  };
 
   const block = (key: string, s: Span, color: string, text: string, tipHead: string, tipLines: string[], opts: { outline?: boolean } = {}) => {
     if (s.to <= from || s.from >= to) return null;
@@ -53,7 +68,7 @@ export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (i
     const w = Math.max(2, x(Math.min(s.to, to)) - left);
     return (
       <button key={key} type="button" onClick={pick({ from: s.from, to: s.to })} {...hover(tipHead, [`${clock(s.from)} às ${clock(s.to)} · ${duration(s.to - s.from)}`, ...tipLines], color)}
-        style={{ position: 'absolute', left, width: Math.max(2, w - 1), top: 2, bottom: 2, border: opts.outline ? `1.5px solid ${color}` : 0, borderRadius: 4, padding: 0, background: opts.outline ? `${color}22` : color, color: opts.outline ? 'var(--adm-text-title)' : '#fff', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.64rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+        style={{ position: 'absolute', pointerEvents: 'auto', left, width: Math.max(2, w - 1), top: 2, bottom: 2, border: opts.outline ? `1.5px solid ${color}` : 0, borderRadius: 4, padding: 0, background: opts.outline ? `${color}22` : color, color: opts.outline ? 'var(--adm-text-title)' : '#fff', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.64rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden' }}>
         {w > text.length * 6 + 8 ? text : ''}
       </button>
     );
@@ -73,6 +88,9 @@ export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (i
     else screens.push({ view: s.view, mobile: s.mobile, from: s.from, to: s.to });
   });
   const hasMobile = screens.some(s => s.mobile);
+  const who = (id: string) => `${isClient(id) ? 'Cliente' : 'Lead'}: ${leadName(id)}`;
+  /** Quem estava aberto durante o período. */
+  const during = (s: Span) => [...new Set(attended.filter(a => a.from < s.to && a.to > s.from).map(a => who(a.id)))];
 
   const messages = day.actions.filter(a => actionKind(a) === 'message');
   // marcos: tudo que não é mensagem; os muito próximos viram um grupo
@@ -92,7 +110,7 @@ export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (i
     {
       name: 'Situação', height: 46, content: <>
         {day.offline.map((s, i) => block(`o${i}`, s, STATE.off.color, duration(s.to - s.from), STATE.off.label, [day.estimated ? 'Nenhum registro no intervalo' : 'Sistema fechado ou aparelho desligado'], { outline: true }))}
-        {day.work.map((s, i) => block(`w${i}`, s, STATE.work.color, duration(s.to - s.from), STATE.work.label, []))}
+        {day.work.map((s, i) => block(`w${i}`, s, STATE.work.color, duration(s.to - s.from), STATE.work.label, during(s)))}
         {day.waiting.map((s, i) => block(`a${i}`, s, STATE.wait.color, '', 'Online sem ação', []))}
         {day.idle.map((s, i) => block(`i${i}`, s, STATE.idle.color, duration(s.to - s.from), 'Inativo', ['Passou de 5 minutos sem ação']))}
       </>,
@@ -100,21 +118,21 @@ export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (i
     {
       name: 'Tela', height: hasMobile ? 52 : 34, content: <>
         {screens.map((s, i) => (
-          <div key={i} style={{ position: 'absolute', left: 0, right: 0, top: s.mobile ? 34 : 0, height: s.mobile ? 18 : (hasMobile ? 34 : '100%') }}>
-            {block(`s${i}`, s, screenGroup(s.view).color, viewLabel(s.view), viewLabel(s.view), [screenGroup(s.view).label, s.mobile ? 'No celular' : 'No computador'])}
+          <div key={i} style={{ position: 'absolute', pointerEvents: 'none', left: 0, right: 0, top: s.mobile ? 34 : 0, height: s.mobile ? 18 : (hasMobile ? 34 : '100%') }}>
+            {block(`s${i}`, s, screenGroup(s.view).color, viewLabel(s.view), viewLabel(s.view), [screenGroup(s.view).label, s.mobile ? 'No celular' : 'No computador', ...during(s)])}
           </div>
         ))}
       </>,
     },
     {
       name: 'Atendendo', height: 34, content: <>
-        {attended.map((s, i) => block(`l${i}`, s, '#4a3aa7', leadName(s.id).split(' ')[0], leadName(s.id), [`${day.actions.filter(a => a.leadId === s.id && a.at >= s.from && a.at <= s.to).length} ações neste período`], { outline: true }))}
+        {attended.map((s, i) => block(`l${i}`, s, '#4a3aa7', leadName(s.id).split(' ')[0], who(s.id), [`${day.actions.filter(a => a.leadId === s.id && a.at >= s.from && a.at <= s.to).length} ações neste período`], { outline: true }))}
       </>,
     },
     {
       name: 'Mensagens', height: 28, content: <>
         {messages.filter(a => a.at >= from && a.at <= to).map(a => (
-          <button key={a.id} type="button" onClick={pick({ from: a.at - MIN, to: a.at + MIN })} {...hover(`Mensagem para ${leadName(a.leadId)}`, [clock(a.at), a.text], KINDS.message.color)}
+          <button key={a.id} type="button" onClick={pick({ from: a.at - MIN, to: a.at + MIN })} {...hover(`Mensagem para ${who(a.leadId)}`, [clock(a.at), a.text], KINDS.message.color)}
             style={{ position: 'absolute', left: x(a.at) - 3, width: 6, top: 4, bottom: 4, border: 0, borderRadius: 3, padding: 0, background: KINDS.message.color, cursor: 'pointer' }} />
         ))}
       </>,
@@ -126,7 +144,7 @@ export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (i
           const Icon = kind.icon;
           return (
             <button key={g[0].id} type="button" onClick={pick({ from: g[0].at - MIN, to: g[g.length - 1].at + MIN })}
-              {...hover(g.length > 1 ? `${g.length} marcos` : kind.label, g.map(a => `${clock(a.at)} · ${a.title} · ${leadName(a.leadId)}`), kind.color)}
+              {...hover(g.length > 1 ? `${g.length} marcos` : kind.label, g.map(a => `${clock(a.at)} · ${a.title} · ${who(a.leadId)}`), kind.color)}
               style={{ position: 'absolute', left: x(g[0].at) - 12, width: 24, height: 24, top: 5, borderRadius: '50%', border: `2px solid ${kind.color}`, background: 'var(--adm-bg-card)', color: kind.color, cursor: 'pointer', display: 'grid', placeItems: 'center', padding: 0, fontSize: '0.66rem', fontWeight: 800, fontFamily: 'inherit' }}>
               {g.length > 1 ? g.length : <Icon size={12} />}
             </button>
@@ -138,7 +156,7 @@ export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (i
       name: 'Ligações', height: 30, content: <>
         {day.calls.map(c => {
           const s = { from: c.from, to: Math.max(c.to, c.from + MIN) };
-          return block(c.id, s, c.status === 'ended' ? CALL_COLOR : '#898781', c.status === 'ended' ? duration(c.to - c.from) : '', `${c.direction === 'out' ? 'Ligou para' : 'Recebeu de'} ${leadName(c.leadId)}`, [c.status === 'ended' ? 'Atendida' : 'Sem conversa']);
+          return block(c.id, s, c.status === 'ended' ? CALL_COLOR : '#898781', c.status === 'ended' ? duration(c.to - c.from) : '', `${c.direction === 'out' ? 'Ligou para' : 'Recebeu de'} ${who(c.leadId)}`, [c.status === 'ended' ? 'Atendida' : 'Sem conversa']);
         })}
       </>,
     },
@@ -183,7 +201,7 @@ export const Timeline: React.FC<{ day: PersonDay; dayStart: number; leadName: (i
           </div>
         </div>
       </div>
-      <span style={muted}>Passe o mouse para ver o detalhe. Clique em um bloco, ou arraste sobre um período, para listar o que aconteceu.</span>
+      <span style={muted}>Passe o mouse para ver o detalhe. Clique em um bloco para aproximar e listar o que aconteceu, ou arraste sobre um período.</span>
       {tip && (
         <div style={{ position: 'fixed', left: Math.min(tip.x + 14, window.innerWidth - 300), top: Math.min(tip.y + 14, window.innerHeight - 180), width: 280, zIndex: 9999, pointerEvents: 'none', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderLeft: `4px solid ${tip.color}`, borderRadius: 10, padding: '9px 11px', boxShadow: '0 10px 30px rgba(0,0,0,0.22)' }}>
           <strong style={{ ...title, fontSize: '0.8rem', display: 'block' }}>{tip.head}</strong>

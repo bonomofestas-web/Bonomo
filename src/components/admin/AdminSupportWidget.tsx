@@ -1,3 +1,4 @@
+import { isReferralsOn } from '../../utils/segment';
 import { toast } from 'sonner';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
@@ -237,9 +238,9 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
             fontWeight: 600,
             padding: '2px 8px',
             borderRadius: '12px',
-            background: 'rgba(59, 130, 246, 0.12)',
-            color: '#3B82F6',
-            border: '1px solid rgba(59, 130, 246, 0.3)',
+            background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+            color: 'var(--brand, #3B82F6)',
+            border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.3)',
             display: 'inline-flex',
             alignItems: 'center',
             gap: '4px',
@@ -280,7 +281,7 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
         height: '590px',
         maxHeight: 'calc(100vh - 85px)',
         background: '#0B111A',
-        border: '1px solid rgba(20, 169, 215, 0.35)',
+        border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
         borderRadius: '20px',
         boxShadow: '0 20px 60px rgba(0, 0, 0, 0.65)',
         zIndex: 9999,
@@ -403,11 +404,11 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                 type="button"
                 onClick={() => setViewMode('create')}
                 style={{
-                  background: 'linear-gradient(135deg, #0A58CA 0%, #1D4ED8 100%)',
+                  background: 'linear-gradient(135deg, #0A58CA 0%, var(--brand-dark, #1D4ED8) 100%)',
                   border: 'none',
                   borderRadius: '12px',
                   padding: '11px 14px',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                   fontSize: '0.78rem',
                   fontWeight: 600,
                   display: 'flex',
@@ -441,11 +442,11 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                     }
                   }}
                   style={{
-                    background: 'rgba(59, 130, 246, 0.12)',
-                    border: '1px solid rgba(59, 130, 246, 0.35)',
+                    background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+                    border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.35)',
                     borderRadius: '12px',
                     padding: '10px 14px',
-                    color: '#60A5FA',
+                    color: 'var(--brand-light, #60A5FA)',
                     fontSize: '0.78rem',
                     fontWeight: 600,
                     display: 'flex',
@@ -502,7 +503,7 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                   }}
                   style={{
                     background: 'rgba(15, 23, 42, 0.8)',
-                    border: '1px solid rgba(59, 130, 246, 0.25)',
+                    border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.25)',
                     borderRadius: '12px',
                     padding: '10px 12px',
                     cursor: 'pointer',
@@ -511,11 +512,11 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                     gap: '4px',
                     transition: 'border-color 0.15s ease',
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.borderColor = '#3B82F6'}
-                  onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.25)'}
+                  onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--brand, #3B82F6)'}
+                  onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(var(--brand-rgb, 59, 130, 246), 0.25)'}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#60A5FA' }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--brand-light, #60A5FA)' }}>
                       #{openTickets[0].ticketCode}
                     </span>
                     {renderStatusBadge(openTickets[0].status)}
@@ -580,7 +581,7 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                   Setor / Módulo Relacionado
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                  {MODULE_OPTIONS.map(mod => {
+                  {MODULE_OPTIONS.filter(o => o.id !== 'debutantes' || isReferralsOn()).map(mod => {
                     const isSelected = selectedModule === mod.id;
                     const ModIcon = mod.icon;
                     return (
@@ -596,7 +597,7 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                           display: 'flex',
                           alignItems: 'center',
                           gap: '6px',
-                          color: isSelected ? '#60A5FA' : '#94A3B8',
+                          color: isSelected ? 'var(--brand-light, #60A5FA)' : '#94A3B8',
                           fontSize: '0.7rem',
                           fontWeight: isSelected ? 600 : 400,
                           cursor: 'pointer',
@@ -681,11 +682,11 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                 type="submit"
                 disabled={isSubmitting}
                 style={{
-                  background: 'linear-gradient(135deg, #0A58CA 0%, #1D4ED8 100%)',
+                  background: 'linear-gradient(135deg, #0A58CA 0%, var(--brand-dark, #1D4ED8) 100%)',
                   border: 'none',
                   borderRadius: '10px',
                   padding: '10px',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                   fontSize: '0.78rem',
                   fontWeight: 600,
                   cursor: isSubmitting ? 'not-allowed' : 'pointer',
@@ -836,7 +837,7 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                       lineHeight: 1.45,
                     }}>
                       {!isMe && (
-                        <div style={{ fontSize: '0.64rem', fontWeight: 600, color: '#60A5FA', marginBottom: '2px' }}>
+                        <div style={{ fontSize: '0.64rem', fontWeight: 600, color: 'var(--brand-light, #60A5FA)', marginBottom: '2px' }}>
                           {msg.senderName} {isDev && '(Suporte Técnico)'}
                         </div>
                       )}
@@ -863,15 +864,15 @@ export const AdminSupportWidget: React.FC<AdminSupportWidgetProps> = ({ isOpen, 
                   fontSize: '0.72rem',
                   color: '#93C5FD',
                   fontStyle: 'italic',
-                  background: 'rgba(59, 130, 246, 0.12)',
+                  background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
                   borderRadius: '10px',
                   width: 'fit-content',
-                  border: '1px solid rgba(59, 130, 246, 0.2)',
+                  border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.2)',
                 }}>
                   <div style={{ display: 'flex', gap: '3px', alignItems: 'center' }}>
-                    <span style={{ width: '4px', height: '4px', background: '#60A5FA', borderRadius: '50%' }} />
-                    <span style={{ width: '4px', height: '4px', background: '#60A5FA', borderRadius: '50%' }} />
-                    <span style={{ width: '4px', height: '4px', background: '#60A5FA', borderRadius: '50%' }} />
+                    <span style={{ width: '4px', height: '4px', background: 'var(--brand-light, #60A5FA)', borderRadius: '50%' }} />
+                    <span style={{ width: '4px', height: '4px', background: 'var(--brand-light, #60A5FA)', borderRadius: '50%' }} />
+                    <span style={{ width: '4px', height: '4px', background: 'var(--brand-light, #60A5FA)', borderRadius: '50%' }} />
                   </div>
                   <span>{otherUserTyping} está digitando...</span>
                 </div>

@@ -4,9 +4,9 @@
 import type { LegalInfo } from '../../services/privacyService';
 
 export interface LegalSection { title: string; paragraphs: string[]; items?: string[] }
-export const LEGAL_UPDATED = '23 de dezembro de 2026';
+export const LEGAL_UPDATED = '28 de dezembro de 2026';
 /** Versão do pacote jurídico: ao mudar, todos os usuários aceitam de novo no próximo acesso. */
-export const LEGAL_VERSION = '2026-12-23';
+export const LEGAL_VERSION = '2026-12-28';
 
 export type LegalPage = 'termos' | 'privacidade' | 'cookies' | 'uso-aceitavel' | 'dpa' | 'cancelamento' | 'ia' | 'suporte';
 export const LEGAL_PAGES: Array<{ id: LegalPage; title: string }> = [
@@ -23,7 +23,25 @@ export const LEGAL_PAGES: Array<{ id: LegalPage; title: string }> = [
 /** Canal de contato: o e-mail da Central quando existir; senão, o suporte dentro do sistema. */
 const reach = (i: LegalInfo) => (i.email ? i.email : 'o suporte dentro do próprio sistema');
 
-const who = (i: LegalInfo) => `${i.name || 'F5 System'}${i.document ? `, inscrito(a) sob o documento ${i.document}` : ''}${i.email ? `, com contato em ${i.email}` : ''}`;
+const who = (i: LegalInfo) => [
+  i.name || 'F5 System',
+  i.trade_name ? ` (nome fantasia ${i.trade_name})` : '',
+  i.document ? `, CNPJ ${i.document}` : '',
+  i.state_registration ? `, Inscrição Estadual ${i.state_registration}` : '',
+  i.city_registration ? `, Inscrição Municipal ${i.city_registration}` : '',
+  i.address ? `, com sede na ${i.address}` : '',
+  i.responsible ? `, representada por ${i.responsible}` : '',
+  i.email ? `, com contato em ${i.email}` : '',
+  i.phone ? ` e telefone ${i.phone}` : '',
+].join('');
+
+/** Identificação da empresa, linha a linha, para os rodapés. */
+export const companyLines = (i: LegalInfo): string[] => [
+  [i.name, i.trade_name, i.document ? `CNPJ ${i.document}` : ''].filter(Boolean).join(' · '),
+  [i.state_registration ? `Insc. Estadual ${i.state_registration}` : '', i.city_registration ? `Insc. Municipal ${i.city_registration}` : ''].filter(Boolean).join(' · '),
+  i.address || '',
+  [i.email, i.phone, i.responsible ? `Responsável: ${i.responsible}` : ''].filter(Boolean).join(' · '),
+].filter(Boolean);
 
 export const termsOfUse = (i: LegalInfo): LegalSection[] => [
   {

@@ -60,8 +60,8 @@ export const AdminLeadReadOnlyModal: React.FC<Props> = ({ lead, onClose }) => {
       style={{
         display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', cursor: 'pointer',
         background: 'transparent', border: 'none', fontSize: '0.8rem', fontWeight: tab === id ? 800 : 600,
-        color: tab === id ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-text-muted, #94A3B8)',
-        borderBottom: `2px solid ${tab === id ? 'var(--adm-accent, #14A9D7)' : 'transparent'}`,
+        color: tab === id ? 'var(--adm-accent, var(--brand, #14A9D7))' : 'var(--adm-text-muted, #94A3B8)',
+        borderBottom: `2px solid ${tab === id ? 'var(--adm-accent, var(--brand, #14A9D7))' : 'transparent'}`,
       }}
     >
       {icon}{label}
@@ -123,7 +123,7 @@ export const AdminLeadReadOnlyModal: React.FC<Props> = ({ lead, onClose }) => {
                   <div key={m.id} style={{ alignSelf: incoming ? 'flex-start' : 'flex-end', maxWidth: '82%' }}>
                     <div style={{
                       padding: '8px 12px', borderRadius: '12px', fontSize: '0.82rem', lineHeight: 1.4,
-                      background: incoming ? 'var(--adm-bg-card, #111C2E)' : 'rgba(20,169,215,0.16)',
+                      background: incoming ? 'var(--adm-bg-card, #111C2E)' : 'rgba(var(--brand-rgb, 20, 169, 215),0.16)',
                       border: '1px solid var(--adm-border, rgba(255,255,255,0.08))', color: 'var(--adm-text-title, #fff)',
                     }}>
                       {m.mediaType === 'audio' && m.mediaUrl ? (
@@ -131,7 +131,7 @@ export const AdminLeadReadOnlyModal: React.FC<Props> = ({ lead, onClose }) => {
                       ) : m.mediaType === 'image' && m.mediaUrl ? (
                         <img src={m.mediaUrl} alt="Imagem da conversa" style={{ maxWidth: '100%', borderRadius: '8px', display: 'block' }} />
                       ) : m.mediaUrl ? (
-                        <a href={m.mediaUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--adm-accent, #14A9D7)', fontWeight: 700 }}>
+                        <a href={m.mediaUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--adm-accent, var(--brand, #14A9D7))', fontWeight: 700 }}>
                           Abrir {m.mediaType === 'video' ? 'vídeo' : 'arquivo'}
                         </a>
                       ) : null}
@@ -153,7 +153,7 @@ export const AdminLeadReadOnlyModal: React.FC<Props> = ({ lead, onClose }) => {
               )}
               {leadAppointments.map(a => (
                 <div key={a.id} style={{ display: 'flex', gap: '10px', alignItems: 'center', padding: '10px 12px', borderRadius: '10px', background: 'var(--adm-bg-card, #111C2E)', border: '1px solid var(--adm-border, rgba(255,255,255,0.08))' }}>
-                  <CalendarClock size={16} color="#3B82F6" />
+                  <CalendarClock size={16} color="var(--brand, #3B82F6)" />
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-title, #fff)' }}>{a.title}</div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted, #94A3B8)' }}>

@@ -30,7 +30,7 @@ export const TeamAvatar: React.FC<{
       ) : (
         <div style={{
           width: size, height: size, borderRadius: '50%',
-          background: group ? 'linear-gradient(135deg, rgba(167,139,250,0.28), rgba(20,169,215,0.18))' : 'linear-gradient(135deg, rgba(20,169,215,0.25), rgba(20,169,215,0.06))',
+          background: group ? 'linear-gradient(135deg, rgba(167,139,250,0.28), rgba(var(--brand-rgb, 20, 169, 215),0.18))' : 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215),0.25), rgba(var(--brand-rgb, 20, 169, 215),0.06))',
           border: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', justifyContent: 'center',
           color: group ? '#A78BFA' : 'var(--adm-accent)', fontWeight: 800, fontSize: Math.max(10, size * 0.34),
         }}>
@@ -104,7 +104,7 @@ export const iconButtonStyle: React.CSSProperties = {
 export const primaryButtonStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
   padding: '8px 14px', borderRadius: 10, border: 'none', background: 'var(--adm-accent)',
-  color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer',
+  color: 'var(--brand-on, #fff)', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer',
 };
 
 export const ghostButtonStyle: React.CSSProperties = {

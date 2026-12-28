@@ -1,3 +1,4 @@
+import { isReferralsOn } from '../../utils/segment';
 import React, { useState, useMemo } from 'react';
 import { 
   Headphones, X, Plus, Clock, CheckCircle2, AlertCircle, 
@@ -139,9 +140,9 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
             borderRadius: '20px',
             fontSize: '0.7rem',
             fontWeight: 800,
-            background: 'rgba(20, 169, 215, 0.15)',
-            color: '#14A9D7',
-            border: '1px solid rgba(20, 169, 215, 0.35)',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+            color: 'var(--brand, #14A9D7)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
           }}>
             <Clock size={11} />
             Novo
@@ -207,9 +208,9 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
         maxWidth: '680px',
         maxHeight: '90vh',
         background: '#120F17',
-        border: '1px solid rgba(20, 169, 215, 0.3)',
+        border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
         borderRadius: '20px',
-        boxShadow: '0 25px 60px rgba(0,0,0,0.7), 0 0 30px rgba(20, 169, 215, 0.12)',
+        boxShadow: '0 25px 60px rgba(0,0,0,0.7), 0 0 30px rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -230,12 +231,12 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
               width: '38px',
               height: '38px',
               borderRadius: '10px',
-              background: 'rgba(20, 169, 215, 0.15)',
-              border: '1px solid rgba(20, 169, 215, 0.35)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#14A9D7',
+              color: 'var(--brand, #14A9D7)',
             }}>
               <Headphones size={20} />
             </div>
@@ -288,8 +289,8 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                 padding: '10px 16px',
                 background: 'transparent',
                 border: 'none',
-                borderBottom: viewMode === 'list' ? '2px solid #14A9D7' : '2px solid transparent',
-                color: viewMode === 'list' ? '#14A9D7' : '#8096A8',
+                borderBottom: viewMode === 'list' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
+                color: viewMode === 'list' ? 'var(--brand, #14A9D7)' : '#8096A8',
                 fontWeight: 700,
                 fontSize: '0.82rem',
                 cursor: 'pointer',
@@ -310,8 +311,8 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                 padding: '10px 16px',
                 background: 'transparent',
                 border: 'none',
-                borderBottom: viewMode === 'create' ? '2px solid #14A9D7' : '2px solid transparent',
-                color: viewMode === 'create' ? '#14A9D7' : '#8096A8',
+                borderBottom: viewMode === 'create' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
+                color: viewMode === 'create' ? 'var(--brand, #14A9D7)' : '#8096A8',
                 fontWeight: 700,
                 fontSize: '0.82rem',
                 cursor: 'pointer',
@@ -341,7 +342,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                   gap: '6px',
                   background: 'none',
                   border: 'none',
-                  color: '#14A9D7',
+                  color: 'var(--brand, #14A9D7)',
                   fontSize: '0.78rem',
                   fontWeight: 700,
                   cursor: 'pointer',
@@ -366,8 +367,8 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                       fontFamily: 'monospace',
                       fontWeight: 800,
                       fontSize: '0.9rem',
-                      color: '#14A9D7',
-                      background: 'rgba(20, 169, 215, 0.12)',
+                      color: 'var(--brand, #14A9D7)',
+                      background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
                       padding: '2px 8px',
                       borderRadius: '6px',
                     }}>
@@ -397,9 +398,9 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                         gap: '6px',
                         padding: '6px 12px',
                         borderRadius: '8px',
-                        background: 'rgba(20, 169, 215, 0.1)',
-                        border: '1px solid rgba(20, 169, 215, 0.3)',
-                        color: '#14A9D7',
+                        background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.1)',
+                        border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
+                        color: 'var(--brand, #14A9D7)',
                         fontSize: '0.74rem',
                         textDecoration: 'none',
                         fontWeight: 600,
@@ -472,12 +473,12 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                             maxWidth: '82%',
                             padding: '10px 14px',
                             borderRadius: '14px',
-                            background: isMe ? 'rgba(20, 169, 215, 0.2)' : isDev ? 'rgba(212, 175, 55, 0.15)' : 'rgba(255, 255, 255, 0.08)',
-                            border: isMe ? '1px solid rgba(20, 169, 215, 0.4)' : isDev ? '1px solid rgba(212, 175, 55, 0.35)' : '1px solid rgba(255, 255, 255, 0.1)',
+                            background: isMe ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)' : isDev ? 'rgba(212, 175, 55, 0.15)' : 'rgba(255, 255, 255, 0.08)',
+                            border: isMe ? '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)' : isDev ? '1px solid rgba(212, 175, 55, 0.35)' : '1px solid rgba(255, 255, 255, 0.1)',
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
-                            <span style={{ fontSize: '0.7rem', fontWeight: 800, color: isDev ? '#D4AF37' : '#14A9D7', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <span style={{ fontSize: '0.7rem', fontWeight: 800, color: isDev ? '#D4AF37' : 'var(--brand, #14A9D7)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                               {m.senderName} {isDev && <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}><Zap size={11} /> (Desenvolvedor)</span>}
                             </span>
                             <span style={{ fontSize: '0.62rem', color: '#8096A8' }}>
@@ -515,8 +516,8 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                     type="submit"
                     disabled={isSendingMessage || !messageDraft.trim()}
                     style={{
-                      background: '#14A9D7',
-                      color: '#FFFFFF',
+                      background: 'var(--brand, #14A9D7)',
+                      color: 'var(--brand-on, #fff)',
                       border: 'none',
                       borderRadius: '10px',
                       padding: '0 16px',
@@ -558,7 +559,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                   1. Em qual parte do sistema o problema aconteceu? *
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
-                  {MODULE_OPTIONS.map((m) => {
+                  {MODULE_OPTIONS.filter(o => o.id !== 'debutantes' || isReferralsOn()).map((m) => {
                     const isSelected = selectedModule === m.id;
                     return (
                       <button
@@ -568,9 +569,9 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                         style={{
                           padding: '10px 12px',
                           borderRadius: '10px',
-                          background: isSelected ? 'rgba(20, 169, 215, 0.18)' : 'rgba(255, 255, 255, 0.04)',
-                          border: isSelected ? '1px solid #14A9D7' : '1px solid rgba(255, 255, 255, 0.08)',
-                          color: isSelected ? '#14A9D7' : '#FFFFFF',
+                          background: isSelected ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)' : 'rgba(255, 255, 255, 0.04)',
+                          border: isSelected ? '1px solid var(--brand, #14A9D7)' : '1px solid rgba(255, 255, 255, 0.08)',
+                          color: isSelected ? 'var(--brand, #14A9D7)' : '#FFFFFF',
                           cursor: 'pointer',
                           fontSize: '0.76rem',
                           fontWeight: isSelected ? 800 : 500,
@@ -639,14 +640,14 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                 <div style={{
                   padding: '10px 12px',
                   borderRadius: '10px',
-                  background: 'rgba(20, 169, 215, 0.08)',
-                  border: '1px solid rgba(20, 169, 215, 0.25)',
+                  background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+                  border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                   fontSize: '0.74rem',
                   color: '#8096A8',
                   marginBottom: '8px',
                   lineHeight: '1.4',
                 }}>
-                  <HelpCircle size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px', color: '#14A9D7' }} /> <strong style={{ color: '#14A9D7' }}>Dica para envio de vídeo:</strong> Suba o vídeo no seu <strong>Google Drive</strong> ou no <strong>YouTube (como Não Listado)</strong> e cole o link público abaixo.
+                  <HelpCircle size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px', color: 'var(--brand, #14A9D7)' }} /> <strong style={{ color: 'var(--brand, #14A9D7)' }}>Dica para envio de vídeo:</strong> Suba o vídeo no seu <strong>Google Drive</strong> ou no <strong>YouTube (como Não Listado)</strong> e cole o link público abaixo.
                 </div>
                 <input
                   type="url"
@@ -691,9 +692,9 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                   style={{
                     padding: '10px 22px',
                     borderRadius: '10px',
-                    background: '#14A9D7',
+                    background: 'var(--brand, #14A9D7)',
                     border: 'none',
-                    color: '#FFFFFF',
+                    color: 'var(--brand-on, #fff)',
                     fontSize: '0.82rem',
                     fontWeight: 800,
                     cursor: isSubmitting || !description.trim() ? 'not-allowed' : 'pointer',
@@ -701,7 +702,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
-                    boxShadow: '0 4px 14px rgba(20, 169, 215, 0.35)',
+                    boxShadow: '0 4px 14px rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                   }}
                 >
                   {isSubmitting ? 'Enviando chamado...' : 'Enviar Solicitação de Suporte'}
@@ -721,9 +722,9 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                   style={{
                     padding: '6px 12px',
                     borderRadius: '8px',
-                    background: 'rgba(20, 169, 215, 0.15)',
-                    border: '1px solid rgba(20, 169, 215, 0.4)',
-                    color: '#14A9D7',
+                    background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
+                    color: 'var(--brand, #14A9D7)',
                     fontSize: '0.74rem',
                     fontWeight: 800,
                     cursor: 'pointer',
@@ -760,9 +761,9 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                     style={{
                       padding: '8px 18px',
                       borderRadius: '10px',
-                      background: '#14A9D7',
+                      background: 'var(--brand, #14A9D7)',
                       border: 'none',
-                      color: '#FFFFFF',
+                      color: 'var(--brand-on, #fff)',
                       fontSize: '0.78rem',
                       fontWeight: 800,
                       cursor: 'pointer',
@@ -793,8 +794,8 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                         gap: '6px',
                       }}
                       onMouseEnter={(e) => {
-                        e.currentTarget.style.background = 'rgba(20, 169, 215, 0.08)';
-                        e.currentTarget.style.borderColor = 'rgba(20, 169, 215, 0.3)';
+                        e.currentTarget.style.background = 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)';
+                        e.currentTarget.style.borderColor = 'rgba(var(--brand-rgb, 20, 169, 215), 0.3)';
                       }}
                       onMouseLeave={(e) => {
                         e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
@@ -807,7 +808,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                             fontFamily: 'monospace',
                             fontWeight: 800,
                             fontSize: '0.8rem',
-                            color: '#14A9D7',
+                            color: 'var(--brand, #14A9D7)',
                           }}>
                             {t.ticketCode}
                           </span>
@@ -833,7 +834,7 @@ export const AdminSupportModal: React.FC<AdminSupportModalProps> = ({ isOpen, on
                         <span style={{ fontSize: '0.68rem', color: '#8096A8' }}>
                           {new Date(t.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                         </span>
-                        <span style={{ fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
                           Ver detalhes / Chat <ChevronRight size={13} />
                         </span>
                       </div>

@@ -45,7 +45,7 @@ const ViewBlock: React.FC<{ view: CustomView; rows: CohortRow[]; ctx: FieldConte
       <div key={g.name} style={{ padding: '6px 0' }}>
         {line(g.name, <Value view={view} row={g} />)}
         <div style={{ height: 8, borderRadius: 4, background: 'var(--adm-bg-input)', marginTop: 4 }}>
-          <div style={{ height: '100%', width: `${(g[view.measure] / max) * 100}%`, borderRadius: 4, background: '#0284C7' }} />
+          <div style={{ height: '100%', width: `${(g[view.measure] / max) * 100}%`, borderRadius: 4, background: 'var(--brand, #0284C7)' }} />
         </div>
       </div>
     ));
@@ -56,7 +56,7 @@ const ViewBlock: React.FC<{ view: CustomView; rows: CohortRow[]; ctx: FieldConte
           <div key={g.name} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px' }}>
             <div style={{ flex: 1, width: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: '4px' }}>
               <span style={{ ...title, fontSize: '0.8rem', fontWeight: 800 }}><Value view={view} row={g} /></span>
-              <div style={{ width: '70%', height: Math.max(4, (g[view.measure] / max) * 130), borderRadius: '4px 4px 0 0', background: '#0284C7' }} />
+              <div style={{ width: '70%', height: Math.max(4, (g[view.measure] / max) * 130), borderRadius: '4px 4px 0 0', background: 'var(--brand, #0284C7)' }} />
             </div>
             <span title={g.name} style={{ ...muted, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.name}</span>
           </div>
@@ -126,7 +126,7 @@ const ViewBlock: React.FC<{ view: CustomView; rows: CohortRow[]; ctx: FieldConte
 const Model: React.FC<{ name: string; onAdd: () => void; children: React.ReactNode }> = ({ name, onAdd, children }) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '10px' }}>
     <div style={{ height: 240, overflow: 'hidden', pointerEvents: 'none' }}>{children}</div>
-    <button type="button" style={{ ...button, justifyContent: 'center', borderColor: '#0284C7', color: '#0284C7' }} onClick={onAdd}><Plus size={14} /> {name}</button>
+    <button type="button" style={{ ...button, justifyContent: 'center', borderColor: 'var(--brand, #0284C7)', color: 'var(--brand, #0284C7)' }} onClick={onAdd}><Plus size={14} /> {name}</button>
   </div>
 );
 
@@ -162,7 +162,7 @@ const Gallery: React.FC<{
         </div>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           {([['charts', 'Gráficos com os seus dados'], ['numbers', 'Números (KPI)'], ['system', 'Blocos do sistema']] as const).map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)} style={{ ...button, background: kind === id ? 'var(--adm-accent)' : 'transparent', color: kind === id ? '#fff' : 'var(--adm-text-title)' }}>{label}</button>
+            <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)} style={{ ...button, background: kind === id ? 'var(--adm-accent)' : 'transparent', color: kind === id ? 'var(--brand-on, #fff)' : 'var(--adm-text-title)' }}>{label}</button>
           ))}
         </div>
         {kind === 'charts' && (
@@ -271,7 +271,7 @@ export const CustomDashboard: React.FC<{
                   const cur = b.items || WORK_ITEMS.map(x => x.id);
                   const on = cur.includes(it.id);
                   return (
-                    <button key={it.id} type="button" aria-pressed={on} style={{ ...button, padding: '3px 10px', fontSize: '0.72rem', ...(on ? { borderColor: '#0284c7', color: '#0284c7' } : { opacity: 0.55 }) }}
+                    <button key={it.id} type="button" aria-pressed={on} style={{ ...button, padding: '3px 10px', fontSize: '0.72rem', ...(on ? { borderColor: 'var(--brand, #0284c7)', color: 'var(--brand, #0284c7)' } : { opacity: 0.55 }) }}
                       onClick={() => patch(b.id, { items: on ? cur.filter(x => x !== it.id) : WORK_ITEMS.map(x => x.id).filter(x => x === it.id || cur.includes(x)) })}>
                       {it.label}
                     </button>
@@ -289,7 +289,7 @@ export const CustomDashboard: React.FC<{
       </div>
       {editing && (
         <div className="f5-dash-toolbar">
-          <button type="button" style={{ ...button, background: '#0284C7', borderColor: '#0284C7', color: '#fff' }} onClick={() => setAdding(true)}><Plus size={14} /> Adicionar</button>
+          <button type="button" style={{ ...button, background: 'var(--brand, #0284C7)', borderColor: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)' }} onClick={() => setAdding(true)}><Plus size={14} /> Adicionar</button>
           <button type="button" style={button} onClick={() => onChange([])}><Eraser size={14} /> Começar do zero</button>
           <button type="button" style={button} onClick={() => onChange(null)}><RotateCcw size={14} /> Voltar ao padrão</button>
           <button type="button" style={button} onClick={onDone}><Check size={14} /> Concluir</button>

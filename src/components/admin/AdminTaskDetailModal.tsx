@@ -28,6 +28,7 @@ import type {
   CustomPropertyType,
   TaskPropertyDefinition
 } from '../../types/admin';
+import { LeadHighlight } from './LeadHighlight';
 import { useAdminState } from '../../context/AdminStateContext';
 import { taskService } from '../../services/taskService';
 import { AdminConfirmModal } from './AdminConfirmModal';
@@ -39,11 +40,11 @@ import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
 
 export const renderTaskTypeLucideIcon = (typeName: string, size = 14) => {
   const t = (typeName || '').toLowerCase();
-  if (t.includes('whatsapp')) return <MessageSquare size={size} color="#0284C7" />;
-  if (t.includes('liga') || t.includes('call') || t.includes('telefone')) return <PhoneCall size={size} color="#0284C7" />;
-  if (t.includes('proposta') || t.includes('orçamento')) return <FileText size={size} color="#0284C7" />;
-  if (t.includes('negocia')) return <Handshake size={size} color="#0284C7" />;
-  if (t.includes('fechamento') || t.includes('contrato')) return <CheckCircle2 size={size} color="#0284C7" />;
+  if (t.includes('whatsapp')) return <MessageSquare size={size} color="var(--brand, #0284C7)" />;
+  if (t.includes('liga') || t.includes('call') || t.includes('telefone')) return <PhoneCall size={size} color="var(--brand, #0284C7)" />;
+  if (t.includes('proposta') || t.includes('orçamento')) return <FileText size={size} color="var(--brand, #0284C7)" />;
+  if (t.includes('negocia')) return <Handshake size={size} color="var(--brand, #0284C7)" />;
+  if (t.includes('fechamento') || t.includes('contrato')) return <CheckCircle2 size={size} color="var(--brand, #0284C7)" />;
   if (t.includes('degust') || t.includes('jantar')) return <Utensils size={size} color="#D97706" />;
   if (t.includes('visita técnica') || t.includes('tecnica')) return <Compass size={size} color="#7C3AED" />;
   if (t.includes('maquiagem')) return <Sparkles size={size} color="#7C3AED" />;
@@ -1261,7 +1262,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                 fontSize: '0.74rem',
                 fontWeight: 700,
                 letterSpacing: '0.04em',
-                background: 'rgba(20, 169, 215, 0.12)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
                 color: 'var(--adm-accent)',
                 padding: '2px 8px',
                 borderRadius: '6px',
@@ -1306,7 +1307,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                   onClick={handleCreateTask}
                   style={{
                     background: 'var(--adm-accent)',
-                    color: '#FFFFFF',
+                    color: 'var(--brand-on, #fff)',
                     border: 'none',
                     borderRadius: '7px',
                     padding: '6px 14px',
@@ -1415,6 +1416,10 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                 }}
               />
             </div>
+
+            {selectedLeadId && onOpenLead && (
+              <LeadHighlight leadId={selectedLeadId} fallbackName={task?.leadName} onOpen={() => { onOpenLead(selectedLeadId); onClose(); }} />
+            )}
 
             {/* ── PROPERTIES TABLE (Bloco de Nota Inteligente) ── */}
             <div style={{
@@ -1805,8 +1810,8 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                                           <span style={{
                                             fontSize: '0.62rem',
                                             fontWeight: 800,
-                                            color: '#60A5FA',
-                                            background: 'rgba(96, 165, 250, 0.15)',
+                                            color: 'var(--brand-light, #60A5FA)',
+                                            background: 'rgba(var(--brand-rgb, 96, 165, 250), 0.15)',
                                             padding: '1px 5px',
                                             borderRadius: '4px',
                                             display: 'inline-flex',
@@ -1871,7 +1876,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                                         style={{
                                           background: 'var(--adm-accent)',
                                           border: 'none',
-                                          color: '#FFFFFF',
+                                          color: 'var(--brand-on, #fff)',
                                           borderRadius: '6px',
                                           padding: '4px 8px',
                                           fontSize: '0.72rem',
@@ -2170,8 +2175,8 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                             type="button"
                             onClick={() => handleApplyDueDate(d.dateStr)}
                             style={{
-                              background: d.isSelected ? 'var(--adm-accent)' : d.isToday ? 'rgba(20, 169, 215, 0.15)' : 'transparent',
-                              color: d.isSelected ? '#FFFFFF' : d.isCurrentMonth ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
+                              background: d.isSelected ? 'var(--adm-accent)' : d.isToday ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)' : 'transparent',
+                              color: d.isSelected ? 'var(--brand-on, #fff)' : d.isCurrentMonth ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
                               border: 'none',
                               borderRadius: '6px',
                               padding: '5px 0',
@@ -2288,7 +2293,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                 <div style={{ display: 'grid', gridTemplateColumns: '170px 1fr', alignItems: 'center', minHeight: '34px', position: 'relative' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--adm-text-muted)', fontSize: '0.82rem' }}>
                     {contextInfo.key === 'followup' ? (
-                      <Target size={15} color="#0284C7" />
+                      <Target size={15} color="var(--brand, #0284C7)" />
                     ) : (
                       <Layout size={15} color={contextInfo.key === 'visits_tastings' ? '#059669' : '#7C3AED'} />
                     )}
@@ -2321,8 +2326,8 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                             padding: '3px 8px',
                             fontSize: '0.72rem',
                             fontWeight: 700,
-                            background: linkMode === 'lead' ? '#0284C7' : 'transparent',
-                            color: linkMode === 'lead' ? '#FFFFFF' : 'var(--adm-text-muted)',
+                            background: linkMode === 'lead' ? 'var(--brand, #0284C7)' : 'transparent',
+                            color: linkMode === 'lead' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                             cursor: 'pointer',
                             transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                           }}
@@ -2365,9 +2370,9 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                               }
                             }}
                             style={{
-                              background: 'rgba(2, 132, 199, 0.12)',
-                              color: '#0284C7',
-                              border: '1px solid rgba(2, 132, 199, 0.35)',
+                              background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
+                              color: 'var(--brand, #0284C7)',
+                              border: '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.35)',
                               borderRadius: '8px',
                               padding: '4px 10px',
                               fontSize: '0.78rem',
@@ -2394,12 +2399,12 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                           type="button"
                           onClick={() => setShowLeadPicker(!showLeadPicker)}
                           style={{
-                            background: 'rgba(2, 132, 199, 0.08)',
-                            border: '1px dashed rgba(2, 132, 199, 0.4)',
+                            background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)',
+                            border: '1px dashed rgba(var(--brand-rgb, 2, 132, 199), 0.4)',
                             borderRadius: '8px',
                             padding: '5px 12px',
                             fontSize: '0.78rem',
-                            color: '#0284C7',
+                            color: 'var(--brand, #0284C7)',
                             fontWeight: 600,
                             cursor: 'pointer',
                             display: 'inline-flex',
@@ -2734,7 +2739,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
-                                  background: isAssigned ? 'rgba(20, 169, 215, 0.12)' : 'transparent',
+                                  background: isAssigned ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : 'transparent',
                                   border: 'none',
                                   borderRadius: '6px',
                                   padding: '6px 8px',
@@ -3122,7 +3127,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                           background: 'var(--adm-accent)',
                           border: 'none',
                           borderRadius: '6px',
-                          color: '#FFFFFF',
+                          color: 'var(--brand-on, #fff)',
                           padding: '5px 10px',
                           fontSize: '0.74rem',
                           fontWeight: 700,
@@ -3295,7 +3300,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                                   fontSize: '0.66rem',
                                   fontWeight: 700,
                                   background: linkMode === 'lead' ? 'var(--adm-accent)' : 'transparent',
-                                  color: linkMode === 'lead' ? '#FFFFFF' : 'var(--adm-text-muted)',
+                                  color: linkMode === 'lead' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                                   cursor: 'pointer',
                                 }}
                               >
@@ -3311,7 +3316,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                                   fontSize: '0.66rem',
                                   fontWeight: 700,
                                   background: linkMode === 'client' ? 'var(--adm-accent)' : 'transparent',
-                                  color: linkMode === 'client' ? '#FFFFFF' : 'var(--adm-text-muted)',
+                                  color: linkMode === 'client' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                                   cursor: 'pointer',
                                 }}
                               >
@@ -3335,9 +3340,9 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                                     }
                                   }}
                                   style={{
-                                    background: 'rgba(2, 132, 199, 0.12)',
-                                    color: '#0284C7',
-                                    border: '1px solid rgba(2, 132, 199, 0.35)',
+                                    background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
+                                    color: 'var(--brand, #0284C7)',
+                                    border: '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.35)',
                                     borderRadius: '8px',
                                     padding: '4px 10px',
                                     fontSize: '0.78rem',
@@ -3874,7 +3879,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                           top: '50%',
                           transform: 'translateY(-50%)',
                           background: 'var(--adm-accent)',
-                          color: '#FFFFFF',
+                          color: 'var(--brand-on, #fff)',
                           border: 'none',
                           borderRadius: '6px',
                           padding: '4px',
@@ -4126,7 +4131,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
               <button
                 type="button"
                 onClick={handleAddCustomProperty}
-                style={{ background: 'var(--adm-accent)', border: 'none', color: '#FFFFFF', padding: '6px 14px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                style={{ background: 'var(--adm-accent)', border: 'none', color: 'var(--brand-on, #fff)', padding: '6px 14px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
               >
                 Adicionar
               </button>

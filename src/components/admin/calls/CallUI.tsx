@@ -12,7 +12,7 @@ const useTick = (on: boolean) => {
 };
 
 const Face: React.FC<{ name: string; src?: string; size: number; ring?: boolean }> = ({ name, src, size, ring }) => (
-  <span style={{ width: size, height: size, borderRadius: '50%', flexShrink: 0, display: 'inline-grid', placeItems: 'center', overflow: 'hidden', background: 'var(--adm-accent, #0284C7)', color: '#fff', fontWeight: 800, fontSize: size * 0.4, boxShadow: ring ? '0 0 0 4px rgba(255,255,255,0.1), 0 0 0 9px rgba(255,255,255,0.05)' : undefined }}>
+  <span style={{ width: size, height: size, borderRadius: '50%', flexShrink: 0, display: 'inline-grid', placeItems: 'center', overflow: 'hidden', background: 'var(--adm-accent, var(--brand, #0284C7))', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: size * 0.4, boxShadow: ring ? '0 0 0 4px rgba(255,255,255,0.1), 0 0 0 9px rgba(255,255,255,0.05)' : undefined }}>
     {src ? <img src={src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (name || '?').trim().charAt(0).toUpperCase()}
   </span>
 );
@@ -23,7 +23,7 @@ const overlay: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 1005
 const sheet: React.CSSProperties = { position: 'relative', width: 'min(360px, 100%)', borderRadius: 24, padding: '30px 22px 24px', background: `linear-gradient(180deg, #16223a 0%, ${DARK} 62%)`, color: '#f8fafc', border: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 28px 80px rgba(0,0,0,0.6)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center' };
 const Btn: React.FC<{ onClick: () => void; primary?: boolean; children: React.ReactNode; style?: React.CSSProperties }> = ({ onClick, primary, children, style }) => (
   <button type="button" className="f5-press" onClick={onClick}
-    style={{ padding: '10px 20px', borderRadius: 12, fontSize: '0.84rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', border: primary ? 'none' : '1px solid rgba(255,255,255,0.22)', background: primary ? 'var(--adm-accent, #0284C7)' : 'rgba(255,255,255,0.06)', color: '#fff', ...style }}>
+    style={{ padding: '10px 20px', borderRadius: 12, fontSize: '0.84rem', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', border: primary ? 'none' : '1px solid rgba(255,255,255,0.22)', background: primary ? 'var(--adm-accent, var(--brand, #0284C7))' : 'rgba(255,255,255,0.06)', color: '#fff', ...style }}>
     {children}
   </button>
 );
@@ -83,7 +83,7 @@ export const CallLayer: React.FC = () => {
           padding: 'calc(env(safe-area-inset-top, 0px) + 28px) 20px calc(env(safe-area-inset-bottom, 0px) + 36px)' }}>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '100%' }}>
           <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#94a3b8' }}>
-            {live.direction === 'in' ? 'Recebendo' : 'Ligando'}{live.sourceName ? ` · ${live.sourceName}` : ''}{live.viaPool ? ' (número global)' : ''}
+            {live.direction === 'in' ? 'Recebendo' : 'Ligando'}{live.sourceName ? ` · ${live.sourceName}` : ''}{live.viaPool ? ' (número compartilhado)' : ''}
           </div>
           <div style={{ margin: '28px 0 10px' }}><Face name={live.name} src={live.avatarUrl} size={150} ring /></div>
           <div style={{ fontSize: '1.6rem', fontWeight: 800, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{live.name}</div>
@@ -138,7 +138,7 @@ export const CallLayer: React.FC = () => {
             </button>
           )}
           <div style={{ fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#94a3b8' }}>
-            {live.direction === 'in' ? 'Recebendo' : 'Ligando'}{live.sourceName ? ` · ${live.sourceName}` : ''}{live.viaPool ? ' (número global)' : ''}
+            {live.direction === 'in' ? 'Recebendo' : 'Ligando'}{live.sourceName ? ` · ${live.sourceName}` : ''}{live.viaPool ? ' (número compartilhado)' : ''}
           </div>
           <div style={{ margin: '14px 0 6px' }}><Face name={live.name} src={live.avatarUrl} size={104} ring /></div>
           <div style={{ fontSize: '1.2rem', fontWeight: 800 }}>{live.name}</div>
@@ -179,7 +179,7 @@ export const CallLayer: React.FC = () => {
       <div style={overlay} role="dialog" aria-modal="true" aria-label="Fila de ligação" data-testid="call-queue">
         <div style={sheet}>
           <CloseX onClick={c.cancelQueue} />
-          <Clock size={32} color={ready ? '#34d399' : '#38bdf8'} />
+          <Clock size={32} color={ready ? '#34d399' : 'var(--brand-light, #38bdf8)'} />
           {ready ? (
             <>
               <div style={{ fontSize: '1.05rem', fontWeight: 800 }}>É a sua vez</div>
@@ -234,10 +234,10 @@ const LineChooser: React.FC<{ c: NonNullable<ReturnType<typeof useCallsOptional>
           const on = l.id === picked;
           return (
             <button key={l.id} type="button" className="f5-press" onClick={() => setPicked(l.id)} aria-pressed={on} disabled={!many}
-              style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left', padding: '11px 13px', borderRadius: 12, border: `1.5px solid ${on ? 'var(--adm-accent, #0284C7)' : 'rgba(255,255,255,0.14)'}`, background: on ? 'rgba(2,132,199,0.14)' : 'rgba(255,255,255,0.04)', color: '#fff', cursor: many ? 'pointer' : 'default' }}>
+              style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left', padding: '11px 13px', borderRadius: 12, border: `1.5px solid ${on ? 'var(--adm-accent, var(--brand, #0284C7))' : 'rgba(255,255,255,0.14)'}`, background: on ? 'rgba(var(--brand-rgb, 2, 132, 199),0.14)' : 'rgba(255,255,255,0.04)', color: '#fff', cursor: many ? 'pointer' : 'default' }}>
               <span style={{ fontSize: '0.86rem', fontWeight: 800 }}>{l.name}{l.phone ? ` · ${formatPhone(l.phone)}` : ''}</span>
               <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-                {l.conversation ? 'Número da conversa' : l.pool ? 'Número global' : 'Número do funil'}{l.busyBy ? ` · em ligação com ${l.busyBy.split(' ')[0]} (entra na fila)` : ' · livre'}
+                {l.conversation ? 'Número da conversa' : l.pool ? 'Número compartilhado' : 'Número do funil'}{l.venueName ? ` · ${l.venueName}` : ''}{l.busyBy ? ` · em ligação com ${l.busyBy.split(' ')[0]} (entra na fila)` : ' · livre'}
               </span>
             </button>
           );
@@ -311,7 +311,7 @@ export const CallTimelineCard: React.FC<{ call: { id: string; direction: 'in' | 
       <div ref={box} style={{ width: 320, maxWidth: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 12, borderRight: out ? `3px solid ${color}` : undefined, borderLeft: out ? undefined : `3px solid ${color}`, background: isDark ? '#202c33' : '#ffffff', boxShadow: '0 2px 8px rgba(0,0,0,0.12)', display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', color }}><Icon size={12} /> {title}</span>
         <span style={{ fontSize: '0.82rem', fontWeight: 800 }}>{ok ? `Duração ${formatClock(call.durationSeconds)}` : failed ? 'A linha não conectou' : rejected ? (out ? 'Cancelada antes de atender' : 'Recusada por quem estava no sistema') : 'Sem conversa'}</span>
-        {call.sourceName && <span style={{ fontSize: '0.7rem', opacity: 0.7 }}>Pelo número {call.sourceName}{call.viaPool ? ' (global)' : ''}</span>}
+        {call.sourceName && <span style={{ fontSize: '0.7rem', opacity: 0.7 }}>Pelo número {call.sourceName}{call.viaPool ? ' (compartilhado)' : ''}</span>}
         {call.hasRecording && url && (
           <div style={{ marginTop: 4 }}>
             <WhatsAppAudioMessage src={url} durationText={`(${formatClock(call.durationSeconds)})`} isIncoming={!out} authorName={authorName} avatarUrl={authorAvatarUrl}

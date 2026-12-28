@@ -309,11 +309,11 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
                   style={{
                     fontSize: '0.72rem',
                     fontWeight: 700,
-                    color: targetFunnel?.badgeColor || 'var(--adm-accent, #0284C7)',
-                    background: targetFunnel?.badgeColor ? `${targetFunnel.badgeColor}18` : 'rgba(2, 132, 199, 0.08)',
+                    color: targetFunnel?.badgeColor || 'var(--adm-accent, var(--brand, #0284C7))',
+                    background: targetFunnel?.badgeColor ? `${targetFunnel.badgeColor}18` : 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)',
                     padding: '2px 8px',
                     borderRadius: '6px',
-                    border: `1px solid ${targetFunnel?.badgeColor ? `${targetFunnel.badgeColor}35` : 'rgba(2, 132, 199, 0.2)'}`,
+                    border: `1px solid ${targetFunnel?.badgeColor ? `${targetFunnel.badgeColor}35` : 'rgba(var(--brand-rgb, 2, 132, 199), 0.2)'}`,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '4px',
@@ -525,7 +525,7 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
                       <span>•</span>
                       <span style={{
                         fontWeight: 700,
-                        color: (matchedExistingLead as any).status === 'archived' || (matchedExistingLead.stage as string) === 'archived' ? '#94A3B8' : '#2563EB',
+                        color: (matchedExistingLead as any).status === 'archived' || (matchedExistingLead.stage as string) === 'archived' ? '#94A3B8' : 'var(--brand, #2563EB)',
                       }}>
                         {(matchedExistingLead as any).status === 'archived' || (matchedExistingLead.stage as string) === 'archived'
                           ? 'Arquivado'
@@ -592,14 +592,14 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
             style={{
               padding: '8px 12px',
               borderRadius: '8px',
-              background: 'rgba(20, 169, 215, 0.06)',
-              border: '1px dashed rgba(20, 169, 215, 0.3)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.06)',
+              border: '1px dashed rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
             }}
           >
-            <Sparkles size={14} style={{ color: 'var(--adm-accent, #14A9D7)', flexShrink: 0 }} />
+            <Sparkles size={14} style={{ color: 'var(--adm-accent, var(--brand, #14A9D7))', flexShrink: 0 }} />
             <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted, #64748B)', lineHeight: 1.3 }}>
               Ao salvar, a <strong>Caixa de Atendimento WhatsApp</strong> deste lead será aberta imediatamente.
             </span>

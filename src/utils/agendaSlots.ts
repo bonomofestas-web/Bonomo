@@ -1,5 +1,6 @@
 // Cálculo PURO de horários de visita e degustação (sem banco, sem navegador): usado pela tela
 // (agendaAvailabilityService) e pelo servidor (ferramentas dos agentes de IA). Comportamento idêntico ao anterior.
+import { isStandardKey } from './standardFormats.js';
 import type {
   VenueAgendaConfig,
   AgendaRecurringRule,
@@ -127,6 +128,28 @@ export interface AvailabilityResult {
   slots: CalculatedSlot[];
 }
 
+/** "Agendamento": o tipo do sistema, sempre livre, que não se apaga nem se configura. */
+export const STANDARD_TYPE_KEY = 'padrao';
+
+/**
+ * Horários do Agendamento padrão. Na própria agenda a pessoa marca quando quiser; para marcar na agenda de outra
+ * (colega, agente), vale a disponibilidade que a dona da agenda liberou, sem repetir horário já ocupado.
+ */
+export function standardSlots(dateStr: string, ownerId: string, self: boolean, venueId: string, specialists: SpecialistAvail[], appointments: Appointment[]): AvailabilityResult {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const day = new Date(y, m - 1, d).getDay();
+  const times = self
+    ? Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
+    : Array.from(new Set(specialists.filter(s => s.active && s.userId === ownerId && (!venueId || s.venueId === venueId) && !(s.blockedDates || []).includes(dateStr)).flatMap(s => specialistSlotsForDay(s, day)))).sort();
+  const busy = new Set(appointments.filter(a => a.date === dateStr && a.responsibleCollaboratorId === ownerId && (a.status === 'scheduled' || a.status === 'confirmed')).map(a => String(a.time || '').slice(0, 5)));
+  const slots = times.map(time => {
+    const free = self || !busy.has(time);
+    return { time, available: free, isAvailable: free, currentBookings: busy.has(time) ? 1 : 0, maxBookings: 1, currentPax: 0, remainingSpots: free ? 1 : 0, remainingPax: 50, durationMinutes: 60 };
+  });
+  const reason = slots.length ? undefined : 'Sem disponibilidade neste dia. A pessoa libera os horários dela em Agenda, Disponibilidade.';
+  return { isBlocked: !slots.length, isDayAvailable: slots.some(s => s.isAvailable), reason, blockReason: reason, appliedMode: 'free', isFreeMode: self, slots };
+}
+
 /** Grade do tipo: visita e degustação ficam na unidade; os demais vêm de customRules. */
 export function ruleForType(config: VenueAgendaConfig | null | undefined, type: string) {
   if (!config) return undefined;
@@ -142,6 +165,7 @@ export function isCommitmentTypeConfigured(
   config: VenueAgendaConfig | null | undefined,
   type: CommercialCommitmentType
 ): boolean {
+  if (isStandardKey(type)) return true;
   if (!config) return false;
   const rule = ruleForType(config, type);
   if (rule?.disabled) return false;

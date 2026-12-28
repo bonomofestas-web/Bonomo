@@ -324,9 +324,9 @@ export const AdminCalendarDayView: React.FC<AdminCalendarDayViewProps> = ({
           style={{
             padding: '5px 12px',
             borderRadius: '8px',
-            background: isToday ? 'rgba(2, 132, 199, 0.15)' : 'var(--adm-bg-card, #FFFFFF)',
-            border: isToday ? '1px solid #0284C7' : '1px solid var(--adm-border, #CBD5E1)',
-            color: isToday ? '#0284C7' : 'var(--adm-text-muted, #64748B)',
+            background: isToday ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.15)' : 'var(--adm-bg-card, #FFFFFF)',
+            border: isToday ? '1px solid var(--brand, #0284C7)' : '1px solid var(--adm-border, #CBD5E1)',
+            color: isToday ? 'var(--brand, #0284C7)' : 'var(--adm-text-muted, #64748B)',
             fontSize: '0.74rem',
             fontWeight: 800,
             cursor: 'pointer',
@@ -472,8 +472,8 @@ export const AdminCalendarDayView: React.FC<AdminCalendarDayViewProps> = ({
               alignItems: 'center',
               pointerEvents: 'none',
             }}>
-              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#0284C7', marginLeft: '-4px' }} />
-              <div style={{ flex: 1, height: '2px', background: '#0284C7', boxShadow: '0 0 6px rgba(2, 132, 199, 0.4)' }} />
+              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand, #0284C7)', marginLeft: '-4px' }} />
+              <div style={{ flex: 1, height: '2px', background: 'var(--brand, #0284C7)', boxShadow: '0 0 6px rgba(var(--brand-rgb, 2, 132, 199), 0.4)' }} />
             </div>
           )}
 

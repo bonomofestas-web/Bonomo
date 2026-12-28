@@ -26,7 +26,7 @@ export const ContractSideList: React.FC<{ items: SideItem[]; selectedId: string 
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
         {shown.map(i => (
-          <div key={i.id} onClick={() => onSelect(i.id)} style={{ padding: '10px 12px', cursor: 'pointer', borderLeft: `4px solid ${i.color || 'transparent'}`, background: i.id === selectedId ? 'rgba(2,132,199,0.10)' : 'transparent', borderBottom: '1px solid var(--adm-border)' }}>
+          <div key={i.id} onClick={() => onSelect(i.id)} style={{ padding: '10px 12px', cursor: 'pointer', borderLeft: `4px solid ${i.color || 'transparent'}`, background: i.id === selectedId ? 'rgba(var(--brand-rgb, 2, 132, 199),0.10)' : 'transparent', borderBottom: '1px solid var(--adm-border)' }}>
             <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.title}</div>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.sub}</span><strong>{i.right}</strong></div>
           </div>

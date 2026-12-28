@@ -26,7 +26,7 @@ export const productivityService = {
     const [seg, act, call] = await Promise.all([
       paged<any>((a, b) => supabase.from('collaborator_activity_segments')
         .select('collaborator_id, started_at, ended_at, productive, view, entity_type, entity_id, entity_label, device')
-        .eq('master_id', masterId).gte('started_at', from).lte('started_at', to).order('started_at').order('id').range(a, b)),
+        .eq('master_id', masterId).in('collaborator_id', ids).gte('started_at', from).lte('started_at', to).order('started_at').order('id').range(a, b)),
       paged<any>((a, b) => supabase.from('lead_activities')
         .select('id, lead_id, author_id, timestamp, type, title, text')
         .eq('master_id', masterId).in('author_id', ids).gte('timestamp', from).lte('timestamp', to).order('timestamp').order('id').range(a, b)),
@@ -71,6 +71,12 @@ export const productivityService = {
     if (!isSupabaseConfigured || !masterId) return out;
     for (let i = 0; i < ids.length; i += 200) {
       const { data } = await supabase.from('leads').select('id, name').eq('master_id', masterId).in('id', ids.slice(i, i + 200));
+      (data || []).forEach(r => { out[r.id as string] = (r.name as string) || ''; });
+    }
+    // atendimento de pós-venda: o cadastro é de cliente
+    const rest = ids.filter(id => !out[id]);
+    for (let i = 0; i < rest.length; i += 200) {
+      const { data } = await supabase.from('clients').select('id, name').eq('master_id', masterId).in('id', rest.slice(i, i + 200));
       (data || []).forEach(r => { out[r.id as string] = (r.name as string) || ''; });
     }
     return out;

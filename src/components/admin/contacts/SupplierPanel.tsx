@@ -80,7 +80,7 @@ export const SupplierPanel: React.FC<Props> = ({ contact, masterId, canDecide, u
           <Field l="Observações" span={2}><textarea className="adm-input" rows={2} style={{ ...input, resize: 'vertical' }} value={profile.notes || ''} onChange={e => set('notes', e.target.value)} /></Field>
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="button" onClick={saveProfile} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: 'none', background: '#2563EB', color: '#fff', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}><Save size={14} /> {saving ? 'Salvando...' : 'Salvar ficha'}</button>
+          <button type="button" onClick={saveProfile} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--brand, #2563EB)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}><Save size={14} /> {saving ? 'Salvando...' : 'Salvar ficha'}</button>
         </div>
       </div>
 
@@ -92,7 +92,7 @@ export const SupplierPanel: React.FC<Props> = ({ contact, masterId, canDecide, u
           </div>
           <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
             {([['all', 'Todos'], ['pendente', 'Pendentes'], ['aprovado', 'Aprovados'], ['reprovado', 'Reprovados']] as const).map(([k, l]) => (
-              <button key={k} type="button" onClick={() => setFilter(k)} style={{ padding: '4px 10px', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 800, background: filter === k ? 'rgba(37,99,235,0.14)' : 'transparent', color: filter === k ? '#2563EB' : 'var(--adm-text-muted)' }}>{l}</button>
+              <button key={k} type="button" onClick={() => setFilter(k)} style={{ padding: '4px 10px', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 800, background: filter === k ? 'rgba(var(--brand-rgb, 37, 99, 235),0.14)' : 'transparent', color: filter === k ? 'var(--brand, #2563EB)' : 'var(--adm-text-muted)' }}>{l}</button>
             ))}
             <button type="button" onClick={() => setAdding(v => !v)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 12px', borderRadius: 8, border: '1px dashed var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)' }}><Plus size={13} /> Novo orçamento</button>
           </div>
@@ -105,7 +105,7 @@ export const SupplierPanel: React.FC<Props> = ({ contact, masterId, canDecide, u
             <Field l="Detalhes" span={2}><textarea className="adm-input" rows={2} style={{ ...input, resize: 'vertical' }} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></Field>
             <div style={{ gridColumn: 'span 2', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" onClick={() => setAdding(false)} style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Cancelar</button>
-              <button type="button" onClick={addQuote} style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#2563EB', color: '#fff', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800 }}>Criar orçamento</button>
+              <button type="button" onClick={addQuote} style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: 'var(--brand, #2563EB)', color: 'var(--brand-on, #fff)', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800 }}>Criar orçamento</button>
             </div>
           </div>
         )}

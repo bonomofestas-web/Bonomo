@@ -19,6 +19,8 @@ export const mapVenueRow = (row: any): Venue => ({
     yearsInBusiness: row.years_in_business || 0,
     eventsCompleted: row.events_completed || 0,
     guestsDelighted: row.guests_delighted || 0,
+    highlights: Array.isArray(row.highlights) ? row.highlights : [],
+    indicators: Array.isArray(row.indicators) ? row.indicators : undefined,
     googleMapsEmbedUrl: row.google_maps_embed_url || '',
     googleMapsLink: row.google_maps_link || '',
     wazeLink: row.waze_link || '',
@@ -87,6 +89,8 @@ export const venueService = {
         yearsInBusiness: data.years_in_business || 0,
         eventsCompleted: data.events_completed || 0,
         guestsDelighted: data.guests_delighted || 0,
+        highlights: Array.isArray(data.highlights) ? data.highlights : [],
+        indicators: Array.isArray(data.indicators) ? data.indicators : undefined,
         googleMapsEmbedUrl: data.google_maps_embed_url || '',
         googleMapsLink: data.google_maps_link || '',
         wazeLink: data.waze_link || '',
@@ -132,6 +136,8 @@ export const venueService = {
       if (venue.yearsInBusiness !== undefined) payload.years_in_business = venue.yearsInBusiness;
       if (venue.eventsCompleted !== undefined) payload.events_completed = venue.eventsCompleted;
       if (venue.guestsDelighted !== undefined) payload.guests_delighted = venue.guestsDelighted;
+      if (venue.highlights !== undefined) payload.highlights = venue.highlights;
+      if (venue.indicators !== undefined) payload.indicators = venue.indicators;
       if (venue.googleMapsEmbedUrl !== undefined) payload.google_maps_embed_url = venue.googleMapsEmbedUrl;
       if (venue.googleMapsLink !== undefined) payload.google_maps_link = venue.googleMapsLink;
       if (venue.wazeLink !== undefined) payload.waze_link = venue.wazeLink;

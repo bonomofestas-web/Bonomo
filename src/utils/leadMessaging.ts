@@ -7,6 +7,7 @@ import { expandSharedVenueIds } from '../services/venueSharingService';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { isMessagingPaused, MESSAGING_PAUSED_TEXT } from './messagingPause';
 import { isFinanceSource } from './financeSource';
+import { isCallsOnlySource } from './callSharing';
 import {
   funnelSenders, leadCarriedSourceIds, lastIncomingSourceId, lastInteractionSourceId, lastSystemSentSourceId,
   readManualSender, recommendSender,
@@ -35,7 +36,7 @@ export const isSenderOnline = (src: any): boolean => {
 export const cleanSenderName = (src: any) => String(src?.name || 'WhatsApp').replace(/\(?F5 System\)?/gi, '').trim() || 'WhatsApp';
 
 export const resolveLeadSender = (lead: Lead, sources: Source[], funnels: any[], venueShareMembership: any): Source | null => {
-  const all = (sources || []).filter(s => s.type === 'whatsapp_api' && !isFinanceSource(s) && Boolean(senderTokenOf(s) || (s.configuration as any)?.connectedPhone));
+  const all = (sources || []).filter(s => s.type === 'whatsapp_api' && !isFinanceSource(s) && !isCallsOnlySource(s) && Boolean(senderTokenOf(s) || (s.configuration as any)?.connectedPhone));
   const venueId = lead.venueId;
   const attendantId = cachedAttendantSourceId(lead);
   const carried = [...leadCarriedSourceIds(lead as any, lead.activities), ...(attendantId ? [attendantId] : [])];

@@ -134,7 +134,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
     <div style={{
       minHeight: '100vh',
       width: '100vw',
-      background: 'radial-gradient(circle at 50% 20%, rgba(20, 169, 215, 0.08) 0%, #0A0D14 60%, #05070A 100%)',
+      background: 'radial-gradient(circle at 50% 20%, rgba(var(--brand-rgb, 20, 169, 215), 0.08) 0%, #0A0D14 60%, #05070A 100%)',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
@@ -150,7 +150,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
         border: '1px solid rgba(255, 255, 255, 0.1)',
         borderRadius: '20px',
         padding: '36px 32px',
-        boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.6), 0 0 40px rgba(20, 169, 215, 0.1)',
+        boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.6), 0 0 40px rgba(var(--brand-rgb, 20, 169, 215), 0.1)',
         display: 'flex',
         flexDirection: 'column',
         gap: '24px',
@@ -162,13 +162,13 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
             width: '54px',
             height: '54px',
             borderRadius: '14px',
-            background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.2), rgba(212, 175, 55, 0.15))',
-            border: '1px solid rgba(20, 169, 215, 0.4)',
+            background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.2), rgba(212, 175, 55, 0.15))',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#14A9D7',
-            boxShadow: '0 8px 20px rgba(20, 169, 215, 0.25)',
+            color: 'var(--brand, #14A9D7)',
+            boxShadow: '0 8px 20px rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
           }}>
             {step === 'success' ? <CheckCircle2 size={28} color="#10B981" /> : <KeyRound size={26} />}
           </div>
@@ -180,11 +180,11 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
               gap: '6px',
               padding: '3px 10px',
               borderRadius: '20px',
-              background: 'rgba(20, 169, 215, 0.12)',
-              border: '1px solid rgba(20, 169, 215, 0.3)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
               fontSize: '0.68rem',
               fontWeight: 800,
-              color: '#14A9D7',
+              color: 'var(--brand, #14A9D7)',
               letterSpacing: '0.5px',
               textTransform: 'uppercase',
               marginBottom: '6px',
@@ -276,7 +276,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
                     boxSizing: 'border-box',
                     transition: 'border-color 0.2s',
                   }}
-                  onFocus={(e) => e.target.style.borderColor = '#14A9D7'}
+                  onFocus={(e) => e.target.style.borderColor = 'var(--brand, #14A9D7)'}
                   onBlur={(e) => e.target.style.borderColor = 'rgba(255, 255, 255, 0.15)'}
                 />
               </div>
@@ -289,8 +289,8 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
               type="submit"
               style={{
                 width: '100%',
-                background: 'linear-gradient(135deg, #14A9D7, #0284C7)',
-                color: '#FFFFFF',
+                background: 'linear-gradient(135deg, var(--brand, #14A9D7), var(--brand, #0284C7))',
+                color: 'var(--brand-on, #fff)',
                 border: 'none',
                 borderRadius: '10px',
                 padding: '12px 20px',
@@ -301,7 +301,7 @@ export const AdminCollabInviteView: React.FC<AdminCollabInviteViewProps> = ({ to
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
-                boxShadow: '0 6px 20px rgba(20, 169, 215, 0.35)',
+                boxShadow: '0 6px 20px rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
               }}
             >

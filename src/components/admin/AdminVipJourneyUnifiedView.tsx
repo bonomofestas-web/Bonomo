@@ -69,7 +69,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
   const getStageBadge = (stage?: string) => {
     switch (stage) {
       case 'new_lead':
-        return { label: 'Novo Lead', bg: 'rgba(59, 130, 246, 0.15)', color: '#60A5FA', border: 'rgba(59, 130, 246, 0.3)' };
+        return { label: 'Novo Lead', bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)', color: 'var(--brand-light, #60A5FA)', border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.3)' };
       case 'in_analysis':
         return { label: 'Em Análise', bg: 'rgba(245, 158, 11, 0.15)', color: '#FBBF24', border: 'rgba(245, 158, 11, 0.3)' };
       case 'meeting_scheduled':
@@ -419,7 +419,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                       </div>
 
                       <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '12px', padding: '12px 16px' }}>
-                        <div style={{ fontSize: '0.68rem', color: '#60A5FA', textTransform: 'uppercase', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <div style={{ fontSize: '0.68rem', color: 'var(--brand-light, #60A5FA)', textTransform: 'uppercase', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '5px' }}>
                           <Target size={13} /> Modelo Vinculado
                         </div>
                         <div style={{ fontSize: '0.94rem', fontWeight: 800, color: 'var(--adm-text-title)', marginTop: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -752,11 +752,11 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
               </div>
 
               <div className="saas-card" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(59, 130, 246, 0.12)', color: '#60A5FA', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)', color: 'var(--brand-light, #60A5FA)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <UserPlus size={22} />
                 </div>
                 <div>
-                  <div style={{ fontSize: '0.70rem', color: '#60A5FA', textTransform: 'uppercase', fontWeight: 700 }}>Amigas Indicadas</div>
+                  <div style={{ fontSize: '0.70rem', color: 'var(--brand-light, #60A5FA)', textTransform: 'uppercase', fontWeight: 700 }}>Amigas Indicadas</div>
                   <div style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--adm-text-title)', marginTop: '2px' }}>
                     {overallStats.validRefs} <span style={{ fontSize: '0.85rem', color: 'var(--adm-text-muted)' }}>validadas ({overallStats.totalRefs} total)</span>
                   </div>

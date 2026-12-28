@@ -102,7 +102,7 @@ export const OrderedPeopleList: React.FC<ListProps> = ({ title, help, ids, onCha
           ref={addRef}
           type="button"
           onClick={() => { setSearch(''); setOpen(v => !v); }}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '7px', border: '1px solid var(--adm-accent)', background: 'var(--adm-accent-bg, rgba(59, 130, 246, 0.1))', color: 'var(--adm-accent)', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '7px', border: '1px solid var(--adm-accent)', background: 'var(--adm-accent-bg, rgba(var(--brand-rgb, 59, 130, 246), 0.1))', color: 'var(--adm-accent)', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
         >
           <Plus size={12} /> Adicionar
         </button>

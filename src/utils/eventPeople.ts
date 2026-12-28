@@ -1,5 +1,5 @@
 import { normalizeEventKind, type EventKind } from './contractTitle';
-import { getContractForm } from './contractForm';
+import { eventFieldOn, getContractForm } from './contractForm';
 
 /**
  * Pessoas do evento por tipo (mapa unico). Cada vaga vira um contato do card com o papel indicado
@@ -46,7 +46,14 @@ const CONFIG: Record<EventKind, EventPeopleConfig> = {
 };
 
 export const eventPeopleConfig = (eventType?: string | null): EventPeopleConfig => {
+  const form = getContractForm();
+  // sem o campo de pessoa homenageada, o contrato não pede ninguém; sem o campo de tipo, vale o nome do campo
+  if (!eventFieldOn(form, 'honoree')) return { heading: '', slots: [] };
+  if (!eventFieldOn(form, 'eventType')) {
+    const { label } = form.eventBlock.fields.honoree;
+    return { heading: label, slots: [{ role: 'aniversariante', label, placeholder: label }] };
+  }
   // pessoas configuradas para o tipo na conta; tipo que não está na lista cai no mapa por família
-  const custom = getContractForm().eventTypes.find(t => t.value === eventType)?.people;
+  const custom = form.eventTypes.find(t => t.value === eventType)?.people;
   return custom?.slots?.length ? custom : CONFIG[normalizeEventKind(eventType)];
 };

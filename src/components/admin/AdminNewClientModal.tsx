@@ -324,7 +324,7 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
           {/* ── CAMPO 2: UNIDADE / CASA DE FESTAS (Dropdown Elegante do Sistema) ── */}
           <div style={{ position: 'relative' }} ref={venueRef}>
             <label style={fieldLabelStyle}>
-              <Building2 size={13} color="#3B82F6" />
+              <Building2 size={13} color="var(--brand, #3B82F6)" />
               <span>Casa de Festas (Negócio) *</span>
             </label>
 
@@ -383,8 +383,8 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
                         padding: '8px 10px',
                         borderRadius: '6px',
                         border: 'none',
-                        background: isSel ? 'var(--adm-accent-bg, rgba(2, 132, 199, 0.12))' : 'transparent',
-                        color: isSel ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-title, #0F172A)',
+                        background: isSel ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 2, 132, 199), 0.12))' : 'transparent',
+                        color: isSel ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-title, #0F172A)',
                         fontWeight: isSel ? 700 : 500,
                         fontSize: '0.78rem',
                         cursor: 'pointer',
@@ -545,7 +545,7 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
               ) : (
                 /* Se for Aniversário / Debutante / Infantil / Outro */
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', background: 'var(--adm-bg-surface, #F8FAFC)', padding: '12px', borderRadius: '10px', border: '1px solid var(--adm-border, #CBD5E1)' }}>
-                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-accent, #0284C7)', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-accent, var(--brand, #0284C7))', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '5px' }}>
                     <Cake size={13} />
                     <span>1. Dados do Homenageado / Aniversariante</span>
                   </span>
@@ -674,8 +674,8 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
                                   padding: '7px 9px',
                                   borderRadius: '5px',
                                   border: 'none',
-                                  background: isSel ? 'var(--adm-accent-bg, rgba(2, 132, 199, 0.12))' : 'transparent',
-                                  color: isSel ? 'var(--adm-accent, #0284C7)' : 'var(--adm-text-title)',
+                                  background: isSel ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 2, 132, 199), 0.12))' : 'transparent',
+                                  color: isSel ? 'var(--adm-accent, var(--brand, #0284C7))' : 'var(--adm-text-title)',
                                   fontWeight: isSel ? 700 : 500,
                                   fontSize: '0.76rem',
                                   cursor: 'pointer',
@@ -824,8 +824,8 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
                                   padding: '5px 0',
                                   borderRadius: '4px',
                                   border: 'none',
-                                  background: isSelected ? 'var(--adm-accent, #0284C7)' : 'transparent',
-                                  color: isSelected ? '#FFFFFF' : cDay.isCurrentMonth ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
+                                  background: isSelected ? 'var(--adm-accent, var(--brand, #0284C7))' : 'transparent',
+                                  color: isSelected ? 'var(--brand-on, #fff)' : cDay.isCurrentMonth ? 'var(--adm-text-title)' : 'var(--adm-text-muted)',
                                   fontWeight: isSelected ? 800 : 500,
                                   fontSize: '0.74rem',
                                   cursor: 'pointer',
@@ -980,15 +980,15 @@ export const AdminNewClientModal: React.FC<AdminNewClientModalProps> = ({
                 padding: '9px 20px',
                 borderRadius: '8px',
                 border: 'none',
-                backgroundColor: 'var(--adm-accent, #0284C7)',
-                color: '#FFFFFF',
+                backgroundColor: 'var(--adm-accent, var(--brand, #0284C7))',
+                color: 'var(--brand-on, #fff)',
                 fontSize: '0.82rem',
                 fontWeight: 800,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.25)',
+                boxShadow: '0 4px 12px rgba(var(--brand-rgb, 2, 132, 199), 0.25)',
               }}
             >
               <Check size={16} />

@@ -44,3 +44,7 @@ export const isPresenceTooEarly = (date?: string, time?: string): boolean => {
   const at = new Date(`${date}T${hhmm}:00`);
   return Number.isFinite(at.getTime()) && at.getTime() > Date.now();
 };
+
+/** O horário do agendamento já passou (uma hora de tolerância): falta registrar se aconteceu. */
+export const isPastAppointment = (date?: string, time?: string): boolean =>
+  Boolean(date) && new Date(`${date}T${(time || '23:00').slice(0, 5)}:00`).getTime() + 3600000 < Date.now();

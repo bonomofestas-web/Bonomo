@@ -14,6 +14,8 @@ import { AdminNotificationsList } from './notifications/AdminNotificationsList';
 import { NotificationDiagnostics } from './notifications/NotificationDiagnostics';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { isEventsSegment, isViewEnabled } from '../../utils/entitlements';
+import { brandCss, useMyBranding } from '../../services/brandingService';
+import { BrandMark } from '../common/LoginBrand';
 import { PlanLimitNotice } from './PlanLimitNotice';
 import { BillingBanner, BillingLock, CancelNotice, LimitBanner } from './BillingNotice';
 import { SpaceGate } from './spaces/SpaceGate';
@@ -29,7 +31,6 @@ import { AdminHomeView } from './AdminHomeView';
 import { AppUpdateNotice } from './AppUpdateNotice';
 import { SpecialistAgendaNotice } from './SpecialistAgendaNotice';
 import { AdminLoginView } from './AdminLoginView';
-import { AdminVenueModal } from './AdminVenueModal';
 import { AdminDebutanteModal } from './AdminDebutanteModal';
 import { FloatingChatDock } from './teamChat/FloatingChatDock';
 import { PinnedTeamChats } from './teamChat/PinnedTeamChats';
@@ -89,6 +90,7 @@ const AdminVenueGoalsView = lazyNamed(() => import('./AdminVenueGoalsView'), 'Ad
 const AdminSurveysView = lazyNamed(() => import('./AdminSurveysView'), 'AdminSurveysView');
 const AdminMasterDashboardView = lazyNamed(() => import('./AdminMasterDashboardView'), 'AdminMasterDashboardView');
 const AdminSourcesView = lazyNamed(() => import('./AdminSourcesView'), 'AdminSourcesView');
+const SitesView = lazyNamed(() => import('../sites/SitesView'), 'SitesView');
 import { StageRequirementsModal } from './StageRequirementsModal';
 const LeadWorkspaceModal = lazyNamed(() => import('./LeadWorkspaceModal'), 'LeadWorkspaceModal');
 const WhatsAppFirstConnect = lazyNamed(() => import('./whatsapp/WhatsAppFirstConnect'), 'WhatsAppFirstConnect');
@@ -132,7 +134,7 @@ import { usePresencePublisher } from '../../hooks/usePresence';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'produtividade', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'sites', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'produtividade', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -173,6 +175,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     ensureLead,
     scopedMasterId,
   } = useAdminState();
+  // Marca própria: a cor do cliente vale em todo o sistema
+  const myBrand = useMyBranding(scopedMasterId);
   const [platformMode, setPlatformMode] = useState<'console' | 'tests'>('console');
   // O seletor de unidades (menu lateral) troca entre a Gestão e o F5 System
   useEffect(() => {
@@ -356,7 +360,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
 
   // Fast creation and settings modals
-  const [isNewVenueModalOpen, setIsNewVenueModalOpen] = useState(false);
   const [isNewDebutanteModalOpen, setIsNewDebutanteModalOpen] = useState(false);
   // CRM workspace: open lead directly from task click (declared above with URL persistence)
 
@@ -586,6 +589,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const popupLead = popupLeadId ? leads.find(l => l.id === popupLeadId) || null : null;
   const openLeadWorkspace = (leadId: string) => {
     if (leads.some(l => l.id === leadId)) { setWorkspaceLeadId(leadId); return; }
+    // cadastro de cliente (pós-venda) abre no funil de pós-venda
+    if (clients.some(c => c.id === leadId)) { handleOpenLeadInFunnel(leadId); return; }
     // perdido parado não vem na carga: busca pelo id antes de abrir
     void ensureLead(leadId).then(found => (found ? setWorkspaceLeadId(leadId) : handleOpenLeadFromTask(leadId)));
   };
@@ -964,7 +969,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const blockedForUser =
       !isViewEnabled(entitlements, activeTab) ||
       (!allowCommunication && (activeTab === 'whatsapp' || activeTab === 'quick-messages' || activeTab === 'contacts')) ||
-      (activeTab === 'marketing-ads' && !canUseMarketing(accessUser)) ||
+      ((activeTab === 'marketing-ads' || activeTab === 'sites') && !canUseMarketing(accessUser)) ||
       (activeTab === 'marketplace' && !isAccountOwner) ||
       (activeTab === 'usage' && !isAccountOwner) ||
       ((activeTab === 'diretoria' || activeTab === 'produtividade') && !(isAccountOwner || isUserDirector(accessUser as any)));
@@ -1043,8 +1048,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </p>
               </div>
               <span style={{
-                backgroundColor: 'rgba(59, 130, 246, 0.15)',
-                color: '#60A5FA',
+                backgroundColor: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)',
+                color: 'var(--brand-light, #60A5FA)',
                 padding: '4px 12px',
                 borderRadius: '6px',
                 fontSize: '0.78rem',
@@ -1063,7 +1068,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   borderRadius: '10px',
                   padding: '18px 20px',
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', color: '#14A9D7', fontWeight: 700, fontSize: '0.9rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', color: 'var(--brand, #14A9D7)', fontWeight: 700, fontSize: '0.9rem' }}>
                     <Megaphone size={16} />
                     Comunicados da Gestão
                   </div>
@@ -1075,12 +1080,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         style={{
                           padding: '12px 14px',
                           borderRadius: '8px',
-                          backgroundColor: 'rgba(20, 169, 215, 0.08)',
-                          border: '1px solid rgba(20, 169, 215, 0.25)',
+                          backgroundColor: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+                          border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                           cursor: 'pointer',
                         }}
                       >
-                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#14A9D7' }}>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--brand, #14A9D7)' }}>
                           {ann.title}
                         </div>
                         <div style={{ fontSize: '0.80rem', color: 'var(--adm-text-muted, #94A3B8)', marginTop: '4px' }}>
@@ -1282,13 +1287,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <TeamChatView />;
       case 'sources':
         return <AdminSourcesView />;
+      case 'sites':
+        return <SitesView />;
       case 'mql':
         return <AdminMqlConfigView />;
       case 'system-settings':
         return (
           <AdminSystemSettingsView
             onOpenLead={(leadId, where) => (where === 'chat' ? handleOpenLeadInWhatsApp(leadId) : handleOpenLeadInFunnel(leadId))}
-            initialSection="unidades"
+            initialSection="workspace"
             onNavigateTab={(tab) => handleSelectTab(tab as any)}
             onNavigateToFunnel={(funnelId: string) => {
               setActiveFunnelId(funnelId);
@@ -1300,7 +1307,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return (
           <AdminSystemSettingsView
             onOpenLead={(leadId, where) => (where === 'chat' ? handleOpenLeadInWhatsApp(leadId) : handleOpenLeadInFunnel(leadId))}
-            initialSection="unidades"
+            initialSection="workspace"
             onNavigateTab={(tab) => handleSelectTab(tab as any)}
             onNavigateToFunnel={(funnelId: string) => {
               setActiveFunnelId(funnelId);
@@ -1406,6 +1413,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   return (
     <>
+    {myBrand?.accentColor && <style>{brandCss(myBrand.accentColor)}</style>}
     <div className={`admin-portal ${theme === 'light' ? 'admin-theme-light' : 'admin-theme-dark'}`} style={{
       display: 'flex',
       height: 'var(--f5-vh, 100dvh)',
@@ -1425,10 +1433,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           right: 0,
           height: '3px',
           zIndex: 99999,
-          background: 'linear-gradient(90deg, #14A9D7, #10B981, #06B6D4, #14A9D7)',
+          background: 'linear-gradient(90deg, var(--brand, #14A9D7), #10B981, #06B6D4, var(--brand, #14A9D7))',
           backgroundSize: '200% 100%',
           animation: 'f5TopLoader 1s linear infinite',
-          boxShadow: '0 0 12px rgba(20, 169, 215, 0.9)',
+          boxShadow: '0 0 12px rgba(var(--brand-rgb, 20, 169, 215), 0.9)',
           pointerEvents: 'none',
         }}>
           <style>{`
@@ -1444,7 +1452,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <div style={{ maxWidth: 380, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
             <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Não foi possível carregar os seus dados</div>
             <div style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)' }}>Nada foi apagado. Verifique a internet e tente de novo.</div>
-            <button type="button" onClick={() => window.location.reload()} style={{ padding: '10px 20px', borderRadius: 10, border: 0, background: 'var(--adm-accent)', color: '#fff', fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}>Tentar de novo</button>
+            <button type="button" onClick={() => window.location.reload()} style={{ padding: '10px 20px', borderRadius: 10, border: 0, background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}>Tentar de novo</button>
           </div>
         </div>
       )}
@@ -1611,7 +1619,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 aria-expanded={isSmartSidebarOpen}
                 style={{ background: 'transparent', border: 'none', padding: '4px', margin: '0 2px 0 -8px', cursor: 'pointer', display: 'flex', alignItems: 'center', flexShrink: 0 }}
               >
-                <img src="/f5_mark.png" alt="F5" style={{ width: '26px', height: '26px', objectFit: 'contain', display: 'block' }} />
+                {myBrand ? <BrandMark brand={myBrand} size={26} /> : <img src="/f5_mark.png" alt="F5" style={{ width: '26px', height: '26px', objectFit: 'contain', display: 'block' }} />}
               </button>
             )}
 
@@ -1662,6 +1670,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'finance-dre') { category = 'Financeiro'; title = 'DRE'; }
               else if (activeTab === 'finance-settings') { category = 'Financeiro'; title = 'Saídas fixas'; }
               else if (activeTab === 'sources') { category = 'Gerência'; title = 'Origens'; }
+              else if (activeTab === 'sites') { category = 'Marketing'; title = 'Site e páginas'; }
               else if (activeTab === 'mql') { category = 'Gerência'; title = 'Qualificação'; }
               else if (activeTab === 'benefits') { category = 'Operação'; title = 'Catálogo de Prêmios'; }
               else if (activeTab === 'templates') { category = 'Operação'; title = 'Jornadas VIP'; }
@@ -1684,7 +1693,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                 return (
                   <div ref={breadcrumbFunnelDropdownRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap' }}>
-                    <span style={{ fontSize: '0.72rem', color: '#14A9D7', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                       {catLabel}
                     </span>
                     <span style={{ color: 'rgba(255, 255, 255, 0.3)', fontSize: '0.8rem' }}>/</span>
@@ -1712,7 +1721,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       <ChevronDown
                         size={14}
                         style={{
-                          color: '#14A9D7',
+                          color: 'var(--brand, #14A9D7)',
                           transform: isBreadcrumbFunnelDropdownOpen ? 'rotate(180deg)' : 'none',
                           transition: 'transform 0.15s ease',
                         }}
@@ -1730,9 +1739,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           minWidth: '240px',
                           maxWidth: '300px',
                           background: '#141118',
-                          border: '1px solid rgba(20, 169, 215, 0.35)',
+                          border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                           borderRadius: '12px',
-                          boxShadow: '0 16px 40px rgba(0,0,0,0.85), 0 0 20px rgba(20, 169, 215, 0.15)',
+                          boxShadow: '0 16px 40px rgba(0,0,0,0.85), 0 0 20px rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
                           padding: '6px',
                           display: 'flex',
                           flexDirection: 'column',
@@ -1745,7 +1754,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           padding: '4px 8px 6px',
                           fontSize: '0.66rem',
                           fontWeight: 800,
-                          color: '#14A9D7',
+                          color: 'var(--brand, #14A9D7)',
                           textTransform: 'uppercase',
                           letterSpacing: '0.04em',
                           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
@@ -1779,9 +1788,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   gap: '8px',
                                   padding: '7px 10px',
                                   borderRadius: '7px',
-                                  background: isActive ? 'rgba(20, 169, 215, 0.18)' : 'transparent',
+                                  background: isActive ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)' : 'transparent',
                                   border: 'none',
-                                  color: isActive ? '#14A9D7' : '#FFFFFF',
+                                  color: isActive ? 'var(--brand, #14A9D7)' : '#FFFFFF',
                                   fontSize: '0.76rem',
                                   fontWeight: isActive ? 800 : 500,
                                   cursor: 'pointer',
@@ -1799,7 +1808,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                   {f.name}
                                 </span>
-                                {isActive && <Check size={13} color="#14A9D7" style={{ flexShrink: 0 }} />}
+                                {isActive && <Check size={13} color="var(--brand, #14A9D7)" style={{ flexShrink: 0 }} />}
                               </button>
                             );
                           })}
@@ -1853,7 +1862,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 const subTitle = activeTab === 'benefits' ? 'Catálogo de Prêmios' : 'Jornadas VIP';
                 return (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap' }}>
-                    <span style={{ fontSize: '0.72rem', color: '#14A9D7', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                       Pós-Venda
                     </span>
                     <span style={{ color: 'rgba(255, 255, 255, 0.3)', fontSize: '0.8rem' }}>/</span>
@@ -1887,7 +1896,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
               return (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap' }}>
-                  <span style={{ fontSize: '0.72rem', color: '#14A9D7', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                     {category}
                   </span>
                   <span style={{ color: 'rgba(255, 255, 255, 0.3)', fontSize: '0.8rem' }}>/</span>
@@ -1944,21 +1953,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
-                  background: 'rgba(20, 169, 215, 0.18)',
-                  border: '1px solid #14A9D7',
+                  background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)',
+                  border: '1px solid var(--brand, #14A9D7)',
                   borderRadius: '20px',
                   padding: '4px 10px',
                   cursor: 'pointer',
-                  boxShadow: '0 0 10px rgba(20, 169, 215, 0.3)',
+                  boxShadow: '0 0 10px rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                   transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
                 title={`Visualizando como: ${viewingAsCollaborator.name}. Clique para sair da visão.`}
               >
-                <Eye size={13} color="#14A9D7" />
+                <Eye size={13} color="var(--brand, #14A9D7)" />
                 <span style={{ fontSize: '0.74rem', color: '#FFFFFF', fontWeight: 700 }}>
                   {viewingAsCollaborator.name.split(' ')[0]}
                 </span>
-                <X size={12} color="#14A9D7" />
+                <X size={12} color="var(--brand, #14A9D7)" />
               </div>
             )}
             <span className="admin-hide-on-mobile" style={{ display: 'contents' }}><PinnedTeamChats /></span>
@@ -2023,11 +2032,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       </main>
 
       {/* Global Modals */}
-      <AdminVenueModal
-        isOpen={isNewVenueModalOpen}
-        onClose={() => setIsNewVenueModalOpen(false)}
-      />
-
       <AdminDebutanteModal
         isOpen={isNewDebutanteModalOpen}
         onClose={() => setIsNewDebutanteModalOpen(false)}

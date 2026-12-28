@@ -56,7 +56,7 @@ export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canE
                 {g.formattedDate}
                 <span style={{ marginLeft: 10, fontSize: '0.68rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>{g.items.length} {g.items.length === 1 ? 'agendamento' : 'agendamentos'}</span>
                 {g.isToday && <span style={{ marginLeft: 10, fontSize: '0.64rem', fontWeight: 900, padding: '2px 7px', borderRadius: 4, background: '#F59E0B', color: '#000' }}>HOJE</span>}
-                {g.isTomorrow && <span style={{ marginLeft: 10, fontSize: '0.64rem', fontWeight: 900, padding: '2px 7px', borderRadius: 4, background: '#0284C7', color: '#fff' }}>AMANHÃ</span>}
+                {g.isTomorrow && <span style={{ marginLeft: 10, fontSize: '0.64rem', fontWeight: 900, padding: '2px 7px', borderRadius: 4, background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)' }}>AMANHÃ</span>}
               </td>
             </tr>
             {g.items.map(it => {
@@ -73,7 +73,7 @@ export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canE
                   <td style={{ ...td, width: 100 }}>
                     <TextCell type="time" value={String(it.time || '').slice(0, 5)} width={86} disabled={!edit} onCommit={v => onUpdate(it.id, { time: v })} />
                   </td>
-                  <td style={{ ...td, whiteSpace: 'nowrap', fontWeight: 700, color: it.type === 'visit' ? '#0284C7' : '#9333EA' }}>{it.type === 'visit' ? 'Visita' : 'Degustação'}</td>
+                  <td style={{ ...td, whiteSpace: 'nowrap', fontWeight: 700, color: it.type === 'visit' ? 'var(--brand, #0284C7)' : '#9333EA' }}>{it.type === 'visit' ? 'Visita' : 'Degustação'}</td>
                   <td style={{ ...td, fontWeight: 700 }}>
                     {it.leadId && onOpenLead
                       ? <button type="button" onClick={() => onOpenLead(it.leadId!)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.78rem', textAlign: 'left', textDecoration: 'underline', textDecorationColor: 'var(--adm-border)' }}>{it.clientName}</button>

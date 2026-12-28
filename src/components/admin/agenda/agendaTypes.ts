@@ -2,6 +2,8 @@
 export type AgendaItemKind = 'task' | 'appointment' | 'visit' | 'tasting' | 'party' | 'availability' | 'deadline' | 'closing';
 export type AgendaCalendarGroup = 'personal' | 'venue' | 'collaborator';
 
+import type { CoverValue } from './coverCatalog';
+
 export interface AgendaItem {
   id: string;
   kind: AgendaItemKind;
@@ -42,6 +44,19 @@ export interface AgendaItem {
   mine?: boolean;
   /** Tarefa de um avatar de IA (dele para fazer ou criada por ele). */
   agentId?: string;
+  /** Feito ou pedido por um avatar de IA: mostra o selo "IA". */
+  ai?: boolean;
+  /** Capa: a definida na configuração e a automática (vazio em festa). */
+  cover?: CoverValue | null;
+  coverAuto?: string;
+  /** Personalização do tipo aplicada à capa. */
+  look?: import('./agendaLook').BannerLook;
+  /** Linha do "Configurar agenda": "<negócio>:<tipo>". */
+  markKey?: string;
+  /** Aparece com capa (depende da visão escolhida pela pessoa). */
+  milestone?: boolean;
+  /** Marco com a capa baixa. */
+  compact?: boolean;
   /** Só em blocos de disponibilidade. */
   blockOf?: 'visit' | 'tasting' | 'blocked';
   occupancy?: string;
@@ -59,6 +74,8 @@ export interface AgendaPrefs {
   statuses?: Record<string, boolean>;
   /** Seções da lateral recolhidas/abertas pelo usuário ('me', 'collabs', 'venue:<id>'). */
   open?: Record<string, boolean>;
+  /** Recorte vindo de outra tela (nunca é gravado). */
+  only?: { venueId?: string; type?: string; mine?: boolean; ownerId?: string };
 }
 export const ME_KINDS: { kind: 'task' | 'personal' | 'visit' | 'tasting' | 'appointment'; label: string }[] = [
   { kind: 'task', label: 'Tarefas' },
@@ -80,9 +97,9 @@ export const VENUE_KINDS: { kind: 'party' | 'appointment' | 'tasting' | 'visit' 
 export const STATUS_FILTERS: { key: string; label: string; color: string }[] = [
   { key: 'scheduled', label: 'Agendadas', color: '#3B82F6' },
   { key: 'confirmed', label: 'Confirmadas', color: '#16A34A' },
-  { key: 'rescheduled', label: 'Remarcadas', color: '#D97706' },
+  { key: 'rescheduled', label: 'Remarcadas', color: '#64748B' },
   { key: 'cancelled', label: 'Canceladas', color: '#DC2626' },
-  { key: 'no_show', label: 'Não compareceram', color: '#7C3AED' },
+  { key: 'no_show', label: 'Não compareceram', color: '#EA580C' },
 ];
 /** Situacoes listadas na setinha de "Degustacoes" (Minha agenda e cada unidade). */
 export const TASTING_STATUS: { key: string; label: string; color: string }[] = [
@@ -103,14 +120,15 @@ export interface AgendaCalendar {
   collaboratorId?: string;
 }
 
+/** Uma cor por tipo, sem repetir. Quem fez (avatar de IA) não muda a cor: vira o selo "IA". */
 export const AGENDA_KIND_COLORS: Record<string, string> = {
-  party: '#EC4899',
-  deadline: '#EA580C',
-  closing: '#D4AF37',
-  visit: '#3B82F6',
+  task: '#16A34A',
+  personal: '#0891B2',
+  visit: '#2563EB',
   tasting: '#8B5CF6',
-  appointment: '#F59E0B',
-  task: '#10B981',
-  personal: '#14B8A6',
+  appointment: '#CA8A04',
+  party: '#DB2777',
+  deadline: '#EA580C',
+  closing: '#92400E',
   availability: '#94A3B8',
 };

@@ -32,7 +32,7 @@ export const EmbeddedDocViewer: React.FC<Props> = ({ docs, initialIndex = 0, emp
         {docs.map((d, i) => (
           <button key={`${d.url}-${i}`} type="button" onClick={() => setIndex(i)} title={d.name}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, maxWidth: 220, padding: '5px 10px', borderRadius: 8, cursor: 'pointer', whiteSpace: 'nowrap', fontSize: '0.72rem', fontWeight: 700,
-              border: i === index ? '1px solid #0284C7' : '1px solid var(--adm-border)', background: i === index ? 'rgba(2,132,199,0.12)' : 'transparent', color: i === index ? '#0284C7' : 'var(--adm-text-title)' }}>
+              border: i === index ? '1px solid var(--brand, #0284C7)' : '1px solid var(--adm-border)', background: i === index ? 'rgba(var(--brand-rgb, 2, 132, 199),0.12)' : 'transparent', color: i === index ? 'var(--brand, #0284C7)' : 'var(--adm-text-title)' }}>
             <FileText size={12} />
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</span>
           </button>

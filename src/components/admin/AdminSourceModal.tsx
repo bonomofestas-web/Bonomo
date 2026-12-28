@@ -495,8 +495,8 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
           {/* 1. Seleção do Tipo de Origem ou Banner de Indicação Nativa */}
           {type === 'referral' ? (
             <div style={{
-              background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.08) 0%, rgba(99, 102, 241, 0.08) 100%)',
-              border: '1.5px solid rgba(20, 169, 215, 0.35)',
+              background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.08) 0%, rgba(99, 102, 241, 0.08) 100%)',
+              border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
               borderRadius: '14px',
               padding: '16px',
               display: 'flex',
@@ -538,7 +538,7 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
                       <FileText size={18} />
                       <span>Formulário Público</span>
                     </div>
-                    <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 6px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
+                    <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 6px', borderRadius: '6px', background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)', color: 'var(--brand, #3B82F6)', border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.3)' }}>
                       Landing Page
                     </span>
                   </div>
@@ -626,7 +626,7 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
                   borderRadius: '10px',
                   fontSize: '0.82rem',
                   borderColor: 'var(--adm-accent)',
-                  boxShadow: type === 'referral' ? '0 0 0 1.5px rgba(20, 169, 215, 0.35)' : 'none'
+                  boxShadow: type === 'referral' ? '0 0 0 1.5px rgba(var(--brand-rgb, 20, 169, 215), 0.35)' : 'none'
                 }}
               >
                 <option value="">-- Sem Funil Vinculado (Definir Depois) --</option>
@@ -1085,8 +1085,8 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
                             <span style={{
                               padding: '2px 6px',
                               borderRadius: '6px',
-                              background: 'rgba(59, 130, 246, 0.12)',
-                              color: '#3B82F6',
+                              background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+                              color: 'var(--brand, #3B82F6)',
                               fontSize: '0.68rem',
                               fontWeight: 600,
                               fontFamily: 'monospace'

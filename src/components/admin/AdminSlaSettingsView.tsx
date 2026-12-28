@@ -93,13 +93,13 @@ export const AdminSlaSettingsView: React.FC = () => {
               gap: '8px',
               padding: '9px 22px',
               borderRadius: '8px',
-              background: '#14A9D7',
-              color: '#FFFFFF',
+              background: 'var(--brand, #14A9D7)',
+              color: 'var(--brand-on, #fff)',
               border: 'none',
               fontSize: '0.82rem',
               fontWeight: 800,
               cursor: isSaving ? 'not-allowed' : 'pointer',
-              boxShadow: '0 4px 14px rgba(20, 169, 215, 0.3)',
+              boxShadow: '0 4px 14px rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
@@ -119,28 +119,28 @@ export const AdminSlaSettingsView: React.FC = () => {
         <div style={{
           background: 'var(--adm-bg-card, #FFFFFF)',
           borderRadius: '16px',
-          border: '1.5px solid rgba(56, 189, 248, 0.35)',
+          border: '1.5px solid rgba(var(--brand-rgb, 56, 189, 248), 0.35)',
           padding: '22px',
           display: 'flex',
           flexDirection: 'column',
           gap: '14px',
-          boxShadow: '0 4px 14px rgba(56, 189, 248, 0.08)',
+          boxShadow: '0 4px 14px rgba(var(--brand-rgb, 56, 189, 248), 0.08)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#38BDF8' }} />
-              <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0284C7' }}>
+              <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'var(--brand-light, #38BDF8)' }} />
+              <span style={{ fontSize: '0.92rem', fontWeight: 900, color: 'var(--brand, #0284C7)' }}>
                 Tempo Ideal (Verde/Azul Claro)
               </span>
             </div>
             <span style={{
               fontSize: '0.72rem',
               fontWeight: 800,
-              background: 'rgba(56, 189, 248, 0.15)',
-              color: '#0284C7',
+              background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.15)',
+              color: 'var(--brand, #0284C7)',
               padding: '3px 8px',
               borderRadius: '6px',
-              border: '1px solid rgba(56, 189, 248, 0.35)',
+              border: '1px solid rgba(var(--brand-rgb, 56, 189, 248), 0.35)',
             }}>
               ≤ {idealMinutes} min
             </span>
@@ -289,7 +289,7 @@ export const AdminSlaSettingsView: React.FC = () => {
         gap: '16px',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Sparkles size={18} color="#14A9D7" />
+          <Sparkles size={18} color="var(--brand, #14A9D7)" />
           <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
             Demonstração Visual no Kanban e WhatsApp
           </h2>
@@ -302,8 +302,8 @@ export const AdminSlaSettingsView: React.FC = () => {
         }}>
           {/* Card Mock 1: Ideal */}
           <div style={{
-            background: 'rgba(56, 189, 248, 0.08)',
-            border: '1.5px solid rgba(56, 189, 248, 0.35)',
+            background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.08)',
+            border: '1.5px solid rgba(var(--brand-rgb, 56, 189, 248), 0.35)',
             borderRadius: '10px',
             padding: '14px',
             display: 'flex',
@@ -315,8 +315,8 @@ export const AdminSlaSettingsView: React.FC = () => {
               <span style={{
                 fontSize: '0.68rem',
                 fontWeight: 800,
-                background: 'rgba(56, 189, 248, 0.15)',
-                color: '#0284C7',
+                background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.15)',
+                color: 'var(--brand, #0284C7)',
                 padding: '2px 6px',
                 borderRadius: '6px',
               }}>

@@ -448,7 +448,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
   const title: React.CSSProperties = { color: 'var(--adm-text-title, #F8FAFC)' };
   const primaryBtn: React.CSSProperties = {
     display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '10px',
-    background: 'var(--adm-accent, #14A9D7)', color: '#fff', border: 'none', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer',
+    background: 'var(--adm-accent, var(--brand, #14A9D7))', color: 'var(--brand-on, #fff)', border: 'none', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer',
   };
   const ghostBtn: React.CSSProperties = {
     display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 16px', borderRadius: '10px',
@@ -489,7 +489,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
             <div style={{
               width: '28px', height: '28px', borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
               border: `2px solid ${stepColor(s.status)}`, color: stepColor(s.status),
-              background: s.status === 'done' ? 'rgba(16,185,129,0.12)' : s.status === 'active' ? 'rgba(20,169,215,0.12)' : 'transparent',
+              background: s.status === 'done' ? 'rgba(16,185,129,0.12)' : s.status === 'active' ? 'rgba(var(--brand-rgb, 20, 169, 215),0.12)' : 'transparent',
             }}>
               {s.status === 'done' ? <CheckCircle2 size={16} />
                 : s.status === 'error' ? <AlertCircle size={16} />
@@ -507,7 +507,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
               {s.status === 'active' && s.total > 0 && (
                 <div style={{ marginTop: '6px' }}>
                   <div style={{ height: '5px', borderRadius: '4px', background: 'var(--adm-border, rgba(255,255,255,0.1))', overflow: 'hidden' }}>
-                    <div style={{ width: `${pct}%`, height: '100%', background: 'var(--adm-accent, #14A9D7)', transition: 'width 0.25s ease' }} />
+                    <div style={{ width: `${pct}%`, height: '100%', background: 'var(--adm-accent, var(--brand, #14A9D7))', transition: 'width 0.25s ease' }} />
                   </div>
                   <div style={{ fontSize: '0.68rem', marginTop: '3px', ...muted }}>{s.done} de {s.total}</div>
                 </div>
@@ -527,9 +527,9 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
           {PERIODS.map(p => (
             <button key={p.id} type="button" onClick={() => setPeriod(p.id)} style={{
               padding: '8px 14px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
-              border: `1.5px solid ${period === p.id ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-border, rgba(255,255,255,0.15))'}`,
-              background: period === p.id ? 'rgba(20,169,215,0.14)' : 'transparent',
-              color: period === p.id ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-text-title, #F8FAFC)',
+              border: `1.5px solid ${period === p.id ? 'var(--adm-accent, var(--brand, #14A9D7))' : 'var(--adm-border, rgba(255,255,255,0.15))'}`,
+              background: period === p.id ? 'rgba(var(--brand-rgb, 20, 169, 215),0.14)' : 'transparent',
+              color: period === p.id ? 'var(--adm-accent, var(--brand, #14A9D7))' : 'var(--adm-text-title, #F8FAFC)',
             }}>{p.label}</button>
           ))}
         </div>
@@ -585,13 +585,13 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
       <div style={{ ...card, padding: '16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '10px' }}>
           <div style={{ fontSize: '0.9rem', fontWeight: 700, ...title, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Loader2 size={16} className="animate-spin" style={{ color: 'var(--adm-accent, #14A9D7)' }} />
+            <Loader2 size={16} className="animate-spin" style={{ color: 'var(--adm-accent, var(--brand, #14A9D7))' }} />
             {activeStepId ? STEP_META.find(m => m.id === activeStepId)?.label : 'Preparando...'}
           </div>
           <div style={{ fontSize: '0.74rem', ...muted }}>{fmtTime(elapsed)}</div>
         </div>
         <div style={{ height: '8px', borderRadius: '6px', background: 'var(--adm-border, rgba(255,255,255,0.1))', overflow: 'hidden' }}>
-          <div style={{ width: `${Math.max(3, overallPct)}%`, height: '100%', background: 'linear-gradient(90deg, #14A9D7, #10B981)', transition: 'width 0.3s ease' }} />
+          <div style={{ width: `${Math.max(3, overallPct)}%`, height: '100%', background: 'linear-gradient(90deg, var(--brand, #14A9D7), #10B981)', transition: 'width 0.3s ease' }} />
         </div>
         <div style={{ fontSize: '0.76rem', marginTop: '8px', ...muted }}>
           {activeStep?.detail || 'Iniciando...'}
@@ -619,7 +619,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: '1px solid var(--adm-border, rgba(255,255,255,0.08))' }}>
           <input type="checkbox" checked={allOn} onChange={e => toggleGroup(chats, e.target.checked)} />
-          <span style={{ color: 'var(--adm-accent, #14A9D7)', display: 'flex' }}>{icon}</span>
+          <span style={{ color: 'var(--adm-accent, var(--brand, #14A9D7))', display: 'flex' }}>{icon}</span>
           <span style={{ fontSize: '0.84rem', fontWeight: 700, ...title }}>{label}</span>
           <span style={{ marginLeft: 'auto', fontSize: '0.74rem', ...muted }}>{chats.length}</span>
         </div>
@@ -814,17 +814,17 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
           onClick={() => setIsMinimized(false)}
           style={{
             position: 'fixed', right: '20px', bottom: '20px', zIndex: 9998, cursor: 'pointer', width: '300px',
-            backgroundColor: 'var(--adm-bg-card, #111C2E)', border: '1px solid var(--adm-accent, #14A9D7)', borderRadius: '12px',
+            backgroundColor: 'var(--adm-bg-card, #111C2E)', border: '1px solid var(--adm-accent, var(--brand, #14A9D7))', borderRadius: '12px',
             padding: '12px 14px', boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', fontWeight: 700, ...title }}>
-            <Loader2 size={14} className="animate-spin" style={{ color: 'var(--adm-accent, #14A9D7)' }} />
+            <Loader2 size={14} className="animate-spin" style={{ color: 'var(--adm-accent, var(--brand, #14A9D7))' }} />
             Sincronizando... {overallPct}%
             <Maximize2 size={13} style={{ marginLeft: 'auto', ...muted }} />
           </div>
           <div style={{ height: '5px', borderRadius: '4px', background: 'var(--adm-border, rgba(255,255,255,0.1))', marginTop: '8px', overflow: 'hidden' }}>
-            <div style={{ width: `${Math.max(3, overallPct)}%`, height: '100%', background: 'var(--adm-accent, #14A9D7)', transition: 'width 0.3s ease' }} />
+            <div style={{ width: `${Math.max(3, overallPct)}%`, height: '100%', background: 'var(--adm-accent, var(--brand, #14A9D7))', transition: 'width 0.3s ease' }} />
           </div>
           <div style={{ fontSize: '0.7rem', marginTop: '6px', ...muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {activeStep?.detail || 'Em andamento'}

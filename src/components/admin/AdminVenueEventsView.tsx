@@ -55,9 +55,9 @@ const EVENT_TYPE_OPTIONS = [
 const STATUS_META: Record<VenueEventStatus, { label: string; bg: string; color: string; border: string }> = {
   scheduled: {
     label: 'Agendado',
-    bg: 'rgba(59, 130, 246, 0.12)',
-    color: '#2563EB',
-    border: 'rgba(59, 130, 246, 0.30)',
+    bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+    color: 'var(--brand, #2563EB)',
+    border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.30)',
   },
   confirmed: {
     label: 'Confirmado',
@@ -599,14 +599,14 @@ export const AdminVenueEventsView: React.FC = () => {
             gap: '10px',
             padding: '11px 16px',
             borderRadius: '10px',
-            background: 'rgba(59, 130, 246, 0.08)',
-            border: '1px solid rgba(59, 130, 246, 0.25)',
+            background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
+            border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.25)',
             color: 'var(--adm-text-title, #1E3A8A)',
             fontSize: '0.78rem',
             fontWeight: 600,
           }}
         >
-          <Lock size={15} color="#2563EB" />
+          <Lock size={15} color="var(--brand, #2563EB)" />
           <span>
             Agenda administrada pela equipe de Pós-Venda. Uma festa por dia por negócio. O time Comercial consulta as datas; visitas e degustações continuam liberadas em dias com festa, com aviso na hora de agendar.
           </span>
@@ -766,7 +766,7 @@ export const AdminVenueEventsView: React.FC = () => {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     {canManageEvents && (
-                      <button type="button" onClick={() => openCreateModal(selectedDate)} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#2563EB', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
+                      <button type="button" onClick={() => openCreateModal(selectedDate)} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 12px', borderRadius: '8px', border: 'none', background: 'var(--brand, #2563EB)', color: 'var(--brand-on, #fff)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
                         <Plus size={14} /> Neste dia
                       </button>
                     )}
@@ -1114,7 +1114,7 @@ export const AdminVenueEventsView: React.FC = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <CalendarCheck2 size={20} color="#2563EB" />
+                <CalendarCheck2 size={20} color="var(--brand, #2563EB)" />
                 <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
                   {editingEvent ? 'Editar Evento na Agenda do Negócio' : 'Nova Festa / Evento no Negócio'}
                 </h3>
@@ -1442,8 +1442,8 @@ export const AdminVenueEventsView: React.FC = () => {
                   padding: '9px 16px',
                   borderRadius: '9px',
                   border: 'none',
-                  background: 'linear-gradient(135deg, #2563EB, #1D4ED8)',
-                  color: '#FFFFFF',
+                  background: 'linear-gradient(135deg, var(--brand, #2563EB), var(--brand-dark, #1D4ED8))',
+                  color: 'var(--brand-on, #fff)',
                   fontSize: '0.78rem',
                   fontWeight: 700,
                   cursor: isSaving ? 'not-allowed' : 'pointer',

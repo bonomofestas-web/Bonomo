@@ -120,7 +120,7 @@ export const AdminSurveysView: React.FC = () => {
             <input autoFocus value={newTitle} onChange={e => setNewTitle(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void create(); }} placeholder="Ex.: Como foi a sua visita?" style={{ width: '100%', boxSizing: 'border-box', padding: '9px 11px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, #fff)', color: 'var(--adm-text-title)', fontSize: '0.9rem' }} />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
               <button type="button" onClick={() => setCreating(false)} style={btn}>Cancelar</button>
-              <button type="button" onClick={() => void create()} style={{ ...btn, background: '#0284C7', color: '#fff', border: 'none' }}>Criar e editar</button>
+              <button type="button" onClick={() => void create()} style={{ ...btn, background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)', border: 'none' }}>Criar e editar</button>
             </div>
           </div>
         </div>

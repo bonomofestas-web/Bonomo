@@ -71,14 +71,14 @@ export const MenuPresetBar: React.FC<{ preset: MenuPresetState }> = ({ preset })
       {open && (
         <>
           <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 9998 }} />
-          <div style={{ position: 'absolute', left: 8, right: 8, top: '100%', zIndex: 9999, background: '#141118', border: '1px solid rgba(20,169,215,0.3)', borderRadius: 12, padding: 6, boxShadow: '0 12px 30px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div style={{ position: 'absolute', left: 8, right: 8, top: '100%', zIndex: 9999, background: '#141118', border: '1px solid rgba(var(--brand-rgb, 20, 169, 215),0.3)', borderRadius: 12, padding: 6, boxShadow: '0 12px 30px rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', gap: 2 }}>
             {preset.presets.map(p => {
               const sel = p.id === preset.active.id;
               return (
                 <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <button type="button" onClick={() => { preset.setActive(p.id); setOpen(false); }} style={{
                     flex: 1, display: 'flex', alignItems: 'center', gap: 8, padding: '7px 9px', borderRadius: 8, border: 'none', textAlign: 'left', cursor: 'pointer',
-                    background: sel ? 'rgba(20,169,215,0.16)' : 'transparent', color: sel ? '#14A9D7' : '#E2E8F0', fontSize: '0.76rem', fontWeight: sel ? 700 : 500,
+                    background: sel ? 'rgba(var(--brand-rgb, 20, 169, 215),0.16)' : 'transparent', color: sel ? 'var(--brand, #14A9D7)' : '#E2E8F0', fontSize: '0.76rem', fontWeight: sel ? 700 : 500,
                   }}>
                     <span style={{ flex: 1 }}>{p.name}</span>
                     {sel && <Check size={12} />}
@@ -96,7 +96,7 @@ export const MenuPresetBar: React.FC<{ preset: MenuPresetState }> = ({ preset })
 
       {editing && (
         <div onClick={() => setEditing(null)} style={{ position: 'fixed', inset: 0, zIndex: 100000, background: 'rgba(2,6,23,0.55)', display: 'grid', placeItems: 'center' }}>
-          <div onClick={e => e.stopPropagation()} style={{ width: 360, maxWidth: '92vw', background: '#141118', border: '1px solid rgba(20,169,215,0.35)', borderRadius: 16, padding: 18, color: '#F8FAFC', display: 'flex', flexDirection: 'column', gap: 12, boxShadow: '0 20px 50px rgba(0,0,0,0.6)' }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: 360, maxWidth: '92vw', background: '#141118', border: '1px solid rgba(var(--brand-rgb, 20, 169, 215),0.35)', borderRadius: 16, padding: 18, color: '#F8FAFC', display: 'flex', flexDirection: 'column', gap: 12, boxShadow: '0 20px 50px rgba(0,0,0,0.6)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ flex: 1, fontWeight: 800 }}>{editing.id ? 'Editar preset' : 'Novo preset do menu'}</span>
               <button type="button" aria-label="Fechar" onClick={() => setEditing(null)} style={rowBtn}><X size={13} /></button>
@@ -109,8 +109,8 @@ export const MenuPresetBar: React.FC<{ preset: MenuPresetState }> = ({ preset })
                 const on = editing.sections.includes(s);
                 const idx = editing.sections.indexOf(s);
                 return (
-                  <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 10, background: on ? 'rgba(20,169,215,0.12)' : 'rgba(255,255,255,0.03)', border: `1px solid ${on ? 'rgba(20,169,215,0.35)' : 'rgba(255,255,255,0.06)'}` }}>
-                    <button type="button" onClick={() => toggle(s)} aria-label={on ? 'Esconder' : 'Mostrar'} style={{ ...rowBtn, background: on ? '#14A9D7' : 'transparent', borderColor: on ? '#14A9D7' : 'rgba(255,255,255,0.2)', color: '#fff' }}>{on && <Check size={12} />}</button>
+                  <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 10, background: on ? 'rgba(var(--brand-rgb, 20, 169, 215),0.12)' : 'rgba(255,255,255,0.03)', border: `1px solid ${on ? 'rgba(var(--brand-rgb, 20, 169, 215),0.35)' : 'rgba(255,255,255,0.06)'}` }}>
+                    <button type="button" onClick={() => toggle(s)} aria-label={on ? 'Esconder' : 'Mostrar'} style={{ ...rowBtn, background: on ? 'var(--brand, #14A9D7)' : 'transparent', borderColor: on ? 'var(--brand, #14A9D7)' : 'rgba(255,255,255,0.2)', color: '#fff' }}>{on && <Check size={12} />}</button>
                     <span style={{ flex: 1, fontSize: '0.82rem', fontWeight: 600, color: on ? '#F8FAFC' : '#94A3B8' }}>{MENU_SECTION_LABELS[s]}</span>
                     {on && <>
                       <button type="button" aria-label="Subir" disabled={idx === 0} onClick={() => move(s, -1)} style={{ ...rowBtn, opacity: idx === 0 ? 0.3 : 1 }}><ArrowUp size={12} /></button>
@@ -128,7 +128,7 @@ export const MenuPresetBar: React.FC<{ preset: MenuPresetState }> = ({ preset })
                 </button>
               )}
               <button type="button" onClick={() => void save()} disabled={saving}
-                style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, border: 'none', background: '#14A9D7', color: '#fff', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, border: 'none', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
                 {saving ? <Loader2 size={13} className="animate-spin" /> : editing.id ? <Check size={13} /> : <Plus size={13} />} Salvar
               </button>
             </div>

@@ -8,7 +8,9 @@ import { MobileSheet } from '../../ui/MobileSheet';
 import { fromLocalDateStr } from '../../../utils/dateUtils';
 import { KIND_LABEL, type AgendaItem } from './agendaTypes';
 import { AgendaPresenceActions } from './AgendaPresenceActions';
+import { LeadHighlight } from '../LeadHighlight';
 import { MONTHS, WEEKDAYS_SHORT, iconFor } from './AgendaViews';
+import { PartyBanner } from './PartyBanner';
 
 interface Props {
   item: AgendaItem | null;
@@ -42,6 +44,8 @@ export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, owne
       .sort((a: any, b: any) => `${b.date} ${b.time || ''}`.localeCompare(`${a.date} ${a.time || ''}`));
   }, [appointments, item?.leadId, item?.apptId]);
   if (!item) return null;
+  // tarefas guardam o lead na origem; agendamentos, no próprio item
+  const leadId: string | undefined = item.leadId || (item.source as any).leadId || (item.source.type === 'lead' ? item.source.id : undefined);
   const Icon = iconFor(item);
   const d = fromLocalDateStr(item.date);
   const when = `${d ? `${WEEKDAYS_SHORT[d.getDay()].toLowerCase()}, ${d.getDate()} de ${MONTHS[d.getMonth()]} de ${d.getFullYear()}` : item.date}`;
@@ -53,14 +57,17 @@ export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, owne
     ...(venueName && !have.has('Negócio') ? [{ label: 'Negócio', value: venueName }] : []),
     ...(ownerNames.length && !have.has('Responsável') ? [{ label: 'Responsável', value: ownerNames.join(', ') }] : []),
     ...(item.statusLabel ? [{ label: 'Status', value: item.statusLabel }] : item.done ? [{ label: 'Status', value: 'Concluído' }] : []),
-    ...(item.details || []),
+    // o lead aparece em destaque acima: não repete na lista
+    ...(item.details || []).filter(x => !(leadId && onOpenLead && x.label === 'Lead')),
   ];
   const presence = !!onOpenLead && !!item.apptId && (item.kind === 'tasting' || item.kind === 'visit');
   const wide = (label: string) => label === 'Observações' || label === 'Descrição';
 
   const content = (
     <div>
-      {!mobile && (
+      {(item.markKey || item.kind === 'party') && !item.inactive ? (
+        <PartyBanner title={item.title} type={item.subtitle} date={item.date} auto={item.coverAuto} cover={item.cover} look={item.look} height={160} style={{ borderRadius: mobile ? '12px' : '14px 14px 0 0', marginBottom: mobile ? '12px' : 0 }} />
+      ) : !mobile && (
         <div style={{ height: '6px', background: item.venueColor || item.color, borderRadius: '14px 14px 0 0' }} />
       )}
       <div style={{ padding: mobile ? '0' : '18px 20px 20px' }}>
@@ -72,6 +79,9 @@ export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, owne
           </div>
           {!mobile && <button type="button" aria-label="Fechar" onClick={onClose} style={{ background: 'transparent', border: 'none', color: 'var(--adm-text-muted)', cursor: 'pointer' }}><X size={18} /></button>}
         </div>
+        {leadId && onOpenLead && (
+          <LeadHighlight leadId={leadId} fallbackName={String((item.details || []).find(x => x.label === 'Lead')?.value || '')} onOpen={() => { onClose(); onOpenLead(leadId); }} style={{ marginBottom: 12 }} />
+        )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '14px 16px', padding: '14px', borderRadius: '12px', background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)' }}>
           {rows.map(r => <div key={r.label} style={{ gridColumn: wide(r.label) ? '1 / -1' : 'auto' }}><Detail label={r.label} value={r.value} /></div>)}
         </div>
@@ -100,7 +110,7 @@ export const AgendaItemSheet: React.FC<Props> = ({ item, mobile, venueName, owne
           <button type="button" onClick={() => void setMilestoneDone(item.id.slice(5), !item.done).then(() => toast.success(item.done ? 'Prazo reaberto.' : 'Prazo concluído.')).catch((e: any) => toast.error(e.message))}
             style={{ marginTop: '16px', width: '100%', minHeight: '44px', borderRadius: '10px', border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>{item.done ? 'Reabrir prazo' : 'Concluir prazo'}</button>
         )}
-        {presence ? <AgendaPresenceActions item={item} onDone={onClose} onOpenLead={id => { onClose(); onOpenLead!(id); }} /> : (
+        {presence ? <AgendaPresenceActions item={item} onDone={onClose} /> : !(leadId && onOpenLead && item.source.type === 'lead') && (
         <button type="button" onClick={() => onOpenSource(item)} style={{ marginTop: '16px', width: '100%', minHeight: '44px', borderRadius: '10px', border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer' }}>{OPEN_LABEL[item.source.type] || 'Abrir'}</button>
         )}
       </div>

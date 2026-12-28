@@ -400,7 +400,7 @@ html.dark {
 
 /* Corporate Buttons - F5 System */
 .adm-btn-primary {
-  background: linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%);
+  background: linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%);
   color: #FFFFFF !important;
   border: none;
   border-radius: 10px;
@@ -412,20 +412,20 @@ html.dark {
   align-items: center;
   gap: 6px;
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-  box-shadow: 0 4px 16px rgba(20, 169, 215, 0.35);
+  box-shadow: 0 4px 16px rgba(var(--brand-rgb, 20, 169, 215), 0.35);
   font-family: 'Poppins', sans-serif;
 }
 
 .adm-btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 22px rgba(20, 169, 215, 0.5);
+  box-shadow: 0 6px 22px rgba(var(--brand-rgb, 20, 169, 215), 0.5);
   filter: brightness(1.06);
 }
 
 .adm-btn-secondary {
   background: var(--adm-bg-card, #0F1724);
-  color: var(--adm-accent, #14A9D7);
-  border: 1px solid var(--adm-border, rgba(20, 169, 215, 0.3));
+  color: var(--adm-accent, var(--brand, #14A9D7));
+  border: 1px solid var(--adm-border, rgba(var(--brand-rgb, 20, 169, 215), 0.3));
   border-radius: 10px;
   padding: 9px 18px;
   font-weight: 700;
@@ -439,9 +439,9 @@ html.dark {
 }
 
 .adm-btn-secondary:hover {
-  border-color: var(--adm-accent, #14A9D7);
-  background: var(--adm-accent-bg, rgba(20, 169, 215, 0.12));
-  color: var(--adm-accent, #14A9D7);
+  border-color: var(--adm-accent, var(--brand, #14A9D7));
+  background: var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215), 0.12));
+  color: var(--adm-accent, var(--brand, #14A9D7));
 }
 
 /* Corporate Inputs */
@@ -456,8 +456,8 @@ html.dark {
 }
 
 .adm-input:focus {
-  border-color: var(--adm-accent, #14A9D7);
-  box-shadow: 0 0 0 2px var(--adm-accent-bg, rgba(20, 169, 215, 0.2));
+  border-color: var(--adm-accent, var(--brand, #14A9D7));
+  box-shadow: 0 0 0 2px var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215), 0.2));
 }
 
 /* Foco visivel apenas para navegacao por teclado (nao afeta cliques com mouse) */
@@ -466,7 +466,7 @@ button:focus-visible,
 a:focus-visible,
 select:focus-visible,
 [tabindex]:not([tabindex="-1"]):focus-visible {
-  outline: 2px solid var(--adm-accent, #14A9D7) !important;
+  outline: 2px solid var(--adm-accent, var(--brand, #14A9D7)) !important;
   outline-offset: 2px;
 }
 
@@ -540,10 +540,34 @@ select:focus-visible,
 @media (max-width: 1100px) { .f5-dash-grid > div { grid-column: span 12; } .f5-dash-grid > div[data-w="3"] { grid-column: span 6; } }
 @media (max-width: 640px) { .f5-dash-grid > div[data-w="3"] { grid-column: span 12; } }
 /* Modo de edição do dashboard: tem de ser impossível confundir com o uso normal */
-.f5-dash-editbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; background: #0369A1; color: #fff; }
-.f5-dash-editbar button { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; background: #fff; color: #0369A1; padding: 9px 16px; font: 800 0.82rem inherit; font-family: inherit; cursor: pointer; }
-.f5-dash-grid.f5-dash-editing { padding: 14px 14px 104px; border-radius: 18px; border: 2px solid #0284C7; background-color: rgba(2,132,199,0.07); background-image: radial-gradient(rgba(2,132,199,0.35) 1px, transparent 1px); background-size: 18px 18px; }
-.f5-dash-editing > div { padding: 8px; border-radius: 16px; border: 2px dashed rgba(2,132,199,0.75); background: var(--adm-bg-input); cursor: grab; }
+.f5-dash-editbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; background: var(--brand-dark, #0369A1); color: #fff; }
+.f5-dash-editbar button { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; background: #fff; color: var(--brand-dark, #0369A1); padding: 9px 16px; font: 800 0.82rem inherit; font-family: inherit; cursor: pointer; }
+.f5-dash-grid.f5-dash-editing { padding: 14px 14px 104px; border-radius: 18px; border: 2px solid var(--brand, #0284C7); background-color: rgba(var(--brand-rgb, 2, 132, 199),0.07); background-image: radial-gradient(rgba(var(--brand-rgb, 2, 132, 199),0.35) 1px, transparent 1px); background-size: 18px 18px; }
+.f5-dash-editing > div { padding: 8px; border-radius: 16px; border: 2px dashed rgba(var(--brand-rgb, 2, 132, 199),0.75); background: var(--adm-bg-input); cursor: grab; }
 .f5-dash-editing .f5-dash-body { opacity: 0.6; pointer-events: none; user-select: none; }
-.f5-dash-toolbar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 8000; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 24px); padding: 10px; border-radius: 14px; background: var(--adm-bg-card); border: 2px solid #0284C7; }
+.f5-dash-toolbar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 8000; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 24px); padding: 10px; border-radius: 14px; background: var(--adm-bg-card); border: 2px solid var(--brand, #0284C7); }
 @media (max-width: 768px) { .f5-dash-toolbar { bottom: 84px; } }
+
+/* Agenda: linha realçada ao passar o mouse */
+.f5-agenda-row:hover { background: var(--adm-bg-card-hover); }
+.f5-agenda-cell .f5-agenda-add { opacity: 0; }
+.f5-agenda-cell:hover .f5-agenda-add, .f5-agenda-add:focus-visible { opacity: 1; }
+/* Capa de festa: a palavra do evento vai para o lado do desenho quando há largura */
+.f5-cover { container-type: inline-size; }
+.f5-cover-word-top { display: none; }
+@container (max-width: 640px) {
+  .f5-cover-word-side { display: none; }
+  .f5-cover-word-top { display: block; }
+  .f5-cover-text { max-width: 60% !important; }
+}
+
+/* Fontes opcionais do cartão de agendamento (OFL, em public/fonts) */
+@font-face { font-family: 'F5 Elegante'; src: url('/fonts/playfair-display-latin-700-italic.woff2') format('woff2'); font-style: italic; font-weight: 700 800; font-display: swap; }
+@font-face { font-family: 'F5 Manuscrita'; src: url('/fonts/dancing-script-latin-700-normal.woff2') format('woff2'); font-style: normal; font-weight: 700 800; font-display: swap; }
+.f5-font-simple, .admin-portal .f5-font-simple { font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important; font-style: normal !important; }
+.f5-font-elegant, .admin-portal .f5-font-elegant { font-family: 'F5 Elegante', Georgia, serif !important; font-style: italic !important; }
+.f5-font-script, .admin-portal .f5-font-script { font-family: 'F5 Manuscrita', cursive !important; font-style: normal !important; }
+
+/* Listas longas: o navegador só desenha (e só decodifica as fotos de) o que está perto da tela */
+.f5-cv-card { content-visibility: auto; contain-intrinsic-size: auto 170px; }
+.f5-cv-row { content-visibility: auto; contain-intrinsic-size: auto 76px; }

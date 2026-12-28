@@ -329,6 +329,7 @@ import { lazyNamed } from './utils/lazyWithReload';
 import { OfflineScreen } from './components/common/OfflineScreen';
 import { installLockedNotice } from './lib/lockedNotice';
 import { clearOldSystemLeftovers, decideRoot, isSiteHost, publishSession } from './utils/siteHost';
+import { siteSlugFromHost } from './components/sites/address';
 
 // Conta em teste vencido: mostra a mensagem amigável quando o banco recusa uma gravação
 installLockedNotice();
@@ -673,6 +674,7 @@ const TvPublicPage = React.lazy(() => import('./components/admin/tv/TvPublicPage
 
 // Página de apresentação (/conheca): pública, sem login, sem estado do admin e sem acesso ao banco
 const LandingPage = React.lazy(() => import('./components/landing/LandingPage'));
+const PublicSiteView = React.lazy(() => import('./components/sites/PublicSiteView').then(m => ({ default: m.PublicSiteView })));
 
 // Primeiro acesso sobre o sistema real (?demo=onboarding ou ?demo=colaborador): camada por cima do portal logado, sem gravar nada
 const OnboardingLayer = React.lazy(() => import('./components/onboarding/OnboardingLayer'));
@@ -702,6 +704,16 @@ export default function App() {
   }
   if (/^\/conheca\/?$/.test(window.location.pathname)) {
     return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;
+  }
+  // Página publicada de um cliente (/s/empresa ou /s/empresa/caminho): fora do portal, sem estado do admin
+  const site = window.location.pathname.match(/^\/s\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?\/?$/i);
+  if (site) {
+    return <React.Suspense fallback={null}><PublicSiteView slug={site[1].toLowerCase()} path={(site[2] || '').toLowerCase()} /></React.Suspense>;
+  }
+  // Site do cliente em nome.sistemaf5.com.br (o formulário e o link rastreável seguem pelo app)
+  const clientSite = siteSlugFromHost(window.location.host);
+  if (clientSite && !/^\/(f|r)\//.test(window.location.pathname)) {
+    return <React.Suspense fallback={null}><PublicSiteView slug={clientSite} path={window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase()} /></React.Suspense>;
   }
   const tvToken = window.location.pathname.match(/^\/tv\/([a-f0-9]+)\/?$/)?.[1];
   if (tvToken) {

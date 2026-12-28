@@ -89,7 +89,7 @@ export const AdminDebutanteDetailView: React.FC<AdminDebutanteDetailViewProps> =
   const getStageBadge = (stage?: string) => {
     switch (stage) {
       case 'new_lead':
-        return { label: 'Novo Lead', bg: 'rgba(59, 130, 246, 0.15)', color: '#60A5FA', border: 'rgba(59, 130, 246, 0.3)' };
+        return { label: 'Novo Lead', bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)', color: 'var(--brand-light, #60A5FA)', border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.3)' };
       case 'in_analysis':
         return { label: 'Em Análise', bg: 'rgba(245, 158, 11, 0.15)', color: '#FBBF24', border: 'rgba(245, 158, 11, 0.3)' };
       case 'meeting_scheduled':
@@ -106,7 +106,7 @@ export const AdminDebutanteDetailView: React.FC<AdminDebutanteDetailViewProps> =
   const getGuestGroupBadge = (group: string) => {
     const g = group.toLowerCase();
     if (g.includes('fam')) return { bg: 'rgba(212, 175, 55, 0.12)', color: 'var(--adm-accent)', border: 'rgba(212, 175, 55, 0.3)' };
-    if (g.includes('amig')) return { bg: 'rgba(59, 130, 246, 0.12)', color: '#60A5FA', border: 'rgba(59, 130, 246, 0.3)' };
+    if (g.includes('amig')) return { bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)', color: 'var(--brand-light, #60A5FA)', border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.3)' };
     if (g.includes('esc') || g.includes('colég')) return { bg: 'rgba(139, 92, 246, 0.12)', color: '#A78BFA', border: 'rgba(139, 92, 246, 0.3)' };
     return { bg: 'var(--adm-bg-input)', color: 'var(--adm-text-muted)', border: 'var(--adm-border)' };
   };
@@ -335,8 +335,8 @@ export const AdminDebutanteDetailView: React.FC<AdminDebutanteDetailViewProps> =
           </div>
 
           <div style={{ background: 'var(--adm-bg-input)', border: '1px solid var(--adm-border)', borderRadius: '14px', padding: '14px', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.7rem', color: '#60A5FA', textTransform: 'uppercase', fontWeight: 700 }}>Compromissos</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#60A5FA', marginTop: '4px' }}>
+            <div style={{ fontSize: '0.7rem', color: 'var(--brand-light, #60A5FA)', textTransform: 'uppercase', fontWeight: 700 }}>Compromissos</div>
+            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--brand-light, #60A5FA)', marginTop: '4px' }}>
               {debutante.appointments?.length || 0} <span style={{ fontSize: '0.85rem', color: 'var(--adm-text-muted)' }}>agendados</span>
             </div>
           </div>
@@ -1205,7 +1205,7 @@ export const AdminDebutanteDetailView: React.FC<AdminDebutanteDetailViewProps> =
               }}>
                 <div>
                   <h3 style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--adm-text-title)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Calendar size={20} color="#60A5FA" />
+                    <Calendar size={20} color="var(--brand-light, #60A5FA)" />
                     <span>Compromissos e Agenda da Debutante</span>
                   </h3>
                   <p style={{ fontSize: '0.80rem', color: 'var(--adm-text-muted)', margin: '3px 0 0 0' }}>
@@ -1242,7 +1242,7 @@ export const AdminDebutanteDetailView: React.FC<AdminDebutanteDetailViewProps> =
                 gap: '12px',
               }}>
                 <div className="saas-card" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: 'rgba(96, 165, 250, 0.12)', color: '#60A5FA', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: 'rgba(var(--brand-rgb, 96, 165, 250), 0.12)', color: 'var(--brand-light, #60A5FA)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Calendar size={16} />
                   </div>
                   <div>
@@ -1293,7 +1293,7 @@ export const AdminDebutanteDetailView: React.FC<AdminDebutanteDetailViewProps> =
               {/* Appointments Grid */}
               {appointmentsList.length === 0 ? (
                 <div className="saas-card" style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--adm-text-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                  <Calendar size={42} color="#60A5FA" style={{ opacity: 0.4 }} />
+                  <Calendar size={42} color="var(--brand-light, #60A5FA)" style={{ opacity: 0.4 }} />
                   <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                     Nenhum compromisso agendado para esta debutante
                   </div>

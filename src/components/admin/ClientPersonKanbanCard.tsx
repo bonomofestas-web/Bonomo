@@ -126,8 +126,8 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
       onClick={onClick}
       style={{
         fontFamily: "'Inter', sans-serif",
-        background: isSelectedInMulti ? 'rgba(2, 132, 199, 0.06)' : 'var(--adm-bg-surface, #F1F5F9)',
-        border: isSelectedInMulti ? '1.5px solid #0284C7' : botActive ? `2px solid ${BOT_COLOR}` : '1.5px dashed #94A3B8',
+        background: isSelectedInMulti ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.06)' : 'var(--adm-bg-surface, #F1F5F9)',
+        border: isSelectedInMulti ? '1.5px solid var(--brand, #0284C7)' : botActive ? `2px solid ${BOT_COLOR}` : '1.5px dashed #94A3B8',
         borderRadius: 12,
         padding: '10px 12px',
         display: 'flex',
@@ -147,7 +147,7 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
           {isMultiSelectMode ? (
             <div
               onClick={(e) => { e.stopPropagation(); onToggleSelect && onToggleSelect(client.id, e); }}
-              style={{ width: 15, height: 15, borderRadius: 3, border: `1.5px solid ${isSelectedInMulti ? '#0284C7' : '#CBD5E1'}`, background: isSelectedInMulti ? '#0284C7' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+              style={{ width: 15, height: 15, borderRadius: 3, border: `1.5px solid ${isSelectedInMulti ? 'var(--brand, #0284C7)' : '#CBD5E1'}`, background: isSelectedInMulti ? 'var(--brand, #0284C7)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
             >
               {isSelectedInMulti && <Check size={10} color="#fff" strokeWidth={3} />}
             </div>
@@ -172,7 +172,7 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
                     </button>
                   )}
                   <button type="button" style={menuItem} onClick={() => { setMenuOpen(false); onOpenInspector && onOpenInspector(client.id); }}>
-                    <Eye size={12} color="#0284C7" /><span>Abrir ficha</span>
+                    <Eye size={12} color="var(--brand, #0284C7)" /><span>Abrir ficha</span>
                   </button>
                   <button type="button" style={menuItem} onClick={() => { setMenuOpen(false); onOpenWhatsApp && onOpenWhatsApp(client.id); }}>
                     <MessageSquare size={12} color="#10B981" /><span>Atendimento WhatsApp</span>
@@ -218,7 +218,7 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
           )}
         </div>
         {relation && (
-          <span style={{ fontSize: '0.62rem', fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', border: '1px solid rgba(59, 130, 246, 0.3)', flexShrink: 0 }}>
+          <span style={{ fontSize: '0.62rem', fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)', color: 'var(--brand, #3B82F6)', border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.3)', flexShrink: 0 }}>
             {relation}
           </span>
         )}
@@ -293,12 +293,12 @@ export const ClientPersonKanbanCard: React.FC<ClientPersonKanbanCardProps> = ({
       {/* Acao: lead solto vincula a contratante; cliente sem contrato abre a ficha para vincular o contrato */}
       {isLooseLead && onLinkContractor ? (
         <button type="button" onClick={(e) => { e.stopPropagation(); onLinkContractor(client.id); }}
-          style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.7rem', fontWeight: 800, color: '#0284C7', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}>
+          style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.7rem', fontWeight: 800, color: 'var(--brand, #0284C7)', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}>
           <Link2 size={12} /> Vincular a um contratante
         </button>
       ) : onOpenInspector ? (
         <button type="button" onClick={(e) => { e.stopPropagation(); onOpenInspector(client.id); }}
-          style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.7rem', fontWeight: 800, color: '#0284C7', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}>
+          style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.7rem', fontWeight: 800, color: 'var(--brand, #0284C7)', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}>
           <Link2 size={12} /> Vincular contrato
         </button>
       ) : null}

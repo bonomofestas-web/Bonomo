@@ -1,3 +1,4 @@
+import { isReferralsOn } from '../../utils/segment';
 import { MobileFilters } from '../ui/MobileFilters';
 import { Select } from '../ui';
 import { useScreenSearch } from '../../utils/screenSearch';
@@ -489,8 +490,8 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
         <div 
           onClick={() => { setFilterType('all'); setSelectedFunnelFilter('all'); }}
           style={{
-            background: filterType === 'all' && selectedFunnelFilter === 'all' ? 'var(--adm-accent-bg, rgba(20, 169, 215, 0.08))' : 'var(--adm-bg-card, #FFFFFF)',
-            border: filterType === 'all' && selectedFunnelFilter === 'all' ? '1.5px solid var(--adm-accent, #14A9D7)' : '1px solid var(--adm-border, #E2E8F0)',
+            background: filterType === 'all' && selectedFunnelFilter === 'all' ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215), 0.08))' : 'var(--adm-bg-card, #FFFFFF)',
+            border: filterType === 'all' && selectedFunnelFilter === 'all' ? '1.5px solid var(--adm-accent, var(--brand, #14A9D7))' : '1px solid var(--adm-border, #E2E8F0)',
             borderRadius: '12px',
             padding: '16px 18px',
             display: 'flex',
@@ -505,11 +506,11 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             width: '40px',
             height: '40px',
             borderRadius: '10px',
-            background: 'rgba(20, 169, 215, 0.12)',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: 'var(--adm-accent, #14A9D7)',
+            color: 'var(--adm-accent, var(--brand, #14A9D7))',
             flexShrink: 0,
           }}>
             <Users size={19} />
@@ -528,8 +529,8 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
         <div 
           onClick={() => { setFilterType('active'); setSelectedFunnelFilter('all'); }}
           style={{
-            background: filterType === 'active' ? 'rgba(59, 130, 246, 0.08)' : 'var(--adm-bg-card, #FFFFFF)',
-            border: filterType === 'active' ? '1.5px solid #3B82F6' : '1px solid var(--adm-border, #E2E8F0)',
+            background: filterType === 'active' ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)' : 'var(--adm-bg-card, #FFFFFF)',
+            border: filterType === 'active' ? '1.5px solid var(--brand, #3B82F6)' : '1px solid var(--adm-border, #E2E8F0)',
             borderRadius: '12px',
             padding: '16px 18px',
             display: 'flex',
@@ -544,11 +545,11 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             width: '40px',
             height: '40px',
             borderRadius: '10px',
-            background: 'rgba(59, 130, 246, 0.12)',
+            background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#3B82F6',
+            color: 'var(--brand, #3B82F6)',
             flexShrink: 0,
           }}>
             <Target size={19} />
@@ -557,7 +558,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted, #64748B)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
               Em Funis Ativos
             </span>
-            <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#3B82F6', lineHeight: 1.2 }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--brand, #3B82F6)', lineHeight: 1.2 }}>
               {stats.activeInFunnel}
             </div>
           </div>
@@ -919,7 +920,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
               }}
             >
               <option value="all">Todas as Origens</option>
-              <option value="indicacao">Indicação (App Debutante)</option>
+              {isReferralsOn() && <option value="indicacao">Indicação (App Debutante)</option>}
               <option value="whatsapp">WhatsApp Direto</option>
               <option value="instagram">Instagram</option>
               <option value="trafego_pago">Tráfego Pago (Meta/Google)</option>
@@ -970,9 +971,9 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
               style={{
                 padding: '4px 10px',
                 borderRadius: '6px',
-                border: filterType === 'all' ? '1px solid var(--adm-accent, #14A9D7)' : '1px solid var(--adm-border, #CBD5E1)',
-                background: filterType === 'all' ? 'var(--adm-accent-bg, rgba(20, 169, 215, 0.1))' : 'transparent',
-                color: filterType === 'all' ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-text-title, #334155)',
+                border: filterType === 'all' ? '1px solid var(--adm-accent, var(--brand, #14A9D7))' : '1px solid var(--adm-border, #CBD5E1)',
+                background: filterType === 'all' ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215), 0.1))' : 'transparent',
+                color: filterType === 'all' ? 'var(--adm-accent, var(--brand, #14A9D7))' : 'var(--adm-text-title, #334155)',
                 fontSize: '0.74rem',
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -985,9 +986,9 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
               style={{
                 padding: '4px 10px',
                 borderRadius: '6px',
-                border: filterType === 'active' ? '1px solid #3B82F6' : '1px solid var(--adm-border, #CBD5E1)',
-                background: filterType === 'active' ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
-                color: filterType === 'active' ? '#3B82F6' : 'var(--adm-text-title, #334155)',
+                border: filterType === 'active' ? '1px solid var(--brand, #3B82F6)' : '1px solid var(--adm-border, #CBD5E1)',
+                background: filterType === 'active' ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.1)' : 'transparent',
+                color: filterType === 'active' ? 'var(--brand, #3B82F6)' : 'var(--adm-text-title, #334155)',
                 fontSize: '0.74rem',
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -1118,7 +1119,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: 'var(--adm-accent, #14A9D7)',
+                color: 'var(--adm-accent, var(--brand, #14A9D7))',
                 fontSize: '0.75rem',
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -1150,7 +1151,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
           animation: 'fadeIn 0.2s ease-out',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#38BDF8' }}>
+            <span style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--brand-light, #38BDF8)' }}>
               {selectedLeadIds.length} lead(s) selecionado(s)
             </span>
           </div>
@@ -1190,9 +1191,9 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 gap: '6px',
                 padding: '7px 14px',
                 borderRadius: '8px',
-                background: 'var(--adm-accent, #14A9D7)',
+                background: 'var(--adm-accent, var(--brand, #14A9D7))',
                 border: 'none',
-                color: '#FFFFFF',
+                color: 'var(--brand-on, #fff)',
                 fontSize: '0.78rem',
                 fontWeight: 800,
                 cursor: 'pointer',
@@ -1432,7 +1433,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                       style={{
                         borderBottom: '1px solid var(--adm-border, #E2E8F0)',
                         background: isSelected 
-                          ? 'var(--adm-accent-bg, rgba(20, 169, 215, 0.08))' 
+                          ? 'var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215), 0.08))' 
                           : isArchived
                           ? 'rgba(139, 92, 246, 0.03)'
                           : isUnindexed 
@@ -1483,7 +1484,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                                   cursor: 'pointer',
                                   fontSize: '0.84rem'
                                 }}
-                                onMouseEnter={(e) => e.currentTarget.style.color = 'var(--adm-accent, #14A9D7)'}
+                                onMouseEnter={(e) => e.currentTarget.style.color = 'var(--adm-accent, var(--brand, #14A9D7))'}
                                 onMouseLeave={(e) => e.currentTarget.style.color = 'var(--adm-text-title, #0F172A)'}
                               >
                                 {lead.name}
@@ -1525,8 +1526,8 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                             gap: '4px',
                             padding: '3px 8px',
                             borderRadius: '6px',
-                            background: 'rgba(20, 169, 215, 0.08)',
-                            color: 'var(--adm-accent, #14A9D7)',
+                            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+                            color: 'var(--adm-accent, var(--brand, #14A9D7))',
                             fontSize: '0.72rem',
                             fontWeight: 700,
                             width: 'fit-content',
@@ -1604,7 +1605,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                                 color: 'var(--adm-text-title, #0F172A)',
                                 cursor: onNavigateFunnel ? 'pointer' : 'default',
                               }}
-                              onMouseEnter={(e) => { if (onNavigateFunnel) e.currentTarget.style.color = 'var(--adm-accent, #14A9D7)'; }}
+                              onMouseEnter={(e) => { if (onNavigateFunnel) e.currentTarget.style.color = 'var(--adm-accent, var(--brand, #14A9D7))'; }}
                               onMouseLeave={(e) => { if (onNavigateFunnel) e.currentTarget.style.color = 'var(--adm-text-title, #0F172A)'; }}
                             >
                               {funnel?.name || 'Funil Comercial'}
@@ -1679,9 +1680,9 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                             style={{
                               padding: '5px 7px',
                               borderRadius: '6px',
-                              background: 'rgba(20, 169, 215, 0.08)',
-                              border: '1px solid rgba(20, 169, 215, 0.3)',
-                              color: 'var(--adm-accent, #14A9D7)',
+                              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+                              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
+                              color: 'var(--adm-accent, var(--brand, #14A9D7))',
                               cursor: 'pointer',
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -1875,11 +1876,11 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                   width: '38px',
                   height: '38px',
                   borderRadius: '10px',
-                  background: 'var(--adm-accent-bg, rgba(20, 169, 215, 0.12))',
+                  background: 'var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215), 0.12))',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: 'var(--adm-accent, #14A9D7)',
+                  color: 'var(--adm-accent, var(--brand, #14A9D7))',
                 }}>
                   <ArrowRightLeft size={18} />
                 </div>
@@ -1990,9 +1991,9 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
                 style={{
                   padding: '9px 20px',
                   borderRadius: '8px',
-                  background: 'var(--adm-accent, #14A9D7)',
+                  background: 'var(--adm-accent, var(--brand, #14A9D7))',
                   border: 'none',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                   fontSize: '0.80rem',
                   fontWeight: 800,
                   cursor: isSubmittingReassign ? 'not-allowed' : 'pointer',

@@ -78,6 +78,8 @@ export const SafeAvatar: React.FC<SafeAvatarProps> = ({
       src={src!}
       alt={name}
       referrerPolicy="no-referrer"
+      loading="lazy"
+      decoding="async"
       onError={() => setHasError(true)}
       className={className}
       style={{

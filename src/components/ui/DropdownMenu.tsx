@@ -91,7 +91,7 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({ items, trigger, 'ari
                   display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 10px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 600,
                   cursor: item.disabled ? 'not-allowed' : 'pointer', opacity: item.disabled ? 0.45 : 1,
                   color: item.danger ? '#EF4444' : 'var(--adm-text-title)',
-                  background: i === active && !item.disabled ? (item.danger ? 'rgba(239,68,68,0.1)' : 'var(--adm-accent-bg, rgba(20,169,215,0.14))') : 'transparent',
+                  background: i === active && !item.disabled ? (item.danger ? 'rgba(239,68,68,0.1)' : 'var(--adm-accent-bg, rgba(var(--brand-rgb, 20, 169, 215),0.14))') : 'transparent',
                 }}
               >
                 {item.icon && (

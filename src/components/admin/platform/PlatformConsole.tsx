@@ -200,7 +200,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
         </div>
         <div style={{ padding: '4px 10px 2px' }}>
           <button type="button" onClick={onEnterTests}
-            style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: 'none', cursor: 'pointer', background: '#14A9D7', color: '#fff', fontWeight: 800, fontSize: '0.8rem' }}>
+            style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: 'none', cursor: 'pointer', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.8rem' }}>
             Acessar sistema <ArrowRight size={15} />
           </button>
         </div>
@@ -214,13 +214,13 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
                 style={{
                   display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, cursor: 'pointer', textAlign: 'left',
                   fontSize: '0.78rem', fontWeight: section === n.id ? 700 : 500,
-                  background: section === n.id ? 'rgba(20, 169, 215, 0.14)' : 'transparent',
-                  border: section === n.id ? '1px solid #14A9D7' : '1px solid transparent',
-                  color: section === n.id ? '#14A9D7' : '#FFFFFF',
+                  background: section === n.id ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.14)' : 'transparent',
+                  border: section === n.id ? '1px solid var(--brand, #14A9D7)' : '1px solid transparent',
+                  color: section === n.id ? 'var(--brand, #14A9D7)' : '#FFFFFF',
                   transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease',
                 }}
               >
-                <span style={{ display: 'flex', flexShrink: 0, color: section === n.id ? '#14A9D7' : '#8096A8' }}>{n.icon}</span>{n.label}
+                <span style={{ display: 'flex', flexShrink: 0, color: section === n.id ? 'var(--brand, #14A9D7)' : '#8096A8' }}>{n.icon}</span>{n.label}
                 {n.id === 'overview' && alerts.some(a => a.tone === 'red') && <span style={{ marginLeft: 'auto', width: 8, height: 8, borderRadius: 999, background: RED }} />}
                 {n.id === 'support' && (overview?.support_open || 0) > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.68rem', fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: RED, color: '#fff' }}>{overview?.support_open}</span>}
                 {n.id === 'online' && online.length > 0 && <span style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: 800, color: GREEN }}>{online.length}</span>}
@@ -501,7 +501,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
               A conta da própria F5, isolada de todas as outras. É aqui que ficam o funil Lead Site, as origens e o formulário do site, os leads, o pipeline e o WhatsApp da F5, como em qualquer cliente.
               Nada daqui aparece para outras contas, e nada delas aparece aqui.
             </p>
-            <button type="button" onClick={onEnterTests} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 12, border: 'none', cursor: 'pointer', background: 'var(--adm-accent)', color: '#fff', fontWeight: 700, fontSize: '0.86rem' }}>
+            <button type="button" onClick={onEnterTests} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 12, border: 'none', cursor: 'pointer', background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', fontWeight: 700, fontSize: '0.86rem' }}>
               Acessar sistema <ArrowRight size={15} />
             </button>
           </div>

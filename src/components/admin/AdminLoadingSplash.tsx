@@ -104,7 +104,7 @@ export const AdminLoadingSplash: React.FC<AdminLoadingSplashProps> = ({
             maxWidth: '160px',
             objectFit: 'contain',
             display: 'block',
-            filter: 'drop-shadow(0 0 16px rgba(20, 169, 215, 0.25))',
+            filter: 'drop-shadow(0 0 16px rgba(var(--brand-rgb, 20, 169, 215), 0.25))',
           }}
         />
       </div>
@@ -125,9 +125,9 @@ export const AdminLoadingSplash: React.FC<AdminLoadingSplashProps> = ({
           style={{
             height: '100%',
             width: `${progress}%`,
-            background: 'linear-gradient(90deg, #14A9D7 0%, #38BDF8 100%)',
+            background: 'linear-gradient(90deg, var(--brand, #14A9D7) 0%, var(--brand-light, #38BDF8) 100%)',
             borderRadius: '9999px',
-            boxShadow: '0 0 10px rgba(56, 189, 248, 0.6)',
+            boxShadow: '0 0 10px rgba(var(--brand-rgb, 56, 189, 248), 0.6)',
             transition: 'width 0.25s ease-out',
           }}
         />

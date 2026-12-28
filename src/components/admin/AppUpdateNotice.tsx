@@ -12,7 +12,7 @@ const CHECK_EVERY_MS = 10 * 60 * 1000;
 
 const primary: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, border: 'none', borderRadius: 11, cursor: 'pointer',
-  background: 'var(--adm-accent, #14A9D7)', color: '#fff', fontWeight: 800, fontFamily: 'inherit',
+  background: 'var(--adm-accent, var(--brand, #14A9D7))', color: 'var(--brand-on, #fff)', fontWeight: 800, fontFamily: 'inherit',
 };
 
 export const AppUpdateNotice: React.FC = () => {
@@ -64,7 +64,7 @@ export const AppUpdateNotice: React.FC = () => {
   return createPortal(
     <div style={{ position: 'fixed', inset: 0, zIndex: 100600, background: 'rgba(8,12,24,0.55)', backdropFilter: 'blur(6px)', display: 'grid', placeItems: 'center', padding: 16 }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby="f5-update-title" style={{ width: 'min(420px, 100%)', background: '#fff', color: '#0F172A', borderRadius: 18, padding: 24, textAlign: 'center', boxShadow: '0 24px 70px rgba(0,0,0,0.4)' }}>
-        <RefreshCw size={30} color="#14A9D7" />
+        <RefreshCw size={30} color="var(--brand, #14A9D7)" />
         <h3 id="f5-update-title" style={{ margin: '12px 0 6px', fontSize: '1.05rem', fontWeight: 800 }}>Uma nova atualização acabou de chegar</h3>
         <p style={{ margin: 0, fontSize: '0.86rem', fontWeight: 800, color: '#0D82A6' }}>{release.version}</p>
         <p style={{ margin: '10px 0 18px', fontSize: '0.8rem', color: '#475569' }}>Se estiver preenchendo algo, salve antes de atualizar: a página será recarregada.</p>

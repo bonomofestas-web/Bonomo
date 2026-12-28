@@ -18,7 +18,7 @@ import { Avatar } from './TeamPodiums';
 import { AgentsPanel } from './AgentsPanel';
 import { Cfg, useDashEdit } from './DashEdit';
 
-const BLUE = '#0284C7';
+const BLUE = 'var(--brand, #0284C7)';
 const GRAY = '#94A3B8';
 const BAD = '#EF4444';
 

@@ -1,5 +1,6 @@
 import { Select, Checkbox } from '../ui';
 import { usePresenceContext } from '../../hooks/usePresence';
+import { leadPersonName } from '../../utils/leadUtils';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { 
   ChevronDown, ChevronUp, Check, 
@@ -67,9 +68,9 @@ const POST_SALE_STAGES: { id: ClientStage; label: string; color: string; bg: str
   { 
     id: 'onboarding', 
     label: 'ONBOARDING & BOAS-VINDAS', 
-    color: '#3B82F6', 
-    bg: 'rgba(59, 130, 246, 0.12)', 
-    border: 'rgba(59, 130, 246, 0.4)',
+    color: 'var(--brand, #3B82F6)', 
+    bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)', 
+    border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.4)',
     icon: 'inbox' 
   },
   { 
@@ -344,7 +345,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
   } = useAdminState();
   // Módulo do app do aniversariante desligado: nada dele aparece na ficha
   const appEnabled = isModuleEnabled(entitlements, 'aniversariantes');
-  usePresenceContext(lead ? { type: 'client', id: lead.id, label: lead.debutanteName } : null);
+  usePresenceContext(lead ? { type: 'client', id: lead.id, label: leadPersonName(lead) } : null);
 
   // Sincronização automática de fotos com a Central de Contatos (TTL de 7 dias)
   useEffect(() => {
@@ -471,9 +472,9 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
       return list.map(st => ({
         id: st.id as ClientStage,
         label: st.name,
-        color: st.color || '#3B82F6',
-        bg: `${st.color || '#3B82F6'}1F`,
-        border: `${st.color || '#3B82F6'}66`,
+        color: st.color || 'var(--brand, #3B82F6)',
+        bg: `${st.color || 'var(--brand, #3B82F6)'}1F`,
+        border: `${st.color || 'var(--brand, #3B82F6)'}66`,
         icon: st.icon || 'layers',
       }));
     }
@@ -926,7 +927,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
       {/* ── TOP HEADER (Status Ativo + Nome Editável + Código CLI + Collapse) ── */}
       <div style={{
         padding: '12px 14px 10px',
-        borderBottom: '1px solid rgba(20, 169, 215, 0.25)',
+        borderBottom: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
         display: 'flex',
         flexDirection: 'column',
         gap: '8px',
@@ -954,7 +955,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 color: '#FFFFFF', fontSize: '0.92rem', fontWeight: 900, padding: '2px 4px', outline: 'none',
                 fontFamily: "'Plus Jakarta Sans', sans-serif", cursor: readOnly ? 'default' : 'text',
               }}
-              onFocus={(e) => { if (!readOnly) { e.target.style.background = 'rgba(255,255,255,0.08)'; e.target.style.borderColor = 'rgba(20, 169, 215, 0.5)'; } }}
+              onFocus={(e) => { if (!readOnly) { e.target.style.background = 'rgba(255,255,255,0.08)'; e.target.style.borderColor = 'rgba(var(--brand-rgb, 20, 169, 215), 0.5)'; } }}
               onBlur={(e) => { e.target.style.background = 'transparent'; e.target.style.borderColor = 'transparent'; }}
             />
           )}
@@ -1145,8 +1146,8 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 title="Recolher ficha do cliente"
                 style={{
                   background: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(20, 169, 215, 0.3)',
-                  color: '#14A9D7',
+                  border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
+                  color: 'var(--brand, #14A9D7)',
                   borderRadius: '6px',
                   padding: '4px 6px',
                   cursor: 'pointer',
@@ -1168,16 +1169,16 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             display: 'inline-flex',
             alignItems: 'center',
             gap: '5px',
-            background: 'rgba(20, 169, 215, 0.12)',
-            border: '1px solid rgba(20, 169, 215, 0.35)',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             borderRadius: '6px',
             padding: '2px 7px',
           }}>
-            <Tag size={11} color="#14A9D7" />
+            <Tag size={11} color="var(--brand, #14A9D7)" />
             <span style={{ fontSize: '0.60rem', color: 'rgba(255,255,255,0.6)', fontWeight: 700, textTransform: 'uppercase' }}>
               CLIENTE:
             </span>
-            <span style={{ fontSize: '0.70rem', fontWeight: 900, color: '#14A9D7', letterSpacing: '0.6px', fontFamily: "'Poppins', monospace" }}>
+            <span style={{ fontSize: '0.70rem', fontWeight: 900, color: 'var(--brand, #14A9D7)', letterSpacing: '0.6px', fontFamily: "'Poppins', monospace" }}>
               {contractCodeDisplay}
             </span>
             <button
@@ -1187,7 +1188,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: copiedContractCode ? '#10B981' : '#14A9D7',
+                color: copiedContractCode ? '#10B981' : 'var(--brand, #14A9D7)',
                 cursor: 'pointer',
                 padding: '1px 2px',
                 display: 'flex',
@@ -1293,7 +1294,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               maxHeight: '440px',
               overflowY: 'auto',
               background: '#0F1724',
-              border: '1px solid rgba(20, 169, 215, 0.4)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
               borderRadius: '10px',
               boxShadow: '0 16px 40px rgba(0,0,0,0.85)',
               zIndex: 99999,
@@ -1306,7 +1307,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               <div style={{
                 fontSize: '0.62rem',
                 fontWeight: 800,
-                color: '#14A9D7',
+                color: 'var(--brand, #14A9D7)',
                 textTransform: 'uppercase',
                 letterSpacing: '0.5px',
                 padding: '6px 8px 4px',
@@ -1316,7 +1317,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 borderBottom: '1px solid rgba(255,255,255,0.06)',
                 marginBottom: '2px',
               }}>
-                <Workflow size={11} color="#14A9D7" />
+                <Workflow size={11} color="var(--brand, #14A9D7)" />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   Etapas: {funnels.find(f => f.id === (client?.funnelId || lead.funnelId))?.name || 'Pós-Venda'}
                 </span>
@@ -1549,9 +1550,9 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             style={{
               fontSize: '0.68rem',
               fontWeight: 800,
-              background: 'rgba(20, 169, 215, 0.14)',
-              color: '#14A9D7',
-              border: '1px solid rgba(20, 169, 215, 0.4)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.14)',
+              color: 'var(--brand, #14A9D7)',
+              border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
               padding: '3px 8px',
               borderRadius: '6px',
               display: 'inline-flex',
@@ -1567,10 +1568,10 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 : 'Negócio vinculado (alteração restrita à Gerência e Master)'
             }
           >
-            <Building2 size={11} color="#14A9D7" />
+            <Building2 size={11} color="var(--brand, #14A9D7)" />
             <span>{venueName}</span>
             {canChangeLeadVenue(currentUser) && (
-              <ArrowRightLeft size={10} color="#14A9D7" style={{ opacity: 0.7 }} />
+              <ArrowRightLeft size={10} color="var(--brand, #14A9D7)" style={{ opacity: 0.7 }} />
             )}
           </button>
 
@@ -1602,19 +1603,19 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 fontWeight: 800,
                 padding: '2px 8px',
                 borderRadius: '6px',
-                background: '#0284C7',
-                color: '#FFFFFF',
+                background: 'var(--brand, #0284C7)',
+                color: 'var(--brand-on, #fff)',
                 border: 'none',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '4px',
-                boxShadow: '0 1px 3px rgba(2, 132, 199, 0.35)',
+                boxShadow: '0 1px 3px rgba(var(--brand-rgb, 2, 132, 199), 0.35)',
                 transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 flexShrink: 0,
               }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = '#0369A1'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = '#0284C7'; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--brand-dark, #0369A1)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--brand, #0284C7)'; }}
             >
               <Link2 size={11} />
               <span>Vincular a Contrato</span>
@@ -1628,9 +1629,9 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               style={{
                 fontSize: '0.68rem',
                 fontWeight: 700,
-                background: 'rgba(20, 169, 215, 0.15)',
-                color: '#14A9D7',
-                border: '1px solid rgba(20, 169, 215, 0.35)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+                color: 'var(--brand, #14A9D7)',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                 padding: '2px 8px',
                 borderRadius: '6px',
                 display: 'inline-flex',
@@ -1644,7 +1645,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 <button
                   type="button"
                   onClick={() => handleRemoveTag(tag)}
-                  style={{ background: 'transparent', border: 'none', color: '#14A9D7', cursor: 'pointer', padding: 0, display: 'flex' }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--brand, #14A9D7)', cursor: 'pointer', padding: 0, display: 'flex' }}
                   title={`Remover tag ${tag}`}
                 >
                   <X size={10} />
@@ -1677,8 +1678,8 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                   transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = '#14A9D7';
-                  e.currentTarget.style.color = '#14A9D7';
+                  e.currentTarget.style.borderColor = 'var(--brand, #14A9D7)';
+                  e.currentTarget.style.color = 'var(--brand, #14A9D7)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.2)';
@@ -1739,7 +1740,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                         cursor: 'pointer',
                         fontSize: '0.74rem',
                         fontWeight: 700,
-                        color: 'var(--adm-accent, #14A9D7)',
+                        color: 'var(--adm-accent, var(--brand, #14A9D7))',
                         borderRadius: '6px',
                         borderTop: availableTags.length > 0 ? '1px solid var(--adm-border, rgba(255, 255, 255, 0.1))' : 'none',
                         marginTop: availableTags.length > 0 ? '2px' : 0,
@@ -1794,9 +1795,9 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                         style={{
                           padding: '4px 8px',
                           borderRadius: '6px',
-                          background: 'var(--adm-accent, #14A9D7)',
+                          background: 'var(--adm-accent, var(--brand, #14A9D7))',
                           border: 'none',
-                          color: '#FFFFFF',
+                          color: 'var(--brand-on, #fff)',
                           fontSize: '0.72rem',
                           fontWeight: 700,
                           cursor: 'pointer',
@@ -1820,7 +1821,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             style={{
               background: 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'ficha' ? '2px solid #14A9D7' : '2px solid transparent',
+              borderBottom: activeTab === 'ficha' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
               padding: '3px 8px',
               color: activeTab === 'ficha' ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)',
               fontSize: '0.70rem',
@@ -1832,7 +1833,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
-            <FileText size={12} color={activeTab === 'ficha' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
+            <FileText size={12} color={activeTab === 'ficha' ? 'var(--brand, #14A9D7)' : 'rgba(255, 255, 255, 0.6)'} />
             <span>Ficha</span>
           </button>
 
@@ -1843,7 +1844,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             style={{
               background: 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'debutante' ? '2px solid #14A9D7' : '2px solid transparent',
+              borderBottom: activeTab === 'debutante' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
               padding: '3px 8px',
               color: activeTab === 'debutante' ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)',
               fontSize: '0.70rem',
@@ -1866,7 +1867,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             style={{
               background: 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'comercial' ? '2px solid #14A9D7' : '2px solid transparent',
+              borderBottom: activeTab === 'comercial' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
               padding: '3px 8px',
               color: activeTab === 'comercial' ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)',
               fontSize: '0.70rem',
@@ -1878,7 +1879,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
             }}
           >
-            <Globe size={12} color={activeTab === 'comercial' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
+            <Globe size={12} color={activeTab === 'comercial' ? 'var(--brand, #14A9D7)' : 'rgba(255, 255, 255, 0.6)'} />
             <span>Origem</span>
           </button>
           <button
@@ -1887,7 +1888,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             style={{
               background: 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'resumo' ? '2px solid #14A9D7' : '2px solid transparent',
+              borderBottom: activeTab === 'resumo' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
               padding: '3px 8px',
               color: activeTab === 'resumo' ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)',
               fontSize: '0.70rem',
@@ -1898,7 +1899,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               gap: '4px',
             }}
           >
-            <FileText size={12} color={activeTab === 'resumo' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
+            <FileText size={12} color={activeTab === 'resumo' ? 'var(--brand, #14A9D7)' : 'rgba(255, 255, 255, 0.6)'} />
             <span>Resumo</span>
           </button>
           <button
@@ -1907,7 +1908,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             style={{
               background: 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'financeiro' ? '2px solid #14A9D7' : '2px solid transparent',
+              borderBottom: activeTab === 'financeiro' ? '2px solid var(--brand, #14A9D7)' : '2px solid transparent',
               padding: '3px 8px',
               color: activeTab === 'financeiro' ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)',
               fontSize: '0.70rem',
@@ -1918,7 +1919,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               gap: '4px',
             }}
           >
-            <Wallet size={12} color={activeTab === 'financeiro' ? '#14A9D7' : 'rgba(255, 255, 255, 0.6)'} />
+            <Wallet size={12} color={activeTab === 'financeiro' ? 'var(--brand, #14A9D7)' : 'rgba(255, 255, 255, 0.6)'} />
             <span>Plano de pagamento</span>
           </button>
         </SheetTabs>
@@ -1945,8 +1946,8 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
               <div style={{
                 padding: '12px 14px',
                 borderRadius: '10px',
-                background: 'rgba(2, 132, 199, 0.08)',
-                border: '1px dashed rgba(2, 132, 199, 0.45)',
+                background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)',
+                border: '1px dashed rgba(var(--brand-rgb, 2, 132, 199), 0.45)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
@@ -1954,11 +1955,11 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 marginBottom: '6px',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 800, color: '#0284C7' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 800, color: 'var(--brand, #0284C7)' }}>
                     <Link2 size={14} />
                     <span>Vincular a um Contrato Existente</span>
                   </div>
-                  <span style={{ fontSize: '0.62rem', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: 'rgba(2, 132, 199, 0.18)', color: '#0369A1' }}>
+                  <span style={{ fontSize: '0.62rem', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.18)', color: 'var(--brand-dark, #0369A1)' }}>
                     Sem Contrato
                   </span>
                 </div>
@@ -1976,16 +1977,16 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                     padding: '7px 14px',
                     borderRadius: '8px',
                     border: 'none',
-                    background: '#0284C7',
-                    color: '#FFFFFF',
+                    background: 'var(--brand, #0284C7)',
+                    color: 'var(--brand-on, #fff)',
                     fontWeight: 800,
                     fontSize: '0.74rem',
                     cursor: 'pointer',
-                    boxShadow: '0 1px 3px rgba(2, 132, 199, 0.25)',
+                    boxShadow: '0 1px 3px rgba(var(--brand-rgb, 2, 132, 199), 0.25)',
                     transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = '#0369A1'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = '#0284C7'; }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--brand-dark, #0369A1)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--brand, #0284C7)'; }}
                 >
                   <Link2 size={13} />
                   <span>Vincular a Contrato Existente</span>
@@ -2384,7 +2385,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                             } as any);
                           }
                         }}
-                        style={{ width: '100%', height: '30px', fontSize: '0.76rem', fontWeight: 700, borderRadius: '8px', padding: '0 8px', background: 'rgba(59, 130, 246, 0.10)', color: '#3B82F6', border: '1px solid rgba(59, 130, 246, 0.35)', cursor: 'pointer' }}
+                        style={{ width: '100%', height: '30px', fontSize: '0.76rem', fontWeight: 700, borderRadius: '8px', padding: '0 8px', background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.10)', color: 'var(--brand, #3B82F6)', border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.35)', cursor: 'pointer' }}
                       >
                         <option value="">Não informado</option>
                         {!linkedContract && <option value="client">Titular / Contratante</option>}
@@ -2579,7 +2580,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                   </button>
                   <button
                     type="submit" disabled={Boolean(newContactPhoneConflict)} title={newContactPhoneConflict ? duplicatePhoneMessage(newContactPhoneConflict, 'cliente') : undefined}
-                    style={{ padding: '3px 8px', borderRadius: '4px', border: 'none', background: 'var(--adm-accent, #06B6D4)', color: '#FFF', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer' }}
+                    style={{ padding: '3px 8px', borderRadius: '4px', border: 'none', background: 'var(--adm-accent, #06B6D4)', color: 'var(--brand-on, #fff)', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer' }}
                   >
                     Salvar
                   </button>
@@ -2640,8 +2641,8 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                             fontWeight: 700,
                             padding: '1px 5px',
                             borderRadius: '4px',
-                            background: isCopayer ? 'rgba(16, 185, 129, 0.15)' : (isDependent ? 'rgba(59, 130, 246, 0.12)' : 'rgba(6, 182, 212, 0.12)'),
-                            color: isCopayer ? '#10B981' : (isDependent ? '#3B82F6' : '#06B6D4'),
+                            background: isCopayer ? 'rgba(16, 185, 129, 0.15)' : (isDependent ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)' : 'rgba(6, 182, 212, 0.12)'),
+                            color: isCopayer ? '#10B981' : (isDependent ? 'var(--brand, #3B82F6)' : '#06B6D4'),
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '3px',
@@ -2965,7 +2966,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                     flexDirection: 'column',
                     gap: '2px',
                   }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#3B82F6', fontSize: '0.68rem', fontWeight: 700 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--brand, #3B82F6)', fontSize: '0.68rem', fontWeight: 700 }}>
                       <Users size={12} />
                       <span>Lista de Convidados</span>
                     </div>

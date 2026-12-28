@@ -153,7 +153,7 @@ export const HomeMobile: React.FC<HomeMobileProps> = ({
             const a = it.appointment;
             return (
               <div key={it.key} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 60, padding: '10px 14px', borderBottom: '1px solid var(--adm-border)' }}>
-                <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', flexShrink: 0, background: 'rgba(59,130,246,0.12)', color: '#3B82F6' }}><Clock size={18} /></span>
+                <span style={{ width: 36, height: 36, borderRadius: 18, display: 'grid', placeItems: 'center', flexShrink: 0, background: 'rgba(var(--brand-rgb, 59, 130, 246),0.12)', color: 'var(--brand, #3B82F6)' }}><Clock size={18} /></span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', fontSize: '0.96rem', fontWeight: 600, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.title || a.type || 'Compromisso'}</span>
                   <span style={{ display: 'block', marginTop: 2, fontSize: '0.82rem', color: 'var(--adm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[a.time, a.debutanteName].filter(Boolean).join(' · ')}</span>

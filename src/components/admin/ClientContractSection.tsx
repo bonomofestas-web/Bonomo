@@ -115,7 +115,7 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
         </div>
         {!readOnly && (
           <button type="button" onClick={onOpenLink}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: 'none', background: '#0284C7', color: '#fff', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}>
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: 'none', background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}>
             <Link2 size={14} /> Vincular contrato
           </button>
         )}
@@ -191,7 +191,7 @@ export const ClientContractSection: React.FC<Props> = ({ client, contract, loadi
               </span>
             ) : canManageAgenda && eventDate ? (
               <button type="button" onClick={openAgenda} title="Cria o evento na agenda com o nome e as pessoas"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.66rem', fontWeight: 800, color: '#0284C7', background: 'rgba(2,132,199,0.10)', border: '1px solid rgba(2,132,199,0.3)', padding: '2px 7px', borderRadius: 6, cursor: 'pointer' }}>
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.66rem', fontWeight: 800, color: 'var(--brand, #0284C7)', background: 'rgba(var(--brand-rgb, 2, 132, 199),0.10)', border: '1px solid rgba(var(--brand-rgb, 2, 132, 199),0.3)', padding: '2px 7px', borderRadius: 6, cursor: 'pointer' }}>
                 <CalendarPlus size={12} /> Vincular à agenda
               </button>
             ) : null}

@@ -73,7 +73,7 @@ export const ProposalDetailModal: React.FC<Props> = ({ proposal, masterId, canEd
           {proposal.paymentSummary && <Row label="Pagamento" value={<span style={{ whiteSpace: 'pre-line' }}>{proposal.paymentSummary}</span>} />}
           {proposal.notes && <Row label="Observações" value={<span style={{ whiteSpace: 'pre-line' }}>{proposal.notes}</span>} />}
           {proposal.fileUrl && (
-            <a href={proposal.fileUrl} target="_blank" rel="noreferrer" style={{ marginTop: 12, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: '#0284C7', textDecoration: 'none' }}>
+            <a href={proposal.fileUrl} target="_blank" rel="noreferrer" style={{ marginTop: 12, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: 'var(--brand, #0284C7)', textDecoration: 'none' }}>
               <ExternalLink size={14} /> Abrir o arquivo da proposta
             </a>
           )}
@@ -101,7 +101,7 @@ export const ProposalDetailModal: React.FC<Props> = ({ proposal, masterId, canEd
               <>
                 <button type="button" onClick={() => setLostMode(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: '#DC2626', fontWeight: 700, cursor: 'pointer' }}><Ban size={14} /> Perdida</button>
                 <button type="button" onClick={() => onEdit(proposal)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, cursor: 'pointer' }}><Pencil size={14} /> Editar</button>
-                <button type="button" onClick={() => onConvert(proposal)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0284C7', color: '#fff', fontWeight: 800, cursor: 'pointer' }}><FileSignature size={14} /> Virar contrato</button>
+                <button type="button" onClick={() => onConvert(proposal)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)', fontWeight: 800, cursor: 'pointer' }}><FileSignature size={14} /> Virar contrato</button>
               </>
             )}
           </footer>

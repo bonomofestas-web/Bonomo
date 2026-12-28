@@ -104,7 +104,7 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
           </div>
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
             {([['open', 'Abertos'], ['all', 'Todos'], ['implementation', '#IMP'], ['ticket', '#TKT'], ['resolved', 'Resolvidos']] as Array<[Filter, string]>).map(([id, l]) => (
-              <button key={id} type="button" onClick={() => setFilter(id)} style={{ ...secondary, height: 28, padding: '0 10px', fontSize: '0.72rem', background: filter === id ? 'var(--adm-accent)' : 'var(--adm-bg-card)', color: filter === id ? '#fff' : 'var(--adm-text-title)', borderColor: filter === id ? 'var(--adm-accent)' : 'var(--adm-border)' }}>{l}</button>
+              <button key={id} type="button" onClick={() => setFilter(id)} style={{ ...secondary, height: 28, padding: '0 10px', fontSize: '0.72rem', background: filter === id ? 'var(--adm-accent)' : 'var(--adm-bg-card)', color: filter === id ? 'var(--brand-on, #fff)' : 'var(--adm-text-title)', borderColor: filter === id ? 'var(--adm-accent)' : 'var(--adm-border)' }}>{l}</button>
             ))}
           </div>
         </div>
@@ -115,7 +115,7 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
             <button key={r.id} type="button" onClick={() => { setOpenId(r.id); setTab('details'); }}
               style={{ width: '100%', textAlign: 'left', display: 'flex', gap: 10, padding: '12px 14px', border: 'none', borderBottom: '1px solid var(--adm-border)', cursor: 'pointer', fontFamily: 'inherit',
                 background: openId === r.id ? 'color-mix(in srgb, var(--adm-accent) 10%, transparent)' : 'transparent' }}>
-              <span style={{ width: 38, height: 38, borderRadius: 12, flex: 'none', display: 'grid', placeItems: 'center', background: r.kind === 'implementation' ? 'rgba(124,58,237,.14)' : 'rgba(59,130,246,.14)', color: r.kind === 'implementation' ? '#7C3AED' : '#3B82F6' }}>
+              <span style={{ width: 38, height: 38, borderRadius: 12, flex: 'none', display: 'grid', placeItems: 'center', background: r.kind === 'implementation' ? 'rgba(124,58,237,.14)' : 'rgba(var(--brand-rgb, 59, 130, 246),.14)', color: r.kind === 'implementation' ? '#7C3AED' : 'var(--brand, #3B82F6)' }}>
                 {r.kind === 'implementation' ? <Bot size={18} /> : <Wrench size={18} />}
               </span>
               <span style={{ flex: 1, minWidth: 0 }}>
@@ -185,7 +185,7 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
             </div>
             <div style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, border: '1px solid var(--adm-border)', alignSelf: 'flex-start' }}>
               {([['details', 'Detalhes', <ClipboardList key="d" size={13} />], ['messages', `Mensagens (${detail!.messages.length})`, <MessageSquare key="m" size={13} />], ['history', `Histórico (${detail!.events.length})`, <History key="h" size={13} />]] as Array<[Tab, string, React.ReactNode]>).map(([id, l, ic]) => (
-                <button key={id} type="button" onClick={() => setTab(id)} style={{ ...secondary, height: 30, border: 'none', background: tab === id ? 'var(--adm-accent)' : 'transparent', color: tab === id ? '#fff' : 'var(--adm-text-title)' }}>{ic}{l}</button>
+                <button key={id} type="button" onClick={() => setTab(id)} style={{ ...secondary, height: 30, border: 'none', background: tab === id ? 'var(--adm-accent)' : 'transparent', color: tab === id ? 'var(--brand-on, #fff)' : 'var(--adm-text-title)' }}>{ic}{l}</button>
               ))}
             </div>
           </div>
@@ -229,7 +229,7 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
               {detail!.messages.map(m => {
                 const mine = m.sender_role === 'dev';
                 return (
-                  <div key={m.id} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '75%', padding: '8px 12px', borderRadius: 14, background: mine ? 'var(--adm-accent)' : 'var(--adm-bg-input, rgba(127,127,127,.1))', color: mine ? '#fff' : 'var(--adm-text-title)', fontSize: '0.84rem', whiteSpace: 'pre-wrap' }}>
+                  <div key={m.id} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '75%', padding: '8px 12px', borderRadius: 14, background: mine ? 'var(--adm-accent)' : 'var(--adm-bg-input, rgba(127,127,127,.1))', color: mine ? 'var(--brand-on, #fff)' : 'var(--adm-text-title)', fontSize: '0.84rem', whiteSpace: 'pre-wrap' }}>
                     <div style={{ fontSize: '0.66rem', fontWeight: 800, opacity: 0.8 }}>{m.sender_name}</div>
                     {m.message}
                     <div style={{ fontSize: '0.6rem', opacity: 0.7, textAlign: 'right', marginTop: 2 }}>{when(m.created_at)}</div>
@@ -257,7 +257,7 @@ export const PlatformSupportInbox: React.FC<{ onOpenAccount?: (id: string) => vo
             <form onSubmit={e => { e.preventDefault(); const v = text.trim(); if (!v) return; setText(''); void act(() => platformSupportService.send(t.id, v)); }}
               style={{ display: 'flex', gap: 8, padding: 12, borderTop: '1px solid var(--adm-border)' }}>
               <input style={input} placeholder="Mensagem para o cliente (ele recebe no Suporte do F5)" value={text} onChange={e => setText(e.target.value)} />
-              <button type="submit" style={{ ...secondary, background: 'var(--adm-accent)', color: '#fff', borderColor: 'var(--adm-accent)' }} disabled={busy || !text.trim()}><Send size={14} /></button>
+              <button type="submit" style={{ ...secondary, background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', borderColor: 'var(--adm-accent)' }} disabled={busy || !text.trim()}><Send size={14} /></button>
             </form>
           )}
           {tab === 'history' && (

@@ -1,4 +1,6 @@
 import { buildDemoWorld } from './demoWorld';
+import { buildDemoServices } from './demoServices';
+import { PARTY_CONTRACT_FORM } from '../utils/contractForm';
 // Dados fictícios da demonstração, no formato que o sistema real guarda (camelCase). Empresa inventada: nenhuma pessoa nem casa de verdade.
 const uid = () => (crypto as Crypto).randomUUID();
 const iso = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -250,7 +252,13 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
     }).filter(Boolean),
   } : null;
 
-  const world = account ? buildDemoWorld({ masterId, venueId, venueName: venue.name, funnelId, funnel2Id, postFunnelId, sourceId, collaborators, leads }) : {};
+  const world: Record<string, unknown> = account ? buildDemoWorld({ masterId, venueId, venueName: venue.name, funnelId, funnel2Id, postFunnelId, sourceId, collaborators, leads }) : {};
+
+  const services = account ? buildDemoServices({ masterId, partyVenueId: venueId, team: [collaborators[0], collaborators[2], collaborators[3]], now, baseForm: PARTY_CONTRACT_FORM }) : null;
+  if (services) {
+    collaborators.forEach(p => { if (p.role !== 'master') p.venueIds = [venueId, services.venue.id]; });
+    (world.bonomo_admin_appointments_v1 as unknown[]).push(...services.appointments);
+  }
 
   return {
     ...(demoAgent ? { f5_demo_agent: demoAgent } : {}),
@@ -263,7 +271,7 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
     f5_demo_venue_goals: venueGoals,
     bonomo_admin_user_v7: currentUser,
     bonomo_admin_collaborators_v7: collaborators,
-    bonomo_admin_venues_v7: [venue],
+    bonomo_admin_venues_v7: services ? [venue, services.venue] : [venue],
     bonomo_admin_funnels_v7: history ? [funnel, funnel2, postFunnel] : [funnel, postFunnel],
     bonomo_admin_sources_v1: [source],
     f5_admin_leads_v12: leads,
@@ -271,7 +279,7 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
     f5_admin_quick_messages_v1: quickMessages,
     bonomo_admin_active_venue_v7: venueId,
     bonomo_admin_theme_v7: 'light',
-    [`f5_agenda_prefs_${me.id}`]: { view: 'month', calendars: Object.fromEntries(['party', 'appointment', 'tasting', 'visit'].map(k => [`venue:${venueId}:${k}`, true])), open: {} },
+    [`f5_agenda_prefs_${me.id}`]: { view: services ? 'schedule' : 'month', calendars: Object.fromEntries([...['party', 'appointment', 'tasting', 'visit'].map(k => `venue:${venueId}:${k}`), ...(services?.calendars || [])].map(k => [k, true])), open: {} },
     ...world,
   };
 }

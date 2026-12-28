@@ -18,7 +18,7 @@ export const VIEW_LABELS: Record<string, string> = {
   'vip-journey': 'Jornada VIP', 'post-sale-appointments': 'Compromissos do pós-venda', 'post-sale-visits-tastings': 'Visitas e degustações', partners: 'Parceiros', 'venue-events': 'Agenda de eventos',
   team: 'Time', sources: 'Origens', mql: 'Qualificação', debutantes: 'Debutantes', 'venue-goals': 'Metas', 'my-goals': 'Minhas metas', 'tv-mode': 'Modo TV', surveys: 'Pesquisas',
   finance: 'Financeiro', 'finance-approval': 'Aprovação financeira', 'finance-calendar': 'Calendário financeiro', settings: 'Configurações', 'system-settings': 'Configurações do sistema',
-  notifications: 'Notificações', assistente: 'Fiore', opentask: 'OpenTask', 'marketing-ads': 'Anúncios', 'master-dashboard': 'Dashboard da gerência', diretoria: 'Aplicativos', produtividade: 'Produtividade',
+  notifications: 'Notificações', assistente: 'Fiore', opentask: 'OpenTask', 'marketing-ads': 'Anúncios', sites: 'Site e páginas', 'master-dashboard': 'Dashboard da gerência', diretoria: 'Aplicativos', produtividade: 'Produtividade',
 };
 export const viewLabel = (v: string) => VIEW_LABELS[v] || v || 'Sistema';
 

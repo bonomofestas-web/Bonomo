@@ -328,7 +328,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
         {/* Cabeçalho */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: '0.94rem', color: 'var(--adm-text-title)' }}>
-            <Link2 size={18} color="#0284C7" /> Vincular a um contrato existente
+            <Link2 size={18} color="var(--brand, #0284C7)" /> Vincular a um contrato existente
           </div>
           <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--adm-text-muted)', padding: 4 }}><X size={18} /></button>
         </div>
@@ -358,7 +358,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
                     borderRadius: 6,
                     background: 'var(--adm-bg-card, #fff)',
                     border: '1px solid var(--adm-border)',
-                    color: '#0284C7',
+                    color: 'var(--brand, #0284C7)',
                     cursor: 'pointer',
                   }}
                 >
@@ -368,7 +368,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
 
               {/* Seletor Dinâmico de Negócio (Filtro Universal dentro do Master) */}
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Building2 size={13} color="#0284C7" />
+                <Building2 size={13} color="var(--brand, #0284C7)" />
                 <Select
                   value={selectedVenueId}
                   onChange={e => setSelectedVenueId(e.target.value)}
@@ -426,7 +426,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.70rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', marginTop: 2 }}>
                 <span>{isSearchActive ? 'Resultados da busca' : 'Contratos identificados para este cliente'}</span>
                 {isSearching && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', color: '#0284C7', textTransform: 'none', fontWeight: 600 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', color: 'var(--brand, #0284C7)', textTransform: 'none', fontWeight: 600 }}>
                     <Loader2 size={12} className="animate-spin" /> Buscando...
                   </span>
                 )}
@@ -436,7 +436,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
             {/* Lista Dinâmica de Contratos */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minHeight: 90, maxHeight: 270, overflowY: 'auto' }}>
               {isSearching && displayContracts.length === 0 ? (
-                <div style={{ padding: '24px 18px', textAlign: 'center', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: '0.78rem' }}>
+                <div style={{ padding: '24px 18px', textAlign: 'center', color: 'var(--brand, #0284C7)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: '0.78rem' }}>
                   <Loader2 size={16} className="animate-spin" />
                   <span>{isSearchActive ? 'Buscando contratos...' : 'Verificando contratos vinculados a este cliente...'}</span>
                 </div>
@@ -497,7 +497,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
                         {c.contractTitle || c.title || c.contractCode}
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 12px', fontSize: '0.7rem', color: 'var(--adm-text-muted)', marginTop: 3 }}>
-                        <span style={{ fontWeight: 700, color: '#0284C7' }}>{c.contractCode}</span>
+                        <span style={{ fontWeight: 700, color: 'var(--brand, #0284C7)' }}>{c.contractCode}</span>
                         {contactName && (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                             <User size={11} /> {contactName}
@@ -525,7 +525,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
                         )}
                       </div>
                     </div>
-                    <span style={{ fontSize: '0.70rem', color: '#0284C7', fontWeight: 800, flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.70rem', color: 'var(--brand, #0284C7)', fontWeight: 800, flexShrink: 0 }}>
                       Vincular →
                     </span>
                   </button>
@@ -536,12 +536,12 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
         ) : (
           /* Contrato Escolhido: Seleção de Parentesco e Confirmação */
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ padding: '12px', borderRadius: 10, border: '1px solid rgba(2, 132, 199, 0.35)', background: 'rgba(2, 132, 199, 0.05)' }}>
+            <div style={{ padding: '12px', borderRadius: 10, border: '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.35)', background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.05)' }}>
               <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>
                 {picked.contractTitle || picked.title || picked.contractCode}
               </div>
               <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '3px 14px' }}>
-                <span style={{ fontWeight: 800, color: '#0284C7' }}>{picked.contractCode}</span>
+                <span style={{ fontWeight: 800, color: 'var(--brand, #0284C7)' }}>{picked.contractCode}</span>
                 {picked.contact?.name && <span>Contratante: <strong style={{ color: 'var(--adm-text-title)' }}>{picked.contact.name}</strong></span>}
                 {((picked.clientSnapshot as any)?.birthdayPersonName) && <span>Debutante: <strong style={{ color: 'var(--adm-text-title)' }}>{(picked.clientSnapshot as any).birthdayPersonName}</strong></span>}
                 {picked.eventDate && <span>Data: <strong style={{ color: 'var(--adm-text-title)' }}>{fmtDate(picked.eventDate)}</strong></span>}
@@ -550,7 +550,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
               <button
                 type="button"
                 onClick={() => setPicked(null)}
-                style={{ marginTop: 8, fontSize: '0.72rem', color: '#0284C7', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                style={{ marginTop: 8, fontSize: '0.72rem', color: 'var(--brand, #0284C7)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
                 ← Trocar contrato selecionado
               </button>
@@ -599,7 +599,7 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
                     type="checkbox"
                     checked={disassociateFromContractor}
                     onChange={e => setDisassociateFromContractor(e.target.checked)}
-                    style={{ cursor: 'pointer', accentColor: '#0284C7' }}
+                    style={{ cursor: 'pointer', accentColor: 'var(--brand, #0284C7)' }}
                   />
                   <span>Deseja desassociar o WhatsApp do contratante ({contractorName}) e vincular à {kinship}?</span>
                 </label>
@@ -622,8 +622,8 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
                   padding: '8px 18px',
                   borderRadius: 8,
                   border: 'none',
-                  background: '#0284C7',
-                  color: '#fff',
+                  background: 'var(--brand, #0284C7)',
+                  color: 'var(--brand-on, #fff)',
                   fontWeight: 800,
                   fontSize: '0.78rem',
                   cursor: 'pointer',

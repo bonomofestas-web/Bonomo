@@ -179,3 +179,10 @@ Campos dos tipos "Dinheiro (R$)" e "Link" das variáveis de funil. `MoneyField` 
 <MoneyField value={v} onCommit={n => save(n)} />
 <LinkField value={v} onCommit={url => save(url)} />
 ```
+
+## Capas da Agenda
+
+- `CoverButton` / `CoverPicker` (`src/components/admin/agenda/CoverPicker.tsx`): escolha de capa (automática, acervo ou imagem enviada) com prévia. Acervo em `coverCatalog.ts`; nova ilustração = arquivo em `public/capas-marco/` e uma linha no catálogo.
+
+- `ImageLibrary` e `Slider` (`components/admin/agenda/ImageLibrary.tsx`): acervo de imagens da conta, com nome, e barra de ajuste. Usado pela Capa (`CoverPicker`).
+- `LeadHighlight` (`components/admin/LeadHighlight.tsx`): lead vinculado em evidência, com foto e botão de abrir.

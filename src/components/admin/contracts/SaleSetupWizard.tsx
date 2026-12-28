@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { supabase } from '../../../lib/supabase';
 import { postSaleModeService, type PostSaleMode } from '../../../services/postSaleModeService';
-import { isServices } from '../../../utils/segment';
 import { CONTRACT_MODELS, contractModel, getContractForm, setContractForm, type ContractForm, type ContractModelId } from '../../../utils/contractForm';
 import { announceAgendaChange } from '../agenda/agendaSections';
 import { ContractFormSettings } from './ContractFormSettings';
@@ -13,10 +12,10 @@ import { ContractFormSettings } from './ContractFormSettings';
 /** Passo a passo do primeiro acesso: a venda pede contrato? Se sim, qual modelo e quando o cliente chega ao pós-venda. */
 export const SaleSetupWizard: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { currentUser, postSaleMode, setPostSaleMode } = useAdminState();
-  const party = !isServices();
+
   const [needs, setNeeds] = useState<boolean | null>(null);
-  // quem já tem a configuração de festa pode manter a que está
-  const [model, setModel] = useState<ContractModelId | 'keep'>(party ? 'keep' : 'services');
+  // a configuração em uso vem marcada
+  const [model, setModel] = useState<ContractModelId | 'keep'>('keep');
   const [when, setWhen] = useState<PostSaleMode>(postSaleMode === 'contract_first' ? 'contract_first' : 'parallel');
   const [saving, setSaving] = useState(false);
   const [adjust, setAdjust] = useState(false);
@@ -71,7 +70,7 @@ export const SaleSetupWizard: React.FC<{ onClose: () => void }> = ({ onClose }) 
           {option(needs === false, 'Não precisa', 'Ao marcar Ganho, o cliente vai direto para o pós-venda, sem contrato.', () => setNeeds(false))}
           {needs && <>
             {question('Qual modelo de contrato?')}
-            {party && option(model === 'keep', 'Manter o atual', 'Fica como está hoje.', () => setModel('keep'))}
+            {option(model === 'keep', 'Manter o atual', 'Fica como está hoje.', () => setModel('keep'))}
             {CONTRACT_MODELS.map(m => option(model === m.id, m.name, m.hint, () => setModel(m.id)))}
             {question('Quando o cliente chega ao pós-venda?')}
             {option(when === 'parallel', 'Na hora do Ganho', 'O contrato e o pós-venda andam ao mesmo tempo.', () => setWhen('parallel'))}

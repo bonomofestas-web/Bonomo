@@ -690,7 +690,7 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
             <div style={{
               background: 'var(--adm-bg-input)',
               borderRadius: '12px',
-              border: '1.5px solid rgba(56, 189, 248, 0.35)',
+              border: '1.5px solid rgba(var(--brand-rgb, 56, 189, 248), 0.35)',
               padding: '16px',
               display: 'flex',
               flexDirection: 'column',
@@ -698,16 +698,16 @@ export const AdminVenueGoalsView: React.FC<AdminVenueGoalsViewProps> = ({ initia
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#38BDF8' }} />
-                  <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0284C7' }}>
+                  <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: 'var(--brand-light, #38BDF8)' }} />
+                  <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--brand, #0284C7)' }}>
                     Tempo Ideal (Meta)
                   </span>
                 </div>
                 <span style={{
                   fontSize: '0.70rem',
                   fontWeight: 800,
-                  background: 'rgba(56, 189, 248, 0.15)',
-                  color: '#0284C7',
+                  background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.15)',
+                  color: 'var(--brand, #0284C7)',
                   padding: '2px 8px',
                   borderRadius: '6px',
                 }}>

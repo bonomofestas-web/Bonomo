@@ -142,7 +142,7 @@ export const GroupSettingsDrawer: React.FC<Props> = ({ conversation, myId, isDir
                         {person?.name || 'Ex-colaborador'}{isMe ? ' (você)' : ''}
                       </div>
                       {roleLabel(m.role) && (
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.66rem', fontWeight: 700, color: m.role === 'owner' ? '#D4AF37' : '#60A5FA' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.66rem', fontWeight: 700, color: m.role === 'owner' ? '#D4AF37' : 'var(--brand-light, #60A5FA)' }}>
                           {m.role === 'owner' ? <Crown size={10} /> : <ShieldCheck size={10} />} {roleLabel(m.role)}
                         </div>
                       )}
@@ -155,7 +155,7 @@ export const GroupSettingsDrawer: React.FC<Props> = ({ conversation, myId, isDir
                         disabled={busy}
                         onClick={() => run(() => teamChatService.setAdmin(conversation.id, m.collaboratorId, m.role !== 'admin'))}
                       >
-                        <ShieldCheck size={14} color={m.role === 'admin' ? '#60A5FA' : undefined} />
+                        <ShieldCheck size={14} color={m.role === 'admin' ? 'var(--brand-light, #60A5FA)' : undefined} />
                       </button>
                     )}
                     {!isMe && m.role !== 'owner' && canManage && (

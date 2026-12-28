@@ -31,6 +31,29 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-44-0',
+    version: 'v6.44.0',
+    date: '28 de Dezembro de 2026',
+    title: 'Sistema mais rápido, agenda nova e ligações compartilhadas',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'Desempenho melhor, Agenda e Workspace redesenhados, números compartilhados para ligação e documentos atualizados.',
+    features: [
+      { name: 'Sistema mais rápido', description: 'Mensagens recentes e funil carregam mais depressa, o app é guardado no navegador até a próxima versão e listas longas pesam menos no computador.', status: 'improved', area: 'Desempenho' },
+      { name: 'Número compartilhado para ligação', description: 'Um número pode ligar e receber chamadas em outros negócios escolhidos a dedo. A origem e as mensagens continuam só no negócio dele, e o retorno volta para o contato que recebeu a ligação.', status: 'new', area: 'Ligações' },
+      { name: 'Número só de ligação', description: 'Um número pode ser cadastrado apenas para ligar, sem funil: ele não recebe mensagens nem cria leads.', status: 'new', area: 'Ligações' },
+      { name: 'Agenda redesenhada', description: 'Cores e ícones por tipo, capas ilustradas, visão de mês mais clara e marcos que cada pessoa escolhe como ver.', status: 'improved', area: 'Agenda' },
+      { name: 'Agendamentos personalizados', description: 'Modo simples ou personalizado, formatos do agendamento padrão, acervo de imagens da conta e comprovante com a capa do tipo.', status: 'new', area: 'Agenda' },
+      { name: 'Workspace e negócios', description: 'Nova tela de Workspace, cadastro de negócio em etapas e destaques escolhidos por cada negócio.', status: 'improved', area: 'Configurações' },
+      { name: 'Contrato para qualquer negócio', description: 'Campos da entrega do serviço em uma lista única, todos renomeáveis; festa passa a ser um modelo opcional.', status: 'improved', area: 'Contratos' },
+      { name: 'Marca do workspace', description: 'A cor escolhida pela conta passa a valer no menu, nos botões e nos destaques.', status: 'new', area: 'Visual' },
+      { name: 'Tela de login própria e construtor de páginas', description: 'Recursos dos planos que os incluírem: login com a marca da empresa e site montado dentro do sistema.', status: 'new', area: 'Marketing' },
+      { name: 'Produtividade ao vivo', description: 'O dia de hoje se atualiza sozinho e o detalhe mostra o nome do lead ou cliente em atendimento.', status: 'improved', area: 'Equipe' },
+      { name: 'Indicação desativada', description: 'Quando o app do aniversariante está desligado, nada de indicação aparece nas telas.', status: 'improved', area: 'CRM' },
+      { name: 'Dados da empresa nos documentos', description: 'Termos de uso, políticas, rodapés e e-mails identificam a empresa responsável. O aceite será pedido novamente no próximo acesso.', status: 'improved', area: 'Legal' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-43-1',
     version: 'v6.43.1',
     date: '28 de Dezembro de 2026',

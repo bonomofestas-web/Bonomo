@@ -1,3 +1,4 @@
+import { isReferralsOn } from './segment';
 import { generateUuid } from './uuid';
 import type { LeadActivity, Lead, ClientActivity } from '../types/admin';
 
@@ -138,7 +139,7 @@ export const buildHandoverActivity = (
 /** Lead que veio de indicação de verdade (formulário/app da debutante). O nome do(a) aniversariante do
  *  próprio lead (preenchido pela equipe ou pelo agente de IA) NÃO conta como indicação. */
 export const isRealReferralLead = (lead: { source?: string | null; sourceName?: string | null; debutanteId?: string | null; isValidated?: boolean | null }): boolean =>
-  Boolean((lead.debutanteId && lead.debutanteId !== 'none') || lead.source === 'indicacao' || lead.sourceName === 'indicacao' || lead.isValidated);
+  isReferralsOn() && Boolean((lead.debutanteId && lead.debutanteId !== 'none') || lead.source === 'indicacao' || lead.sourceName === 'indicacao' || lead.isValidated);
 
 /** Quem marcou o compromisso (pessoa ou avatar de IA): a marcação continua sendo de quem marcou, mesmo que outra
  *  pessoa gere ou envie o comprovante depois. Procura o compromisso aberto do lead naquele dia e horário. */
@@ -158,3 +159,13 @@ export const scheduledByNameOf = (
   if (!found) return undefined;
   return collaborators.find(c => c.id === found.scheduledById)?.name || found.scheduledByName || undefined;
 };
+
+/** Valores de preenchimento que o sistema grava no campo de nome: não são pessoas. */
+const NOT_A_PERSON = /^(indica[cç][aã]o externa|whatsapp direto|sem indica[cç][aã]o|direto|lead sem nome|teste|protagonista)$/i;
+export const realName = (value?: string | null): string => {
+  const name = (value || '').trim();
+  return NOT_A_PERSON.test(name) ? '' : name;
+};
+/** Nome do lead: o da ficha; o do aniversariante só quando é de verdade; sem nenhum, o telefone. */
+export const leadPersonName = (lead: { name?: string | null; debutanteName?: string | null; phone?: string | null }): string =>
+  realName(lead.name) || realName(lead.debutanteName) || lead.phone || '';

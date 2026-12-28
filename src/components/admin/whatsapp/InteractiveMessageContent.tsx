@@ -10,7 +10,7 @@ export const InteractiveMessageContent: React.FC<{ spec: InteractiveSpec; isDark
   const color = isDarkMode ? '#e9edef' : '#111b21';
   const muted = isDarkMode ? '#8696a0' : '#667781';
   const rule = `1px solid ${isDarkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)'}`;
-  const action: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '7px 8px', borderTop: rule, color: '#0284C7', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center', overflowWrap: 'anywhere' };
+  const action: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '7px 8px', borderTop: rule, color: 'var(--brand, #0284C7)', fontSize: '0.8rem', fontWeight: 700, textAlign: 'center', overflowWrap: 'anywhere' };
   const text = (v?: string) => v ? <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Linkify text={v} /></div> : null;
   const buttons = (list: MessageButton[]) => list.map((b, i) => {
     const Icon = ICON[b.type] || Reply;
@@ -21,7 +21,7 @@ export const InteractiveMessageContent: React.FC<{ spec: InteractiveSpec; isDark
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 280, maxWidth: '100%', fontSize: '0.84rem', lineHeight: 1.45, color, textAlign: 'left' }}>
       {spec.kind === 'buttons' && spec.media && (spec.media.type === 'image' ? <img src={spec.media.url} alt="" style={image} />
         : spec.media.type === 'video' ? <video src={spec.media.url} controls preload="metadata" style={image} />
-          : <a href={spec.media.url} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#0284C7', fontWeight: 700 }}><FileText size={15} /> {spec.media.name || 'Documento'}</a>)}
+          : <a href={spec.media.url} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--brand, #0284C7)', fontWeight: 700 }}><FileText size={15} /> {spec.media.name || 'Documento'}</a>)}
       {spec.kind === 'poll' && <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.68rem', fontWeight: 800, color: muted }}><BarChart3 size={12} /> ENQUETE</div>}
       {spec.kind !== 'pix' && text(spec.text)}
       {(spec.kind === 'buttons' || spec.kind === 'list') && spec.footer && <div style={{ fontSize: '0.72rem', color: muted }}>{spec.footer}</div>}

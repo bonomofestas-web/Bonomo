@@ -1,3 +1,4 @@
+import { isReferralsOn } from '../../utils/segment';
 import { AgentCardBanner, agentVisualOf, isAgentLead, BOT_COLOR } from './aiAgents/AgentStatus';
 import { useAgentSnapshot, postSaleLeadOf } from './aiAgents/agentStore';
 import React, { useState } from 'react';
@@ -126,9 +127,9 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
         };
       default:
         return {
-          bg: 'rgba(2, 132, 199, 0.08)',
-          color: '#0284C7',
-          border: 'rgba(2, 132, 199, 0.25)',
+          bg: 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)',
+          color: 'var(--brand, #0284C7)',
+          border: 'rgba(var(--brand-rgb, 2, 132, 199), 0.25)',
         };
     }
   }, [detectedEventType]);
@@ -337,9 +338,9 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
       onClick={onClick}
       style={{
         fontFamily: "'Inter', sans-serif",
-        backgroundColor: isSelectedInMulti ? 'rgba(2, 132, 199, 0.05)' : 'var(--adm-bg-card, #FFFFFF)',
+        backgroundColor: isSelectedInMulti ? 'rgba(var(--brand-rgb, 2, 132, 199), 0.05)' : 'var(--adm-bg-card, #FFFFFF)',
         ...(!isSelectedInMulti && botOwner ? { background: `linear-gradient(${botActing ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.09)'}, ${botActing ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.09)'}), var(--adm-bg-card, #FFFFFF)` } : {}),
-        border: isSelectedInMulti ? '1.5px solid #0284C7' : botOwner ? `${botActing ? 2 : 1.5}px solid ${BOT_COLOR}` : (isLooseLead ? '1.5px dashed #94A3B8' : '1px solid var(--adm-border, #E2E8F0)'),
+        border: isSelectedInMulti ? '1.5px solid var(--brand, #0284C7)' : botOwner ? `${botActing ? 2 : 1.5}px solid ${BOT_COLOR}` : (isLooseLead ? '1.5px dashed #94A3B8' : '1px solid var(--adm-border, #E2E8F0)'),
         borderLeft: isSelectedInMulti ? undefined : `4px solid ${botOwner ? BOT_COLOR : eventBadgeStyle.color}`,
         borderRadius: '12px',
         padding: '12px 14px',
@@ -349,14 +350,14 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
         position: 'relative',
         cursor: 'pointer',
         userSelect: 'none',
-        boxShadow: isSelectedInMulti ? '0 0 0 1.5px #0284C7, 0 4px 12px rgba(2, 132, 199, 0.12)' : '0 1px 3px rgba(0, 0, 0, 0.04)',
+        boxShadow: isSelectedInMulti ? '0 0 0 1.5px var(--brand, #0284C7), 0 4px 12px rgba(var(--brand-rgb, 2, 132, 199), 0.12)' : '0 1px 3px rgba(0, 0, 0, 0.04)',
         transition: 'transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease',
         zIndex: isMenuOpen ? 150 : 1,
       }}
       onMouseEnter={(e) => {
         if (!isSelectedInMulti) {
           e.currentTarget.style.transform = 'translateY(-2px)';
-          e.currentTarget.style.borderColor = 'var(--adm-accent, #0284C7)';
+          e.currentTarget.style.borderColor = 'var(--adm-accent, var(--brand, #0284C7))';
           e.currentTarget.style.boxShadow = '0 6px 18px rgba(0, 0, 0, 0.07)';
         }
       }}
@@ -376,7 +377,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onLinkContractor(client.id); }}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.68rem', fontWeight: 800, color: '#0284C7', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.68rem', fontWeight: 800, color: 'var(--brand, #0284C7)', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
             >
               <Link2 size={12} /> Vincular a um contratante
             </button>
@@ -404,8 +405,8 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
                 width: '15px',
                 height: '15px',
                 borderRadius: '3px',
-                border: `1.5px solid ${isSelectedInMulti ? '#0284C7' : 'var(--adm-border, #CBD5E1)'}`,
-                background: isSelectedInMulti ? '#0284C7' : 'transparent',
+                border: `1.5px solid ${isSelectedInMulti ? 'var(--brand, #0284C7)' : 'var(--adm-border, #CBD5E1)'}`,
+                background: isSelectedInMulti ? 'var(--brand, #0284C7)' : 'transparent',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -494,7 +495,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
                     onMouseEnter={(e) => e.currentTarget.style.background = 'var(--adm-bg-input)'}
                     onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                   >
-                    <Eye size={12} color="#0284C7" />
+                    <Eye size={12} color="var(--brand, #0284C7)" />
                     <span>Abrir Ficha / Detalhes</span>
                   </button>
 
@@ -526,7 +527,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
                     <span>Atendimento WhatsApp</span>
                   </button>
 
-                  {client.debutanteSlug && onOpenDebutanteApp && (
+                  {isReferralsOn() && client.debutanteSlug && onOpenDebutanteApp && (
                     <button
                       type="button"
                       onClick={() => {
@@ -600,9 +601,9 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
               fontWeight: 700,
               padding: '2px 7px',
               borderRadius: '6px',
-              background: 'rgba(2, 132, 199, 0.08)',
-              border: '1px solid rgba(2, 132, 199, 0.22)',
-              color: '#0284C7',
+              background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)',
+              border: '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.22)',
+              color: 'var(--brand, #0284C7)',
               letterSpacing: '0.02em',
               flexShrink: 0,
             }}
@@ -717,7 +718,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--adm-text-title)' }}>
-          <Calendar size={13} color="var(--adm-accent, #0284C7)" style={{ flexShrink: 0 }} />
+          <Calendar size={13} color="var(--adm-accent, var(--brand, #0284C7))" style={{ flexShrink: 0 }} />
           <span style={{ fontWeight: 700 }}>{formattedEventDate || 'Data a definir'}</span>
         </div>
 
@@ -728,9 +729,9 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
               fontWeight: 600,
               padding: '2px 8px',
               borderRadius: '6px',
-              background: daysLeft <= 0 ? 'rgba(16, 185, 129, 0.12)' : (daysLeft <= 30 ? 'rgba(239, 68, 68, 0.10)' : 'rgba(2, 132, 199, 0.08)'),
-              color: daysLeft <= 0 ? '#059669' : (daysLeft <= 30 ? '#DC2626' : '#0284C7'),
-              border: daysLeft <= 0 ? '1px solid rgba(16, 185, 129, 0.25)' : (daysLeft <= 30 ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid rgba(2, 132, 199, 0.22)'),
+              background: daysLeft <= 0 ? 'rgba(16, 185, 129, 0.12)' : (daysLeft <= 30 ? 'rgba(239, 68, 68, 0.10)' : 'rgba(var(--brand-rgb, 2, 132, 199), 0.08)'),
+              color: daysLeft <= 0 ? '#059669' : (daysLeft <= 30 ? '#DC2626' : 'var(--brand, #0284C7)'),
+              border: daysLeft <= 0 ? '1px solid rgba(16, 185, 129, 0.25)' : (daysLeft <= 30 ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid rgba(var(--brand-rgb, 2, 132, 199), 0.22)'),
             }}
           >
             {daysLeft <= 0 ? (daysLeft === 0 ? 'Hoje!' : 'Festa Realizada') : `Faltam ${daysLeft} dias`}
@@ -760,7 +761,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
           }}
           title={`Negócio: ${venueTitle}`}
         >
-          <Building2 size={12} color="#0284C7" style={{ flexShrink: 0 }} />
+          <Building2 size={12} color="var(--brand, #0284C7)" style={{ flexShrink: 0 }} />
           <span style={{ fontWeight: 600, color: 'var(--adm-text-title)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {venueTitle}
           </span>
@@ -883,7 +884,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
                 height: '24px',
                 borderRadius: '50%',
                 objectFit: 'cover',
-                border: '1.5px solid var(--adm-accent, #0284C7)',
+                border: '1.5px solid var(--adm-accent, var(--brand, #0284C7))',
                 flexShrink: 0,
               }}
             />
@@ -893,9 +894,9 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
                 width: '24px',
                 height: '24px',
                 borderRadius: '50%',
-                background: 'rgba(2, 132, 199, 0.12)',
-                border: '1.5px solid rgba(2, 132, 199, 0.35)',
-                color: '#0284C7',
+                background: 'rgba(var(--brand-rgb, 2, 132, 199), 0.12)',
+                border: '1.5px solid rgba(var(--brand-rgb, 2, 132, 199), 0.35)',
+                color: 'var(--brand, #0284C7)',
                 fontSize: '0.64rem',
                 fontWeight: 800,
                 display: 'flex',

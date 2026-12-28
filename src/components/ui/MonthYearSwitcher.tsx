@@ -30,9 +30,9 @@ export const MonthYearPanel: React.FC<PanelProps> = ({ year, month, onPick }) =>
 
   const cell = (active: boolean, current: boolean): React.CSSProperties => ({
     padding: '9px 0', borderRadius: 8, cursor: 'pointer', fontSize: '0.78rem', fontWeight: active || current ? 800 : 600,
-    border: current && !active ? '1px solid var(--adm-accent, #0284C7)' : '1px solid transparent',
-    background: active ? 'var(--adm-accent, #0284C7)' : 'transparent',
-    color: active ? '#FFFFFF' : 'var(--adm-text-title)',
+    border: current && !active ? '1px solid var(--adm-accent, var(--brand, #0284C7))' : '1px solid transparent',
+    background: active ? 'var(--adm-accent, var(--brand, #0284C7))' : 'transparent',
+    color: active ? 'var(--brand-on, #fff)' : 'var(--adm-text-title)',
   });
 
   if (view === 'years') {
@@ -57,7 +57,7 @@ export const MonthYearPanel: React.FC<PanelProps> = ({ year, month, onPick }) =>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <button type="button" aria-label="Ano anterior" style={nav} onClick={() => setShownYear(y => y - 1)}><ChevronLeft size={16} /></button>
         <button type="button" onClick={() => { setBlockStart(shownYear - (shownYear % 12)); setView('years'); }} title="Escolher o ano"
-          style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-accent, #0284C7)', padding: '4px 10px', borderRadius: 6 }}>
+          style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '0.86rem', fontWeight: 800, color: 'var(--adm-accent, var(--brand, #0284C7))', padding: '4px 10px', borderRadius: 6 }}>
           {shownYear}
         </button>
         <button type="button" aria-label="Próximo ano" style={nav} onClick={() => setShownYear(y => y + 1)}><ChevronRight size={16} /></button>

@@ -178,11 +178,11 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
                 width: '36px',
                 height: '36px',
                 borderRadius: '10px',
-                background: 'rgba(20, 169, 215, 0.15)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#14A9D7',
+                color: 'var(--brand, #14A9D7)',
               }}
             >
               <Zap size={20} />
@@ -253,8 +253,8 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
               <div
                 style={{
                   padding: '10px 14px',
-                  background: 'rgba(20, 169, 215, 0.12)',
-                  color: '#14A9D7',
+                  background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+                  color: 'var(--brand, #14A9D7)',
                   fontWeight: 700,
                   fontSize: '0.90rem',
                   borderRight: '1px solid var(--adm-border, rgba(255, 255, 255, 0.15))',
@@ -280,7 +280,7 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
               />
             </div>
             <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted, #94a3b8)', marginTop: '4px' }}>
-              Sem espaços. No chat, basta digitar <strong style={{ color: '#14A9D7' }}>/{keyword || 'palavra'}</strong> para selecionar este modelo.
+              Sem espaços. No chat, basta digitar <strong style={{ color: 'var(--brand, #14A9D7)' }}>/{keyword || 'palavra'}</strong> para selecionar este modelo.
             </div>
           </div>
 
@@ -470,9 +470,9 @@ export const AdminQuickMessageModal: React.FC<AdminQuickMessageModalProps> = ({
                 gap: '6px',
                 padding: '9px 20px',
                 borderRadius: '8px',
-                background: '#14A9D7',
+                background: 'var(--brand, #14A9D7)',
                 border: 'none',
-                color: '#ffffff',
+                color: 'var(--brand-on, #fff)',
                 fontWeight: 600,
                 fontSize: '0.84rem',
                 cursor: isSubmitting ? 'not-allowed' : 'pointer',

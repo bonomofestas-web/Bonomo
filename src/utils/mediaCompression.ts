@@ -19,6 +19,7 @@ const mimeBase = (m: string) => (m || '').split(';')[0].trim().toLowerCase();
 export function extensionForCompressed(mimetype: string): string | undefined {
   const m = mimeBase(mimetype);
   if (m === 'image/webp') return 'webp';
+  if (m === 'image/jpeg') return 'jpg';
   if (m === 'video/webm') return 'webm';
   if (m === 'video/mp4') return 'mp4';
   return undefined;
@@ -27,12 +28,14 @@ export function extensionForCompressed(mimetype: string): string | undefined {
 /** Imagem estática: reduz e converte para WebP. GIF/WebP (figurinhas) e arquivos pequenos ficam como estão. */
 export async function compressImageBlob(
   blob: Blob,
-  opts: { maxDimension?: number; quality?: number; skipBelowBytes?: number } = {}
+  opts: { maxDimension?: number; quality?: number; skipBelowBytes?: number; outputType?: 'image/webp' | 'image/jpeg' } = {}
 ): Promise<CompressionResult> {
-  const { maxDimension = 1600, quality = 0.8, skipBelowBytes = 120 * 1024 } = opts;
+  const { maxDimension = 1600, quality = 0.8, skipBelowBytes = 120 * 1024, outputType = 'image/webp' } = opts;
   const original: CompressionResult = { blob, compressed: false };
   const type = mimeBase(blob.type);
   if (type === 'image/gif' || type === 'image/webp' || type === 'image/svg+xml') return original;
+  // JPEG não tem transparência: PNG só vira WebP
+  if (outputType === 'image/jpeg' && type !== 'image/jpeg') return original;
   if (blob.size > 0 && blob.size < skipBelowBytes) return original;
   if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') return original;
 
@@ -53,8 +56,11 @@ export async function compressImageBlob(
     ctx.drawImage(bitmap, 0, 0, width, height);
     bitmap.close?.();
 
-    const out: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', quality));
-    if (out && out.type === 'image/webp' && out.size > 0 && out.size < blob.size * 0.95) {
+    const encode = (mime: string) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, mime, quality));
+    let out = await encode(outputType);
+    // Safari antigo não grava WebP (devolve PNG): foto JPEG segue como JPEG menor
+    if (out?.type !== outputType) out = type === 'image/jpeg' ? await encode('image/jpeg') : null;
+    if (out && out.size > 0 && out.size < blob.size * 0.95) {
       return { blob: out, compressed: true };
     }
     return original;

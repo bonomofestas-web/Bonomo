@@ -1,4 +1,4 @@
-import { bySegment, isServices } from '../../utils/segment';
+import { bySegment } from '../../utils/segment';
 import { eventFieldOn, eventFieldRequired, eventTypeOf, prefillExtra, useContractForm, type ContractExtraValues } from '../../utils/contractForm';
 import { ContractExtraFields } from './contracts/ContractExtraFields';
 import { PaymentPlanEditor, type CardTerminalOption } from './finance/PaymentPlanEditor';
@@ -261,7 +261,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       const defaultContractTitle = bName && bName.toLowerCase() !== payer.toLowerCase()
         ? `${payer} – ${bName} ${eventType}`
         : `${payer} – ${eventType}`;
-      setContractTitle((lead as any).contractTitle || (lead as any).eventTitle || bySegment(defaultContractTitle, payer));
+      setContractTitle((lead as any).contractTitle || (lead as any).eventTitle || eventFieldOn(form, 'eventType') ? bySegment(defaultContractTitle, payer) : payer);
 
       setPayerName(pName);
       setPayerPhone(pDecisor?.phone?.trim() || (lead.primaryContactRole !== 'debutante' ? lead.phone?.trim() : '') || '');
@@ -364,7 +364,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
 
     // Cada pessoa precisa de um numero proprio: contratante e debutante nao podem repetir o telefone
     if (samePhone(payerPhone, birthdayPersonPhone)) {
-      fail('O telefone do contratante e o da debutante são iguais. Cada pessoa precisa de um número próprio.');
+      fail(`O telefone do contratante e o de ${form.eventBlock.fields.honoree.label.toLowerCase()} são iguais. Cada pessoa precisa de um número próprio.`);
       return;
     }
 
@@ -466,7 +466,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
         borderRadius: '20px',
         maxWidth: '580px',
         width: '100%',
-        boxShadow: '0 24px 64px rgba(20, 169, 215, 0.25)',
+        boxShadow: '0 24px 64px rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
         overflow: 'hidden',
         maxHeight: '94vh',
         display: 'flex',
@@ -479,14 +479,14 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          background: 'rgba(20, 169, 215, 0.08)',
+          background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{
               width: '36px',
               height: '36px',
               borderRadius: '12px',
-              background: 'rgba(20, 169, 215, 0.18)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)',
               border: '1px solid var(--adm-accent)',
               display: 'flex',
               alignItems: 'center',
@@ -535,8 +535,8 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
           {/* ── BANNER DE DETECÇÃO DE CLIENTE EXISTENTE (SEGURANÇA ANTI-DUPLICIDADE) ── */}
           {existingClient && (
             <div style={{
-              background: 'rgba(20, 169, 215, 0.08)',
-              border: '1.5px solid rgba(20, 169, 215, 0.35)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+              border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
               borderRadius: '12px',
               padding: '12px 14px',
               display: 'flex',
@@ -847,7 +847,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
               style={{
                 width: '100%',
                 padding: '10px 14px',
-                background: 'rgba(20, 169, 215, 0.05)',
+                background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.05)',
                 border: 'none',
                 borderBottom: showTransferDetails ? '1px solid var(--adm-border)' : 'none',
                 display: 'flex',
@@ -860,7 +860,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <User size={14} color="var(--adm-accent)" />
                 <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  {bySegment('Dados do Contratante & Homenageada (Pós-Venda)', 'Dados do Contratante (Pós-Venda)')}
+                  {eventFieldOn(form, 'honoree') ? `Dados do Contratante & ${form.eventBlock.fields.honoree.label} (Pós-Venda)` : 'Dados do Contratante (Pós-Venda)'}
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -944,20 +944,20 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 </div>
 
                 {/* Homenageada / Debutante */}
-                {!isServices() && (
+                {eventFieldOn(form, 'honoree') && (
                 <div style={{ borderTop: '1px solid var(--adm-border)', paddingTop: '10px', display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: '8px' }}>
                   <div>
-                    <label style={labelStyle}>Aniversariante / Debutante</label>
+                    <label style={labelStyle}>{form.eventBlock.label === 'Festa' ? 'Aniversariante / Debutante' : form.eventBlock.fields.honoree.label}</label>
                     <input
                       type="text"
                       value={birthdayPersonName}
                       onChange={(e) => setBirthdayPersonName(e.target.value)}
-                      placeholder="Nome da debutante"
+                      placeholder={form.eventBlock.label === 'Festa' ? 'Nome da debutante' : form.eventBlock.fields.honoree.label}
                       style={inputStyle}
                     />
                   </div>
                   <div>
-                    <label style={labelStyle}>Tel. Debutante</label>
+                    <label style={labelStyle}>{form.eventBlock.label === 'Festa' ? 'Tel. Debutante' : 'Telefone'}</label>
                     <input
                       type="text"
                       value={birthdayPersonPhone}
@@ -972,7 +972,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                     )}
                   </div>
                   <div>
-                    <label style={labelStyle}>Data de Nasc. Debutante</label>
+                    <label style={labelStyle}>{form.eventBlock.label === 'Festa' ? 'Data de Nasc. Debutante' : 'Data de nascimento'}</label>
                     <DateField
                       value={birthdayPersonBirthdate}
                       onChange={(e) => setBirthdayPersonBirthdate(e.target.value)}
@@ -1024,7 +1024,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 padding: '5px 10px',
                 borderRadius: '6px',
                 background: 'var(--adm-accent)',
-                color: '#fff',
+                color: 'var(--brand-on, #fff)',
                 fontSize: '0.70rem',
                 fontWeight: 800,
                 cursor: 'pointer',
@@ -1134,7 +1134,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                   style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.4 }}
                 />
               </div>
-              {!isServices() && (
+              {form.eventBlock.label === 'Festa' && (
               <div>
                 <label style={labelStyle}>Condição especial: Decoração</label>
                 <textarea

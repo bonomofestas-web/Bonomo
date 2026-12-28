@@ -19,7 +19,7 @@ const dt = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : '—
 
 export const PlatformPrivacy: React.FC = () => {
   const [legal, setLegal] = useState<LegalInfo | null>(null);
-  const [form, setForm] = useState({ name: '', document: '', email: '', city: '', support_whatsapp: '', support_url: '' });
+  const [form, setForm] = useState({ name: '', document: '', email: '', city: '', trade_name: '', address: '', state_registration: '', city_registration: '', phone: '', responsible: '', support_whatsapp: '', support_url: '' });
   const [audit, setAudit] = useState<AuditRow[]>([]);
   const [feedback, setFeedback] = useState<FeedbackRow[]>([]);
   const [requests, setRequests] = useState<DeletionRequestRow[]>([]);
@@ -31,7 +31,7 @@ export const PlatformPrivacy: React.FC = () => {
       const [l, r, a] = await Promise.all([privacyService.legalAdmin(), privacyService.deletionRequests(), privacyService.auditList()]);
       setLegal(l); setRequests(r); setAudit(a);
       void feedbackService.list().then(setFeedback).catch(() => setFeedback([]));
-      setForm({ name: l.name || '', document: l.document || '', email: l.email || '', city: l.city || '', support_whatsapp: l.support_whatsapp || '', support_url: l.support_url || '' });
+      setForm({ name: l.name || '', document: l.document || '', email: l.email || '', city: l.city || '', trade_name: l.trade_name || '', address: l.address || '', state_registration: l.state_registration || '', city_registration: l.city_registration || '', phone: l.phone || '', responsible: l.responsible || '', support_whatsapp: l.support_whatsapp || '', support_url: l.support_url || '' });
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível carregar.'); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -75,7 +75,13 @@ export const PlatformPrivacy: React.FC = () => {
         <p style={{ ...muted, margin: '0 0 14px' }}>Aparece nas páginas públicas (/termos, /privacidade e demais políticas). Tudo é opcional: sem preencher, os textos usam o nome do sistema e o suporte dentro da conta. O WhatsApp e o link de suporte são usados nos botões "Falar com o suporte" e "Renovar" de todas as contas.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginBottom: 14 }}>
           {field2('Nome ou razão social', 'name')}
+          {field2('Nome fantasia', 'trade_name')}
           {field2('CPF ou CNPJ', 'document', 'Opcional')}
+          {field2('Inscrição estadual', 'state_registration')}
+          {field2('Inscrição municipal', 'city_registration')}
+          {field2('Endereço completo', 'address')}
+          {field2('Telefone administrativo', 'phone')}
+          {field2('Responsável', 'responsible')}
           {field2('E-mail de contato (privacidade)', 'email')}
           {field2('Cidade do foro', 'city')}
           {field2('WhatsApp do suporte', 'support_whatsapp', 'Ex.: 5511999999999')}

@@ -210,7 +210,7 @@ export const AdminTasksKanbanView: React.FC<AdminTasksKanbanViewProps> = ({
                   {leadOrTargetName && (
                     <div style={{
                       fontSize: '0.72rem',
-                      color: '#0284C7',
+                      color: 'var(--brand, #0284C7)',
                       fontWeight: 700,
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
@@ -301,8 +301,8 @@ export const AdminTasksKanbanView: React.FC<AdminTasksKanbanViewProps> = ({
                           transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                         }}
                         onMouseEnter={(e) => {
-                          e.currentTarget.style.borderColor = '#14A9D7';
-                          e.currentTarget.style.color = '#14A9D7';
+                          e.currentTarget.style.borderColor = 'var(--brand, #14A9D7)';
+                          e.currentTarget.style.color = 'var(--brand, #14A9D7)';
                         }}
                         onMouseLeave={(e) => {
                           e.currentTarget.style.borderColor = 'var(--adm-border, #CBD5E1)';
@@ -324,7 +324,7 @@ export const AdminTasksKanbanView: React.FC<AdminTasksKanbanViewProps> = ({
                           width: '22px',
                           height: '22px',
                           borderRadius: '50%',
-                          background: assignedAvatar ? 'transparent' : '#0284C7',
+                          background: assignedAvatar ? 'transparent' : 'var(--brand, #0284C7)',
                           color: '#FFFFFF',
                           fontSize: '0.62rem',
                           fontWeight: 800,

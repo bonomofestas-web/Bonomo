@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { VenueEvent } from '../types/admin';
 import { isUuid } from '../utils/uuid';
 import { safeLocalStorageSet } from '../utils/mediaStorage';
+import { contractBlocksDay, fallbackEventType } from '../utils/contractForm';
 
 export const STORAGE_KEY_VENUE_EVENTS = 'f5_venue_events_v1';
 
@@ -13,7 +14,7 @@ const formatFromDb = (row: any): VenueEvent => ({
   clientId: row.client_id || null,
   clientName: row.client_name || undefined,
   title: row.title || 'Evento do Negócio',
-  eventType: row.event_type || '15 Anos',
+  eventType: row.event_type || fallbackEventType('15 Anos'),
   eventDate: row.event_date ? String(row.event_date).split('T')[0] : '',
   startTime: row.start_time || '',
   endTime: row.end_time || '',
@@ -92,13 +93,13 @@ export const venueEventService = {
               venueId: c.venue_id,
               clientId: c.client_id || null,
               title: cleanTitle,
-              eventType: c.event_type || '15 Anos',
+              eventType: c.event_type || fallbackEventType('15 Anos'),
               eventDate: String(c.event_date).split('T')[0],
               startTime: c.event_time || '',
               endTime: '',
               guestCount: c.guest_count !== undefined && c.guest_count !== null ? Number(c.guest_count) : undefined,
               status: c.approval_status === 'rejected' ? 'cancelled' : 'confirmed',
-              blocksVenueDay: true,
+              blocksVenueDay: contractBlocksDay(),
               notes: c.notes || undefined,
               createdByName: 'Contrato Homologado',
               createdAt: c.created_at || undefined,
@@ -147,7 +148,7 @@ export const venueEventService = {
         client_id: event.clientId && isUuid(event.clientId) ? event.clientId : null,
         client_name: event.clientName || null,
         title: event.title,
-        event_type: event.eventType || '15 Anos',
+        event_type: event.eventType || fallbackEventType('15 Anos'),
         event_date: event.eventDate,
         start_time: event.startTime || null,
         end_time: event.endTime || null,

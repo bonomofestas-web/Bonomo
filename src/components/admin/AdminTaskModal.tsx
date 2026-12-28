@@ -10,7 +10,7 @@ import {
 import { useAdminState } from '../../context/AdminStateContext';
 import type { AdminTask, TaskPriority, TaskType } from '../../types/admin';
 import { useColdLeadSearch } from '../../hooks/useColdLeadSearch';
-import { isServices } from '../../utils/segment';
+import { isServices, isReferralsOn } from '../../utils/segment';
 
 interface AdminTaskModalProps {
   isOpen: boolean;
@@ -465,14 +465,14 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
 
             <div ref={leadDropdownRef} style={{ position: 'relative' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
-                <Target size={13} color="#60A5FA" />
+                <Target size={13} color="var(--brand-light, #60A5FA)" />
                 <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Vincular a Lead (CRM)</span>
               </div>
 
               {presetLeadId && selectedLead ? (
                 <div style={{
-                  background: 'rgba(96, 165, 250, 0.12)',
-                  border: '1px solid rgba(96, 165, 250, 0.4)',
+                  background: 'rgba(var(--brand-rgb, 96, 165, 250), 0.12)',
+                  border: '1px solid rgba(var(--brand-rgb, 96, 165, 250), 0.4)',
                   borderRadius: '12px',
                   padding: '9px 14px',
                   display: 'flex',
@@ -480,14 +480,14 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
                   justifyContent: 'space-between',
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#60A5FA' }}>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--brand-light, #60A5FA)' }}>
                       {selectedLead.name}
                     </span>
                     <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
                       • Festa: {formatPartyDate(selectedLead.partyDate)}
                     </span>
                   </div>
-                  <span style={{ fontSize: '0.64rem', background: 'rgba(96, 165, 250, 0.2)', color: '#60A5FA', padding: '2px 8px', borderRadius: '20px', fontWeight: 800 }}>
+                  <span style={{ fontSize: '0.64rem', background: 'rgba(var(--brand-rgb, 96, 165, 250), 0.2)', color: 'var(--brand-light, #60A5FA)', padding: '2px 8px', borderRadius: '20px', fontWeight: 800 }}>
                     Vinculado
                   </span>
                 </div>
@@ -509,7 +509,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
                   >
                     <span style={{ fontSize: '0.78rem', color: selectedLead ? 'var(--adm-text-title)' : 'var(--adm-text-muted)', fontWeight: selectedLead ? 600 : 500 }}>
                       {selectedLead ? (
-                        <><span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Target size={12} color="#3B82F6" /> {selectedLead.name}</span> <span style={{ color: 'var(--adm-text-muted)', fontSize: '0.72rem', fontWeight: 500 }}>• Festa: {formatPartyDate(selectedLead.partyDate)}</span></>
+                        <><span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Target size={12} color="var(--brand, #3B82F6)" /> {selectedLead.name}</span> <span style={{ color: 'var(--adm-text-muted)', fontSize: '0.72rem', fontWeight: 500 }}>• Festa: {formatPartyDate(selectedLead.partyDate)}</span></>
                       ) : (
                         'Nenhum lead selecionado (Opcional)'
                       )}
@@ -620,7 +620,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
               )}
             </div>
 
-            <div ref={debDropdownRef} style={{ position: 'relative' }}>
+            <div ref={debDropdownRef} style={{ position: 'relative', display: isReferralsOn() ? undefined : 'none' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '6px' }}>
                 <Crown size={13} color="var(--adm-accent)" />
                 <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Vincular a Debutante (Opcional)</span>

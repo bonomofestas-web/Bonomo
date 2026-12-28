@@ -1,11 +1,13 @@
 import { playNotificationSound } from '../utils/notificationSound';
+import { callShareOf, isCallsOnlySource } from '../utils/callSharing';
 import { setPhoneHidden } from '../utils/phoneFormatter';
 import { serviceCustomFields } from '../utils/serviceDefaults';
 import { setContractForm } from '../utils/contractForm';
 import { isAppOnScreen, isChatOpen } from '../utils/openChat';
 import { playCue } from '../utils/notificationSound';
 import { askAgentPause } from '../components/admin/aiAgents/agentPause';
-import { bySegment, isServices, setSegment } from '../utils/segment';
+import { bySegment, isServices, setSegment, setReferralsOn, isReferralsOn } from '../utils/segment';
+import { isDemoAccount } from '../demo/demoMode';
 import { proposalService } from '../services/proposalService';
 import { getCaptchaToken } from '../utils/turnstile';
 import { toLocalDateStr } from '../utils/dateUtils';
@@ -65,7 +67,7 @@ import type { Source } from '../types/sources';
 import type { ShareResource, VenueShareMembership } from '../types/admin';
 import { venueSharingService, expandSharedVenueIds } from '../services/venueSharingService';
 import { platformService } from '../services/platformService';
-import { ALL_ACCESS, type Entitlements } from '../utils/entitlements';
+import { ALL_ACCESS, type Entitlements, isModuleEnabled } from '../utils/entitlements';
 import { postSaleModeService, type PostSaleMode } from '../services/postSaleModeService';
 import type {
   Milestone,
@@ -89,6 +91,8 @@ import { appointmentService, APPOINTMENT_PENDING_STATUSES } from '../services/ap
 import { TASK_CLOSED_STATUSES } from '../services/taskService';
 import { agendaAvailabilityService, DEFAULT_VISITS_RULE } from '../services/agendaAvailabilityService';
 import { appointmentTypeService, FACTORY_TYPES } from '../services/appointmentTypeService';
+import { STANDARD_TYPE_KEY } from '../utils/agendaSlots';
+import { isStandardKey, standardLabel } from '../utils/standardFormats';
 import { getCommitment, commitmentPatch, categoryForType, typeKeyOfCategory, isPresenceTooEarly, PRESENCE_TOO_EARLY_MESSAGE } from '../utils/commitmentAccess';
 import { venueEventService, STORAGE_KEY_VENUE_EVENTS } from '../services/venueEventService';
 import { catalogService } from '../services/catalogService';
@@ -420,6 +424,8 @@ export interface AdminContextType {
   reorderPinnedFunnels: (reorderedIds: string[]) => void;
   isFunnelPinned: (funnelId: string) => boolean;
   sources: Source[];
+  /** Números para ligação: os do usuário e os compartilhados com os negócios dele, sem o filtro do topo (ligação toca em qualquer tela). */
+  callSources: Source[];
   activeVenueId: string | null;
   activeDebutanteId: string | null;
   theme: ThemeMode;
@@ -735,7 +741,7 @@ export interface AdminContextType {
   /** Nome do tipo (ex.: 'Visita comercial'); chave desconhecida volta como veio. */
   appointmentTypeLabel: (key: string, venueId?: string | null) => string;
   createAppointmentType: (venueId: string, label: string, opts?: { color?: string; area?: 'comercial' | 'pos_venda'; participantMode?: 'closer' | 'team' }) => Promise<AppointmentTypeDef | null>;
-  updateAppointmentType: (id: string, patch: Partial<Pick<AppointmentTypeDef, 'label' | 'color' | 'area' | 'participantMode' | 'isActive'>>) => Promise<boolean>;
+  updateAppointmentType: (id: string, patch: Partial<Pick<AppointmentTypeDef, 'label' | 'color' | 'area' | 'participantMode' | 'isActive' | 'cover' | 'settings'>>) => Promise<boolean>;
   getNextCloserRoundRobinPreview: (venueId: string) => Collaborator | null;
   consumeCloserRoundRobinSlot: (venueId: string) => Promise<Collaborator | null>;
   updateCommercialCommitment: (leadId: string, type: string, patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string; date?: string; status?: CommercialCommitment['status'] }) => Promise<boolean>;
@@ -3412,14 +3418,16 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [entitlements, setEntitlements] = useState<Entitlements>(ALL_ACCESS);
   useEffect(() => {
     setSegment(null);
+    setReferralsOn(false);
     setContractForm(null);
     setEntitlements(ALL_ACCESS);
     // passeio guiado: sempre a ficha padrão de empresa, sem nada de casa de festas
     if (isTourSandbox) { setSegment('servicos'); setEntitlements({ ...ALL_ACCESS, segment: 'servicos' }); return; }
+    if (isDemoAccount) { void supabase.rpc('my_contract_form').then(({ data }) => { if (data) setContractForm(data); }); void appointmentTypeService.list().then(setAppointmentTypes); return; }
     if (!currentUser || !isSupabaseConfigured) return;
     let cancelled = false;
     // A conta da própria F5 (administração da plataforma) não é casa de festas: ficha sem Evento, convidados e data da festa
-    const read = () => void platformService.myEntitlements().then(v => { if (!cancelled && v) { const seg = isPlatformAdmin ? 'servicos' : v.segment; setSegment(seg); setEntitlements({ ...v, segment: seg }); } });
+    const read = () => void platformService.myEntitlements().then(v => { if (!cancelled && v) { const seg = isPlatformAdmin ? 'servicos' : v.segment; setSegment(seg); setReferralsOn(isModuleEnabled(v, 'aniversariantes')); setEntitlements({ ...v, segment: seg }); } });
     read();
     // formulário de contrato da conta (sem resposta, vale a base do segmento)
     void supabase.rpc('my_contract_form').then(({ data }) => { if (!cancelled && data) setContractForm(data); });
@@ -3805,13 +3813,27 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!currentUser || !scopedMasterId) return [];
     // Conexões (WhatsApp, Facebook...): unidades do usuário + as que compartilham Conexões com elas
     const allowedVenueIds = new Set(scopedVenueIdsFor('connections'));
+    const shown = isReferralsOn() ? sources : sources.filter(s => s.type !== 'referral' && !(s.configuration as any)?.systemManaged);
     if (activeVenueId && activeVenueId !== 'all') {
       const activeShared = new Set(expandSharedVenueIds(venueShareMembership, [activeVenueId], 'connections'));
-      return sources.filter(s => activeShared.has(s.venueId) && allowedVenueIds.has(s.venueId) && (!s.masterId || s.masterId === scopedMasterId));
+      return shown.filter(s => activeShared.has(s.venueId) && allowedVenueIds.has(s.venueId) && (!s.masterId || s.masterId === scopedMasterId));
     }
     // Isolamento: além da unidade, a origem precisa ser do Master aberto (dev enxerga todas pela RLS)
-    return sources.filter(s => allowedVenueIds.has(s.venueId) && (!s.masterId || s.masterId === scopedMasterId));
-  }, [sources, scopedVenueIdsFor, venueShareMembership, activeVenueId, currentUser, scopedMasterId]);
+    return shown.filter(s => allowedVenueIds.has(s.venueId) && (!s.masterId || s.masterId === scopedMasterId));
+  }, [sources, scopedVenueIdsFor, venueShareMembership, activeVenueId, currentUser, scopedMasterId, entitlements]);
+
+  const callSources = useMemo(() => {
+    if (!currentUser || !scopedMasterId) return [];
+    const allowed = new Set(scopedVenueIdsFor('connections'));
+    const masterVenueIds = new Set(scopedVenues.map(v => v.id));
+    return sources.filter(s => {
+      if (s.masterId && s.masterId !== scopedMasterId) return false; // isolamento entre Masters
+      if (allowed.has(s.venueId)) return true;
+      // compartilhado só entre negócios do mesmo Master
+      const share = callShareOf(s.configuration);
+      return !!s.masterId && (share === 'all' || share.some(id => allowed.has(id) && masterVenueIds.has(id)));
+    });
+  }, [sources, scopedVenueIdsFor, scopedVenues, currentUser, scopedMasterId]);
 
   // Perguntas ICP do Tenant Ativo
   const scopedMqlQuestions = useMemo(() => {
@@ -6236,7 +6258,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const unconfiguredSources = useMemo(() => {
     const validFunnelIds = new Set(scopedFunnels.map(f => f.id));
     return scopedSources.filter(s => {
-      if (s.status === 'inactive') return false;
+      if (s.status === 'inactive' || isCallsOnlySource(s)) return false;
       // Se estiver filtrado por casa, verifica apenas as origens dessa casa
       if (activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' && s.venueId && s.venueId !== activeVenueId) {
         return false;
@@ -8140,7 +8162,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // Procura a Origem do WhatsApp (pelo ID específico ou da casa de festa)
     const waSource = (data.sourceId ? sources.find(s => s.id === data.sourceId) : null)
-      || sources.find(s => s.venueId === data.venueId && s.type === 'whatsapp_api' && s.status === 'active');
+      || sources.find(s => s.venueId === data.venueId && s.type === 'whatsapp_api' && s.status === 'active' && !isCallsOnlySource(s));
 
     const incomingVenueId = data.venueId || waSource?.venueId;
     const incomingFunnelId = data.initialFunnelId || waSource?.funnelId;
@@ -8611,7 +8633,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Negócios do usuário + as que compartilham Conexões com elas (definido pelo Master)
     const scopedVenueIdSet = new Set(scopedVenueIdsFor('connections'));
     const activeWaSources = sources.filter(s => {
-      if (s.type !== 'whatsapp_api' || s.status !== 'active') return false;
+      if (s.type !== 'whatsapp_api' || s.status !== 'active' || isCallsOnlySource(s)) return false;
       // Só instâncias com unidade do Master aberto (ou compartilhada com ele). Sem unidade: nunca escuta.
       if (!s.venueId || !scopedVenueIdSet.has(s.venueId)) return false;
       if (s.masterId && s.masterId !== scopedMasterId) return false;
@@ -9264,7 +9286,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     if (!targetToken) {
-      const activeWa = currentSources.find(s => s.type === 'whatsapp_api' && s.status === 'active' && s.whatsappInstanceId);
+      const activeWa = currentSources.find(s => s.type === 'whatsapp_api' && s.status === 'active' && s.whatsappInstanceId && !isCallsOnlySource(s));
       targetToken = activeWa?.whatsappInstanceId;
       targetSource = activeWa || null;
     }
@@ -12252,10 +12274,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const typesForVenue = (venueId?: string | null): AppointmentTypeDef[] => {
     const own = appointmentTypes.filter(t => t.venueId === venueId && t.isActive).sort((a, b) => a.sort - b.sort);
-    if (own.length > 0 || appointmentTypes.some(t => t.venueId === venueId)) return own;
-    return FACTORY_TYPES.map((t, i) => ({ id: `factory_${t.key}`, masterId: '', venueId: venueId || '', key: t.key, label: t.label, color: t.color, area: 'comercial' as const, participantMode: 'closer' as const, rule: null, sort: i, isActive: true }));
+    // o "Agendamento" do sistema vale em todo negócio e não se apaga
+    const standard: AppointmentTypeDef = { id: 'factory_padrao', masterId: '', venueId: venueId || '', key: STANDARD_TYPE_KEY, label: 'Agendamento', color: '#CA8A04', area: 'comercial', participantMode: 'closer', rule: null, sort: -1, isActive: true };
+    if (own.length > 0 || appointmentTypes.some(t => t.venueId === venueId)) return [standard, ...own];
+    return [standard, ...FACTORY_TYPES.map((t, i) => ({ id: `factory_${t.key}`, masterId: '', venueId: venueId || '', key: t.key, label: t.label, color: t.color, area: 'comercial' as const, participantMode: 'closer' as const, rule: null, sort: i, isActive: true }))] as AppointmentTypeDef[];
   };
-  const appointmentTypeLabel = (key: string, venueId?: string | null): string =>
+  const appointmentTypeLabel = (key: string, venueId?: string | null): string => isStandardKey(key) ? standardLabel(key) :
     (venueId ? appointmentTypes.find(t => t.venueId === venueId && t.key === key) : undefined)?.label
     || appointmentTypes.find(t => t.key === key)?.label
     || FACTORY_TYPES.find(t => t.key === key)?.label || key;
@@ -12269,7 +12293,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (created) await reloadAppointmentTypes();
     return created;
   };
-  const updateAppointmentType = async (id: string, patch: Partial<Pick<AppointmentTypeDef, 'label' | 'color' | 'area' | 'participantMode' | 'isActive'>>) => {
+  const updateAppointmentType = async (id: string, patch: Partial<Pick<AppointmentTypeDef, 'label' | 'color' | 'area' | 'participantMode' | 'isActive' | 'cover' | 'settings'>>) => {
     const ok = await appointmentTypeService.update(id, patch);
     if (ok) await reloadAppointmentTypes();
     return ok;
@@ -12513,7 +12537,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       date: commitmentData.date,
       time: commitmentData.time,
       durationMinutes: commitmentData.durationMinutes || (type === 'visit' ? 45 : type === 'tasting' ? 60 : 30),
-      pax: Number(commitmentData.pax || 2),
+      pax: Number(commitmentData.pax ?? 2),
       status: 'scheduled',
       responsibleCollaboratorId: commitmentData.responsibleCollaboratorId,
       responsibleName: commitmentData.responsibleName,
@@ -12544,7 +12568,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       actText = `A ${typeLabel} marcada para ${prevFormatted || 'a data anterior'}${prevTime ? ` às ${prevTime}` : ''} foi remarcada no sistema e a nova data está prevista para o dia ${dateFormatted} às ${commitmentData.time}, com ${commitmentData.pax || 2} convidados e o anfitrião vai ser o ${commitmentData.responsibleName || 'Responsável'}.${commitmentData.notes ? ` Observações: "${commitmentData.notes}".` : ''}`;
     } else {
       actTitle = `${author} (Agendamento)`;
-      actText = `Foi agendado uma ${typeLabel} na data ${dateFormatted}, às ${commitmentData.time}, com ${commitmentData.pax || 2} convidados, e o responsável por receber o cliente vai ser o ${commitmentData.responsibleName || 'Responsável'}.${commitmentData.notes ? ` Observações: "${commitmentData.notes}".` : ''}`;
+      actText = `Foi agendado uma ${typeLabel} na data ${dateFormatted}, às ${commitmentData.time}, com ${commitmentData.pax ?? 2} convidados, e o responsável por receber o cliente vai ser o ${commitmentData.responsibleName || 'Responsável'}.${commitmentData.notes ? ` Observações: "${commitmentData.notes}".` : ''}`;
     }
 
     const scheduleActivity: LeadActivity = {
@@ -12595,8 +12619,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       leadName: targetLead.name,
       debutanteId: associatedDebutanteId,
       sdrId: (commitmentData as any).sdrId || targetLead.sdrId || undefined,
-      pax: Number(commitmentData.pax || 2),
-      guestsCount: Number(commitmentData.pax || 2),
+      pax: Number(commitmentData.pax ?? 2),
+      guestsCount: Number(commitmentData.pax ?? 2),
       venueId: commitmentData.venueId || targetLead.venueId,
       responsibleCollaboratorId: commitmentData.responsibleCollaboratorId,
       responsibleName: commitmentData.responsibleName,
@@ -12619,7 +12643,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     try {
       const updatePayload: any = commitmentPatch(targetLead, type, newCommitment);
 
-      if (commitmentData.responsibleCollaboratorId) {
+      // o Agendamento padrão não troca o closer da ficha: quem atende pode ser qualquer pessoa
+      if (commitmentData.responsibleCollaboratorId && !isStandardKey(type)) {
         updatePayload.closerId = commitmentData.responsibleCollaboratorId;
         updatePayload.closerName = commitmentData.responsibleName;
       }
@@ -12642,7 +12667,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           const currentActs = l.activities || [];
           const updatedLead: Lead = {
             ...l,
-            ...(commitmentData.responsibleCollaboratorId ? {
+            ...(commitmentData.responsibleCollaboratorId && !isStandardKey(type) ? {
               closerId: commitmentData.responsibleCollaboratorId,
               closerName: commitmentData.responsibleName,
             } : {}),
@@ -13446,6 +13471,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       reassignLeadFunnel,
       reassignMultipleLeadsFunnel,
       sources: scopedSources,
+      callSources,
       allSources: sources,
       addSource,
       updateSource,

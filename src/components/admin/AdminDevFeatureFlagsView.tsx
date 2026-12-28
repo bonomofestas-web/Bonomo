@@ -88,11 +88,11 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
 
   const getFeatureIcon = (id: FeatureFlagId) => {
     switch (id) {
-      case 'master_dashboard': return <Crown size={20} color="#14A9D7" />;
+      case 'master_dashboard': return <Crown size={20} color="var(--brand, #14A9D7)" />;
       case 'commercial_dashboard': return <Sliders size={20} color="#10B981" />;
       case 'goals': return <Sliders size={20} color="#F59E0B" />;
       case 'team_presence': return <Sliders size={20} color="#10B981" />;
-      default: return <Sliders size={20} color="#14A9D7" />;
+      default: return <Sliders size={20} color="var(--brand, #14A9D7)" />;
     }
   };
 
@@ -109,11 +109,11 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
           position: 'fixed',
           top: '24px',
           right: '24px',
-          background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
-          color: '#FFFFFF',
+          background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
+          color: 'var(--brand-on, #fff)',
           padding: '12px 20px',
           borderRadius: '14px',
-          boxShadow: '0 10px 30px rgba(20, 169, 215, 0.45)',
+          boxShadow: '0 10px 30px rgba(var(--brand-rgb, 20, 169, 215), 0.45)',
           zIndex: 99999,
           fontSize: '0.84rem',
           fontWeight: 800,
@@ -142,14 +142,14 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
             width: '48px',
             height: '48px',
             borderRadius: '14px',
-            background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.2) 0%, rgba(74, 183, 194, 0.1) 100%)',
-            border: '1.5px solid var(--adm-accent, #14A9D7)',
+            background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.2) 0%, rgba(74, 183, 194, 0.1) 100%)',
+            border: '1.5px solid var(--adm-accent, var(--brand, #14A9D7))',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: '0 0 20px rgba(20, 169, 215, 0.25)',
+            boxShadow: '0 0 20px rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
           }}>
-            <Sliders size={24} color="#14A9D7" />
+            <Sliders size={24} color="var(--brand, #14A9D7)" />
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -157,8 +157,8 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
                 Painel do Desenvolvedor • Feature Flags
               </h1>
               <span style={{
-                background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
-                color: '#FFFFFF',
+                background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
+                color: 'var(--brand-on, #fff)',
                 fontSize: '0.66rem',
                 fontWeight: 800,
                 padding: '2px 8px',
@@ -195,9 +195,9 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
           </div>
 
           <div style={{
-            background: 'rgba(20, 169, 215, 0.12)',
-            border: '1px solid rgba(20, 169, 215, 0.35)',
-            color: '#14A9D7',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
+            color: 'var(--brand, #14A9D7)',
             padding: '6px 14px',
             borderRadius: '12px',
             fontSize: '0.78rem',
@@ -230,8 +230,8 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
 
       {/* Dev Super-Power Notice Banner */}
       <div style={{
-        background: 'rgba(20, 169, 215, 0.10)',
-        border: '1.5px solid rgba(20, 169, 215, 0.35)',
+        background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.10)',
+        border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
         borderRadius: '18px',
         padding: '16px 20px',
         marginBottom: '24px',
@@ -239,9 +239,9 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
         alignItems: 'center',
         gap: '14px',
       }}>
-        <ShieldCheck size={26} color="#14A9D7" style={{ flexShrink: 0 }} />
+        <ShieldCheck size={26} color="var(--brand, #14A9D7)" style={{ flexShrink: 0 }} />
         <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-body)', lineHeight: 1.5 }}>
-          <strong style={{ color: 'var(--adm-accent, #14A9D7)' }}>Vale para todas as contas, na hora:</strong> “Desativar” esconde o recurso e “Em Breve” mostra o aviso para Master, administradores, SDRs e Closers.
+          <strong style={{ color: 'var(--adm-accent, var(--brand, #14A9D7))' }}>Vale para todas as contas, na hora:</strong> “Desativar” esconde o recurso e “Em Breve” mostra o aviso para Master, administradores, SDRs e Closers.
         </div>
       </div>
 
@@ -263,7 +263,7 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
                   currentStatus === 'active' 
                     ? 'var(--adm-border)' 
                     : currentStatus === 'coming_soon' 
-                    ? 'rgba(20, 169, 215, 0.5)' 
+                    ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.5)' 
                     : 'rgba(239, 68, 68, 0.35)'
                 }`,
                 borderRadius: '18px',
@@ -283,8 +283,8 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
                       width: '38px',
                       height: '38px',
                       borderRadius: '10px',
-                      background: 'rgba(20, 169, 215, 0.12)',
-                      border: '1px solid rgba(20, 169, 215, 0.25)',
+                      background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
+                      border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -311,15 +311,15 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
                     flexShrink: 0,
                     background: 
                       currentStatus === 'active' ? 'rgba(34, 197, 94, 0.15)' :
-                      currentStatus === 'coming_soon' ? 'rgba(20, 169, 215, 0.18)' :
+                      currentStatus === 'coming_soon' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.18)' :
                       'rgba(239, 68, 68, 0.15)',
                     color: 
                       currentStatus === 'active' ? '#22C55E' :
-                      currentStatus === 'coming_soon' ? '#14A9D7' :
+                      currentStatus === 'coming_soon' ? 'var(--brand, #14A9D7)' :
                       '#EF4444',
                     border: `1px solid ${
                       currentStatus === 'active' ? 'rgba(34, 197, 94, 0.4)' :
-                      currentStatus === 'coming_soon' ? 'rgba(20, 169, 215, 0.4)' :
+                      currentStatus === 'coming_soon' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.4)' :
                       'rgba(239, 68, 68, 0.4)'
                     }`,
                   }}>
@@ -341,11 +341,11 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
                   <div style={{
                     marginTop: '12px',
                     padding: '10px 12px',
-                    background: 'rgba(20, 169, 215, 0.08)',
-                    border: '1px solid rgba(20, 169, 215, 0.25)',
+                    background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.08)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                     borderRadius: '12px',
                   }}>
-                    <label style={{ display: 'block', fontSize: '0.66rem', color: '#14A9D7', fontWeight: 800, textTransform: 'uppercase', marginBottom: '4px' }}>
+                    <label style={{ display: 'block', fontSize: '0.66rem', color: 'var(--brand, #14A9D7)', fontWeight: 800, textTransform: 'uppercase', marginBottom: '4px' }}>
                       Descrição de "Em Breve" (visível aos usuários):
                     </label>
                     <div style={{ display: 'flex', gap: '6px' }}>
@@ -376,7 +376,7 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
                         }}
                         style={{
                           background: 'var(--adm-accent)',
-                          color: '#FFFFFF',
+                          color: 'var(--brand-on, #fff)',
                           border: 'none',
                           borderRadius: '8px',
                           padding: '6px 12px',
@@ -438,8 +438,8 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
                     setPendingChange({ id: f.id, status: 'coming_soon', name: f.name, currentStatus });
                   }}
                   style={{
-                    background: currentStatus === 'coming_soon' ? '#14A9D7' : 'transparent',
-                    color: currentStatus === 'coming_soon' ? '#FFFFFF' : 'var(--adm-text-muted)',
+                    background: currentStatus === 'coming_soon' ? 'var(--brand, #14A9D7)' : 'transparent',
+                    color: currentStatus === 'coming_soon' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                     border: 'none',
                     borderRadius: '8px',
                     padding: '7px 4px',
@@ -509,7 +509,7 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
             background: 'var(--adm-bg-card)',
             border: `1.5px solid ${
               pendingChange.status === 'disabled' ? 'rgba(239, 68, 68, 0.5)' :
-              pendingChange.status === 'coming_soon' ? 'rgba(20, 169, 215, 0.5)' :
+              pendingChange.status === 'coming_soon' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.5)' :
               'rgba(34, 197, 94, 0.5)'
             }`,
             borderRadius: '24px',
@@ -527,16 +527,16 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
               borderRadius: '16px',
               background: 
                 pendingChange.status === 'disabled' ? 'rgba(239, 68, 68, 0.15)' :
-                pendingChange.status === 'coming_soon' ? 'rgba(20, 169, 215, 0.15)' :
+                pendingChange.status === 'coming_soon' ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)' :
                 'rgba(34, 197, 94, 0.15)',
               border: `1px solid ${
                 pendingChange.status === 'disabled' ? '#EF4444' :
-                pendingChange.status === 'coming_soon' ? '#14A9D7' :
+                pendingChange.status === 'coming_soon' ? 'var(--brand, #14A9D7)' :
                 '#22C55E'
               }`,
               color: 
                 pendingChange.status === 'disabled' ? '#EF4444' :
-                pendingChange.status === 'coming_soon' ? '#14A9D7' :
+                pendingChange.status === 'coming_soon' ? 'var(--brand, #14A9D7)' :
                 '#22C55E',
               display: 'flex',
               alignItems: 'center',
@@ -555,7 +555,7 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
               <strong style={{
                 color: 
                   pendingChange.status === 'disabled' ? '#EF4444' :
-                  pendingChange.status === 'coming_soon' ? '#14A9D7' :
+                  pendingChange.status === 'coming_soon' ? 'var(--brand, #14A9D7)' :
                   '#22C55E'
               }}>
                 {pendingChange.status === 'active' ? 'Ativo' : pendingChange.status === 'coming_soon' ? 'Em Breve' : 'Desativado (Oculto)'}
@@ -604,7 +604,7 @@ export const AdminDevFeatureFlagsView: React.FC<{ embedded?: boolean }> = ({ emb
                   flex: 1,
                   background: 
                     pendingChange.status === 'disabled' ? '#EF4444' :
-                    pendingChange.status === 'coming_soon' ? '#14A9D7' :
+                    pendingChange.status === 'coming_soon' ? 'var(--brand, #14A9D7)' :
                     '#22C55E',
                   border: 'none',
                   color: '#FFFFFF',

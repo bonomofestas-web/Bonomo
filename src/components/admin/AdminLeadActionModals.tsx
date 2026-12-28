@@ -737,7 +737,7 @@ export const AdminQuickTaskModal: React.FC<AdminQuickTaskModalProps> = ({
                 borderRadius: '6px',
                 border: 'none',
                 background: 'linear-gradient(135deg, var(--adm-accent, #6366F1), #4F46E5)',
-                color: '#ffffff',
+                color: 'var(--brand-on, #fff)',
                 fontSize: '0.78rem',
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -829,7 +829,7 @@ export const AdminAddTagModal: React.FC<AdminAddTagModalProps> = ({
           background: 'var(--adm-bg-surface, #F8FAFC)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <TagIcon size={16} color="var(--adm-accent, #14A9D7)" />
+            <TagIcon size={16} color="var(--adm-accent, var(--brand, #14A9D7))" />
             <h3 style={{ margin: 0, fontSize: '0.90rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
               Tags Oficiais do Funil
             </h3>
@@ -910,8 +910,8 @@ export const AdminAddTagModal: React.FC<AdminAddTagModalProps> = ({
               type="button"
               onClick={onClose}
               style={{
-                background: 'var(--adm-accent, #14A9D7)',
-                color: '#fff',
+                background: 'var(--adm-accent, var(--brand, #14A9D7))',
+                color: 'var(--brand-on, #fff)',
                 border: 'none',
                 borderRadius: '8px',
                 padding: '7px 16px',
@@ -1021,7 +1021,7 @@ export const AdminBulkMoveStageModal: React.FC<AdminBulkMoveStageModalProps> = (
           background: 'var(--adm-bg-app, #F8FAFC)',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <GitBranch size={16} color="#3B82F6" />
+            <GitBranch size={16} color="var(--brand, #3B82F6)" />
             <h3 style={{ margin: 0, fontSize: '0.90rem', fontWeight: 800, color: 'var(--adm-text-title, #0F172A)' }}>
               Mover {count} Lead(s) de Etapa
             </h3>
@@ -1056,8 +1056,8 @@ export const AdminBulkMoveStageModal: React.FC<AdminBulkMoveStageModalProps> = (
                       justifyContent: 'space-between',
                       padding: '8px 12px',
                       borderRadius: '6px',
-                      border: isSelected ? '1.5px solid #3B82F6' : '1px solid var(--adm-border, #E2E8F0)',
-                      background: isSelected ? 'rgba(59, 130, 246, 0.08)' : 'var(--adm-bg-card, #ffffff)',
+                      border: isSelected ? '1.5px solid var(--brand, #3B82F6)' : '1px solid var(--adm-border, #E2E8F0)',
+                      background: isSelected ? 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)' : 'var(--adm-bg-card, #ffffff)',
                       cursor: 'pointer',
                       transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease',
                     }}
@@ -1068,7 +1068,7 @@ export const AdminBulkMoveStageModal: React.FC<AdminBulkMoveStageModalProps> = (
                         {stageLabel}
                       </span>
                     </div>
-                    {isSelected && <Check size={14} color="#3B82F6" />}
+                    {isSelected && <Check size={14} color="var(--brand, #3B82F6)" />}
                   </div>
                 );
               })
@@ -1103,7 +1103,7 @@ export const AdminBulkMoveStageModal: React.FC<AdminBulkMoveStageModalProps> = (
                 padding: '7px 16px',
                 borderRadius: '6px',
                 border: 'none',
-                background: (!selectedStage || allowedStages.length === 0) ? '#94A3B8' : '#3B82F6',
+                background: (!selectedStage || allowedStages.length === 0) ? '#94A3B8' : 'var(--brand, #3B82F6)',
                 color: '#ffffff',
                 fontSize: '0.78rem',
                 fontWeight: 700,

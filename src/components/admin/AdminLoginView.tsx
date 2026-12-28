@@ -13,6 +13,8 @@ import { recordLegalAccept } from '../../utils/legalConsent';
 import { QrLoginPanel } from '../auth/QrLogin';
 import { clearLoginSuccess, markLoginSuccess } from '../auth/LoginSuccess';
 import { isMobileDevice } from '../../utils/pwa';
+import { brandingService, brandSlugFromLocation, textOn, type Branding } from '../../services/brandingService';
+import { BrandArt, BrandLogos } from '../common/LoginBrand';
 
 interface AdminLoginViewProps {
   onSuccessLogin?: () => void;
@@ -40,6 +42,16 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 }) => {
   const { login, collaborators } = useAdminState();
   const [fromInviteLink] = useState(takeInviteLinkFlag);
+  // Marca do cliente (empresa.app.sistemaf5.com.br): undefined enquanto carrega, para a marca F5 não piscar
+  const [brandSlug] = useState(() => brandSlugFromLocation(window.location.host, window.location.search));
+  const [brand, setBrand] = useState<Branding | null | undefined>(brandSlug ? undefined : null);
+  useEffect(() => {
+    if (!brandSlug) return;
+    void brandingService.forLogin(brandSlug).then(found => {
+      setBrand(found);
+      if (found) document.title = found.name;
+    }).catch(() => setBrand(null));
+  }, [brandSlug]);
 
   // Auth Mode: login | first_access_email | first_access_code
   const [authMode, setAuthMode] = useState<AuthMode>(fromInviteLink ? 'first_access_email' : 'login');
@@ -595,11 +607,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
           <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                 E-mail
               </label>
               <div style={{ position: 'relative' }}>
-                <Mail size={16} color="#14A9D7" style={{ position: 'absolute', left: '14px', top: '13px' }} />
+                <Mail size={16} color="var(--brand, #14A9D7)" style={{ position: 'absolute', left: '14px', top: '13px' }} />
                 <input
                   type="text"
                   inputMode="email"
@@ -612,7 +624,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   style={{
                     width: '100%',
                     background: '#F5F7FA',
-                    border: '1px solid rgba(20, 169, 215, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                     borderRadius: '10px',
                     padding: '12px 14px 12px 42px',
                     color: '#0B1526',
@@ -627,7 +639,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <label style={{ fontSize: '0.72rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                <label style={{ fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                   Senha
                 </label>
                 <button
@@ -656,7 +668,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               </div>
 
               <div style={{ position: 'relative' }}>
-                <Lock size={16} color="#14A9D7" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)' }} />
+                <Lock size={16} color="var(--brand, #14A9D7)" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
                   type={showLoginPassword ? 'text' : 'password'}
                   required
@@ -666,7 +678,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   style={{
                     width: '100%',
                     background: '#F5F7FA',
-                    border: '1px solid rgba(20, 169, 215, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                     borderRadius: '10px',
                     padding: '12px 42px 12px 42px',
                     color: '#0B1526',
@@ -705,7 +717,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               type="submit"
               disabled={loading}
               style={{
-                background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
+                background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
                 color: '#080C14',
                 border: 'none',
                 borderRadius: '12px',
@@ -718,7 +730,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                 justifyContent: 'center',
                 gap: '8px',
                 marginTop: '8px',
-                boxShadow: '0 4px 18px rgba(20, 169, 215, 0.4)',
+                boxShadow: '0 4px 18px rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
                 fontFamily: "'Poppins', sans-serif",
               }}
             >
@@ -742,18 +754,18 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              background: 'rgba(20, 169, 215, 0.12)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
               padding: '4px 12px',
               borderRadius: '20px',
               fontSize: '0.68rem',
-              color: '#14A9D7',
+              color: 'var(--brand, #14A9D7)',
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.8px',
               marginBottom: '10px',
             }}>
               <Sparkles size={13} />
-              <span>{isResetMode ? 'F5 System • Recuperação de Senha' : 'F5 System • Primeiro Acesso'}</span>
+              <span>{isResetMode ? `${brand?.name || 'F5 System'} • Recuperação de Senha` : `${brand?.name || 'F5 System'} • Primeiro Acesso`}</span>
             </div>
             <h2 style={{ fontSize: '1.45rem', fontWeight: 800, color: '#0B1526', margin: '0 0 6px 0' }}>
               {isResetMode ? 'Redefinir Senha de Acesso' : fromInviteLink ? 'Seja bem-vindo ao seu primeiro acesso' : 'Ativação de Conta'}
@@ -788,11 +800,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
           <form onSubmit={handleRequestAccessCode} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.74rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                 Informe o seu e-mail de acesso *
               </label>
               <div style={{ position: 'relative' }}>
-                <Mail size={16} color="#14A9D7" style={{ position: 'absolute', left: '14px', top: '13px' }} />
+                <Mail size={16} color="var(--brand, #14A9D7)" style={{ position: 'absolute', left: '14px', top: '13px' }} />
                 <input
                   type="email"
                   required
@@ -802,7 +814,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   style={{
                     width: '100%',
                     background: '#F5F7FA',
-                    border: '1px solid rgba(20, 169, 215, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                     borderRadius: '10px',
                     padding: '12px 14px 12px 42px',
                     color: '#0B1526',
@@ -820,7 +832,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               type="submit"
               disabled={loading}
               style={{
-                background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
+                background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
                 color: '#080C14',
                 border: 'none',
                 borderRadius: '12px',
@@ -832,7 +844,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
-                boxShadow: '0 4px 18px rgba(20, 169, 215, 0.4)',
+                boxShadow: '0 4px 18px rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
                 fontFamily: "'Poppins', sans-serif",
               }}
             >
@@ -878,11 +890,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              background: 'rgba(20, 169, 215, 0.12)',
+              background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
               padding: '3px 10px',
               borderRadius: '20px',
               fontSize: '0.68rem',
-              color: '#14A9D7',
+              color: 'var(--brand, #14A9D7)',
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.8px',
@@ -945,7 +957,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                 marginTop: '8px',
               }}>
                 <div>Enviamos o código de segurança para:</div>
-                <strong style={{ color: '#14A9D7', display: 'block', margin: '3px 0' }}>{activationEmail}</strong>
+                <strong style={{ color: 'var(--brand, #14A9D7)', display: 'block', margin: '3px 0' }}>{activationEmail}</strong>
                 <button
                   type="button"
                   onClick={() => {
@@ -991,7 +1003,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
             {/* OTP boxes (8 dígitos) */}
             {!isDirectRecoverySession && (
               <div>
-                <label style={{ display: 'block', fontSize: '0.7rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px', textAlign: 'center' }}>
+                <label style={{ display: 'block', fontSize: '0.7rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px', textAlign: 'center' }}>
                   Digite o Código de Verificação (8 Dígitos) *
                 </label>
 
@@ -1013,9 +1025,9 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                         textAlign: 'center',
                         fontSize: '1.15rem',
                         fontWeight: 800,
-                        color: '#14A9D7',
+                        color: 'var(--brand, #14A9D7)',
                         background: '#080C14',
-                        border: digit ? '1.5px solid #14A9D7' : '1px solid rgba(15,23,42,0.15)',
+                        border: digit ? '1.5px solid var(--brand, #14A9D7)' : '1px solid rgba(15,23,42,0.15)',
                         borderRadius: '8px',
                         outline: 'none',
                         boxSizing: 'border-box',
@@ -1036,7 +1048,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                     style={{
                       background: 'transparent',
                       border: 'none',
-                      color: countdown > 0 ? '#4E5B6E' : '#14A9D7',
+                      color: countdown > 0 ? '#4E5B6E' : 'var(--brand, #14A9D7)',
                       fontWeight: countdown > 0 ? 500 : 700,
                       cursor: countdown > 0 ? 'default' : 'pointer',
                       display: 'flex',
@@ -1053,11 +1065,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
             {/* Password Creation */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.7rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.7rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                 Cadastrar Nova Senha *
               </label>
               <div style={{ position: 'relative' }}>
-                <Lock size={15} color="#14A9D7" style={{ position: 'absolute', left: '12px', top: '12px' }} />
+                <Lock size={15} color="var(--brand, #14A9D7)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
                 <input
                   type={showNewPassword ? 'text' : 'password'}
                   required
@@ -1070,7 +1082,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   style={{
                     width: '100%',
                     background: '#F5F7FA',
-                    border: '1px solid rgba(20, 169, 215, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                     borderRadius: '10px',
                     padding: '10px 38px 10px 38px',
                     color: '#0B1526',
@@ -1091,11 +1103,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.7rem', color: '#14A9D7', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.7rem', color: 'var(--brand, #14A9D7)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                 Confirmar Senha *
               </label>
               <div style={{ position: 'relative' }}>
-                <Lock size={15} color="#14A9D7" style={{ position: 'absolute', left: '12px', top: '12px' }} />
+                <Lock size={15} color="var(--brand, #14A9D7)" style={{ position: 'absolute', left: '12px', top: '12px' }} />
                 <input
                   type={showConfirmPassword ? 'text' : 'password'}
                   required
@@ -1108,7 +1120,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                   style={{
                     width: '100%',
                     background: '#F5F7FA',
-                    border: '1px solid rgba(20, 169, 215, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                     borderRadius: '10px',
                     padding: '10px 38px 10px 38px',
                     color: '#0B1526',
@@ -1179,7 +1191,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               type="submit"
               disabled={loading}
               style={{
-                background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
+                background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
                 color: '#080C14',
                 border: 'none',
                 borderRadius: '12px',
@@ -1193,7 +1205,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                 justifyContent: 'center',
                 gap: '8px',
                 marginTop: '6px',
-                boxShadow: '0 4px 18px rgba(20, 169, 215, 0.4)',
+                boxShadow: '0 4px 18px rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
                 fontFamily: "'Poppins', sans-serif",
               }}
             >
@@ -1235,25 +1247,32 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
     return null;
   };
 
+  if (brand === undefined) return <div style={{ minHeight: '100dvh', background: '#FFFFFF' }} />;
+  const accent = brand?.accentColor || '';
+
   return (
-    <div className={`login-page${authMode === 'first_access_code' ? ' login-setpass' : ''}`}>
+    <div className={`login-page${authMode === 'first_access_code' ? ' login-setpass' : ''}${brand ? ' login-branded' : ''}`} style={accent ? ({ '--brand': accent, '--brand-text': textOn(accent) } as React.CSSProperties) : undefined}>
       <main className="login-side">
         {/* Só no celular: faixa escura de marca no topo, como o painel do computador */}
         <header className="login-top">
-          <img src="/f5_logo.png" alt="F5 System" />
+          {brand ? <BrandLogos brand={brand} size={84} onDark /> : <img src="/f5_logo.png" alt="F5 System" />}
         </header>
         <div className="login-card">
+          {brand && <div className="login-brand"><BrandLogos brand={brand} size={68} /></div>}
           {renderAuthForm()}
         </div>
 
         <footer className="login-footer">
           <a href="/termos" target="_blank" rel="noreferrer">Termos de uso</a>
           <a href="/privacidade" target="_blank" rel="noreferrer">Privacidade</a>
-          <span>Versão {APP_VERSION}</span>
+          <span>{brand ? 'Feito com F5 System' : `Versão ${APP_VERSION}`}</span>
         </footer>
       </main>
 
-      {/* Painel ilustrativo, com dados fictícios */}
+      {brand ? (
+        <aside className="login-art login-art-brand"><BrandArt brand={brand} /></aside>
+      ) : (
+      /* Painel ilustrativo, com dados fictícios */
       <aside className="login-art" aria-hidden="true">
         <img className="login-art-logo" src="/f5_logo.png" alt="" />
         <h1>Vendas com Avatar de IA,<br />do primeiro oi ao fechamento.</h1>
@@ -1297,6 +1316,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
           <li><Users size={14} /> Passa para a equipe</li>
         </ul>
       </aside>
+      )}
 
       <style>{`
         .login-page { min-height: 100dvh; width: 100%; display: grid; grid-template-columns: minmax(440px, 1fr) 1.25fr; background: #FFFFFF; color: #0B1526; font-family: 'Poppins', sans-serif; }
@@ -1309,7 +1329,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         .login-card label { text-transform: none !important; letter-spacing: 0 !important; font-size: 0.8rem !important; font-weight: 500 !important; color: #334155 !important; }
         .login-card input { min-height: 50px; border-radius: 12px !important; background: #F5F7FA !important; border: 1px solid #E3E8EF !important; color: #0B1526 !important; transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease; }
         .login-card input::placeholder { color: #9AA8BA; }
-        .login-card input:focus { background: #FFFFFF !important; border-color: #14A9D7 !important; box-shadow: 0 0 0 4px rgba(20, 169, 215, 0.14); }
+        .login-card input:focus { background: #FFFFFF !important; border-color: var(--brand, #14A9D7) !important; box-shadow: 0 0 0 4px rgba(var(--brand-rgb, 20, 169, 215), 0.14); }
         .login-card div > svg[style*="absolute"] { stroke: #8494A9; top: 50% !important; transform: translateY(-50%); }
         .login-card button[type="submit"] { min-height: 50px; border-radius: 12px !important; background: #0B1526 !important; color: #FFFFFF !important; font-size: 0.92rem !important; font-weight: 600 !important; box-shadow: 0 10px 24px rgba(11, 21, 38, 0.18) !important; transition: background-color 0.15s ease; }
         .login-card button[type="submit"]:hover:not(:disabled) { background: #0F7FA5 !important; }
@@ -1324,11 +1344,19 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         .login-captcha > div { min-height: 0; overflow: hidden; }
         @media (prefers-reduced-motion: reduce) { .login-captcha { transition: none; } }
 
+        .login-brand { display: flex; justify-content: center; margin-bottom: 28px; }
+        .login-art-brand { padding: 0 !important; }
+        .login-branded .login-card button[type="submit"] { background: var(--brand, #0B1526) !important; color: var(--brand-text, #FFFFFF) !important; }
+        .login-branded .login-card button[type="submit"]:hover:not(:disabled) { filter: brightness(0.92); }
+        .login-branded .login-card input:focus { border-color: var(--brand, #14A9D7) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand, #14A9D7) 18%, transparent); }
+        .login-branded .login-forgot { color: color-mix(in srgb, var(--brand, #0F7FA5) 70%, #0B1526) !important; }
+        @media (max-width: 960px) { .login-brand { display: none; } }
+
         .login-art { margin: 14px; border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px 40px; color: #FFFFFF;
-          background: radial-gradient(70% 50% at 50% 0%, rgba(20, 169, 215, 0.24), transparent 70%), radial-gradient(50% 45% at 100% 100%, rgba(139, 92, 246, 0.14), transparent 70%), #080C14; }
+          background: radial-gradient(70% 50% at 50% 0%, rgba(var(--brand-rgb, 20, 169, 215), 0.24), transparent 70%), radial-gradient(50% 45% at 100% 100%, rgba(139, 92, 246, 0.14), transparent 70%), #080C14; }
         .login-art .login-ai { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
         .login-ai li { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 12px; background: #0F1724; border: 1px solid rgba(255, 255, 255, 0.08); color: #CBD5E1; font-size: 0.76rem; }
-        .login-ai li svg { color: #14A9D7; }
+        .login-ai li svg { color: var(--brand, #14A9D7); }
         .login-art-logo { height: 44px; width: auto; }
         .login-art h1 { font-family: 'Poppins', sans-serif; font-size: clamp(1.5rem, 2.2vw, 2.25rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; text-align: center; margin: 0; color: #FFFFFF; }
         .login-stage { position: relative; width: 100%; max-width: 580px; height: 450px; flex-shrink: 0; }
@@ -1351,7 +1379,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         .login-msg.out b { color: #D9FDD3; }
         .login-msg em { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 0.6rem; padding: 1px 7px; border-radius: 999px; background: #EDE5FF; color: #6D28D9; }
         .login-dash { right: 3%; bottom: 0; width: 54%; z-index: 1; border-color: rgba(148, 163, 184, 0.22) !important; padding: 14px 16px; background: #0F1724; animation-delay: -3s; }
-        .login-dash-head { display: flex; align-items: center; gap: 7px; font-size: 0.76rem; color: #14A9D7; }
+        .login-dash-head { display: flex; align-items: center; gap: 7px; font-size: 0.76rem; color: var(--brand, #14A9D7); }
         .login-dash-head strong { color: #FFFFFF; font-weight: 600; }
         .login-bar { display: grid; grid-template-columns: 70px 1fr 30px; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.7rem; color: #94A3B8; }
         .login-bar i { height: 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }

@@ -51,7 +51,7 @@ const inputStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box'
 const Section: React.FC<{ icon: React.ReactNode; title: string; hint?: string; children: React.ReactNode }> = ({ icon, title, hint, children }) => (
   <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid var(--adm-border)', paddingBottom: 8 }}>
-      <span style={{ color: 'var(--adm-accent, #0284C7)', display: 'inline-flex' }}>{icon}</span>
+      <span style={{ color: 'var(--adm-accent, var(--brand, #0284C7))', display: 'inline-flex' }}>{icon}</span>
       <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{title}</span>
       {hint && <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>{hint}</span>}
     </div>
@@ -303,7 +303,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
     >
       <div style={{ width: '100%', maxWidth: 760, maxHeight: '92vh', display: 'flex', flexDirection: 'column', borderRadius: 18, overflow: 'hidden', background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', boxShadow: '0 25px 60px -15px rgba(0,0,0,0.4)' }}>
         <header style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 22px', borderBottom: '1px solid var(--adm-border)', background: 'var(--adm-bg-surface, #F8FAFC)' }}>
-          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(2,132,199,0.12)', color: '#0284C7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><FileText size={19} /></span>
+          <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: 'var(--brand, #0284C7)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><FileText size={19} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
               {proposalMode ? (editingProposal ? 'Editar proposta' : 'Nova proposta') : converting ? 'Transformar proposta em pré-contrato' : isEdit ? 'Editar dados do pré-contrato' : 'Registrar pré-contrato'}
@@ -474,7 +474,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
           <span style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)' }}><span style={{ color: '#EF4444' }}>*</span> obrigatório</span>
           <div style={{ display: 'flex', gap: 10 }}>
             <button type="button" onClick={onClose} disabled={saving} style={{ padding: '9px 16px', borderRadius: 9, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}>Cancelar</button>
-            <button type="button" onClick={submit} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 20px', borderRadius: 9, border: 'none', background: '#0284C7', color: '#fff', fontWeight: 800, fontSize: '0.84rem', cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
+            <button type="button" onClick={submit} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 20px', borderRadius: 9, border: 'none', background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.84rem', cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
               {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
               {proposalMode ? 'Salvar proposta' : converting ? 'Criar pré-contrato' : isEdit ? 'Salvar dados' : 'Registrar pré-contrato'}
             </button>

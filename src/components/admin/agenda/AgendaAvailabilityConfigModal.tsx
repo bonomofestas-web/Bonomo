@@ -29,7 +29,7 @@ const Stepper: React.FC<{ icon: React.ReactNode; label: string; hint: string; un
     return (
       <div style={{ border: '1px solid var(--adm-border)', borderRadius: 14, padding: '12px 14px', background: 'var(--adm-bg-input)', display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ width: 28, height: 28, borderRadius: 9, display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, var(--adm-accent, #3B82F6) 14%, transparent)', color: ACCENT }}>{icon}</span>
+          <span style={{ width: 28, height: 28, borderRadius: 9, display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, var(--adm-accent, var(--brand, #3B82F6)) 14%, transparent)', color: ACCENT }}>{icon}</span>
           <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{label}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -131,8 +131,8 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
       <div style={{ width: 'min(780px, 100%)', height: 'min(860px, 92vh)', display: 'flex', flexDirection: 'column', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 22, overflow: 'hidden', boxShadow: '0 30px 80px rgba(0,0,0,0.45)', animation: 'f5-pop .18s ease-out' }}>
 
         {/* Cabeçalho */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '18px 22px', borderBottom: '1px solid var(--adm-border)', background: 'linear-gradient(135deg, color-mix(in srgb, var(--adm-accent, #3B82F6) 12%, transparent), transparent 70%)' }}>
-          <span style={{ width: 46, height: 46, borderRadius: 14, display: 'grid', placeItems: 'center', background: ACCENT, color: '#fff', boxShadow: '0 8px 20px color-mix(in srgb, var(--adm-accent, #3B82F6) 35%, transparent)', flexShrink: 0 }}><CalendarClock size={22} /></span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '18px 22px', borderBottom: '1px solid var(--adm-border)', background: 'linear-gradient(135deg, color-mix(in srgb, var(--adm-accent, var(--brand, #3B82F6)) 12%, transparent), transparent 70%)' }}>
+          <span style={{ width: 46, height: 46, borderRadius: 14, display: 'grid', placeItems: 'center', background: ACCENT, color: '#fff', boxShadow: '0 8px 20px color-mix(in srgb, var(--adm-accent, var(--brand, #3B82F6)) 35%, transparent)', flexShrink: 0 }}><CalendarClock size={22} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Disponibilidade para agendamentos</h3>
             <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>Os dias e horários em que {roleName === 'Closer' ? 'o closer' : 'o especialista'} recebe clientes na própria agenda.</p>
@@ -148,7 +148,7 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
             <div style={{ flex: 1, minWidth: 220 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                 <span style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--adm-text-muted)' }}>{roleName}</span>
-                {userId === me?.id && <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 9px', borderRadius: 999, background: 'color-mix(in srgb, var(--adm-accent, #3B82F6) 14%, transparent)', color: ACCENT }}>Você</span>}
+                {userId === me?.id && <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 9px', borderRadius: 999, background: 'color-mix(in srgb, var(--adm-accent, var(--brand, #3B82F6)) 14%, transparent)', color: ACCENT }}>Você</span>}
               </div>
               {isManager ? (
                 <div style={{ maxWidth: 320 }}>
@@ -181,7 +181,7 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
                   return (
                     <button key={v.id} type="button" aria-pressed={on} onClick={() => setVenueIds(on ? venueIds.filter(x => x !== v.id) : [...venueIds, v.id])}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 40, padding: '0 16px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.84rem', fontWeight: 700,
-                        border: `1.5px solid ${on ? 'var(--adm-accent, #3B82F6)' : 'var(--adm-border)'}`, background: on ? 'color-mix(in srgb, var(--adm-accent, #3B82F6) 12%, var(--adm-bg-card))' : 'var(--adm-bg-card)', color: on ? ACCENT : 'var(--adm-text-title)', transition: 'all .15s' }}>
+                        border: `1.5px solid ${on ? 'var(--adm-accent, var(--brand, #3B82F6))' : 'var(--adm-border)'}`, background: on ? 'color-mix(in srgb, var(--adm-accent, var(--brand, #3B82F6)) 12%, var(--adm-bg-card))' : 'var(--adm-bg-card)', color: on ? ACCENT : 'var(--adm-text-title)', transition: 'all .15s' }}>
                       <span style={{ width: 18, height: 18, borderRadius: 6, display: 'grid', placeItems: 'center', background: on ? ACCENT : 'transparent', border: on ? 'none' : '1.5px solid var(--adm-border)', color: '#fff' }}>{on && <Check size={12} strokeWidth={3} />}</span>
                       {v.name}
                     </button>
@@ -217,7 +217,7 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
                     const on = list.length > 0;
                     const starts = slotsForDay(cfg, d);
                     return (
-                      <div key={d} style={{ border: `1px solid ${on ? 'color-mix(in srgb, var(--adm-accent, #3B82F6) 40%, var(--adm-border))' : 'var(--adm-border)'}`, borderRadius: 14, padding: '10px 14px', background: on ? 'var(--adm-bg-card)' : 'var(--adm-bg-input)', transition: 'border-color .15s' }}>
+                      <div key={d} style={{ border: `1px solid ${on ? 'color-mix(in srgb, var(--adm-accent, var(--brand, #3B82F6)) 40%, var(--adm-border))' : 'var(--adm-border)'}`, borderRadius: 14, padding: '10px 14px', background: on ? 'var(--adm-bg-card)' : 'var(--adm-bg-input)', transition: 'border-color .15s' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                           <Switch size="sm" checked={on} onChange={e => setDay(d, e.target.checked ? [{ from: '09:00', to: '12:00' }] : [])} aria-label={`Atender ${DAYS[d]}`} />
                           <strong style={{ width: 80, fontSize: '0.88rem', color: on ? 'var(--adm-text-title)' : 'var(--adm-text-muted)' }}>{DAYS[d]}</strong>
@@ -242,7 +242,7 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
                             ))}
                             {starts.length > 0 && (
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                                {starts.map(t => <span key={t} style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'color-mix(in srgb, var(--adm-accent, #3B82F6) 12%, transparent)', color: ACCENT }}>{t}</span>)}
+                                {starts.map(t => <span key={t} style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'color-mix(in srgb, var(--adm-accent, var(--brand, #3B82F6)) 12%, transparent)', color: ACCENT }}>{t}</span>)}
                               </div>
                             )}
                           </div>
@@ -282,7 +282,7 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
             {cfg ? `${daysOn} dia(s) por semana · ${weekSlots} horário(s) disponíveis` : ' '}
           </span>
           <button type="button" onClick={onClose} style={{ height: 38, padding: '0 18px', borderRadius: 11, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
-          <button type="button" onClick={save} disabled={!cfg || saving} style={{ height: 38, padding: '0 22px', borderRadius: 11, border: 'none', background: ACCENT, color: '#fff', fontWeight: 800, cursor: 'pointer', opacity: !cfg || saving ? 0.6 : 1, boxShadow: '0 6px 16px color-mix(in srgb, var(--adm-accent, #3B82F6) 35%, transparent)' }}>{saving ? 'Salvando...' : 'Salvar'}</button>
+          <button type="button" onClick={save} disabled={!cfg || saving} style={{ height: 38, padding: '0 22px', borderRadius: 11, border: 'none', background: ACCENT, color: '#fff', fontWeight: 800, cursor: 'pointer', opacity: !cfg || saving ? 0.6 : 1, boxShadow: '0 6px 16px color-mix(in srgb, var(--adm-accent, var(--brand, #3B82F6)) 35%, transparent)' }}>{saving ? 'Salvando...' : 'Salvar'}</button>
         </div>
       </div>
     </div>,

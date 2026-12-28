@@ -589,7 +589,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
             height: '15px',
             padding: '0 4px',
             borderRadius: '999px',
-            background: overflowHasPending ? '#10B981' : '#14A9D7',
+            background: overflowHasPending ? '#10B981' : 'var(--brand, #14A9D7)',
             color: '#FFFFFF',
             fontSize: '0.56rem',
             fontWeight: 800,
@@ -615,7 +615,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
           height: '28px',
           borderRadius: '50%',
           border: '1px dashed rgba(255,255,255,0.28)',
-          background: isAddOpen ? 'rgba(20,169,215,0.18)' : 'transparent',
+          background: isAddOpen ? 'rgba(var(--brand-rgb, 20, 169, 215),0.18)' : 'transparent',
           color: 'rgba(255,255,255,0.75)',
           display: 'flex',
           alignItems: 'center',
@@ -695,7 +695,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <Zap size={12} color="#14A9D7" /> Acesso Rápido
+              <Zap size={12} color="var(--brand, #14A9D7)" /> Acesso Rápido
             </span>
             <span style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)' }}>
               {isManagerOrMaster ? 'Leads e clientes' : 'Apenas suas conversas'}
@@ -741,7 +741,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
                     <span style={{ fontSize: '0.75rem', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {item.name}
                     </span>
-                    <span style={{ fontSize: '0.60rem', fontWeight: 700, color: item.entityType === 'client' ? '#10B981' : '#14A9D7', flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.60rem', fontWeight: 700, color: item.entityType === 'client' ? '#10B981' : 'var(--brand, #14A9D7)', flexShrink: 0 }}>
                       {item.entityType === 'client' ? 'Cliente' : 'Lead'}
                     </span>
                   </div>
@@ -771,7 +771,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
                     </span>
                   </div>
                 </div>
-                <Plus size={13} color="#14A9D7" style={{ flexShrink: 0 }} />
+                <Plus size={13} color="var(--brand, #14A9D7)" style={{ flexShrink: 0 }} />
               </button>
             ))}
           </div>
@@ -796,7 +796,7 @@ export const PinnedChatsBar: React.FC<PinnedChatsBarProps> = ({ onOpenLead }) =>
           gap: '6px',
         }}>
           <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--adm-text-title)', paddingBottom: '4px', borderBottom: '1px solid var(--adm-border)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Zap size={12} color="#14A9D7" /> Acesso Rápido ({pinnedItems.length})
+            <Zap size={12} color="var(--brand, #14A9D7)" /> Acesso Rápido ({pinnedItems.length})
           </div>
           <div style={{ maxHeight: '280px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
             {pinnedItems.map(item => (

@@ -65,8 +65,8 @@ export const Checkbox: React.FC<CheckboxProps> = ({
         style={{
           width: size, height: size, flexShrink: 0, borderRadius: 4,
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          border: `1.5px solid ${on ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-border-strong, #94A3B8)'}`,
-          background: on ? 'var(--adm-accent, #14A9D7)' : 'var(--adm-bg-surface, #FFFFFF)',
+          border: `1.5px solid ${on ? 'var(--adm-accent, var(--brand, #14A9D7))' : 'var(--adm-border-strong, #94A3B8)'}`,
+          background: on ? 'var(--adm-accent, var(--brand, #14A9D7))' : 'var(--adm-bg-surface, #FFFFFF)',
           color: '#FFFFFF', transition: 'background .12s, border-color .12s',
         }}
       >

@@ -95,7 +95,7 @@ export const FloatingChatDock: React.FC<{ autoHide?: boolean }> = ({ autoHide = 
           <div
             title="Mensagens da equipe (passe o mouse para mostrar)"
             style={{
-              width: 10, height: 56, borderRadius: '8px 0 0 8px', background: hiddenUnread > 0 ? '#14A9D7' : 'rgba(148,163,184,0.55)',
+              width: 10, height: 56, borderRadius: '8px 0 0 8px', background: hiddenUnread > 0 ? 'var(--brand, #14A9D7)' : 'rgba(148,163,184,0.55)',
               boxShadow: '0 4px 14px rgba(0,0,0,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}
           >

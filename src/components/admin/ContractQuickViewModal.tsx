@@ -16,6 +16,8 @@ import { ContractHistory } from './contracts/ContractHistory';
 import { PlanReviewNote } from './finance/PlanReviewNote';
 
 interface Props {
+  /** Capa no topo (a Agenda mostra a ilustração da festa). */
+  banner?: React.ReactNode;
   contract: Contract | null;
   onClose: () => void;
   /** Dados do evento na agenda (horario) quando aberto pela Agenda de Eventos */
@@ -42,7 +44,7 @@ const Row: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value
 );
 
 /** Visualizacao rapida do CONTRATO DO SISTEMA (dados e snapshot), nao o PDF. */
-export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eventStart, eventEnd, onAccessContract, onEditEvent }) => {
+export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eventStart, eventEnd, onAccessContract, onEditEvent, banner }) => {
   const { currentUser, collaborators, scopedMasterId } = useAdminState();
   const [showPayment, setShowPayment] = useState(true);
   const [adjusting, setAdjusting] = useState(false);
@@ -88,6 +90,7 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(2,6,23,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
       <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 560, maxHeight: '88vh', overflowY: 'auto', background: 'var(--adm-bg-card, #fff)', border: '1px solid var(--adm-border)', borderRadius: 14, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {banner}
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, color: 'var(--adm-text-title)' }}>
@@ -117,12 +120,12 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
               <input style={fieldStyle} value={fReason} maxLength={500} onChange={e => setFReason(e.target.value)} placeholder="Motivo do ajuste (ex.: pedido do cliente)" />
               {fError && <div style={{ color: '#EF4444', fontSize: '0.78rem' }}>{fError}</div>}
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" disabled={saving} onClick={() => void saveAdjust()} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}>{saving ? 'Salvando...' : 'Salvar'}</button>
+                <button type="button" disabled={saving} onClick={() => void saveAdjust()} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}>{saving ? 'Salvando...' : 'Salvar'}</button>
                 <button type="button" disabled={saving} onClick={() => setAdjusting(false)} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>Cancelar</button>
               </div>
             </div>
           )}
-          {(contract.eventType || '') !== '' && getContractForm().eventBlock.on && <Row label="Tipo" value={eventTypeOf(getContractForm(), contract.eventType)?.label || EVENT_KIND_LABEL[normalizeEventKind(contract.eventType)]} />}
+          {(contract.eventType || '') !== '' && eventFieldOn(getContractForm(), 'eventType') && <Row label="Tipo" value={eventTypeOf(getContractForm(), contract.eventType)?.label || EVENT_KIND_LABEL[normalizeEventKind(contract.eventType)]} />}
           {(snap as any).birthdayPersonName && <Row label="Homenageado" value={(snap as any).birthdayPersonName} />}
           {eventFieldOn(getContractForm(), 'guestCount') && <Row label={getContractForm().eventBlock.fields.guestCount.label} value={contract.guestCount || 0} />}
           {getContractForm().packageField.on && <Row label={getContractForm().packageField.label} value={contract.packageName || '—'} />}
@@ -151,7 +154,7 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
           <Row label="Valor total" value={<span style={{ fontSize: '0.95rem' }}>{money(contract.totalAmount)}</span>} />
           <PlanReviewNote terms={contract.paymentTerms} />
           <button type="button" onClick={() => setShowPayment(v => !v)}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '8px 0', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800, color: '#0284C7', textAlign: 'left' }}>
+            style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '8px 0', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800, color: 'var(--brand, #0284C7)', textAlign: 'left' }}>
             {showPayment ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {showPayment ? 'Ocultar plano de pagamento' : 'Ver plano de pagamento'}
           </button>
           {showPayment && (
@@ -188,7 +191,7 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
             <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 4 }}>Arquivos</div>
             {files.map((f, i) => (
               <a key={`${f.url}-${i}`} href={f.url} target="_blank" rel="noopener noreferrer"
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', fontSize: '0.76rem', color: '#0284C7', textDecoration: 'none' }}>
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', fontSize: '0.76rem', color: 'var(--brand, #0284C7)', textDecoration: 'none' }}>
                 <span>{f.name}</span><ExternalLink size={12} />
               </a>
             ))}
@@ -200,7 +203,7 @@ export const ContractQuickViewModal: React.FC<Props> = ({ contract, onClose, eve
               <button type="button" onClick={onEditEvent} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Editar evento</button>
             )}
             {onAccessContract && (
-              <button type="button" onClick={onAccessContract} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#0284C7', color: '#fff', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800 }}>Acessar contrato</button>
+              <button type="button" onClick={onAccessContract} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 800 }}>Acessar contrato</button>
             )}
           </div>
         )}

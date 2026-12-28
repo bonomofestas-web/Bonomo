@@ -112,13 +112,13 @@ export const ContractBoard: React.FC<Props> = ({ cards, onOpen, onMove, emptyTex
                         </div>
                       )}
                     </div>
-                    {(c.closer || c.sdr) && <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', display: 'flex', flexDirection: 'column', gap: 1 }}>{c.closer && <span>Especialista: <strong style={{ color: '#0284C7' }}>{c.closer}</strong></span>}{c.sdr && <span>SDR: <strong style={{ color: 'var(--adm-text-title)' }}>{c.sdr}</strong></span>}</div>}
+                    {(c.closer || c.sdr) && <div style={{ fontSize: '0.66rem', color: 'var(--adm-text-muted)', display: 'flex', flexDirection: 'column', gap: 1 }}>{c.closer && <span>Especialista: <strong style={{ color: 'var(--brand, #0284C7)' }}>{c.closer}</strong></span>}{c.sdr && <span>SDR: <strong style={{ color: 'var(--adm-text-title)' }}>{c.sdr}</strong></span>}</div>}
                     {c.message && (
                       <div style={{ fontSize: '0.68rem', color: '#E11D48', fontWeight: 700, display: 'flex', gap: 4, alignItems: 'flex-start' }}>
                         <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} /> {c.message}
                       </div>
                     )}
-                    {c.tag && <span style={{ alignSelf: 'flex-start', fontSize: '0.64rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(2,132,199,0.12)', color: '#0369A1' }}>{c.tag}</span>}
+                    {c.tag && <span style={{ alignSelf: 'flex-start', fontSize: '0.64rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: 'var(--brand-dark, #0369A1)' }}>{c.tag}</span>}
                     {col.id !== 'preenchido' && (c.missing || 0) > 0 && <div style={{ fontSize: '0.64rem', color: 'var(--adm-text-muted)' }}>Falta preencher: {c.missing} {(c.missing || 0) === 1 ? 'item' : 'itens'}</div>}
                   </div>
                 );

@@ -6,7 +6,7 @@ import { generateBase36Code, buildContactSearchFilter, contactService, reciproca
 import { generateSearchTermVariants } from '../utils/searchUtils';
 import { buildContractTitle, generateContractCode } from '../utils/contractTitle';
 import { eventTypeKey } from '../utils/roleLabels';
-import { eventFieldRequired, getContractForm, missingExtra, prefillExtra, type ContractExtraValues } from '../utils/contractForm';
+import { contractBlocksDay, eventFieldRequired, fallbackEventType, getContractForm, missingExtra, prefillExtra, type ContractExtraValues } from '../utils/contractForm';
 import { repairBrokenAccents } from '../utils/textRepair';
 import { canChangeEventType } from '../utils/accessPermissions';
 import { taskService } from './taskService';
@@ -841,7 +841,7 @@ export const contractService = {
         ...(params.lead.sourceId ? { source_id: params.lead.sourceId } : {}),
         venue_id: params.lead.venueId, // REGRA SUPREMA: UNIDADE ÚNICA
         client_id: params.clientId && isUuid(params.clientId) ? params.clientId : null,
-        event_type: params.eventData.eventType || params.lead.eventType || '15_anos',
+        event_type: params.eventData.eventType || params.lead.eventType || fallbackEventType('15_anos'),
         event_title: params.eventData.eventTitle.trim(),
         contract_title: standardTitleFromLead,
         title: standardTitleFromLead,
@@ -2101,12 +2101,12 @@ export const contractService = {
             venueId: updated.venue_id,
             clientId: updated.client_id || null,
             title: (updated.contract_title || updated.title || 'Evento do Negócio').replace(/\?{2,}/g, ' - ').replace(/\?/g, '').trim(),
-            eventType: updated.event_type || '15 Anos',
+            eventType: updated.event_type || fallbackEventType('15 Anos'),
             eventDate: String(updated.event_date).split('T')[0],
             startTime: updated.event_time || '',
             guestCount: updated.guest_count ? Number(updated.guest_count) : undefined,
             status: 'confirmed',
-            blocksVenueDay: true,
+            blocksVenueDay: contractBlocksDay(),
             notes: updated.notes || undefined,
             createdByName: params.approverUser?.name || 'Homologação Comercial',
           });
@@ -3089,7 +3089,7 @@ export const contractService = {
                 origin_lead_id: client.commercial_lead_id || null,
                 origin_funnel_id: client.funnel_id || null,
                 venue_id: client.venue_id,
-                event_type: client.event_type || '15_anos',
+                event_type: client.event_type || fallbackEventType('15_anos'),
                 event_title: client.birthday_person_name || `${client.contact_name || client.name || 'Cliente'} - Evento`,
                 event_date: client.event_date || null,
                 event_time: client.event_time || null,

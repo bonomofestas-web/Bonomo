@@ -132,13 +132,13 @@ const PhotoCropModal: React.FC<Props> = ({ file, onCancel, onConfirm }) => {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0' }}>
           <button type="button" aria-label="Diminuir zoom" onClick={() => changeZoom(zoom - 0.2)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit', display: 'flex' }}><ZoomOut size={16} /></button>
-          <input type="range" min={1} max={MAX_ZOOM} step={0.01} value={zoom} aria-label="Zoom" onChange={e => changeZoom(Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--adm-accent, #14A9D7)' }} />
+          <input type="range" min={1} max={MAX_ZOOM} step={0.01} value={zoom} aria-label="Zoom" onChange={e => changeZoom(Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--adm-accent, var(--brand, #14A9D7))' }} />
           <button type="button" aria-label="Aumentar zoom" onClick={() => changeZoom(zoom + 0.2)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit', display: 'flex' }}><ZoomIn size={16} /></button>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button type="button" onClick={onCancel} style={{ ...btn, background: 'transparent', border: '1px solid var(--adm-border, #e2e8f0)', color: 'inherit' }}>Cancelar</button>
-          <button type="button" onClick={confirm} disabled={!size || failed} style={{ ...btn, background: 'var(--adm-accent, #14A9D7)', border: 'none', color: '#fff', opacity: !size || failed ? 0.5 : 1 }}>Usar foto</button>
+          <button type="button" onClick={confirm} disabled={!size || failed} style={{ ...btn, background: 'var(--adm-accent, var(--brand, #14A9D7))', border: 'none', color: 'var(--brand-on, #fff)', opacity: !size || failed ? 0.5 : 1 }}>Usar foto</button>
         </div>
       </div>
     </div>,

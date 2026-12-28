@@ -124,12 +124,12 @@ export const AdminCollabInviteModal: React.FC<AdminCollabInviteModalProps> = ({
             width: '44px',
             height: '44px',
             borderRadius: '12px',
-            background: 'rgba(20, 169, 215, 0.15)',
-            border: '1px solid rgba(20, 169, 215, 0.3)',
+            background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+            border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#14A9D7',
+            color: 'var(--brand, #14A9D7)',
             flexShrink: 0,
           }}>
             <KeyRound size={22} />
@@ -140,7 +140,7 @@ export const AdminCollabInviteModal: React.FC<AdminCollabInviteModalProps> = ({
               fontSize: '0.66rem',
               fontWeight: 800,
               textTransform: 'uppercase',
-              color: '#14A9D7',
+              color: 'var(--brand, #14A9D7)',
               letterSpacing: '0.5px',
             }}>
               {isNewUser ? 'Colaborador Cadastrado!' : 'Link de Primeiro Acesso'}
@@ -240,7 +240,7 @@ export const AdminCollabInviteModal: React.FC<AdminCollabInviteModalProps> = ({
                 padding: '6px 12px',
                 borderRadius: '8px',
                 border: 'none',
-                background: copied ? '#10B981' : 'var(--adm-accent, #14A9D7)',
+                background: copied ? '#10B981' : 'var(--adm-accent, var(--brand, #14A9D7))',
                 color: '#FFFFFF',
                 fontSize: '0.74rem',
                 fontWeight: 800,

@@ -28,7 +28,7 @@ export async function requireUser(req: VercelRequest): Promise<SessionUser | nul
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Pastas separadas por conta: o primeiro UUID do caminho é o Master dono. */
-const PER_MASTER = ['team-chat', 'agent-chat', 'whatsapp-stickers'];
+const PER_MASTER = ['team-chat', 'agent-chat', 'whatsapp-stickers', 'agenda-covers'];
 
 /** Recusa caminhos que saem da pasta ou que apontam para a pasta de outra conta. */
 export function isSafeUploadPath(folder: unknown, customKey: unknown, masterId: string): boolean {

@@ -44,6 +44,8 @@ export const MODULES: Array<{ id: string; label: string; hint: string; views: st
   { id: 'ligacoes', label: 'Ligações', hint: 'Ligar e gravar pelo F5', views: [] },
   { id: 'assistente', label: 'Fiore', hint: 'Chat, rotinas e avisos do Fiore', views: ['assistente'] },
   { id: 'fiore_construtor', label: 'Fiore Construtor', hint: 'Fiore configura funis e fichas com aprovação (desligado por padrão)', views: [] },
+  { id: 'marca_propria', label: 'Marca própria', hint: 'Tela de login, cor, logo e endereço do cliente (desligado por padrão)', views: [] },
+  { id: 'sites', label: 'Site e páginas', hint: 'Construtor de páginas e publicação (desligado por padrão)', views: ['sites'] },
   { id: 'marketplace', label: 'Marketplace', hint: 'Loja de avatares de IA (só Master)', views: ['marketplace'] },
   { id: 'marketing', label: 'Marketing', hint: 'Anúncios e campanhas (desligado por padrão)', views: ['marketing-ads'] },
   { id: 'qualificacao', label: 'Qualificação', hint: 'Pontuação de leads', views: ['mql'] },
@@ -63,6 +65,7 @@ export const LIMITS: Array<{ id: string; label: string; unit: string }> = [
   { id: 'contacts', label: 'Contatos', unit: 'contatos na conta' },
   { id: 'conversations', label: 'Conversas do mês', unit: 'contatos atendidos por mês' },
   { id: 'workspaces', label: 'Espaços de trabalho', unit: 'espaços próprios' },
+  { id: 'pages_per_venue', label: 'Páginas por negócio', unit: 'páginas em cada negócio' },
   { id: 'call_numbers', label: 'Números para ligação', unit: 'números que ligam' },
   { id: 'agents', label: 'Avatares de IA', unit: 'avatares ativos' },
   { id: 'custom_avatars', label: 'Avatares personalizados', unit: 'avatares sob medida' },
@@ -73,7 +76,7 @@ export const LIMITS: Array<{ id: string; label: string; unit: string }> = [
 ];
 
 /** Módulos que nascem desligados: só ficam ativos quando a Gestão liga de propósito. */
-export const DEFAULT_OFF_MODULES = ['marketing', 'fiore_construtor'];
+export const DEFAULT_OFF_MODULES = ['marketing', 'fiore_construtor', 'marca_propria', 'sites'];
 export const moduleDefault = (moduleId: string) => !DEFAULT_OFF_MODULES.includes(moduleId);
 export const moduleOn = (modules: Record<string, boolean> | undefined | null, moduleId: string) => modules?.[moduleId] ?? moduleDefault(moduleId);
 export const isModuleEnabled = (e: Entitlements, moduleId: string) => moduleOn(e.modules, moduleId);

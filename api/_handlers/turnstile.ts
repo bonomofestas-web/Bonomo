@@ -23,7 +23,9 @@ export async function passesCaptcha(req: VercelRequest, token: unknown, action: 
     });
     if (!r.ok) return false;
     const result: any = await r.json();
-    return result.success === true && result.action === action && hostnames.has(result.hostname);
+    const host = String(result.hostname || '');
+    // endereço de cliente (empresa.app.) vale quando o domínio principal está liberado
+    return result.success === true && result.action === action && (hostnames.has(host) || (hostnames.has('sistemaf5.com.br') && host.endsWith('.app.sistemaf5.com.br')));
   } catch {
     return false;
   }

@@ -1,3 +1,4 @@
+import { isReferralsOn } from '../../utils/segment';
 import { useUnitScope } from '../../hooks/useUnitScope';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import React, { useState, useMemo } from 'react';
@@ -129,7 +130,7 @@ export const AdminMasterDashboardView: React.FC = () => {
   // Lead Sources Distribution
   const leadSourcesData = useMemo(() => {
     const counts: Record<string, number> = {
-      'Indicação no App': 0,
+      ...(isReferralsOn() ? { 'Indicação no App': 0 } : {}),
       'Tráfego Pago (Ads)': 0,
       'Instagram / Social': 0,
       'WhatsApp Direto': 0,
@@ -137,7 +138,7 @@ export const AdminMasterDashboardView: React.FC = () => {
     };
 
     scopedLeads.forEach(l => {
-      if (l.debutanteId && l.debutanteId !== 'manual') {
+      if (isReferralsOn() && l.debutanteId && l.debutanteId !== 'manual') {
         counts['Indicação no App'] += 1;
       } else if (l.source === 'trafego_pago') {
         counts['Tráfego Pago (Ads)'] += 1;
@@ -148,7 +149,8 @@ export const AdminMasterDashboardView: React.FC = () => {
       } else if (l.source === 'parceria') {
         counts['Parcerias & Cerimonial'] += 1;
       } else {
-        counts['Indicação no App'] += 1;
+        const rest = isReferralsOn() ? 'Indicação no App' : 'Outras origens';
+        counts[rest] = (counts[rest] || 0) + 1;
       }
     });
 
@@ -329,7 +331,7 @@ export const AdminMasterDashboardView: React.FC = () => {
               <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--adm-text-muted)', textTransform: 'uppercase' }}>
                 Leads Captados
               </span>
-              <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3B82F6' }}>
+              <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand, #3B82F6)' }}>
                 <Users size={16} />
               </div>
             </div>

@@ -1403,12 +1403,12 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           {/* 4. App Ativo */}
           {!isServices() && (
           <div style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '12px' }}>
-            <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3B82F6', flexShrink: 0 }}>
+            <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.1)', border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand, #3B82F6)', flexShrink: 0 }}>
               <Smartphone size={19} />
             </div>
             <div>
               <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.3px' }}>App Aniversariante</div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#3B82F6' }}>{appActivationRate}% <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>({appActiveCount})</span></div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--brand, #3B82F6)' }}>{appActivationRate}% <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}>({appActiveCount})</span></div>
             </div>
           </div>
           )}
@@ -1541,8 +1541,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                         width: '32px', 
                         height: '32px', 
                         borderRadius: '8px', 
-                        background: group.isMultiVenue ? 'rgba(6, 182, 212, 0.12)' : 'rgba(20, 169, 215, 0.12)', 
-                        border: `1px solid ${group.isMultiVenue ? 'rgba(6, 182, 212, 0.3)' : 'rgba(20, 169, 215, 0.3)'}`, 
+                        background: group.isMultiVenue ? 'rgba(6, 182, 212, 0.12)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)', 
+                        border: `1px solid ${group.isMultiVenue ? 'rgba(6, 182, 212, 0.3)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.3)'}`, 
                         display: 'flex', 
                         alignItems: 'center', 
                         justifyContent: 'center', 

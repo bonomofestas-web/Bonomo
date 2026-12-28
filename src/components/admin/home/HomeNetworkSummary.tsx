@@ -34,7 +34,7 @@ export const HomeNetworkSummary: React.FC<{ venueIds: string[]; finance: HomeFin
               <tr key={r.v.id} style={{ borderBottom: '1px solid var(--adm-border)' }}>
                 <td style={{ padding: '8px', fontWeight: 700, color: 'var(--adm-text-title)' }}>{r.v.name}</td>
                 <td style={{ padding: '8px', textAlign: 'right' }}>{r.parties}</td>
-                <td style={{ padding: '8px', textAlign: 'right', color: r.newLeads ? '#14A9D7' : undefined, fontWeight: r.newLeads ? 700 : 400 }}>{r.newLeads}</td>
+                <td style={{ padding: '8px', textAlign: 'right', color: r.newLeads ? 'var(--brand, #14A9D7)' : undefined, fontWeight: r.newLeads ? 700 : 400 }}>{r.newLeads}</td>
                 <td style={{ padding: '8px', textAlign: 'right' }}>{r.contracts}</td>
                 {showFinance && <td style={{ padding: '8px', textAlign: 'right', fontWeight: 700 }}>{brl(r.receivable)}</td>}
               </tr>

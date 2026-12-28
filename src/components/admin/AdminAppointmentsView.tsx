@@ -29,9 +29,9 @@ const STATUS_CONFIG: Record<string, {
 }> = {
   scheduled: {
     label: 'Agendado',
-    color: '#3B82F6',
-    bg: 'rgba(59, 130, 246, 0.12)',
-    border: 'rgba(59, 130, 246, 0.35)',
+    color: 'var(--brand, #3B82F6)',
+    bg: 'rgba(var(--brand-rgb, 59, 130, 246), 0.12)',
+    border: 'rgba(var(--brand-rgb, 59, 130, 246), 0.35)',
     icon: CalendarIcon,
   },
   confirmed: {
@@ -551,8 +551,8 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                   type="button"
                   onClick={() => setViewMode('list')}
                   style={{
-                    background: viewMode === 'list' ? '#14A9D7' : 'transparent',
-                    color: viewMode === 'list' ? '#FFFFFF' : 'var(--adm-text-muted)',
+                    background: viewMode === 'list' ? 'var(--brand, #14A9D7)' : 'transparent',
+                    color: viewMode === 'list' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                     border: 'none',
                     borderRadius: '7px',
                     padding: '6px 12px',
@@ -572,8 +572,8 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                   type="button"
                   onClick={() => setViewMode('calendar')}
                   style={{
-                    background: viewMode === 'calendar' ? '#14A9D7' : 'transparent',
-                    color: viewMode === 'calendar' ? '#FFFFFF' : 'var(--adm-text-muted)',
+                    background: viewMode === 'calendar' ? 'var(--brand, #14A9D7)' : 'transparent',
+                    color: viewMode === 'calendar' ? 'var(--brand-on, #fff)' : 'var(--adm-text-muted)',
                       border: 'none',
                       borderRadius: '7px',
                       padding: '6px 14px',
@@ -603,13 +603,13 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                     gap: '6px',
                     padding: '8px 18px',
                     borderRadius: '10px',
-                    background: '#14A9D7',
-                    color: '#FFFFFF',
+                    background: 'var(--brand, #14A9D7)',
+                    color: 'var(--brand-on, #fff)',
                     border: 'none',
                     fontSize: '0.82rem',
                     fontWeight: 800,
                     cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(20, 169, 215, 0.3)',
+                    boxShadow: '0 4px 12px rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                   }}
                 >
                   <Plus size={16} />
@@ -653,9 +653,9 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                     style={{
                       padding: '6px 12px',
                       borderRadius: '8px',
-                      border: `1px solid ${isActive ? '#14A9D7' : 'var(--adm-border, #CBD5E1)'}`,
-                      background: isActive ? 'rgba(20, 169, 215, 0.12)' : 'var(--adm-bg-surface, #F8FAFC)',
-                      color: isActive ? '#0284C7' : 'var(--adm-text-title, #334155)',
+                      border: `1px solid ${isActive ? 'var(--brand, #14A9D7)' : 'var(--adm-border, #CBD5E1)'}`,
+                      background: isActive ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : 'var(--adm-bg-surface, #F8FAFC)',
+                      color: isActive ? 'var(--brand, #0284C7)' : 'var(--adm-text-title, #334155)',
                       fontSize: '0.74rem',
                       fontWeight: isActive ? 800 : 600,
                       cursor: 'pointer',
@@ -823,18 +823,18 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
 
           {/* Agendados */}
           <div style={{
-            background: 'rgba(59, 130, 246, 0.05)',
+            background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.05)',
             borderRadius: '12px',
-            border: '1px solid rgba(59, 130, 246, 0.25)',
+            border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.25)',
             padding: '12px 16px',
             display: 'flex',
             flexDirection: 'column',
             gap: '2px',
           }}>
-            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#3B82F6', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--brand, #3B82F6)', textTransform: 'uppercase' }}>
               Agendados
             </span>
-            <span style={{ fontSize: '1.35rem', fontWeight: 900, color: '#2563EB' }}>
+            <span style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--brand, #2563EB)' }}>
               {metrics.scheduled}
             </span>
           </div>
@@ -964,7 +964,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                         textAlign: 'center',
                         minWidth: '70px',
                       }}>
-                        <div style={{ fontSize: '0.64rem', fontWeight: 800, color: '#14A9D7', textTransform: 'uppercase' }}>
+                        <div style={{ fontSize: '0.64rem', fontWeight: 800, color: 'var(--brand, #14A9D7)', textTransform: 'uppercase' }}>
                           {new Date(app.date + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '').toUpperCase()}
                         </div>
                         <div style={{ fontSize: '1.3rem', fontWeight: 900, color: 'var(--adm-text-title, #0F172A)', lineHeight: 1.1 }}>
@@ -1107,7 +1107,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                           cursor: 'pointer',
                         }}
                       >
-                        <Edit3 size={13} color="#14A9D7" />
+                        <Edit3 size={13} color="var(--brand, #14A9D7)" />
                         <span>Editar / Reagendar</span>
                       </button>
                     </div>
@@ -1197,8 +1197,8 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                       style={{
                         minHeight: '90px',
                         borderRadius: '10px',
-                        border: `1px solid ${isToday ? '#14A9D7' : 'var(--adm-border, #E2E8F0)'}`,
-                        background: isToday ? 'rgba(20, 169, 215, 0.04)' : 'var(--adm-bg-surface, #F8FAFC)',
+                        border: `1px solid ${isToday ? 'var(--brand, #14A9D7)' : 'var(--adm-border, #E2E8F0)'}`,
+                        background: isToday ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.04)' : 'var(--adm-bg-surface, #F8FAFC)',
                         padding: '8px',
                         display: 'flex',
                         flexDirection: 'column',
@@ -1206,11 +1206,11 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '0.80rem', fontWeight: isToday ? 900 : 700, color: isToday ? '#0284C7' : '#0F172A' }}>
+                        <span style={{ fontSize: '0.80rem', fontWeight: isToday ? 900 : 700, color: isToday ? 'var(--brand, #0284C7)' : '#0F172A' }}>
                           {d}
                         </span>
                         {dayApps.length > 0 && (
-                          <span style={{ fontSize: '0.64rem', fontWeight: 800, background: '#14A9D7', color: '#FFFFFF', padding: '1px 5px', borderRadius: '10px' }}>
+                          <span style={{ fontSize: '0.64rem', fontWeight: 800, background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', padding: '1px 5px', borderRadius: '10px' }}>
                             {dayApps.length}
                           </span>
                         )}
@@ -1280,7 +1280,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--adm-border, #E2E8F0)', paddingBottom: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <Edit3 size={18} color="#14A9D7" />
+                  <Edit3 size={18} color="var(--brand, #14A9D7)" />
                   <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900, color: 'var(--adm-text-title, #0F172A)' }}>
                     Editar ou Reagendar Compromisso
                   </h3>
@@ -1471,13 +1471,13 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                     gap: '6px',
                     padding: '9px 20px',
                     borderRadius: '8px',
-                    background: '#14A9D7',
+                    background: 'var(--brand, #14A9D7)',
                     border: 'none',
-                    color: '#FFFFFF',
+                    color: 'var(--brand-on, #fff)',
                     fontSize: '0.82rem',
                     fontWeight: 800,
                     cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(20, 169, 215, 0.25)',
+                    boxShadow: '0 4px 12px rgba(var(--brand-rgb, 20, 169, 215), 0.25)',
                   }}
                 >
                   <Check size={16} />
@@ -1548,7 +1548,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
                     background: '#F8FAFC',
                     transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
                   }}
-                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#14A9D7'; }}
+                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--brand, #14A9D7)'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#CBD5E1'; }}
                 >
                   <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', marginBottom: '2px' }}>

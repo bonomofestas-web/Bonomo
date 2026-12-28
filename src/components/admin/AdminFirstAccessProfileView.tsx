@@ -240,7 +240,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
         width: '450px',
         height: '450px',
         borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(20, 169, 215, 0.12) 0%, transparent 70%)',
+        background: 'radial-gradient(circle, rgba(var(--brand-rgb, 20, 169, 215), 0.12) 0%, transparent 70%)',
         filter: 'blur(90px)',
         pointerEvents: 'none',
       }} />
@@ -262,10 +262,10 @@ export const AdminFirstAccessProfileView: React.FC = () => {
         width: '100%',
         background: 'rgba(11, 17, 28, 0.88)',
         backdropFilter: 'blur(24px)',
-        border: '1px solid rgba(20, 169, 215, 0.3)',
+        border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
         borderRadius: '28px',
         padding: '38px 36px',
-        boxShadow: '0 30px 80px rgba(0, 0, 0, 0.9), 0 0 40px rgba(20, 169, 215, 0.12)',
+        boxShadow: '0 30px 80px rgba(0, 0, 0, 0.9), 0 0 40px rgba(var(--brand-rgb, 20, 169, 215), 0.12)',
         position: 'relative',
         boxSizing: 'border-box',
         zIndex: 10,
@@ -301,13 +301,13 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                 width: '54px',
                 height: '54px',
                 borderRadius: '16px',
-                background: 'linear-gradient(135deg, rgba(20, 169, 215, 0.2) 0%, rgba(212, 175, 55, 0.15) 100%)',
-                border: '1px solid rgba(20, 169, 215, 0.4)',
+                background: 'linear-gradient(135deg, rgba(var(--brand-rgb, 20, 169, 215), 0.2) 0%, rgba(212, 175, 55, 0.15) 100%)',
+                border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#14A9D7',
-                boxShadow: '0 8px 20px rgba(20, 169, 215, 0.2)',
+                color: 'var(--brand, #14A9D7)',
+                boxShadow: '0 8px 20px rgba(var(--brand-rgb, 20, 169, 215), 0.2)',
               }}>
                 <Building2 size={26} />
               </div>
@@ -315,9 +315,9 @@ export const AdminFirstAccessProfileView: React.FC = () => {
           )}
 
           {/* Role Pill */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(20, 169, 215, 0.1)', border: '1px solid rgba(20, 169, 215, 0.3)', borderRadius: '20px', padding: '4px 14px', marginBottom: '10px' }}>
-            <Sparkles size={13} color="#14A9D7" />
-            <span style={{ fontSize: '0.72rem', color: '#14A9D7', fontWeight: 800, letterSpacing: '0.5px', textTransform: 'uppercase' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(var(--brand-rgb, 20, 169, 215), 0.1)', border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)', borderRadius: '20px', padding: '4px 14px', marginBottom: '10px' }}>
+            <Sparkles size={13} color="var(--brand, #14A9D7)" />
+            <span style={{ fontSize: '0.72rem', color: 'var(--brand, #14A9D7)', fontWeight: 800, letterSpacing: '0.5px', textTransform: 'uppercase' }}>
               {getRoleBadgeLabel(currentUser?.role)}
             </span>
           </div>
@@ -340,7 +340,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
             margin: 0,
             lineHeight: 1.5,
           }}>
-            Você agora faz parte da equipe do <strong style={{ color: '#E2E8F0' }}>{venueName}</strong> no <strong style={{ color: '#14A9D7' }}>F5 System</strong>.<br />
+            Você agora faz parte da equipe do <strong style={{ color: '#E2E8F0' }}>{venueName}</strong> no <strong style={{ color: 'var(--brand, #14A9D7)' }}>F5 System</strong>.<br />
             Complete seu perfil abaixo para liberar o acesso ao sistema.
           </p>
         </div>
@@ -373,7 +373,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
             alignItems: 'center',
             gap: '14px',
             background: 'rgba(255, 255, 255, 0.02)',
-            border: avatarUrl ? '1.5px solid rgba(20, 169, 215, 0.45)' : '1.5px dashed rgba(255, 255, 255, 0.18)',
+            border: avatarUrl ? '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.45)' : '1.5px dashed rgba(255, 255, 255, 0.18)',
             borderRadius: '20px',
             padding: '24px 20px',
             transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
@@ -384,12 +384,12 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                 height: '108px',
                 borderRadius: '50%',
                 background: '#0B111A',
-                border: avatarUrl ? '3px solid #14A9D7' : '2px dashed rgba(255, 255, 255, 0.25)',
+                border: avatarUrl ? '3px solid var(--brand, #14A9D7)' : '2px dashed rgba(255, 255, 255, 0.25)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 overflow: 'hidden',
-                boxShadow: avatarUrl ? '0 12px 30px rgba(20, 169, 215, 0.35)' : '0 8px 20px rgba(0,0,0,0.5)',
+                boxShadow: avatarUrl ? '0 12px 30px rgba(var(--brand-rgb, 20, 169, 215), 0.35)' : '0 8px 20px rgba(0,0,0,0.5)',
                 transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
               }}>
                 {avatarUrl ? (
@@ -412,14 +412,14 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                   width: '36px',
                   height: '36px',
                   borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #14A9D7 0%, #0284C7 100%)',
+                  background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, var(--brand, #0284C7) 100%)',
                   border: '2px solid #0B111A',
-                  color: '#FFFFFF',
+                  color: 'var(--brand-on, #fff)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   cursor: 'pointer',
-                  boxShadow: '0 4px 12px rgba(20, 169, 215, 0.4)',
+                  boxShadow: '0 4px 12px rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
                   transition: 'transform 0.15s ease',
                 }}
                 onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.08)')}
@@ -445,9 +445,9 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                 disabled={isUploadingPhoto}
                 onClick={() => fileInputRef.current?.click()}
                 style={{
-                  background: avatarUrl ? 'rgba(20, 169, 215, 0.15)' : 'rgba(20, 169, 215, 0.2)',
-                  border: '1px solid rgba(20, 169, 215, 0.45)',
-                  color: '#14A9D7',
+                  background: avatarUrl ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)' : 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)',
+                  border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.45)',
+                  color: 'var(--brand, #14A9D7)',
                   borderRadius: '12px',
                   padding: '9px 20px',
                   fontSize: '0.82rem',
@@ -474,7 +474,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
 
               <div style={{
                 fontSize: '0.74rem',
-                color: uploadSuccess || (avatarUrl && !avatarUrl.startsWith('data:')) ? '#10B981' : isUploadingPhoto ? '#14A9D7' : '#F59E0B',
+                color: uploadSuccess || (avatarUrl && !avatarUrl.startsWith('data:')) ? '#10B981' : isUploadingPhoto ? 'var(--brand, #14A9D7)' : '#F59E0B',
                 fontWeight: 600,
                 display: 'flex',
                 alignItems: 'center',
@@ -513,7 +513,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                 Seu Nome Completo *
               </label>
               <div style={{ position: 'relative' }}>
-                <User size={17} color="#14A9D7" style={{ position: 'absolute', left: '14px', top: '14px' }} />
+                <User size={17} color="var(--brand, #14A9D7)" style={{ position: 'absolute', left: '14px', top: '14px' }} />
                 <input
                   type="text"
                   required
@@ -523,7 +523,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                   style={{
                     width: '100%',
                     background: '#070D18',
-                    border: '1px solid rgba(20, 169, 215, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                     borderRadius: '14px',
                     padding: '13px 14px 13px 44px',
                     color: '#FFFFFF',
@@ -534,11 +534,11 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                     transition: 'border 0.2s, box-shadow 0.2s',
                   }}
                   onFocus={(e) => {
-                    e.currentTarget.style.borderColor = '#14A9D7';
-                    e.currentTarget.style.boxShadow = '0 0 0 3px rgba(20, 169, 215, 0.2)';
+                    e.currentTarget.style.borderColor = 'var(--brand, #14A9D7)';
+                    e.currentTarget.style.boxShadow = '0 0 0 3px rgba(var(--brand-rgb, 20, 169, 215), 0.2)';
                   }}
                   onBlur={(e) => {
-                    e.currentTarget.style.borderColor = 'rgba(20, 169, 215, 0.3)';
+                    e.currentTarget.style.borderColor = 'rgba(var(--brand-rgb, 20, 169, 215), 0.3)';
                     e.currentTarget.style.boxShadow = 'none';
                   }}
                 />
@@ -559,7 +559,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                 WhatsApp / Telefone de Contato *
               </label>
               <div style={{ position: 'relative' }}>
-                <Phone size={17} color="#14A9D7" style={{ position: 'absolute', left: '14px', top: '14px' }} />
+                <Phone size={17} color="var(--brand, #14A9D7)" style={{ position: 'absolute', left: '14px', top: '14px' }} />
                 <input
                   type="tel"
                   required
@@ -569,7 +569,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                   style={{
                     width: '100%',
                     background: '#070D18',
-                    border: '1px solid rgba(20, 169, 215, 0.3)',
+                    border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.3)',
                     borderRadius: '14px',
                     padding: '13px 14px 13px 44px',
                     color: '#FFFFFF',
@@ -580,11 +580,11 @@ export const AdminFirstAccessProfileView: React.FC = () => {
                     transition: 'border 0.2s, box-shadow 0.2s',
                   }}
                   onFocus={(e) => {
-                    e.currentTarget.style.borderColor = '#14A9D7';
-                    e.currentTarget.style.boxShadow = '0 0 0 3px rgba(20, 169, 215, 0.2)';
+                    e.currentTarget.style.borderColor = 'var(--brand, #14A9D7)';
+                    e.currentTarget.style.boxShadow = '0 0 0 3px rgba(var(--brand-rgb, 20, 169, 215), 0.2)';
                   }}
                   onBlur={(e) => {
-                    e.currentTarget.style.borderColor = 'rgba(20, 169, 215, 0.3)';
+                    e.currentTarget.style.borderColor = 'rgba(var(--brand-rgb, 20, 169, 215), 0.3)';
                     e.currentTarget.style.boxShadow = 'none';
                   }}
                 />
@@ -602,9 +602,9 @@ export const AdminFirstAccessProfileView: React.FC = () => {
             style={{
               width: '100%',
               background: isFormValid 
-                ? 'linear-gradient(135deg, #14A9D7 0%, #0284C7 100%)' 
+                ? 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, var(--brand, #0284C7) 100%)' 
                 : 'rgba(255, 255, 255, 0.05)',
-              color: isFormValid ? '#FFFFFF' : '#475569',
+              color: isFormValid ? 'var(--brand-on, #fff)' : '#475569',
               border: 'none',
               borderRadius: '14px',
               padding: '15px 20px',
@@ -616,7 +616,7 @@ export const AdminFirstAccessProfileView: React.FC = () => {
               justifyContent: 'center',
               gap: '10px',
               marginTop: '10px',
-              boxShadow: isFormValid ? '0 10px 28px rgba(20, 169, 215, 0.38)' : 'none',
+              boxShadow: isFormValid ? '0 10px 28px rgba(var(--brand-rgb, 20, 169, 215), 0.38)' : 'none',
               transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease',
             }}
           >

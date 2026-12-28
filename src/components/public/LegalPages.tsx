@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { privacyService, type LegalInfo } from '../../services/privacyService';
+import { CompanyFooter } from './CompanyFooter';
 import { LEGAL_PAGES, LEGAL_UPDATED, legalDocument, type LegalPage } from './legalText';
 
 /** Páginas jurídicas públicas (/termos, /privacidade, /cookies...). Dados do responsável vêm da Central; sem eles, o texto usa o nome do sistema. */
@@ -29,6 +30,7 @@ export const LegalPages: React.FC<{ page: LegalPage }> = ({ page }) => {
         <div style={{ marginTop: 36, paddingTop: 16, borderTop: '1px solid #2a2638', fontSize: '0.85rem', display: 'flex', flexWrap: 'wrap', gap: '8px 16px' }}>
           {LEGAL_PAGES.map(p => <a key={p.id} href={`/${p.id}`} style={{ color: p.id === page ? '#fff' : '#9a94ad' }}>{p.title}</a>)}
         </div>
+        {info !== undefined && <CompanyFooter info={info} style={{ marginTop: 18 }} />}
       </div>
     </div>
   );

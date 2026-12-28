@@ -22,11 +22,11 @@ export const AdminAnnouncementModal: React.FC<AdminAnnouncementModalProps> = ({
     switch (announcement.type) {
       case 'feature':
         return {
-          icon: <Sparkles size={14} color="#14A9D7" />,
+          icon: <Sparkles size={14} color="var(--brand, #14A9D7)" />,
           label: 'Nova Funcionalidade',
-          bg: 'rgba(20, 169, 215, 0.15)',
-          color: '#14A9D7',
-          border: '1px solid rgba(20, 169, 215, 0.4)',
+          bg: 'rgba(var(--brand-rgb, 20, 169, 215), 0.15)',
+          color: 'var(--brand, #14A9D7)',
+          border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
         };
       case 'update':
         return {
@@ -75,13 +75,13 @@ export const AdminAnnouncementModal: React.FC<AdminAnnouncementModalProps> = ({
     }}>
       <div style={{
         background: '#0B111A',
-        border: '1.5px solid rgba(20, 169, 215, 0.4)',
+        border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.4)',
         borderRadius: '24px',
         maxWidth: '560px',
         width: '100%',
         padding: '32px 28px',
         color: '#FFFFFF',
-        boxShadow: '0 24px 60px rgba(0,0,0,0.6), 0 0 40px rgba(20, 169, 215, 0.2)',
+        boxShadow: '0 24px 60px rgba(0,0,0,0.6), 0 0 40px rgba(var(--brand-rgb, 20, 169, 215), 0.2)',
         position: 'relative',
         boxSizing: 'border-box',
         textAlign: 'center',
@@ -131,7 +131,7 @@ export const AdminAnnouncementModal: React.FC<AdminAnnouncementModalProps> = ({
                 height: 0,
                 borderRadius: '16px',
                 overflow: 'hidden',
-                border: '1.5px solid rgba(20, 169, 215, 0.35)',
+                border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                 background: '#000',
                 boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
               }}>
@@ -155,7 +155,7 @@ export const AdminAnnouncementModal: React.FC<AdminAnnouncementModalProps> = ({
                 width: '100%',
                 borderRadius: '16px',
                 overflow: 'hidden',
-                border: '1.5px solid rgba(20, 169, 215, 0.35)',
+                border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
                 background: '#000',
               }}>
                 <video
@@ -173,7 +173,7 @@ export const AdminAnnouncementModal: React.FC<AdminAnnouncementModalProps> = ({
             marginBottom: '18px',
             borderRadius: '16px',
             overflow: 'hidden',
-            border: '1.5px solid rgba(20, 169, 215, 0.35)',
+            border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             maxHeight: '280px',
             boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
           }}>
@@ -209,7 +209,7 @@ export const AdminAnnouncementModal: React.FC<AdminAnnouncementModalProps> = ({
           onClick={onDismiss}
           style={{
             width: '100%',
-            background: 'linear-gradient(135deg, #14A9D7 0%, #4AB7C2 100%)',
+            background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #4AB7C2 100%)',
             color: '#080C14',
             border: 'none',
             borderRadius: '14px',
@@ -221,7 +221,7 @@ export const AdminAnnouncementModal: React.FC<AdminAnnouncementModalProps> = ({
             alignItems: 'center',
             justifyContent: 'center',
             gap: '8px',
-            boxShadow: '0 6px 20px rgba(20, 169, 215, 0.35)',
+            boxShadow: '0 6px 20px rgba(var(--brand-rgb, 20, 169, 215), 0.35)',
             transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
           }}
         >

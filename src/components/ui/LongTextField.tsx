@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Linkify } from './Linkify';
 
-const link: React.CSSProperties = { alignSelf: 'flex-start', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#0284C7', fontSize: '0.74rem', fontWeight: 800 };
+const link: React.CSSProperties = { alignSelf: 'flex-start', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--brand, #0284C7)', fontSize: '0.74rem', fontWeight: 800 };
 const button: React.CSSProperties = { padding: '8px 14px', borderRadius: 8, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer' };
 
 /** Campo "Texto longo": mostra o começo do texto; "Ver tudo" abre uma janela só dele, onde se lê e se edita. Links ficam clicáveis. */
@@ -46,7 +46,7 @@ export const LongTextField: React.FC<{ value: unknown; onCommit?: (v: string) =>
                 ) : (
                   <>
                     <button type="button" style={button} onClick={() => setOpen(current ? { draft: null } : null)}>Cancelar</button>
-                    <button type="button" style={{ ...button, border: 'none', background: 'var(--adm-accent)', color: '#fff' }} onClick={save}>Salvar</button>
+                    <button type="button" style={{ ...button, border: 'none', background: 'var(--adm-accent)', color: 'var(--brand-on, #fff)' }} onClick={save}>Salvar</button>
                   </>
                 )}
               </div>

@@ -33,7 +33,7 @@ export const NotificationDiagnostics: React.FC<Props> = ({ onSendTest }) => {
             onClick={onSendTest}
             style={{
               alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', cursor: 'pointer',
-              border: '1px solid var(--adm-accent, #3B82F6)', background: 'var(--adm-accent-bg, rgba(59,130,246,0.12))', color: 'var(--adm-accent, #3B82F6)', fontSize: '0.74rem', fontWeight: 800,
+              border: '1px solid var(--adm-accent, var(--brand, #3B82F6))', background: 'var(--adm-accent-bg, rgba(var(--brand-rgb, 59, 130, 246),0.12))', color: 'var(--adm-accent, var(--brand, #3B82F6))', fontSize: '0.74rem', fontWeight: 800,
             }}
           >
             <Send size={13} /> Enviar notificação de teste

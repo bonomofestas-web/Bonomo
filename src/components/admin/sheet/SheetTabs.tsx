@@ -80,7 +80,7 @@ export const SheetTabs: React.FC<Props> = ({ funnelId, addons = [], blocks, disa
       <OverflowTabs disabled={disabled} style={{ flex: 1, minWidth: 0 }}>{[...pinned, ...visible]}</OverflowTabs>
       {canEdit && (
         <button type="button" aria-label="Personalizar ficha" title="Personalizar ficha" onClick={() => setOpen(v => !v)}
-          style={{ display: 'grid', placeItems: 'center', width: 26, height: 24, borderRadius: 7, border: 'none', background: open ? 'rgba(20,169,215,0.25)' : 'transparent', color: 'rgba(255,255,255,0.65)', cursor: 'pointer', flexShrink: 0 }}>
+          style={{ display: 'grid', placeItems: 'center', width: 26, height: 24, borderRadius: 7, border: 'none', background: open ? 'rgba(var(--brand-rgb, 20, 169, 215),0.25)' : 'transparent', color: 'rgba(255,255,255,0.65)', cursor: 'pointer', flexShrink: 0 }}>
           <SlidersHorizontal size={13} />
         </button>
       )}
