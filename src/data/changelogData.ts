@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-43-0',
+    version: 'v6.43.0',
+    date: '28 de Dezembro de 2026',
+    title: 'O sistema agora fica em app.sistemaf5.com.br',
+    type: 'feature',
+    badge: 'Melhorias',
+    summary: 'sistemaf5.com.br passa a ser o site da F5 System, com o botão Entrar em destaque. O sistema passa a abrir em app.sistemaf5.com.br.',
+    features: [
+      { name: 'Novo endereço do sistema', description: 'Entre por app.sistemaf5.com.br. Será preciso fazer login de novo, reinstalar o atalho no celular e reativar as notificações.', status: 'new', area: 'Acesso' },
+      { name: 'Links já enviados', description: 'Formulários, links rastreáveis e convites continuam funcionando no endereço antigo.', status: 'improved', area: 'Acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-42-1',
     version: 'v6.42.1',
     date: '28 de Dezembro de 2026',

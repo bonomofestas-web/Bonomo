@@ -116,7 +116,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (invErr) return res.status(500).json({ error: 'Não foi possível registrar o convite.' });
       const { data: sp } = await supabase.from('venues').select('name').eq('master_id', masterId).order('created_at').limit(1);
       const { data: spRow } = await supabase.from('spaces').select('name').eq('id', masterId).maybeSingle();
-      const mail = spaceInviteMail(spRow?.name || sp?.[0]?.name || 'F5 System', inviter, 'https://sistemaf5.com.br');
+      const mail = spaceInviteMail(spRow?.name || sp?.[0]?.name || 'F5 System', inviter, 'https://app.sistemaf5.com.br');
       const emailed = await sendMail(cleanEmail, mail.subject, mail.html);
       return res.status(200).json({
         success: true, email: cleanEmail, pendingInvite: true, emailed,
@@ -162,7 +162,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     let emailed = false;
     if (inviteSuccess) {
-      const mail = accessInviteMail(cleanName, inviter, 'https://sistemaf5.com.br');
+      const mail = accessInviteMail(cleanName, inviter, 'https://app.sistemaf5.com.br');
       emailed = await sendMail(cleanEmail, mail.subject, mail.html);
     }
 
@@ -242,7 +242,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       email: cleanEmail,
       emailed,
       message: inviteSuccess
-        ? (emailed ? 'E-mail de acesso enviado com sucesso!' : 'Acesso criado, mas o e-mail não saiu. Peça para a pessoa abrir sistemaf5.com.br/primeiro-acesso e usar o próprio e-mail.')
+        ? (emailed ? 'E-mail de acesso enviado com sucesso!' : 'Acesso criado, mas o e-mail não saiu. Peça para a pessoa abrir app.sistemaf5.com.br/primeiro-acesso e usar o próprio e-mail.')
         : 'Colaborador registrado no sistema com sucesso. Verifique as configurações de e-mail.',
       details,
     });

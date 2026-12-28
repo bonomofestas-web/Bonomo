@@ -12,6 +12,8 @@ import { FioreSection, Marquee, PhoneDemo } from './Sections';
 import { AI_PERSONA } from './demos';
 import './landing.css';
 
+import { APP_ORIGIN, isSiteHost } from '../../utils/siteHost';
+
 const NAV = [
   ['#avatar', AI_PERSONA], ['#fiore', 'Fiore'],
   ['#fundador', 'Fundador'], ['#duvidas', 'Dúvidas'],
@@ -86,15 +88,16 @@ const readSession = (): { name: string; avatar?: string } | null => {
 
 const LoginButton: React.FC = () => {
   const [session] = useState(readSession);
-  if (!session) return <a className="lp-login" href="/" aria-label="Entrar no sistema"><LogIn size={14} /> Entrar</a>;
-  const parts = session.name.split(/\s+/);
-  const shown = parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : parts[0];
+  // no domínio principal o sistema fica em app.; em desenvolvimento e no próprio app., na raiz
+  const href = isSiteHost(window.location.host) ? `${APP_ORIGIN}/` : '/';
+  if (!session) return <a className="lp-login" href={href}><LogIn size={16} /> Entrar<span>no sistema</span></a>;
+  const first = session.name.split(/\s+/)[0];
   const initials = session.name.split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('');
   return (
-    <a className="lp-login is-user" href="/" aria-label={`Abrir o sistema como ${session.name}`}>
+    <a className="lp-login is-user" href={href} aria-label={`Entrar no sistema como ${session.name}`}>
       {session.avatar ? <img src={session.avatar} alt="" referrerPolicy="no-referrer" /> : <i>{initials}</i>}
-      <span>{shown}</span>
-      <LogIn size={14} />
+      Entrar<span>como {first}</span>
+      <LogIn size={16} />
     </a>
   );
 };

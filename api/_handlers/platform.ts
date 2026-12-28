@@ -389,7 +389,7 @@ async function createClientAccount(req: VercelRequest, res: VercelResponse) {
   }
   // Aviso de boas-vindas pelo WhatsApp do Fiore (só se o telefone foi informado; nunca impede a criação)
   const phone = String(body.phone || '').replace(/\D/g, '');
-  const mail = accessInviteMail(name, 'O nosso time', 'https://sistemaf5.com.br');
+  const mail = accessInviteMail(name, 'O nosso time', 'https://app.sistemaf5.com.br');
   const emailed = await sendMail(email, mail.subject, mail.html);
   const welcomed = phone.length >= 10 ? await sendAccountWelcome(phone, name, { beta: body.kind === 'beta', days: Math.max(0, Math.min(365, Number(body.trial_days) || 0)) }) : false;
   return send(res, 200, { master_id: id, welcomed, emailed });

@@ -712,16 +712,15 @@ html:has(.lp) body { overflow: visible; }
   .as-points { min-height: 200px; gap: 5px; } .as-points li { padding: 7px 10px; font-size: .72rem; }
 }
 
-/* Botão Entrar no topo: pequeno, ao lado de "Agendar diagnóstico"; no celular fica no canto direito da barra preta */
+/* Entrar no sistema: em destaque no topo, para quem usava o endereço antigo achar na hora */
 .lp-nav .lp-wrap { position: relative; gap: 18px; }
-.lp-login { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3); color: #fff; font: 600 .82rem 'Plus Jakarta Sans', sans-serif; white-space: nowrap; transition: background .2s, border-color .2s; }
-.lp-login:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.6); }
-/* No celular não há opção de entrar/conta no topo */
-@media (max-width: 860px) { .lp-login { display: none; } }
-.lp-login.is-user { padding: 4px 14px 4px 4px; }
+.lp-login { display: inline-flex; align-items: center; gap: 7px; padding: 10px 20px; border-radius: 999px; background: #fff; color: #060a14; font: 800 .9rem 'Plus Jakarta Sans', sans-serif; white-space: nowrap; box-shadow: 0 0 0 3px rgba(255,255,255,.18); transition: box-shadow .2s, transform .2s; }
+.lp-login:hover { box-shadow: 0 0 0 5px rgba(255,255,255,.28); transform: translateY(-1px); }
+.lp-login.is-user { padding: 5px 16px 5px 5px; }
+/* No celular: só "Entrar", ao lado do menu */
+@media (max-width: 860px) { .lp-login { margin-left: auto; padding: 8px 14px; font-size: .82rem; box-shadow: none; } .lp-login span { display: none; } }
 .lp-login.is-user img, .lp-login.is-user i { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; }
 .lp-login.is-user i { display: grid; place-items: center; background: var(--grad); color: #fff; font-style: normal; font-size: .68rem; font-weight: 800; }
-.lp-login.is-user span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 
 /* Celular: respiro entre o botão da seção anterior e o palco; palco em camada própria e centralizado no espaço livre acima da faixa fixa */
 @media (max-width: 900px) {

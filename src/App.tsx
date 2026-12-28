@@ -328,6 +328,7 @@ import { generateBlackGoldPwaIcon } from './utils/avatarUtils';
 import { lazyNamed } from './utils/lazyWithReload';
 import { OfflineScreen } from './components/common/OfflineScreen';
 import { installLockedNotice } from './lib/lockedNotice';
+import { decideRoot, isSiteHost } from './utils/siteHost';
 
 // Conta em teste vencido: mostra a mensagem amigável quando o banco recusa uma gravação
 installLockedNotice();
@@ -678,7 +679,7 @@ const OnboardingLayer = React.lazy(() => import('./components/onboarding/Onboard
 const DemoSimulator = React.lazy(() => import('./demo/DemoSimulator'));
 
 // Link de convite para testar (/primeiro-acesso): guarda a marca para a tela de login abrir no primeiro acesso e deixa a URL limpa
-if (typeof window !== 'undefined' && /^\/primeiro-acesso\/?$/.test(window.location.pathname)) {
+if (typeof window !== 'undefined' && !isSiteHost(window.location.host) && /^\/primeiro-acesso\/?$/.test(window.location.pathname)) {
   try { sessionStorage.setItem('f5_first_access_link', String(Date.now())); } catch { /* sem armazenamento: abre o login normal */ }
   window.history.replaceState(null, '', '/');
 }
@@ -686,6 +687,14 @@ if (typeof window !== 'undefined' && /^\/primeiro-acesso\/?$/.test(window.locati
 const QrApprovePage = React.lazy(() => import('./components/auth/QrApprovePage'));
 
 export default function App() {
+  const root = decideRoot(window.location, window.matchMedia('(display-mode: standalone)').matches || (window.navigator as { standalone?: boolean }).standalone === true);
+  if (root.action === 'app') {
+    window.location.replace(root.url);
+    return null;
+  }
+  if (root.action === 'site') {
+    return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;
+  }
   if (/^\/qr\/?$/.test(window.location.pathname)) {
     return <React.Suspense fallback={null}><QrApprovePage /></React.Suspense>;
   }
