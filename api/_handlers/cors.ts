@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 /** Domínios que podem chamar a API pelo navegador. Extra: env ALLOWED_ORIGINS (separado por vírgula). */
 function allowed(): string[] {
-  const base = ['https://sistemaf5.com.br', 'https://www.sistemaf5.com.br'];
+  const base = ['https://sistemaf5.com.br', 'https://www.sistemaf5.com.br', 'https://app.sistemaf5.com.br'];
   const app = process.env.APP_URL;
   if (app) base.push(app.replace(/\/+$/, ''));
   for (const o of String(process.env.ALLOWED_ORIGINS || '').split(',')) if (o.trim()) base.push(o.trim().replace(/\/+$/, ''));

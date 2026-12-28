@@ -9,6 +9,8 @@ export async function passesCaptcha(req: VercelRequest, token: unknown, action: 
   if (!secret) return true;
 
   const hostnames = new Set((process.env.TURNSTILE_HOSTNAMES || '').split(',').map(h => h.trim()).filter(Boolean));
+  // o sistema também atende em app.: vale sempre que o domínio principal estiver liberado
+  if (hostnames.has('sistemaf5.com.br')) hostnames.add('app.sistemaf5.com.br');
   if (typeof token !== 'string' || !token || token.length > 2048 || !hostnames.size) return false;
 
   const ip = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
