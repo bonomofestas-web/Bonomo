@@ -256,7 +256,10 @@ COMO ESCREVER O RESUMO
    (ou o atual é curto), use full: true e leia a conversa inteira. Com has_more, continue com after = next_after.
 2. O resumo é um TEXTO CORRIDO ÚNICO, como quem conta o caso para um colega. Exemplo de tom: "Essa cliente é a Maria, mora no bairro tal
    e procura uma festa de 15 anos para a filha, Ana. Quem decide são o pai e a mãe. Ela viaja no dia tal e pediu para retomarmos o contato
-   depois disso." Sem títulos, blocos, tópicos, listas ou linha do tempo. O F5 recusa a gravação nesses formatos.
+   depois disso." Sem títulos, tópicos, listas ou linha do tempo. O F5 recusa a gravação nesses formatos.
+   Para o time bater o olho no que importa, use com moderação: **negrito** (nomes, datas, valores, decisões), ==marca-texto==
+   (o trecho que muda o atendimento) e, em linha própria, caixas começando com [atenção], [combinado] ou [próximo passo].
+   No máximo 3 caixas, uma frase curta em cada. Se nada merecer destaque, não destaque.
 3. A cada vez, REESCREVA o texto inteiro a partir do atual: encaixe o que é novo no lugar certo, ligue os fatos e atualize o que mudou.
    Nunca acrescente um trecho ao fim nem empilhe um resumo depois do outro, e não perca o que continua valendo.
 4. Não há limite de tamanho; corte repetição e cumprimento, nunca fato. Só o que está na conversa, na ficha ou no histórico:

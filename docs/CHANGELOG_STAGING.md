@@ -9,6 +9,23 @@
 
 ## Próxima versão (ainda não publicada)
 
+## Publicado na v6.48.0
+
+### Ligação em número reconectado
+- Depois de reconectar um número, a ligação volta a abrir sozinha, sem o erro de token.
+- A identificação do número é atualizada na reconexão e no botão "Atualizar" das Origens.
+
+### Resumo do lead com destaques
+- O resumidor pode usar negrito, marca-texto e até três caixas: Atenção, Combinado e Próximo passo.
+- O texto continua corrido. Resumos antigos ganham os destaques quando forem atualizados.
+
+### Dashboard mais rápido e Comparativo limpo
+- Enquanto carrega, o dashboard mostra o desenho dele em cinza no lugar do texto "Carregando".
+- A tela Principal não espera mais a consulta demorada de crédito dos avatares; o ajuste por pessoa entra em seguida.
+- Tempo online, participação dos avatares e leads assumidos só são buscados ao abrir Equipe ou Comparativo.
+- Comparativo começa sem ninguém marcado e perdeu o quadro "Entrada de leads".
+
+
 ## Publicado na v6.47.0 (28/12/2026)
 
 ### Ligações: encerrar e atender (correção urgente, pode subir sozinha)

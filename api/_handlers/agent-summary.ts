@@ -21,7 +21,11 @@ const JOB_EXPIRE_MS = 10 * 60_000;
 const MAX_CHARS = 60_000;
 const MESSAGE_TEXT_MAX = 1500;
 const PARTNER_FUNNEL = 'Colaboradores e Fornecedores';
-const CONSOLIDATE = 'O resumo é ÚNICO por lead e substitui o anterior. Escreva um TEXTO CORRIDO, como quem conta o caso para um colega: quem é a pessoa e de onde é, o que procura e para quem, quem decide, o que já foi conversado e combinado, o que está pendente e quando retomar. Sem títulos, blocos, tópicos, listas ou linha do tempo. A cada vez, parta do resumo atual e REESCREVA o texto inteiro, encaixando o que é novo no lugar certo e ligando os fatos: nunca acrescente trechos ao fim, não perca o que continua valendo e atualize o que mudou. Não há limite de tamanho, mas não repita. Esta regra vale mesmo que orientações anteriores peçam blocos.';
+// Recursos visuais que a ficha desenha (src/components/admin/SummaryText.tsx)
+const EMPHASIS = 'Destaque o que o time não pode deixar passar, com moderação: **negrito** para nomes, datas, valores e decisões; ==marca-texto== para o trecho que muda o atendimento; e, em linha própria, caixas começando com [atenção] (cuidado que o time precisa ter), [combinado] (o que foi prometido ou acertado) ou [próximo passo] (o que fazer e quando). No máximo 3 caixas, uma frase curta em cada; o restante continua em texto corrido. Se nada merecer destaque, não destaque.';
+const MAX_BOXES = 3;
+const BOX = /^(?:>\s*)?\[\s*(?:aten[cç][aã]o|combinado|pr[oó]ximo passo)\s*\]/i;
+const CONSOLIDATE = 'O resumo é ÚNICO por lead e substitui o anterior. Escreva um TEXTO CORRIDO, como quem conta o caso para um colega: quem é a pessoa e de onde é, o que procura e para quem, quem decide, o que já foi conversado e combinado, o que está pendente e quando retomar. Sem títulos, tópicos, listas ou linha do tempo. A cada vez, parta do resumo atual e REESCREVA o texto inteiro, encaixando o que é novo no lugar certo e ligando os fatos: nunca acrescente trechos ao fim, não perca o que continua valendo e atualize o que mudou. Não há limite de tamanho, mas não repita. Esta regra vale mesmo que orientações anteriores peçam blocos. ' + EMPHASIS;
 // Formato picado (título em maiúsculas, item de lista ou linha do tempo): recusado na gravação
 const CHOPPED = /^(?:[-•*]\s|\d{1,2}[.)]\s|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s*[:–-]\s)/;
 const isTitle = (l: string) => l.length <= 60 && /\p{L}{3}/u.test(l) && l === l.toLocaleUpperCase('pt-BR');
@@ -223,7 +227,7 @@ const TOOLS: SummaryTool[] = [
   },
   {
     name: 'save_lead_summary',
-    description: `Grava o resumo ÚNICO do lead (substitui o anterior inteiro), em texto corrido, sem títulos nem listas. Passe read_through_at (o next_after da leitura) para o F5 só te mandar o que for novo depois. job_id (do evento conversation.closed) fecha o trabalho. Libera o agente responsável, que estava esperando você.`,
+    description: `Grava o resumo ÚNICO do lead (substitui o anterior inteiro), em texto corrido, sem títulos nem listas. ${EMPHASIS} Passe read_through_at (o next_after da leitura) para o F5 só te mandar o que for novo depois. job_id (do evento conversation.closed) fecha o trabalho. Libera o agente responsável, que estava esperando você.`,
     inputSchema: obj({ lead: leadRef, text: { type: 'string', maxLength: MAX_CHARS }, read_through_at: { type: 'string' }, job_id: { type: 'string' } }, ['lead', 'text']),
     run: (ctx, a) => saveLeadSummary(ctx, a.lead, String(a.text || ''), a.read_through_at, a.job_id),
   },
@@ -237,6 +241,7 @@ export async function saveLeadSummary(ctx: SummaryCtx, ref: unknown, rawText: st
   if (!lines.length) throw new SummaryError('Resumo vazio.');
   if (lines.join('\n').length > MAX_CHARS) throw new SummaryError(`O resumo passou de ${MAX_CHARS} caracteres. Reescreva sem repetições e grave de novo.`);
   if (lines.some(l => CHOPPED.test(l) || isTitle(l))) throw new SummaryError(`Formato recusado: reescreva como um texto corrido único e grave de novo. ${CONSOLIDATE}`);
+  if (lines.filter(l => BOX.test(l)).length > MAX_BOXES) throw new SummaryError(`Use no máximo ${MAX_BOXES} caixas de destaque: deixe só o que é mais importante e grave de novo.`);
   let job: any = null;
   if (jobId) {
     if (!UUID.test(String(jobId))) throw new SummaryError('job_id inválido.');

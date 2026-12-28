@@ -78,9 +78,9 @@ async function ownSource(who: Caller, sourceId: string) {
 }
 
 /** O id da instância (o "inboxid" das rotas novas) vem de /access/me e fica guardado na configuração da origem. */
-async function inboxIdOf(who: Caller, source: any, token: string): Promise<string | null> {
+async function inboxIdOf(who: Caller, source: any, token: string, fresh = false): Promise<string | null> {
   const saved = String(source?.configuration?.inbox_id || '');
-  if (INBOX_RE.test(saved)) return saved;
+  if (!fresh && INBOX_RE.test(saved)) return saved;
   const r = await fetch(`${SERVER_URL}/access/me`, { signal: AbortSignal.timeout(20_000), headers: { token } }).catch(() => null);
   const j: any = r && r.ok ? await r.json().catch(() => null) : null;
   const id = String(j?.inbox_id || j?.inboxes?.[0]?.inbox_id || '');
@@ -89,6 +89,24 @@ async function inboxIdOf(who: Caller, source: any, token: string): Promise<strin
   return id;
 }
 
+
+/**
+ * Pede a linha de ligação do número. O id guardado fica velho quando o número é reconectado no servidor
+ * ("Este token não abre a inbox"): na recusa, busca o id atual e tenta mais uma vez.
+ */
+async function openLine(who: Caller, source: any, token: string, ttl: number) {
+  const ask = async (inboxId: string) => {
+    const r = await fetch(`${SERVER_URL}/calls/token`, { signal: AbortSignal.timeout(20_000), method: 'POST', headers: { 'Content-Type': 'application/json', token, inboxid: inboxId }, body: JSON.stringify({ ttl_seconds: ttl }) }).catch(() => null);
+    const j: any = r ? await r.json().catch(() => ({})) : {};
+    return { inboxId, r, j, ok: Boolean(r && r.ok && j?.url) };
+  };
+  const saved = await inboxIdOf(who, source, token);
+  if (!saved) return null;
+  const first = await ask(saved);
+  if (first.ok || !first.r || first.r.status === 429) return first;
+  const current = await inboxIdOf(who, source, token, true);
+  return current && current !== saved ? ask(current) : first;
+}
 
 const BUCKET = 'call-recordings';
 const STALE_MS = 75_000;
@@ -337,11 +355,28 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
     if (!source) { send(res, 404, { error: 'Número não encontrado.' }); return true; }
     const token = sourceToken(source);
     if (!TOKEN_RE.test(token)) { send(res, 200, { ok: false, message: 'Número sem conexão configurada.' }); return true; }
-    const inboxId = await inboxIdOf(who, source, token);
-    if (!inboxId) { send(res, 200, { ok: false, message: 'O servidor de WhatsApp não reconheceu este número (desconectado?).' }); return true; }
-    const r = await fetch(`${SERVER_URL}/calls/token`, { signal: AbortSignal.timeout(20_000), method: 'POST', headers: { 'Content-Type': 'application/json', token, inboxid: inboxId }, body: JSON.stringify({ ttl_seconds: 30 }) }).catch(() => null);
-    const j: any = r ? await r.json().catch(() => ({})) : {};
+    const line = await openLine(who, source, token, 30);
+    if (!line) { send(res, 200, { ok: false, message: 'O servidor de WhatsApp não reconheceu este número (desconectado?).' }); return true; }
+    const { r, j } = line;
     send(res, 200, { ok: Boolean(r && r.ok && j?.url), status: r?.status || 0, message: String(j?.message || j?.error || '').slice(0, 200) });
+    return true;
+  }
+
+  if (action === 'call-refresh') {
+    // Número reconectado ganha outro id no servidor: busca o atual e guarda (um número ou todos os da conta)
+    const one = String(b.sourceId || '');
+    if (one && !UUID_RE.test(one)) { send(res, 400, { error: 'Número inválido.' }); return true; }
+    const list = one ? [await ownSource(who, one)] : await masterSources(who);
+    let updated = 0;
+    await Promise.all(list.map(async (source: any) => {
+      const before = String(source?.configuration?.inbox_id || '');
+      const token = sourceToken(source);
+      // sem id guardado não há o que envelhecer: ele é buscado na primeira ligação
+      if (!before || !TOKEN_RE.test(token)) return;
+      const now = await inboxIdOf(who, source, token, true);
+      if (now && now !== before) updated += 1;
+    }));
+    send(res, 200, { updated });
     return true;
   }
 
@@ -571,15 +606,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!source) return send(res, 404, { error: 'Número não encontrado.' });
       const token = sourceToken(source);
       if (!TOKEN_RE.test(token)) return send(res, 409, { error: 'Número sem conexão configurada.' });
-      const inboxId = await inboxIdOf(who, source, token);
-      if (!inboxId) return send(res, 502, { error: 'Não foi possível identificar o número no servidor de WhatsApp.' });
-      const r = await fetch(`${SERVER_URL}/calls/token`, { signal: AbortSignal.timeout(20_000),
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', token, inboxid: inboxId },
-        body: JSON.stringify({ ttl_seconds: 600 }),
-      }).catch(() => null);
+      const line = await openLine(who, source, token, 600);
+      if (!line) return send(res, 502, { error: 'Não foi possível identificar o número no servidor de WhatsApp.' });
+      const { r, j, inboxId } = line;
       if (!r) return send(res, 502, { error: 'Servidor de WhatsApp não respondeu.' });
-      const j: any = await r.json().catch(() => ({}));
       if (!r.ok || !j?.url) return send(res, r.status === 429 ? 429 : 502, { error: `Não foi possível abrir a linha de ligação deste número${j?.message ? `: ${String(j.message).slice(0, 160)}` : ' agora'}.` });
       // só a URL curta e o prazo seguem para o navegador
       return send(res, 200, { url: String(j.url), expiresAt: j.expires_at || null, inboxId, server: SERVER_URL });

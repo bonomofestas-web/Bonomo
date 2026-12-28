@@ -29,11 +29,12 @@ const title: React.CSSProperties = { color: 'var(--adm-text-title)', fontVariant
 /** Entrada de um lead: para quem a distribuição mandou ao chegar (gravado no banco; não muda se alguém assumir depois). */
 interface Intake { lead_id: string; venue_id: string | null; receiver_id: string | null; is_agent: boolean; off_hours: boolean; estimated: boolean; received_at: string }
 
-function useIntake(masterId: string, start: number, end: number) {
+function useIntake(masterId: string, start: number, end: number, enabled: boolean) {
   const key = `${masterId}|${start}|${end}`;
   const [state, setState] = useState<{ key: string; rows: Intake[]; failed: boolean }>({ key: '', rows: [], failed: false });
   useEffect(() => {
     let cancelled = false;
+    if (!enabled) return;
     if (!isSupabaseConfigured || !masterId) { setState({ key, rows: [], failed: false }); return; }
     void (async () => {
       const rows: Intake[] = [];
@@ -48,8 +49,8 @@ function useIntake(masterId: string, start: number, end: number) {
       if (!cancelled) setState({ key, rows, failed: false });
     })().catch(e => { console.error('[comparativo] entrada de leads', e); if (!cancelled) setState({ key, rows: [], failed: true }); });
     return () => { cancelled = true; };
-  }, [masterId, start, end, key]);
-  return { rows: state.rows, failed: state.failed, loading: state.key !== key };
+  }, [masterId, start, end, key, enabled]);
+  return { rows: state.rows, failed: state.failed, loading: enabled && state.key !== key };
 }
 
 interface Entry { id: string; name: string; avatarUrl?: string; ai: boolean; cargo: string }
@@ -74,7 +75,7 @@ function useConversationFacts(masterId: string, authorIds: string[], leadIds: st
     const leads = l ? l.split(',') : [];
     const first = new Map<string, number>();
     const handoffs: { leadId: string; agentId: string; at: string }[] = [];
-    if (!isSupabaseConfigured || !master) { setState({ first, handoffs, key }); return; }
+    if (!isSupabaseConfigured || !master || !authors.length) { setState({ first, handoffs, key }); return; }
     void (async () => {
       for (let i = 0; authors.length && i < leads.length; i += 100) {
         for (let at = 0; ; at += 1000) {
@@ -132,12 +133,8 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
     ...data.collaborators.filter(c => !c.isAgent && !data.agents.some(a => a.id === c.id))
       .map(c => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl, ai: false, cargo: c.cargo })),
   ], [data.agents, data.collaborators]);
-  const [picked, setPicked] = useState<string[] | null>(null);
-  const suggestion = useMemo(() => {
-    const ai = entries.filter(e => e.ai).slice(0, 1);
-    return [...ai, ...entries.filter(e => !e.ai)].slice(0, MIN).map(e => e.id);
-  }, [entries]);
-  const ids = (picked || suggestion).filter(id => entries.some(e => e.id === id));
+  const [picked, setPicked] = useState<string[]>([]);
+  const ids = picked.filter(id => entries.some(e => e.id === id));
   const chosen = entries.filter(e => ids.includes(e.id)).sort((a, b) => Number(b.ai) - Number(a.ai));
   const toggle = (id: string) => setPicked(ids.includes(id) ? ids.filter(x => x !== id) : ids.length < MAX ? [...ids, id] : ids);
 
@@ -146,7 +143,7 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
 
   const venueHandoffs = handoffs.filter(h => base.venueIds.includes(compare.leadById(h.leadId)?.venueId || ''));
 
-  const intake = useIntake(masterId, current.start.getTime(), current.end.getTime());
+  const intake = useIntake(masterId, current.start.getTime(), current.end.getTime(), ids.length >= MIN);
   const intakeRows = useMemo(() => (data.base.venueIds.length >= venues.length ? intake.rows : intake.rows.filter(r => data.base.venueIds.includes(r.venue_id || ''))), [intake.rows, data.base.venueIds, venues.length]);
 
   /* ───── listas ───── */
@@ -266,16 +263,6 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
   const offHoursRows = intakeRows.filter(r => r.off_hours);
   const inHoursRows = intakeRows.filter(r => !r.off_hours);
   const mineOf = (id: string, list: Intake[]) => list.filter(r => r.receiver_id === id);
-  // quadro geral: todo mundo que recebeu, mesmo quem não está na comparação
-  const receivers = [...new Set(intakeRows.map(r => r.receiver_id || ''))]
-    .map(id => ({ id, inHours: mineOf(id, inHoursRows.map(r => ({ ...r, receiver_id: r.receiver_id || '' }))), off: mineOf(id, offHoursRows.map(r => ({ ...r, receiver_id: r.receiver_id || '' }))) }))
-    .sort((a, b) => Number(!a.id) - Number(!b.id) || (b.inHours.length + b.off.length) - (a.inHours.length + a.off.length));
-  const receiverName = (id: string) => (id ? entries.find(e => e.id === id)?.name || base.nameOf(id) : 'Sem responsável na entrada');
-  const intakeList = (key: string): Intake[] => {
-    const [, id, kind] = key.split('|');
-    const list = kind === 'in' ? inHoursRows : kind === 'off' ? offHoursRows : intakeRows;
-    return id === '*' ? list : list.filter(r => (r.receiver_id || '') === id);
-  };
 
   const sections: { label: string; metrics: Metric[] }[] = [
     { label: 'Leads e atendimento', metrics: [
@@ -355,16 +342,11 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
 
   const ready = chosen.length >= MIN;
   // nada aparece pela metade: zero de dado que ainda não chegou parece resultado
-  const calculating = loading || data.loadingPresence || data.loadingResponses || intake.loading;
+  const calculating = loading || data.loadingPresence || data.loadingResponses || data.loadingTeam || data.loadingCredit || intake.loading;
   const rows = ready && !calculating ? sections.map(sec => ({ label: sec.label, metrics: sec.metrics.map(m => ({ ...m, cells: chosen.map(m.get) })) })) : [];
 
   // detalhe de cada número: `linha|pessoa`
   const drill = (key: string): DrillResult | null => {
-    if (key.startsWith('entrada|')) {
-      const [, id, kind] = key.split('|');
-      const list = intakeList(key);
-      return { title: `${id === '*' ? 'Leads que chegaram' : receiverName(id)}${kind === 'in' ? ' · no expediente' : kind === 'off' ? ' · pós-expediente' : ''}`, items: intakeItems(list)() };
-    }
     const [label, id] = key.split('|');
     const i = chosen.findIndex(e => e.id === id);
     const cell = rows.flatMap(r => r.metrics).find(m => m.label === label)?.cells[i];
@@ -409,7 +391,6 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
 
   const columns = `minmax(180px, 1.3fr) repeat(${chosen.length}, minmax(150px, 1fr))`;
   const line: React.CSSProperties = { display: 'grid', gridTemplateColumns: columns, borderTop: '1px solid var(--adm-border)' };
-  const intakeLine: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(170px, 1.6fr) 1fr 1fr 0.7fr 1.4fr', gap: 10, alignItems: 'center', padding: '7px 0', borderTop: '1px solid var(--adm-border)' };
   const cellBox = (ai: boolean): React.CSSProperties => ({ padding: '10px 12px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textAlign: 'center', background: ai ? `${BOT_COLOR}14` : 'transparent', borderLeft: `1px solid ${ai ? `${BOT_COLOR}40` : 'var(--adm-border)'}` });
 
   return (
@@ -436,37 +417,6 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
             })}
           </div>
         </Panel>
-        {!intake.loading && !intake.failed && (
-          <Panel style={{ padding: '14px 16px', overflowX: 'auto' }}>
-            <div style={{ minWidth: 460 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingBottom: 8 }}>
-                <strong style={{ ...title, fontSize: '0.92rem' }}>Entrada de leads</strong>
-                <span style={muted}>Para quem a distribuição mandou cada lead quando ele chegou. Lead assumido depois não muda de dono aqui.</span>
-              </div>
-              <div style={{ ...intakeLine, ...muted, fontWeight: 800 }}>
-                <span>Quem recebeu</span><span>No expediente</span><span>Pós-expediente</span><span>Total</span><span>Parte do expediente</span>
-              </div>
-              {[{ id: '*', inHours: inHoursRows, off: offHoursRows }, ...receivers].map(r => {
-                const all = r.id === '*';
-                const value = (list: Intake[], kind: string) => <span style={{ ...title, fontWeight: 800 }}><DrillTarget k={list.length ? `entrada|${r.id}|${kind}` : undefined}>{int(list.length)}</DrillTarget></span>;
-                const part = share(r.inHours.length, inHoursRows.length);
-                return (
-                  <div key={r.id || 'sem'} style={{ ...intakeLine, fontSize: '0.8rem', fontWeight: all ? 800 : 700, color: 'var(--adm-text-title)' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                      {all ? 'Chegaram' : <><Avatar name={receiverName(r.id)} url={entries.find(e => e.id === r.id)?.avatarUrl} size={22} />{receiverName(r.id)}{data.agents.some(a => a.id === r.id) && <AiTag />}</>}
-                    </span>
-                    {value(r.inHours, 'in')}{value(r.off, 'off')}{value([...r.inHours, ...r.off], 'all')}
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {!all && part !== null && <><span style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--adm-bg-input)', overflow: 'hidden' }}><span style={{ display: 'block', width: `${part}%`, height: '100%', background: data.agents.some(a => a.id === r.id) ? BOT_COLOR : 'var(--adm-accent)' }} /></span><span style={muted}>{part}%</span></>}
-                    </span>
-                  </div>
-                );
-              })}
-              {intakeRows.some(r => r.estimated) && <span style={{ ...muted, display: 'block', paddingTop: 8 }}>{int(intakeRows.filter(r => r.estimated).length)} leads antigos tiveram o responsável alterado antes de existir este registro: para eles vale o responsável atual.</span>}
-            </div>
-          </Panel>
-        )}
-        {intake.failed && <Panel><EmptyHint>Não foi possível carregar a entrada de leads.</EmptyHint></Panel>}
         {!ready ? <Panel><EmptyHint>Selecione pelo menos {MIN} para comparar.</EmptyHint></Panel> : calculating ? <Panel><EmptyHint>Calculando os números...</EmptyHint></Panel> : (
           <Panel style={{ padding: 0, overflowX: isMobile ? 'auto' : 'visible' }}>
             <div style={{ minWidth: 180 + chosen.length * 150 }}>

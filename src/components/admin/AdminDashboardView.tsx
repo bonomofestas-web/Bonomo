@@ -7,6 +7,7 @@ import { DateRangeField, MultiSelect, Select } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useUnitScope, useVenuePick } from '../../hooks/useUnitScope';
 import { useCommercialDashboardData } from '../../hooks/useCommercialDashboardData';
+import { SkeletonDashboard } from '../ui/Skeleton';
 import { dayStepLabel, type PeriodSelection } from '../../utils/dashboardPeriod';
 import { buildToday } from '../../utils/dashboardToday';
 import { proposalService, type DashboardProposal } from '../../services/proposalService';
@@ -59,7 +60,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
   const pipeline = chosen.length === 1 ? chosen[0] : undefined; // uma só: etapas dela; várias ou nenhuma: visão geral
   // o Comparativo não filtra por funil nem origem: valeriam só para parte das linhas
   const scopeFunnelId = tab === 'pipeline' ? chosen.map(f => f.id).join(',') : tab === 'compare' ? '' : funnelId;
-  const data = useCommercialDashboardData(period, venueIdsPicked, { sellerId: tab === 'compare' ? '' : sellerId, source: tab === 'compare' ? '' : source, funnelId: scopeFunnelId });
+  const data = useCommercialDashboardData(period, venueIdsPicked, { sellerId: tab === 'compare' ? '' : sellerId, source: tab === 'compare' ? '' : source, funnelId: scopeFunnelId, teamData: tab === 'team' || tab === 'compare' });
   const { resolved, base } = data;
   const masterId = currentUser?.masterId || currentUser?.id || '';
 
@@ -237,8 +238,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
         {!data.loading && data.loadingResponses && tab !== 'compare' && (
           <div role="status" style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)', padding: '6px 0' }}>Calculando o tempo de resposta. Os demais números já podem ser usados.</div>
         )}
-        {data.loading ? (
-          <div role="status" style={{ padding: '40px 0', textAlign: 'center', fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Carregando os números...</div>
+        {!data.loading && data.loadingCredit && tab !== 'compare' && tab !== 'team' && (
+          <div role="status" style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)', padding: '6px 0' }}>Ajustando o crédito por pessoa. Os totais já valem.</div>
+        )}
+        {data.loading || (tab === 'team' && (data.loadingCredit || data.loadingTeam)) ? (
+          <SkeletonDashboard />
         ) : tab === 'main' ? (
           <CustomDashboard
             blocks={blocks} editing={editing} onChange={changeBlocks} onDone={() => setEditing(false)} rows={today.rows} ctx={fieldContext} today={today}

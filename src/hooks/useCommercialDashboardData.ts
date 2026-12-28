@@ -206,7 +206,11 @@ export interface VenueRow {
   avgTicket: number;
 }
 
-export interface DashboardFilters { sellerId?: string; source?: string; funnelId?: string }
+export interface DashboardFilters {
+  sellerId?: string; source?: string; funnelId?: string;
+  /** Liga as buscas que só Equipe e Comparativo mostram. */
+  teamData?: boolean;
+}
 
 /** Visitas e degustacoes: marcadas, agendadas, realizadas, faltas, canceladas e remarcadas (periodo e dia de hoje). */
 export interface ApptStats {
@@ -274,6 +278,9 @@ type CompareEvent = ReturnType<typeof buildCommercialEvents>[number];
 
 export interface CommercialDashboardData {
   loading: boolean;
+  loadingCredit: boolean;
+  /** Tempo online, participação dos avatares e leads assumidos (Equipe e Comparativo) ainda chegando. */
+  loadingTeam: boolean;
   appts: Record<ApptKind, ApptStats>;
   originSplit: OriginSplit;
   recovery: RecoveryData;
@@ -459,6 +466,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
   const sellerId = filters.sellerId || '';
   const sourceFilter = filters.source || '';
   const funnelFilter = filters.funnelId || '';
+  const teamData = Boolean(filters.teamData);
   const { acrossVenues, collaborators, venues, currentUser, isInitialSyncComplete, hasCachedData, loadPeriodLeads } = useAdminState();
   // o portal abre só com os leads em uso: os números precisam da base inteira
   const [fullBaseOf, setFullBaseOf] = useState('');
@@ -759,9 +767,12 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     const on = flags(USAGE_ONLINE_FROM), pr = flags(USAGE_PRODUCTIVE_FROM);
     return { onlineFrom: USAGE_ONLINE_FROM, productiveFrom: USAGE_PRODUCTIVE_FROM, onlineUndefined: on.undef, productiveUndefined: pr.undef, onlinePartial: on.partial, productivePartial: pr.partial };
   }, [presenceStart, presenceEnd]);
+  const [usageOf, setUsageOf] = useState('');
+  const usageKey = `${masterId}|${presenceStart}|${presenceEnd}`;
   useEffect(() => {
     let cancelled = false;
     if (!masterId) { setUsage({ byId: {}, firstDay: null }); return; }
+    if (!teamData) return;
     const day = (t: number) => new Date(t).toLocaleDateString('sv-SE');
     Promise.all([usageService.list(masterId, day(presenceStart), day(presenceEnd)), usageService.firstDay(masterId)]).then(([rows, firstDay]) => {
       if (cancelled) return;
@@ -778,43 +789,57 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         byId[r.collaboratorId] = cur;
       });
       setUsage({ byId, firstDay });
-    }).catch(() => { if (!cancelled) setUsage({ byId: {}, firstDay: null }); });
+      setUsageOf(usageKey);
+    }).catch(() => { if (!cancelled) { setUsage({ byId: {}, firstDay: null }); setUsageOf(usageKey); } });
     return () => { cancelled = true; };
-  }, [masterId, presenceStart, presenceEnd]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [masterId, presenceStart, presenceEnd, teamData]);
 
   // Primeira mensagem de cada agente nos leads agendados: define a participacao em agendamento de outra pessoa
   const [agentFirst, setAgentFirst] = useState<Map<string, number>>(new Map()); // `${agente}|${lead}` -> ms
   const apptLeadKey = useMemo(() => [...new Set(appointments.map(a => a.leadId).filter(Boolean) as string[])].sort().join(','), [appointments]);
+  const [agentFirstOf, setAgentFirstOf] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     const ids = apptLeadKey ? apptLeadKey.split(',') : [];
-    if (!masterId || !isSupabaseConfigured || !ids.length) { setAgentFirst(new Map()); return; }
+    if (!masterId || !isSupabaseConfigured || !ids.length) { setAgentFirst(new Map()); setAgentFirstOf(teamData ? masterId : null); return; }
+    if (!teamData) return;
+    // em pedaços e em paralelo: uma consulta única com todos os leads demora vários segundos
     const chunks: string[][] = [];
-    for (let i = 0; i < ids.length; i += 500) chunks.push(ids.slice(i, i + 500));
-    void Promise.all(chunks.map(c => Promise.resolve(supabase.rpc('f5_agent_first_message', { p_leads: c }))))
-      .then(results => {
+    for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+    const results: { data: unknown }[] = [];
+    let next = 0;
+    const worker = async () => { while (next < chunks.length && !cancelled) results.push(await supabase.rpc('f5_agent_first_message', { p_leads: chunks[next++] })); };
+    void Promise.all([worker(), worker(), worker(), worker()])
+      .then(() => {
         if (cancelled) return;
         const map = new Map<string, number>();
-        results.forEach(r => (r.data || []).forEach((x: { lead_id: string; agent_id: string; first_at: string }) => map.set(`${x.agent_id}|${x.lead_id}`, new Date(x.first_at).getTime())));
+        results.forEach(r => ((r.data || []) as { lead_id: string; agent_id: string; first_at: string }[]).forEach(x => map.set(`${x.agent_id}|${x.lead_id}`, new Date(x.first_at).getTime())));
         setAgentFirst(map);
+        setAgentFirstOf(masterId);
       })
-      .catch(() => { if (!cancelled) setAgentFirst(new Map()); });
+      .catch(() => { if (!cancelled) { setAgentFirst(new Map()); setAgentFirstOf(masterId); } });
     return () => { cancelled = true; };
-  }, [masterId, apptLeadKey]);
+  }, [masterId, apptLeadKey, teamData]);
 
   // Leads que o agente assumiu por demora (fora do expediente nao conta), com o SDR de quem eram
   const [takeovers, setTakeovers] = useState<Array<{ leadId: string; sdrId: string }>>([]);
+  const [takeoversOf, setTakeoversOf] = useState('');
   useEffect(() => {
     let cancelled = false;
-    if (!masterId || !isSupabaseConfigured) { setTakeovers([]); return; }
+    if (!masterId || !isSupabaseConfigured) { setTakeovers([]); setTakeoversOf(usageKey); return; }
+    if (!teamData) return;
     fetchAllRows<any>((from, to) => supabase.from('lead_activities').select('lead_id, sdr:metadata->>prevSdrId')
       .eq('master_id', masterId).eq('type', 'note').eq('title', 'Agente de IA assumiu o atendimento')
       .gte('timestamp', new Date(presenceStart).toISOString()).lte('timestamp', new Date(presenceEnd).toISOString())
       .order('timestamp', { ascending: false }).order('id').range(from, to))
-      .then(({ data }) => { if (!cancelled) setTakeovers((data as Array<{ lead_id: string; sdr: string | null }>).filter(r => r.sdr).map(r => ({ leadId: r.lead_id, sdrId: r.sdr! }))); })
-      .catch(() => { if (!cancelled) setTakeovers([]); });
+      .then(({ data }) => { if (!cancelled) { setTakeovers((data as Array<{ lead_id: string; sdr: string | null }>).filter(r => r.sdr).map(r => ({ leadId: r.lead_id, sdrId: r.sdr! }))); setTakeoversOf(usageKey); } })
+      .catch(() => { if (!cancelled) { setTakeovers([]); setTakeoversOf(usageKey); } });
     return () => { cancelled = true; };
-  }, [masterId, presenceStart, presenceEnd]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [masterId, presenceStart, presenceEnd, teamData]);
+
+  const loadingTeam = teamData && Boolean(masterId) && (usageOf !== usageKey || takeoversOf !== usageKey || agentFirstOf !== masterId);
 
   return useMemo<CommercialDashboardData>(() => {
     const { current, compared } = resolved;
@@ -1907,7 +1932,10 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     return {
       // numeros so aparecem completos: antes disso a tela mostraria o cache antigo ou parcial
-      loading: loadingCredit || loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && (factsKey !== venueIdsKey || fullBaseOf !== baseKey)),
+      loading: loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && (factsKey !== venueIdsKey || fullBaseOf !== baseKey)),
+      // o crédito do SDR de apoio consulta o banco por segundos: os totais não dependem dele
+      loadingCredit,
+      loadingTeam,
       drill,
       appts,
       originSplit,
@@ -2012,5 +2040,5 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
       },
       hasData: scopedLeads.length > 0,
     };
-  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, usageWindow, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter, agentIds, customRoles, roleAliases, agentFirst, takeovers, agentPhotos, notAvatars, creditFor, loadingCredit, loadingResponses, fullBaseOf]);
+  }, [resolved, leads, clients, appointments, collaborators, funnels, venueIds, venueGoals, loadingGoals, presence, usage, usageWindow, agentStats, recRows, agentTouch, presenceTruncated, loadingPresence, wantsBaseline, baselines, goalPeriods, collabGoals, responsePairs, responseInput, responseTruncated, contractFacts, entryCashFacts, isInitialSyncComplete, hasCachedData, factsKey, venueIdsKey, masterId, sellerId, sourceFilter, funnelFilter, agentIds, customRoles, roleAliases, agentFirst, takeovers, agentPhotos, notAvatars, creditFor, loadingCredit, loadingTeam, loadingResponses, fullBaseOf]);
 };

@@ -17,6 +17,7 @@ import { CallNumbers } from './calls/CallSettingsPanel';
 import { AdminWhatsAppSyncModal } from './AdminWhatsAppSyncModal';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { uazapiService } from '../../services/uazapiService';
+import { callApi } from '../../services/callService';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { ChannelAvatar } from './ChannelBadge';
 import { channelOfSource } from '../../utils/channels';
@@ -87,6 +88,8 @@ export const AdminSourcesView: React.FC = () => {
     setIsCheckingInstances(true);
 
     try {
+      // identificação dos números para ligação (muda quando o número é reconectado)
+      void callApi('call-refresh').catch(() => {});
       const waSources = sources.filter(s => s.type === 'whatsapp_api');
       for (const src of waSources) {
         const config = (src.configuration as any) || {};

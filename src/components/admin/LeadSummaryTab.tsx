@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FileText, Sparkles } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { agentService } from '../../services/agentService';
+import { SummaryText } from './SummaryText';
 
 interface Summary { text: string; updated_at: string; read_through_at: string | null }
 
@@ -74,9 +75,7 @@ export const LeadSummaryTab: React.FC<{ leadId: string; lastMessageAt?: string |
         )}
       </div>
       {request.error && <div role="alert" style={{ fontSize: '0.72rem', color: '#EF4444' }}>{request.error}</div>}
-      <div style={{ fontSize: '0.82rem', lineHeight: 1.65, color: 'var(--adm-text-body)', whiteSpace: 'pre-line', overflowWrap: 'anywhere', userSelect: 'text' }}>
-        {summary.text}
-      </div>
+      <SummaryText text={summary.text} />
     </div>
   );
 };

@@ -646,7 +646,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
           working: (jobs || []).filter((j: any) => j.status === 'sent' && inScope(j.lead_id)).slice(0, 20).map((j: any) => ({ ...lead(j.lead_id), at: j.created_at })),
           queue: (cands || []).filter((x: any) => inScope(x.lead_id)).map((x: any) => ({ ...lead(x.lead_id), basis_at: x.basis_at, new_count: x.new_count })),
           failed: (jobs || []).filter((j: any) => j.status === 'failed' && inScope(j.lead_id)).slice(0, 10).map((j: any) => ({ ...lead(j.lead_id), at: j.created_at, error: j.error })),
-          done: (sums || []).filter((s: any) => inScope(s.lead_id)).slice(0, 40).map((s: any) => ({ ...lead(s.lead_id), updated_at: s.updated_at, text: String(s.text || '').slice(0, 400) })),
+          done: (sums || []).filter((s: any) => inScope(s.lead_id)).slice(0, 40).map((s: any) => ({ ...lead(s.lead_id), updated_at: s.updated_at, text: String(s.text || '').replace(/\*\*|==|^\s*(?:>\s*)?\[(?:aten[cç][aã]o|combinado|pr[oó]ximo passo)\]\s*:?\s*/gim, '').slice(0, 400) })),
         });
       }
       case 'audit': {

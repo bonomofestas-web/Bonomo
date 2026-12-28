@@ -836,6 +836,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               ...(avatar ? { connectedAvatar: avatar } : {}),
             };
 
+            // Reconexão dá outro id ao número no servidor: guarda o atual, senão a ligação não abre
+            if (isConnected && currentConfig.inbox_id) {
+              const me: any = await fetch(`${UAZAPI_BASE_URL}/access/me`, { signal: AbortSignal.timeout(5_000), headers: { token: instanceToken } })
+                .then(r => (r.ok ? r.json() : null)).catch(() => null);
+              const inboxId = String(me?.inbox_id || me?.inboxes?.[0]?.inbox_id || '');
+              if (/^[A-Za-z0-9_-]{4,80}$/.test(inboxId)) Object.assign(updatedConfig, { inbox_id: inboxId });
+            }
+
             const save = (configuration: Record<string, unknown>) => supabase
               .from('sources')
               .update({

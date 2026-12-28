@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-48-0',
+    version: 'v6.48.0',
+    date: '28 de Dezembro de 2026',
+    title: 'Resumo com destaques e dashboard mais rápido',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O resumo do lead ganha destaques, o dashboard carrega cada aba na sua hora e a ligação se ajusta quando um número é reconectado.',
+    features: [
+      { name: 'Destaques no resumo do lead', description: 'O resumo pode usar negrito, marca-texto e caixas de Atenção, Combinado e Próximo passo. Os resumos antigos ganham os destaques quando forem atualizados.', status: 'new', area: 'Leads' },
+      { name: 'Dashboard mais rápido', description: 'A tela Principal abre sem esperar os dados das outras abas e mostra o desenho do dashboard enquanto carrega.', status: 'improved', area: 'Dashboard' },
+      { name: 'Comparativo', description: 'Abre sem ninguém marcado, para você escolher quem comparar, e ficou só com a comparação.', status: 'improved', area: 'Dashboard' },
+      { name: 'Ligação depois de reconectar o número', description: 'A ligação volta a abrir sozinha quando um número é reconectado.', status: 'improved', kind: 'fix', area: 'Ligações' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-47-0',
     version: 'v6.47.0',
     date: '28 de Dezembro de 2026',

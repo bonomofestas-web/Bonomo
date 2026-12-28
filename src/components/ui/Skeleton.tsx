@@ -44,3 +44,20 @@ export const WhenVisible: React.FC<{ fallback: React.ReactNode; children: () => 
   if (visible) return <>{children()}</>;
   return <div ref={ref} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>{fallback}</div>;
 };
+
+/** Dashboard em cinza enquanto os números chegam: mesmos lugares dos cartões, faixa e gráficos. */
+export const SkeletonDashboard: React.FC = () => {
+  const card: React.CSSProperties = { border: '1px solid var(--adm-border)', borderRadius: 12, padding: 16, background: 'var(--adm-bg-card)', display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 };
+  const grid = (min: number): React.CSSProperties => ({ display: 'grid', gap: 12, gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${min}px), 1fr))` });
+  return (
+    <div role="status" aria-label="Carregando os números" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0' }}>
+      <div aria-hidden style={grid(170)}>
+        {Array.from({ length: 5 }, (_, i) => <div key={i} style={card}>{bar('60%', 11)}{bar('42%', 28)}{bar('50%')}{bar('100%', 30)}</div>)}
+      </div>
+      <div aria-hidden style={card}>{bar('70%', 14)}</div>
+      <div aria-hidden style={grid(360)}>
+        {[0, 1].map(i => <div key={i} style={card}>{bar('40%', 12)}{bar('30%', 24)}{bar('100%', 180)}</div>)}
+      </div>
+    </div>
+  );
+};

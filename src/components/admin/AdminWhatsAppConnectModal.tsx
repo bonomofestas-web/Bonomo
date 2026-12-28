@@ -7,6 +7,7 @@ import { useAdminState } from '../../context/AdminStateContext';
 import { uazapiService } from '../../services/uazapiService';
 import { formatPhone } from '../../utils/phoneFormatter';
 import type { Source } from '../../types/sources';
+import { callApi } from '../../services/callService';
 
 interface AdminWhatsAppConnectModalProps {
   isOpen: boolean;
@@ -207,6 +208,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
             connectionStatus: 'connected',
           },
         });
+        void callApi('call-refresh', { sourceId: src.id }).catch(() => {});
 
         // Mantém o modal aberto para o usuário ver o status e gerenciar a fonte
         return;
@@ -303,6 +305,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
                 connectionStatus: 'connected',
               },
             });
+            void callApi('call-refresh', { sourceId: src.id }).catch(() => {});
 
             // Aponta o webhook da instância nova para o servidor (com segredo)
             uazapiService.configureWebhooksViaServer([src.id]).catch(() => { });

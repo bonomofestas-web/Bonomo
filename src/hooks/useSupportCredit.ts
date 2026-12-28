@@ -10,9 +10,12 @@ let shared: { key: string; at: number; value: Promise<Facts> } | null = null;
 async function readFacts(masterId: string, ids: string[]): Promise<Facts> {
   const agentFirst = new Map<string, number>();
   const handoffs = new Map<string, number[]>();
-  for (let i = 0; i < ids.length; i += 500) {
-    const { data } = await supabase.rpc('f5_agent_first_message', { p_leads: ids.slice(i, i + 500) });
-    (data || []).forEach((r: { lead_id: string; agent_id: string; first_at: string }) => agentFirst.set(`${r.agent_id}|${r.lead_id}`, new Date(r.first_at).getTime()));
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+  // blocos em paralelo (4 por vez): um atrás do outro somava vários segundos
+  for (let i = 0; i < chunks.length; i += 4) {
+    const results = await Promise.all(chunks.slice(i, i + 4).map(p => supabase.rpc('f5_agent_first_message', { p_leads: p })));
+    results.forEach(({ data }) => (data || []).forEach((r: { lead_id: string; agent_id: string; first_at: string }) => agentFirst.set(`${r.agent_id}|${r.lead_id}`, new Date(r.first_at).getTime())));
   }
   for (let from = 0; from < 20_000; from += 1000) {
     const { data } = await supabase.from('lead_activities').select('lead_id, timestamp')
