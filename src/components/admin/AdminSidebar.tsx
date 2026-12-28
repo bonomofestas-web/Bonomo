@@ -1436,7 +1436,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   </span>
                 ) : (
                 <img
-                  src={entitlements.brand_logo_url || '/f5_mark.png'}
+                  src={entitlements.brand_logo_url || '/f5_mark.webp'}
                   alt="F5"
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
@@ -1538,7 +1538,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   </span>
                 ) : (
                 <img
-                  src={entitlements.brand_logo_url || '/f5_logo.png'}
+                  src={entitlements.brand_logo_url || '/f5_logo.webp'}
                   alt={entitlements.brand_name || 'F5 System'}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';

@@ -5,7 +5,7 @@ import { Compass } from 'lucide-react';
 export const PageNotFoundView: React.FC = () => (
   <div style={{ minHeight: '100vh', background: '#070b13', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif", color: '#fff' }}>
     <div style={{ maxWidth: 440, width: '100%', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
-      <img src="/f5_logo.png" alt="F5 System" style={{ height: 34 }} />
+      <img src="/f5_logo.webp" alt="F5 System" style={{ height: 34 }} />
       <div style={{ width: 64, height: 64, borderRadius: 20, background: 'rgba(16,168,220,.12)', color: '#10a8dc', display: 'grid', placeItems: 'center' }}><Compass size={30} /></div>
       <div>
         <h1 style={{ margin: '0 0 8px', fontSize: '1.6rem', fontWeight: 800, letterSpacing: '-.02em' }}>Página não encontrada</h1>

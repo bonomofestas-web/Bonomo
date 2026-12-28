@@ -12,7 +12,7 @@ export async function sendMail(to: string, subject: string, html: string): Promi
   const from = (process.env.RESEND_FROM || '').trim();
   if (!key || !from || !to) return false;
   try {
-    const resp = await fetch('https://api.resend.com/emails', {
+    const resp = await fetch('https://api.resend.com/emails', { signal: AbortSignal.timeout(15_000),
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from, to: [to], subject, html: html + COMPANY_SIGNATURE }),

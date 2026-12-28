@@ -2,6 +2,7 @@ import { isDemoMode } from '../demo/demoMode';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { agentIdsService } from './agentIdsService';
 import type { CommercialFunnel, Lead } from '../types/admin';
+import { classifyChatActivity } from '../utils/chatActivity';
 import { buildResponsePairs, summarizeResponsePairs, type ActivityRow, type ResponsePair, type ResponderStats, type ResponseWindowStats } from '../utils/responseTime';
 
 export * from '../utils/responseTime';
@@ -9,6 +10,34 @@ export * from '../utils/responseTime';
 const CHUNK = 120;
 const PAGE = 1000;
 const MAX_PAGES = 100;
+// Só o que o cálculo usa: texto e metadata inteiros pesavam dezenas de MB por período
+const PAIR_COLUMNS = 'id, lead_id, type, title, timestamp, author_id, author_name, from_me:metadata->fromMe, view_audit:metadata->isViewAudit, session_end:metadata->isSessionEnd';
+type PairRow = ActivityRow & { id: string };
+
+/** O texto só decide uma coisa: "ok" e "obrigado" depois de conversa encerrada. Busca apenas o dessas mensagens. */
+async function fillClosingTexts(byLead: Map<string, PairRow[]>, known: Set<string>) {
+  const wanted = new Map<string, PairRow>();
+  byLead.forEach(rows => {
+    let closed = false;
+    rows.forEach(row => {
+      const kind = classifyChatActivity({ type: row.type, title: row.title, authorId: row.author_id, authorName: row.author_name, metadata: row.metadata }, known);
+      if (kind === 'session_end') closed = true;
+      else if (kind === 'team') closed = false;
+      else if (kind === 'client' && closed) wanted.set(row.id, row);
+    });
+  });
+  const ids = Array.from(wanted.keys());
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += CHUNK) chunks.push(ids.slice(i, i + CHUNK));
+  for (let i = 0; i < chunks.length; i += 4) {
+    await Promise.all(chunks.slice(i, i + 4).map(async chunk => {
+      const { data, error } = await supabase.from('lead_activities').select('id, text').in('id', chunk);
+      if (error) throw error;
+      (data || []).forEach(r => { const row = wanted.get(r.id as string); if (row) row.text = r.text as string; });
+    }));
+  }
+}
+
 /** Cache em memoria: o mesmo escopo/janela nao volta ao banco por 10 min (protege a banda do plano gratuito). */
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const pairsCache = new Map<string, { at: number; value: { pairs: ResponsePair[]; truncated: boolean } }>();
@@ -47,7 +76,7 @@ export const responseTimeService = {
     const known = new Set([...collaboratorIds, ...agentIds]); // o agente responde como ele mesmo, nao como o SDR
     const fromIso = new Date(startMs - 7 * 86400000).toISOString();
     const toIso = new Date(endMs).toISOString();
-    const byLead = new Map<string, ActivityRow[]>();
+    const byLead = new Map<string, PairRow[]>();
     let truncated = false;
     let pagesUsed = 0;
 
@@ -61,7 +90,7 @@ export const responseTimeService = {
         pagesUsed += 1;
         const { data, error } = await supabase
           .from('lead_activities')
-          .select('lead_id, type, title, text, timestamp, author_id, author_name, metadata')
+          .select(PAIR_COLUMNS)
           .in('lead_id', chunk)
           .in('type', ['contact', 'whatsapp', 'creation'])
           .gte('timestamp', fromIso)
@@ -70,9 +99,11 @@ export const responseTimeService = {
           .order('id')
           .range(page * PAGE, page * PAGE + PAGE - 1);
         if (error) throw error;
-        (data || []).forEach(row => {
-          const list = byLead.get(row.lead_id as string);
-          if (list) list.push(row as ActivityRow); else byLead.set(row.lead_id as string, [row as ActivityRow]);
+        (data || []).forEach((raw: any) => {
+          const { from_me, view_audit, session_end, ...base } = raw;
+          const row: PairRow = { ...base, metadata: { fromMe: from_me ?? undefined, isViewAudit: view_audit ?? undefined, isSessionEnd: session_end ?? undefined } };
+          const list = byLead.get(row.lead_id);
+          if (list) list.push(row); else byLead.set(row.lead_id, [row]);
         });
         if (!data || data.length < PAGE) break;
         if (page === MAX_PAGES - 1) truncated = true;
@@ -85,6 +116,8 @@ export const responseTimeService = {
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, chunks.length) }, () => worker()));
+
+    await fillClosingTexts(byLead, known);
 
     const pairs: ResponsePair[] = [];
     byLead.forEach((rows, leadId) => {

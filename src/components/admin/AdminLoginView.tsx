@@ -10,11 +10,13 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { LegalConsent } from './LegalConsent';
 import { DEMO_LOGIN } from '../../demo/demoMode';
 import { recordLegalAccept } from '../../utils/legalConsent';
-import { QrLoginPanel } from '../auth/QrLogin';
+import { lazyNamed } from '../../utils/lazyWithReload';
 import { clearLoginSuccess, markLoginSuccess } from '../auth/LoginSuccess';
 import { isMobileDevice } from '../../utils/pwa';
 import { brandingService, brandSlugFromLocation, textOn, type Branding } from '../../services/brandingService';
 import { BrandArt, BrandLogos } from '../common/LoginBrand';
+// Leitor de QR (câmera) só é baixado por quem escolhe entrar pelo celular
+const QrLoginPanel = lazyNamed(() => import('../auth/QrLogin'), 'QrLoginPanel');
 
 interface AdminLoginViewProps {
   onSuccessLogin?: () => void;
@@ -743,7 +745,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       );
     }
 
-    if (authMode === 'qr') return <div>{loginTabs}<QrLoginPanel /></div>;
+    if (authMode === 'qr') return <div>{loginTabs}<React.Suspense fallback={<div className="f5-skeleton" style={{ height: 220, borderRadius: 12 }} />}><QrLoginPanel /></React.Suspense></div>;
 
     if (authMode === 'first_access_email') {
       return (
@@ -1255,7 +1257,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       <main className="login-side">
         {/* Só no celular: faixa escura de marca no topo, como o painel do computador */}
         <header className="login-top">
-          {brand ? <BrandLogos brand={brand} size={84} onDark /> : <img src="/f5_logo.png" alt="F5 System" />}
+          {brand ? <BrandLogos brand={brand} size={84} onDark /> : <img src="/f5_logo.webp" alt="F5 System" />}
         </header>
         <div className="login-card">
           {brand && <div className="login-brand"><BrandLogos brand={brand} size={68} /></div>}
@@ -1274,7 +1276,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       ) : (
       /* Painel ilustrativo, com dados fictícios */
       <aside className="login-art" aria-hidden="true">
-        <img className="login-art-logo" src="/f5_logo.png" alt="" />
+        <img className="login-art-logo" src="/f5_logo.webp" alt="" />
         <h1>Vendas com Avatar de IA,<br />do primeiro oi ao fechamento.</h1>
 
         <div className="login-stage">
@@ -1324,7 +1326,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         .login-card { width: 100%; max-width: 380px; margin: auto 0; padding: 32px 0; }
         /* A logo é clara: a máscara pinta o desenho inteiro no azul escuro da marca */
         .login-top { display: none; }
-        .login-logo { width: 208px; height: 47px; margin: 0 auto 30px; display: none; background: #0B3556; -webkit-mask: url(/f5_logo.png) center / contain no-repeat; mask: url(/f5_logo.png) center / contain no-repeat; }
+        .login-logo { width: 208px; height: 47px; margin: 0 auto 30px; display: none; background: #0B3556; -webkit-mask: url(/f5_logo.webp) center / contain no-repeat; mask: url(/f5_logo.webp) center / contain no-repeat; }
         .login-card h2 { font-family: 'Poppins', sans-serif; font-size: 1.75rem !important; font-weight: 600 !important; letter-spacing: -0.02em; }
         .login-card label { text-transform: none !important; letter-spacing: 0 !important; font-size: 0.8rem !important; font-weight: 500 !important; color: #334155 !important; }
         .login-card input { min-height: 50px; border-radius: 12px !important; background: #F5F7FA !important; border: 1px solid #E3E8EF !important; color: #0B1526 !important; transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease; }

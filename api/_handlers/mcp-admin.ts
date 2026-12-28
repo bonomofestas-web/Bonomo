@@ -563,10 +563,10 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
         const key = decryptSecret(cred.key_ciphertext);
         // Chamada mínima e sem custo de geração: lista de modelos do provedor
         const probe = cred.provider === 'anthropic'
-          ? await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } })
+          ? await fetch('https://api.anthropic.com/v1/models?limit=1', { signal: AbortSignal.timeout(15_000), headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } })
           : cred.provider === 'openai'
-            ? await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` } })
-            : await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key } });
+            ? await fetch('https://api.openai.com/v1/models', { signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${key}` } })
+            : await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { signal: AbortSignal.timeout(15_000), headers: { 'x-goog-api-key': key } });
         return send(res, 200, { ok: probe.ok, status: probe.status });
       }
 

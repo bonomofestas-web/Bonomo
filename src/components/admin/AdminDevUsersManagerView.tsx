@@ -407,14 +407,14 @@ export const AdminDevUsersManagerView: React.FC = () => {
                         flexShrink: 0,
                       }}>
                         {(master.avatarUrl && !master.avatarUrl.includes('unsplash.com')) ? (
-                          <img 
+                          <img loading="lazy" decoding="async" 
                             src={master.avatarUrl} 
                             alt={master.name} 
                             onError={(e) => { (e.currentTarget as HTMLImageElement).src = createMonogramAvatar(master.name); }}
                             style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
                           />
                         ) : (
-                          <img 
+                          <img loading="lazy" decoding="async" 
                             src={createMonogramAvatar(master.name)} 
                             alt={master.name} 
                             style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
@@ -699,7 +699,7 @@ export const AdminDevUsersManagerView: React.FC = () => {
                                 color: 'var(--brand, #14A9D7)',
                               }}>
                                 {(collab.avatarUrl && !collab.avatarUrl.includes('unsplash.com')) ? (
-                                  <img 
+                                  <img loading="lazy" decoding="async" 
                                     src={collab.avatarUrl} 
                                     alt={collab.name} 
                                     onError={(e) => { (e.currentTarget as HTMLImageElement).src = createMonogramAvatar(collab.name); }}

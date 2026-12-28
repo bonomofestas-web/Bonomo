@@ -3,7 +3,7 @@ import { scheduledByNameOf } from '../../utils/leadUtils';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { Select } from '../ui';
 import { collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useDeferredValue, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Plus, Search, Filter, List, Calendar as CalendarIcon, Utensils,
   X, MessageSquare, Users, CheckSquare, Sliders, CalendarDays, Clock, LayoutGrid,
@@ -344,6 +344,8 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
   }, [contextTasks, workspaceContext, visitsSubFilter]);
 
   // Filter tasks based on context, search, database, assignee, type, priority, and status
+  // A digitação não espera o filtro da lista
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const filteredTasks = useMemo(() => {
     return baseScopedTasks.filter(task => {
       // 1. Database filter
@@ -357,8 +359,8 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
       }
 
       // 2. Search query
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
+      if (deferredSearchTerm.trim()) {
+        const q = deferredSearchTerm.toLowerCase();
         const matchTitle = (task.title || '').toLowerCase().includes(q);
         const matchDesc = (task.description || '').toLowerCase().includes(q);
         const matchObs = (task.observations || '').toLowerCase().includes(q);
@@ -427,7 +429,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
 
       return true;
     });
-  }, [baseScopedTasks, selectedDatabaseId, databases, searchTerm, assigneeFilter, typeFilter, statusFilter, priorityFilter, sectorFilter, venueFilter, getTaskSector, collaborators, todayStr, leads]);
+  }, [baseScopedTasks, selectedDatabaseId, databases, deferredSearchTerm, assigneeFilter, typeFilter, statusFilter, priorityFilter, sectorFilter, venueFilter, getTaskSector, collaborators, todayStr, leads]);
 
   // Open detail modal with dynamically resolved database context
   const handleOpenTask = (task: AdminTask) => {

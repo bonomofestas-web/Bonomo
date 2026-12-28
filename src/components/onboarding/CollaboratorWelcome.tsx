@@ -22,7 +22,7 @@ export const CollaboratorWelcome: React.FC<{ name: string; unitName: string; rol
       <div className="ob-wiz">
         <div className="ob-top">
           <div className="ob-bar"><i style={{ width: `${((step + 1) / 3) * 100}%` }} /></div>
-          <div className="ob-head"><img src="/f5_logo.png" alt="F5 System" /><span>{step + 1} de 3</span></div>
+          <div className="ob-head"><img src="/f5_logo.webp" alt="F5 System" /><span>{step + 1} de 3</span></div>
         </div>
         <div className="ob-stage">
           <div className="ob-q" key={step}>

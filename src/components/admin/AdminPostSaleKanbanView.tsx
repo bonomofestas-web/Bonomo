@@ -604,7 +604,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
         overflow: 'hidden',
       }}>
         {isImage ? (
-          <img src={funnel.icon} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          <img loading="lazy" decoding="async" src={funnel.icon} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         ) : (
           renderFunnelOrStageIcon(funnel.icon || 'shield-check', iconSize, funnel.badgeColor || '#06B6D4')
         )}

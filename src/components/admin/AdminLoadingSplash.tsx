@@ -96,7 +96,7 @@ export const AdminLoadingSplash: React.FC<AdminLoadingSplashProps> = ({
       {/* Horizontal Brand Logo */}
       <div style={{ marginBottom: '28px' }}>
         <img
-          src="/f5_logo.png"
+          src="/f5_logo.webp"
           alt="F5 System"
           style={{
             height: '38px',

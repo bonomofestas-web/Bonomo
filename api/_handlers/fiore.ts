@@ -147,7 +147,7 @@ async function messagingPaused(): Promise<boolean> {
 async function uazapi(inst: { token_ciphertext: string }, path: string, body: Record<string, unknown>): Promise<string | undefined> {
   if (!UAZAPI_URL) throw new FioreError('Servidor de WhatsApp não configurado.');
   if (await messagingPaused()) throw new FioreError('Envio de mensagens pausado no sistema.');
-  const res = await fetch(`${UAZAPI_URL}${path}`, {
+  const res = await fetch(`${UAZAPI_URL}${path}`, { signal: AbortSignal.timeout(30_000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', token: decryptSecret(inst.token_ciphertext) },
     body: JSON.stringify(body),
@@ -1649,12 +1649,12 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
       const name = String(body.name || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40);
       if (!name) return send(res, 400, { error: 'Dê um nome ao número.' });
       if (!UAZAPI_URL || !UAZAPI_ADMIN_TOKEN) return send(res, 500, { error: 'UAZAPI_SERVER_URL ou UAZAPI_ADMIN_TOKEN não configurados.' });
-      const r = await fetch(`${UAZAPI_URL}/instance/create`, { method: 'POST', headers: { 'Content-Type': 'application/json', admintoken: UAZAPI_ADMIN_TOKEN }, body: JSON.stringify({ name: `fiore_${name}` }) });
+      const r = await fetch(`${UAZAPI_URL}/instance/create`, { signal: AbortSignal.timeout(30_000), method: 'POST', headers: { 'Content-Type': 'application/json', admintoken: UAZAPI_ADMIN_TOKEN }, body: JSON.stringify({ name: `fiore_${name}` }) });
       const d: any = await r.json().catch(() => ({}));
       const token = String(d.token || d.instance?.token || d.key || '').trim();
       if (!r.ok || !token) return send(res, 502, { error: d.message || d.error || 'A UAZAPI não criou a instância.' });
       const hookUrl = `${PUBLIC_URL}/api/whatsapp-webhook${WEBHOOK_SECRET ? `?k=${encodeURIComponent(WEBHOOK_SECRET)}` : ''}`;
-      await fetch(`${UAZAPI_URL}/webhook`, {
+      await fetch(`${UAZAPI_URL}/webhook`, { signal: AbortSignal.timeout(30_000),
         method: 'POST', headers: { 'Content-Type': 'application/json', token },
         body: JSON.stringify({ enabled: true, url: hookUrl, events: ['messages', 'connection'], excludeMessages: ['wasSentByApi'], addUrlEvents: false, addUrlTypesMessages: false }),
       }).catch(() => null);
@@ -1668,14 +1668,14 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
       if (!inst) return send(res, 404, { error: 'Número não encontrado.' });
       const token = decryptSecret(inst.token_ciphertext);
       if (op === 'instance_remove') {
-        await fetch(`${UAZAPI_URL}/instance/disconnect`, { method: 'POST', headers: { token } }).catch(() => null);
-        if (UAZAPI_ADMIN_TOKEN) await fetch(`${UAZAPI_URL}/instance`, { method: 'DELETE', headers: { token } }).catch(() => null);
+        await fetch(`${UAZAPI_URL}/instance/disconnect`, { signal: AbortSignal.timeout(30_000), method: 'POST', headers: { token } }).catch(() => null);
+        if (UAZAPI_ADMIN_TOKEN) await fetch(`${UAZAPI_URL}/instance`, { signal: AbortSignal.timeout(30_000), method: 'DELETE', headers: { token } }).catch(() => null);
         await db().from('fiore_instances').delete().eq('id', inst.id);
         return send(res, 200, { ok: true });
       }
       const r = op === 'instance_connect'
-        ? await fetch(`${UAZAPI_URL}/instance/connect`, { method: 'POST', headers: { 'Content-Type': 'application/json', token }, body: '{}' })
-        : await fetch(`${UAZAPI_URL}/instance/status`, { headers: { token } });
+        ? await fetch(`${UAZAPI_URL}/instance/connect`, { signal: AbortSignal.timeout(30_000), method: 'POST', headers: { 'Content-Type': 'application/json', token }, body: '{}' })
+        : await fetch(`${UAZAPI_URL}/instance/status`, { signal: AbortSignal.timeout(30_000), headers: { token } });
       const d: any = await r.json().catch(() => ({}));
       const inn = d.instance || {};
       const st = d.status && typeof d.status === 'object' ? d.status : {};

@@ -1,4 +1,5 @@
-import { CURRENT_VERSION } from '../data/changelogData';
+// A versão vem do build (vite.config.ts): importar o histórico inteiro só por ela pesava 250 KB na tela de login
+declare const __APP_VERSION__: string;
 import type {
   Milestone,
   VipReward,
@@ -120,7 +121,7 @@ export interface SystemAnnouncement {
 export type ThemeMode = 'dark' | 'light';
 
 // Versão exibida no login e nas Configurações: sempre a última publicada em src/data/changelogData.ts
-export const APP_VERSION = `${CURRENT_VERSION} (F5 System)`;
+export const APP_VERSION = `${typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''} (F5 System)`;
 
 export interface AdminUser {
   id: string;

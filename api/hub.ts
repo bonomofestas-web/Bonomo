@@ -38,6 +38,8 @@ const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => unknow
   'qr-login': qrLogin,
 };
 
+const SLOW_MS = 3000;
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const raw = req.query.__fn;
   const fn = Array.isArray(raw) ? raw[0] : raw;
@@ -49,5 +51,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
   delete (req.query as Record<string, unknown>).__fn;
-  return route(req, res);
+  // Requisição demorada vai para o registro da Vercel (só rota, ação e tempo: nada do conteúdo)
+  const started = Date.now();
+  try {
+    return await route(req, res);
+  } finally {
+    const ms = Date.now() - started;
+    // wa-events é uma conexão aberta de propósito
+    if (ms > SLOW_MS && fn !== 'wa-events') console.warn(`[lento] ${fn} ${String(req.query.action || req.method).slice(0, 40)} ${ms}ms`);
+  }
 }

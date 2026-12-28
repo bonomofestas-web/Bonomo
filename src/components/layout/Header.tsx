@@ -79,7 +79,7 @@ export const Header: React.FC = () => {
         <div style={{
           position: 'absolute',
           inset: 0,
-          backgroundImage: `url('/hero_bg.png')`,
+          backgroundImage: `url('/hero_bg.webp')`,
           backgroundSize: 'cover',
           backgroundPosition: 'right 20%',
           opacity: 0.38,

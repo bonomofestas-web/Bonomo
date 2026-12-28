@@ -23,7 +23,6 @@
     "@orkesio-labs/sdk-calls": "^0.7.0",
     "@resvg/resvg-js": "^2.6.2",
     "@supabase/supabase-js": "^2.112.4",
-    "@types/canvas-confetti": "^1.9.0",
     "@vercel/functions": "^3.12.0",
     "canvas-confetti": "^1.9.4",
     "html2canvas": "^1.4.1",
@@ -42,6 +41,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
+    "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^24.13.3",
     "@types/pngjs": "^6.0.5",
     "@types/qrcode": "^1.5.6",

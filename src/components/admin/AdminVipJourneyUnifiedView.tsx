@@ -297,7 +297,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
                         <div style={{ position: 'relative' }}>
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={selectedDebutante.avatarUrl}
                             alt={selectedDebutante.name}
                             style={{
@@ -459,7 +459,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                           background: 'rgba(212, 175, 55, 0.05)',
                         }}>
                           {m.rewardImageUrl ? (
-                            <img src={m.rewardImageUrl} alt={m.rewardTitle} style={{ width: '52px', height: '52px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0 }} />
+                            <img loading="lazy" decoding="async" src={m.rewardImageUrl} alt={m.rewardTitle} style={{ width: '52px', height: '52px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0 }} />
                           ) : (
                             <div style={{ width: '52px', height: '52px', borderRadius: '12px', background: 'var(--adm-accent-bg)', color: 'var(--adm-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                               <Gift size={24} />
@@ -492,7 +492,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                           opacity: 0.85,
                         }}>
                           {m.rewardImageUrl ? (
-                            <img src={m.rewardImageUrl} alt={m.rewardTitle} style={{ width: '52px', height: '52px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0, filter: 'grayscale(60%)' }} />
+                            <img loading="lazy" decoding="async" src={m.rewardImageUrl} alt={m.rewardTitle} style={{ width: '52px', height: '52px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0, filter: 'grayscale(60%)' }} />
                           ) : (
                             <div style={{ width: '52px', height: '52px', borderRadius: '12px', background: 'var(--adm-bg-input)', color: 'var(--adm-text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                               <Gift size={24} />
@@ -525,7 +525,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                           background: 'rgba(236, 72, 153, 0.04)',
                         }}>
                           {v.imageUrl ? (
-                            <img src={v.imageUrl} alt={v.name} style={{ width: '52px', height: '52px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0 }} />
+                            <img loading="lazy" decoding="async" src={v.imageUrl} alt={v.name} style={{ width: '52px', height: '52px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0 }} />
                           ) : (
                             <div style={{ width: '52px', height: '52px', borderRadius: '12px', background: 'rgba(236, 72, 153, 0.15)', color: '#EC4899', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                               <Crown size={24} />
@@ -680,7 +680,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                                   {closerName ? (
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                                       {assignedCollab?.avatarUrl ? (
-                                        <img
+                                        <img loading="lazy" decoding="async"
                                           src={assignedCollab.avatarUrl}
                                           alt={assignedCollab.name}
                                           style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }}
@@ -831,7 +831,7 @@ export const AdminVipJourneyUnifiedView: React.FC<AdminVipJourneyUnifiedViewProp
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                           <div style={{ position: 'relative' }}>
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={deb.avatarUrl}
                               alt={deb.name}
                               style={{

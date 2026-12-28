@@ -46,7 +46,7 @@ export const BenefitCard: React.FC<BenefitCardProps> = ({ benefit, onClaimClick 
         overflow: 'hidden',
         marginBottom: '14px'
       }}>
-        <img 
+        <img loading="lazy" decoding="async" 
           src={benefit.imageUrl} 
           alt={benefit.title} 
           style={{

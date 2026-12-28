@@ -81,7 +81,7 @@ async function ownSource(who: Caller, sourceId: string) {
 async function inboxIdOf(who: Caller, source: any, token: string): Promise<string | null> {
   const saved = String(source?.configuration?.inbox_id || '');
   if (INBOX_RE.test(saved)) return saved;
-  const r = await fetch(`${SERVER_URL}/access/me`, { headers: { token } }).catch(() => null);
+  const r = await fetch(`${SERVER_URL}/access/me`, { signal: AbortSignal.timeout(20_000), headers: { token } }).catch(() => null);
   const j: any = r && r.ok ? await r.json().catch(() => null) : null;
   const id = String(j?.inbox_id || j?.inboxes?.[0]?.inbox_id || '');
   if (!INBOX_RE.test(id)) return null;
@@ -339,7 +339,7 @@ async function handleMore(who: Caller, action: string, b: Record<string, unknown
     if (!TOKEN_RE.test(token)) { send(res, 200, { ok: false, message: 'Número sem conexão configurada.' }); return true; }
     const inboxId = await inboxIdOf(who, source, token);
     if (!inboxId) { send(res, 200, { ok: false, message: 'O servidor de WhatsApp não reconheceu este número (desconectado?).' }); return true; }
-    const r = await fetch(`${SERVER_URL}/calls/token`, { method: 'POST', headers: { 'Content-Type': 'application/json', token, inboxid: inboxId }, body: JSON.stringify({ ttl_seconds: 30 }) }).catch(() => null);
+    const r = await fetch(`${SERVER_URL}/calls/token`, { signal: AbortSignal.timeout(20_000), method: 'POST', headers: { 'Content-Type': 'application/json', token, inboxid: inboxId }, body: JSON.stringify({ ttl_seconds: 30 }) }).catch(() => null);
     const j: any = r ? await r.json().catch(() => ({})) : {};
     send(res, 200, { ok: Boolean(r && r.ok && j?.url), status: r?.status || 0, message: String(j?.message || j?.error || '').slice(0, 200) });
     return true;
@@ -573,7 +573,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!TOKEN_RE.test(token)) return send(res, 409, { error: 'Número sem conexão configurada.' });
       const inboxId = await inboxIdOf(who, source, token);
       if (!inboxId) return send(res, 502, { error: 'Não foi possível identificar o número no servidor de WhatsApp.' });
-      const r = await fetch(`${SERVER_URL}/calls/token`, {
+      const r = await fetch(`${SERVER_URL}/calls/token`, { signal: AbortSignal.timeout(20_000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json', token, inboxid: inboxId },
         body: JSON.stringify({ ttl_seconds: 600 }),

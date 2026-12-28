@@ -584,7 +584,7 @@ function landingHtmlPlugin() {
 }
 
 export default defineConfig({
-  define: { __BUILD_ID__: JSON.stringify(buildId) },
+  define: { __BUILD_ID__: JSON.stringify(buildId), __APP_VERSION__: JSON.stringify(buildVersion.replace(/^v/, '')) },
   plugins: [versionFilePlugin(), react(), tailwindcss(), r2DevUploadPlugin(), inviteDevPlugin(), r2ImageProxyPlugin(), activateDevPlugin(), platformDevPlugin(), accountDevPlugin(), landingHtmlPlugin()],
   // call-engine.html: quadro invisível onde cada linha de ligação roda o próprio motor
   build: { rollupOptions: { input: { index: 'index.html', 'call-engine': 'call-engine.html' } } },

@@ -65,6 +65,9 @@ const AdminTvView = lazyWithReload(() => import('./tv/AdminTvView'));
 const PlatformConsole = lazyNamed(() => import('./platform/PlatformConsole'), 'PlatformConsole');
 // Telas mais usadas: baixadas com o navegador ocioso, para a primeira troca ser imediata
 const preloadMainViews = () => {
+  // Economia de dados ou rede fraca: cada tela baixa só quando for aberta
+  const net = (navigator as any).connection;
+  if (net?.saveData || /(^|-)(2g|3g)$/.test(net?.effectiveType || '')) return;
   const run = () => { void import('./AdminCrmKanbanView'); void import('./AdminTasksWorkspaceView'); void import('./AdminDashboardView'); };
   const idle = (window as any).requestIdleCallback as undefined | ((cb: () => void, o?: { timeout: number }) => void);
   if (idle) idle(run, { timeout: 5000 }); else window.setTimeout(run, 2500);
@@ -150,7 +153,6 @@ const LIGHT_LEAD_VIEWS = new Set<AdminTabType>(['home', 'dashboard', 'crm', 'wha
 export const AdminPortal: React.FC<AdminPortalProps> = ({
   onOpenDebutanteApp,
 }) => {
-  useEffect(() => { preloadMainViews(); }, []);
   const {
     currentUser,
     viewingAsCollaborator,
@@ -885,6 +887,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const totalNotificationsCount = notif.unreadCount + (unreadAnnouncement ? 1 : 0) + (unreadSupportCount > 0 ? 1 : 0);
 
   // Removido handleOpenLeadFromTask redundante
+
+  // Só depois de entrar: na tela de login o pré-carregamento baixava quase o sistema inteiro
+  const signedIn = Boolean(currentUser);
+  useEffect(() => { if (signedIn) preloadMainViews(); }, [signedIn]);
 
   // If not authenticated, show login view
   if (!currentUser) {
@@ -1621,7 +1627,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 aria-expanded={isSmartSidebarOpen}
                 style={{ background: 'transparent', border: 'none', padding: '4px', margin: '0 2px 0 -8px', cursor: 'pointer', display: 'flex', alignItems: 'center', flexShrink: 0 }}
               >
-                {myBrand ? <BrandMark brand={myBrand} size={26} /> : <img src="/f5_mark.png" alt="F5" style={{ width: '26px', height: '26px', objectFit: 'contain', display: 'block' }} />}
+                {myBrand ? <BrandMark brand={myBrand} size={26} /> : <img src="/f5_mark.webp" alt="F5" style={{ width: '26px', height: '26px', objectFit: 'contain', display: 'block' }} />}
               </button>
             )}
 

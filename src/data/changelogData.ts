@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-47-0',
+    version: 'v6.47.0',
+    date: '28 de Dezembro de 2026',
+    title: 'Ligações mais confiáveis e sistema mais rápido',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'As ligações encerram na hora, a entrada no sistema ficou mais leve e ativar um avatar passa a perguntar como ele entra.',
+    features: [
+      { name: 'Desligar e atender ligações', description: 'Desligar e recusar fecham a tela na hora, chamada sem resposta encerra sozinha e uma ligação presa não impede mais a próxima.', status: 'improved', kind: 'fix', area: 'Ligações' },
+      { name: 'Entrada mais leve', description: 'A tela de entrada baixa bem menos, o que ajuda no celular e em internet lenta.', status: 'improved', area: 'Sistema' },
+      { name: 'Busca e listas', description: 'Digitar nas listas grandes não trava, e Contratos consulta só quando você para de digitar.', status: 'improved', area: 'Sistema' },
+      { name: 'Dashboard', description: 'Os números aparecem sem esperar o cálculo do tempo de resposta.', status: 'improved', area: 'Dashboard' },
+      { name: 'Como o avatar entra', description: 'Ao ativar, escolha: agora, Standby agora ou Standby na próxima ação.', status: 'new', area: 'Avatares' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-46-0',
     version: 'v6.46.0',
     date: '28 de Dezembro de 2026',

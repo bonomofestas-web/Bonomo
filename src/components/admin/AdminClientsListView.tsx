@@ -1,7 +1,7 @@
 import { Select } from '../ui';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { useScreenSearch } from '../../utils/screenSearch';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useDeferredValue, useState, useMemo, useEffect } from 'react';
 import { 
   Users, 
   Target, 
@@ -153,6 +153,8 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
   }, [clients, leads]);
 
   // Filtragem completa
+  // A digitação não espera o filtro da lista
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const filteredClients = useMemo(() => {
     return allPostSaleClients.filter(client => {
       // 1. Filtro de Casa / Negócio
@@ -185,8 +187,8 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
       }
 
       // 5. Busca Textual
-      if (searchTerm.trim()) {
-        const term = searchTerm.toLowerCase();
+      if (deferredSearchTerm.trim()) {
+        const term = deferredSearchTerm.toLowerCase();
         const matchesName = client.name?.toLowerCase().includes(term);
         const matchesCode = client.code?.toLowerCase().includes(term);
         const matchesPhone = client.payerPhone?.replace(/\D/g, '').includes(term.replace(/\D/g, ''));
@@ -196,7 +198,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
 
       return true;
     });
-  }, [allPostSaleClients, selectedVenueFilter, selectedFunnelFilter, selectedCollabFilter, statusFilter, searchTerm]);
+  }, [allPostSaleClients, selectedVenueFilter, selectedFunnelFilter, selectedCollabFilter, statusFilter, deferredSearchTerm]);
 
   // Paginação
   const totalItems = filteredClients.length;

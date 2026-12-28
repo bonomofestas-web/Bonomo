@@ -335,7 +335,7 @@ export const AdminTasksKanbanView: React.FC<AdminTasksKanbanViewProps> = ({
                         }}
                       >
                         {assignedAvatar ? (
-                          <img 
+                          <img loading="lazy" decoding="async" 
                             src={assignedAvatar} 
                             alt={assignedName} 
                             style={{ width: '100%', height: '100%', objectFit: 'cover' }} 

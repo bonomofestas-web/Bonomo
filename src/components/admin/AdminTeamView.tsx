@@ -226,7 +226,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
               {/* Photo / Avatar */}
               <div style={{ position: 'relative' }}>
                 {collab.avatarUrl ? (
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={collab.avatarUrl}
                     alt={collab.name}
                     style={{

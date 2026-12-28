@@ -1,7 +1,7 @@
 import { DateField, Select, MonthYearSwitcher } from '../ui';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { formatMonthYear } from '../ui';
-import React, { useState, useMemo } from 'react';
+import React, { useDeferredValue, useState, useMemo } from 'react';
 import { HeaderActions } from './HeaderActions';
 import {
   Calendar as CalendarIcon, Plus, Edit3, Search,
@@ -244,6 +244,8 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
   }, [adminAppointments, debutantes, leads, venues]);
 
   // ── 2. FILTRAGEM MULTICRITÉRIO ─────────────────────────────────────────────
+  // A digitação não espera o filtro da lista
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const displayedAppointments = useMemo(() => {
     return allAppointments.filter(app => {
       // Negócio / Casa
@@ -294,8 +296,8 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
       }
 
       // Busca por texto
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+      if (deferredSearchQuery.trim()) {
+        const q = deferredSearchQuery.toLowerCase();
         const titleMatch = (app.title || '').toLowerCase().includes(q);
         const nameMatch = (app.leadName || app.debutanteName || '').toLowerCase().includes(q);
         const notesMatch = (app.notes || '').toLowerCase().includes(q);
@@ -310,7 +312,7 @@ export const AdminAppointmentsView: React.FC<AdminAppointmentsViewProps> = ({ on
       if (cmpDate !== 0) return cmpDate;
       return (a.time || '').localeCompare(b.time || '');
     });
-  }, [allAppointments, selectedVenueFilter, activeVenueId, selectedStatusFilter, selectedTypeFilter, dateFilterPreset, customStartDate, customEndDate, todayStr, searchQuery]);
+  }, [allAppointments, selectedVenueFilter, activeVenueId, selectedStatusFilter, selectedTypeFilter, dateFilterPreset, customStartDate, customEndDate, todayStr, deferredSearchQuery]);
 
   // ── 3. MÉTRICAS DO PERÍODO SELECIONADO ────────────────────────────────────
   const metrics = useMemo(() => {

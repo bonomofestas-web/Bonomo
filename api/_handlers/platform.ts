@@ -101,7 +101,7 @@ async function r2Operations(accountId: string, apiToken: string) {
       }
     } }
   }`;
-  const r = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+  const r = await fetch('https://api.cloudflare.com/client/v4/graphql', { signal: AbortSignal.timeout(25_000),
     method: 'POST',
     headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, variables: { accountTag: accountId, start, end } }),
@@ -206,7 +206,7 @@ async function measureSupabase() {
   if (!accessToken || !ref) return { configured: false, ref, missing: accessToken ? [] : ['SUPABASE_ACCESS_TOKEN'] };
   const get = async (path: string) => {
     try {
-      const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+      const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/${path}`, { signal: AbortSignal.timeout(25_000), headers: { Authorization: `Bearer ${accessToken}` } });
       if (!r.ok) return { error: `HTTP ${r.status}` };
       return await r.json();
     } catch (e) { return { error: errText(e) }; }
@@ -272,7 +272,7 @@ async function measureVercel() {
   const headers = { Authorization: `Bearer ${token}` };
   const get = async (path: string) => {
     try {
-      const r = await fetch(`https://api.vercel.com${path}`, { headers });
+      const r = await fetch(`https://api.vercel.com${path}`, { signal: AbortSignal.timeout(25_000), headers });
       if (!r.ok) return { error: `HTTP ${r.status}` };
       return await r.json();
     } catch (e) { return { error: errText(e) }; }
@@ -288,7 +288,7 @@ async function measureVercel() {
   try {
     const qs = new URLSearchParams({ from: monthStart().toISOString(), to: new Date().toISOString() });
     if (teamId) qs.set('teamId', teamId);
-    const r = await fetch(`https://api.vercel.com/v1/billing/charges?${qs.toString()}`, { headers });
+    const r = await fetch(`https://api.vercel.com/v1/billing/charges?${qs.toString()}`, { signal: AbortSignal.timeout(25_000), headers });
     if (!r.ok) {
       billing = { error: `HTTP ${r.status}` };
     } else {

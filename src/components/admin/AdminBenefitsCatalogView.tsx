@@ -295,7 +295,7 @@ export const AdminBenefitsCatalogView: React.FC<AdminBenefitsCatalogViewProps> =
                     borderRight: '1px solid var(--adm-border)',
                     position: 'relative',
                   }}>
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={item.cardImageUrl || NEUTRAL_COVER}
                       alt={item.name}
                       style={{ maxHeight: '85px', maxWidth: '85px', objectFit: 'contain', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))' }}
@@ -311,7 +311,7 @@ export const AdminBenefitsCatalogView: React.FC<AdminBenefitsCatalogViewProps> =
                     position: 'relative',
                     overflow: 'hidden',
                   }}>
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={item.detailImageUrl || item.cardImageUrl}
                       alt={item.name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
@@ -479,7 +479,7 @@ export const AdminBenefitsCatalogView: React.FC<AdminBenefitsCatalogViewProps> =
                     borderRight: '1px solid var(--adm-border)',
                     position: 'relative',
                   }}>
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={item.cardImageUrl}
                       alt={item.name}
                       style={{ maxHeight: '85px', maxWidth: '85px', objectFit: 'contain', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))' }}
@@ -494,7 +494,7 @@ export const AdminBenefitsCatalogView: React.FC<AdminBenefitsCatalogViewProps> =
                     position: 'relative',
                     overflow: 'hidden',
                   }}>
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={item.detailImageUrl || item.cardImageUrl}
                       alt={item.name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}

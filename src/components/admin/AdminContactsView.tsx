@@ -901,7 +901,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                   >
                     {/* Avatar / Foto - Sem Neon */}
                     {photo ? (
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={photo}
                         alt={cleanName}
                         style={{
@@ -1037,7 +1037,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                   {/* Foto do Contato - SEM NEON */}
                   {(selectedContact.profilePictureUrl || (selectedContact as any).avatarUrl) ? (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={selectedContact.profilePictureUrl || (selectedContact as any).avatarUrl}
                       alt={selectedContact.name}
                       style={{

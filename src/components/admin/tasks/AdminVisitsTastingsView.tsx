@@ -1073,7 +1073,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                                   fontFamily: "'JetBrains Mono', monospace",
                                 }}>
                                   {app.closerPhoto
-                                    ? <img src={app.closerPhoto} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
+                                    ? <img loading="lazy" decoding="async" src={app.closerPhoto} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
                                     : app.closerAvatar}
                                 </div>
                               </div>

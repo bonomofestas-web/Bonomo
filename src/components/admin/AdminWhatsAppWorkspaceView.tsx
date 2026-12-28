@@ -27,7 +27,7 @@ import { toast } from 'sonner';
 import { writeUrl, useHistoryNav } from '../../utils/appHistory';
 import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { formatMonthYear } from '../ui';
-import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
+import React, { useDeferredValue, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useSwipeNav } from '../../hooks/useSwipeNav';
 import { isInsideMobileSheet, useMobileBack, useMobileFullscreen } from '../../hooks/useMobileShell';
@@ -2735,6 +2735,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return 'progress';
   }, [funnels]);
 
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const filteredLeads = useMemo(() => {
     const currentFunnel = activeFunnel;
 
@@ -2745,7 +2746,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       ? (filterVenueId !== 'all' ? filterVenueId : globalVenueFilter)
       : (filterVenueId !== 'all' ? filterVenueId : globalVenueFilter);
 
-    const term = (isEmbeddedInFunnel && searchQuery) ? searchQuery : searchTerm;
+    const term = (isEmbeddedInFunnel && searchQuery) ? searchQuery : deferredSearchTerm;
     const hasSearch = Boolean(term && term.trim());
     const cleanSearch = hasSearch ? term.toLowerCase().trim() : '';
     const cleanDigits = hasSearch ? cleanSearch.replace(/\D/g, '') : '';
@@ -3098,7 +3099,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
       return new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime();
     });
-  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, searchTerm, searchQuery, restrictToLeadIds, hiddenLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits]);
+  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, deferredSearchTerm, searchQuery, restrictToLeadIds, hiddenLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits]);
 
   // ── Janela da caixa de entrada (como o WhatsApp Web): 25 conversas e +25 a cada rolagem ──────────────
   // As 40 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".

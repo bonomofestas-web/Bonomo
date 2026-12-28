@@ -1644,7 +1644,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                   borderRadius: '12px',
                   border: '1px solid var(--adm-border)',
                 }}>
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={(collabToDelete.avatarUrl && !collabToDelete.avatarUrl.includes('unsplash.com')) ? collabToDelete.avatarUrl : createMonogramAvatar(collabToDelete.name)}
                     alt={collabToDelete.name}
                     style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--adm-border)' }}
@@ -2261,7 +2261,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 background: 'var(--adm-bg-input)',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={(collabForManagement.avatarUrl && !collabForManagement.avatarUrl.includes('unsplash.com')) ? collabForManagement.avatarUrl : createMonogramAvatar(collabForManagement.name)}
                     alt={collabForManagement.name}
                     style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--adm-accent)' }}

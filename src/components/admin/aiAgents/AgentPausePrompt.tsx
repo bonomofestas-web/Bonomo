@@ -1,11 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Hourglass, UserRound } from 'lucide-react';
+import { Eye, Hourglass, Play, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { canPauseAgent } from '../../../utils/accessPermissions';
 import { standbyAgent, standbyWaitAgent, stopAgent, reactivateAgent, useAgentSnapshot } from './agentStore';
-import { AGENT_PAUSE_EVENT, AGENT_CONFIRM_EVENT, type AgentPauseRequest, type AgentConfirm } from './agentPause';
+import { AGENT_PAUSE_EVENT, AGENT_CONFIRM_EVENT, type AgentPauseRequest, type AgentConfirm, type ActivationMode } from './agentPause';
+
+const ACTIVATION: Record<ActivationMode, { title: string; hint: string; Icon: typeof Play; color: string }> = {
+  now: { title: 'Ativar agora', hint: 'É avisado na hora e passa a atender; pode enviar mensagens.', Icon: Play, color: '#8B5CF6' },
+  standby: { title: 'Standby agora', hint: 'Fica acompanhando sem enviar nada. Os prazos do funil contam já e, se a equipe não cumprir, ele assume.', Icon: Eye, color: '#8B5CF6' },
+  standby_wait: { title: 'Standby na próxima ação', hint: 'Fica parado, sem contar prazo. Só depois que alguém da equipe agir no lead ele passa a acompanhar.', Icon: Hourglass, color: '#D97706' },
+};
 
 /**
  * Pausa do avatar em um lead: Standby (o humano trabalha e o avatar volta se as regras do funil não forem cumpridas)
@@ -22,7 +28,7 @@ export const AgentPausePrompt: React.FC = () => {
     const open = (e: Event) => {
       const req = (e as CustomEvent<AgentConfirm>).detail;
       req.handled = true;
-      setConfirmAsk(prev => { prev?.resolve(false); return req; });
+      setConfirmAsk(prev => { prev?.resolve(null); return req; });
     };
     window.addEventListener(AGENT_CONFIRM_EVENT, open);
     return () => window.removeEventListener(AGENT_CONFIRM_EVENT, open);
@@ -46,16 +52,25 @@ export const AgentPausePrompt: React.FC = () => {
   }, [states, funnels, leads, currentUser]);
 
   if (confirmAsk) {
-    const answer = (ok: boolean) => { confirmAsk.resolve(ok); setConfirmAsk(null); };
+    const answer = (mode: ActivationMode | null) => { confirmAsk.resolve(mode); setConfirmAsk(null); };
     const btn: React.CSSProperties = { borderRadius: 9, padding: '8px 16px', fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'inherit' };
     return createPortal(
-      <div onClick={e => { e.stopPropagation(); answer(false); }} style={{ position: 'fixed', inset: 0, zIndex: 100400, background: 'rgba(2,6,23,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
+      <div onClick={e => { e.stopPropagation(); answer(null); }} style={{ position: 'fixed', inset: 0, zIndex: 100400, background: 'rgba(2,6,23,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
         <div role="alertdialog" aria-modal="true" aria-label={confirmAsk.title} onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 420, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{confirmAsk.title}</div>
           <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>{confirmAsk.message}</div>
+          {confirmAsk.options?.map(mode => {
+            const o = ACTIVATION[mode];
+            return (
+              <button key={mode} type="button" onClick={() => answer(mode)} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', textAlign: 'left', width: '100%', padding: 14, borderRadius: 12, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', cursor: 'pointer', fontFamily: 'inherit' }}>
+                <o.Icon size={20} color={o.color} style={{ flexShrink: 0 }} />
+                <span><strong>{o.title}</strong><span style={{ display: 'block', fontSize: '0.76rem', color: 'var(--adm-text-muted)', lineHeight: 1.45, marginTop: 2 }}>{o.hint}</span></span>
+              </button>
+            );
+          })}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-            <button type="button" onClick={() => answer(false)} style={{ ...btn, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-muted)' }}>Cancelar</button>
-            <button type="button" className="adm-btn-primary" onClick={() => answer(true)} style={btn}>{confirmAsk.confirmLabel}</button>
+            <button type="button" onClick={() => answer(null)} style={{ ...btn, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-muted)' }}>Cancelar</button>
+            {!confirmAsk.options && <button type="button" className="adm-btn-primary" onClick={() => answer('now')} style={btn}>{confirmAsk.confirmLabel}</button>}
           </div>
         </div>
       </div>,

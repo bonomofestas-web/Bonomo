@@ -89,7 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!ADMIN_TOKEN) return send(res, 500, { error: 'UAZAPI_ADMIN_TOKEN não configurado no servidor.' });
       const name = String(b.name || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
       if (!name) return send(res, 400, { error: 'Nome da instância inválido.' });
-      const r = await fetch(`${SERVER_URL}/instance/create`, {
+      const r = await fetch(`${SERVER_URL}/instance/create`, { signal: AbortSignal.timeout(30_000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json', admintoken: ADMIN_TOKEN },
         body: JSON.stringify({ name }),
@@ -115,7 +115,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (wanted && !wanted.has(s.id)) continue;
         const token = sourceToken(s);
         if (!TOKEN_RE.test(token)) continue;
-        const r = await fetch(`${SERVER_URL}/webhook`, {
+        const r = await fetch(`${SERVER_URL}/webhook`, { signal: AbortSignal.timeout(30_000),
           method: 'POST',
           headers: { 'Content-Type': 'application/json', token },
           body: JSON.stringify({ enabled: true, url, events: WEBHOOK_EVENTS, excludeMessages: ['wasSentByApi'], addUrlEvents: false, addUrlTypesMessages: false }),

@@ -135,7 +135,7 @@ export default function LandingPage() {
     <div className="lp">
       <nav className="lp-nav">
         <div className="lp-wrap">
-          <a href="#inicio" aria-label="F5 System, início"><img src="/f5_logo.png" alt="F5 System" /></a>
+          <a href="#inicio" aria-label="F5 System, início"><img src="/f5_logo.webp" alt="F5 System" /></a>
           <div className={menu ? 'lp-links is-open' : 'lp-links'} onClick={() => setMenu(false)}>
             {NAV.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
             <button type="button" className="lp-btn is-small" onClick={() => setChat(true)}>Agendar diagnóstico</button>
@@ -290,7 +290,7 @@ export default function LandingPage() {
 
       <footer className="lp-footer">
         <div className="lp-wrap">
-          <img src="/f5_logo.png" alt="F5 System" />
+          <img src="/f5_logo.webp" alt="F5 System" />
           <span><TrendingUp size={14} /> F5 System: o reset que o seu comercial precisava.</span>
           <small><Layers size={12} /> As telas exibem dados fictícios. Recursos variam conforme o plano.</small>
           <small><a href="/termos" style={{ color: 'inherit' }}>Termos de Uso</a><a href="/privacidade" style={{ color: 'inherit' }}>Política de Privacidade</a></small>

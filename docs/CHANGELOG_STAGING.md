@@ -9,6 +9,24 @@
 
 ## Próxima versão (ainda não publicada)
 
+## Publicado na v6.47.0 (28/12/2026)
+
+### Ligações: encerrar e atender (correção urgente, pode subir sozinha)
+- Desligar fecha a tela na hora, mesmo sem aviso do provedor; desistir enquanto conecta cancela a discagem.
+- Linha reconectada volta a avisar "atendeu" e "encerrou"; conferência a cada 2 s; chamada sem resposta encerra em 75 s.
+- Ligação recebida que já foi cancelada não fica tocando; recusar fecha a janela e registra como recusada.
+
+### Desempenho (auditoria de 28/12, local + staging)
+- Tela de entrada baixa bem menos: o pré-carregamento de telas só acontece depois de entrar; histórico de versões e leitor de QR saíram do carregamento inicial.
+- Fontes servidas pelo próprio domínio; logos e imagem de topo em WebP; imagens de listas carregam quando aparecem; cache de imagens e fontes.
+- Busca: Contratos consulta o banco só quando a pessoa para de digitar; listas grandes filtram sem travar a digitação.
+- Chamadas a serviços externos com tempo máximo; requisições acima de 3 s vão para o registro da Vercel.
+- Migrações (aplicadas em staging e produção): 20270201380000 (rotina de fora do expediente mais leve) e 20270201390000 (velocidade sentida pelos usuários, tabela web_vitals_daily).
+
+- Dashboard: o tempo de resposta baixa só os campos usados (antes, texto e metadata de todas as mensagens do período) e não segura mais o resto da tela.
+
+- Ativar avatar (ficha, card, caixa de mensagem e seleção em lote) pergunta como ele entra: agora, Standby agora ou Standby na próxima ação. Cliente do pós-venda segue só com a confirmação.
+
 ## Publicado na v6.46.0 (28/12/2026)
 
 - Número só de ligação: escolher onde liga (todos os funis, só Comercial, só Pós-venda ou funis escolhidos) e "Todos os negócios, inclusive os novos". Tela e servidor seguem a mesma regra. Os números de WhatsApp passam a ser cartões em Origens; Configurações > Ligações fica só com gravação e aviso. Sem migração.

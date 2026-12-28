@@ -24,8 +24,8 @@ export const AppShell: React.FC<{ active: Active; area: string; title: string; c
   return (
     <div className={`ap${nav ? ' has-nav' : ''}`}>
       <aside className="ap-side" aria-label={nav ? 'Menu do sistema' : undefined} aria-hidden={nav ? undefined : true}>
-        <img src={nav ? '/f5_logo.png' : '/f5_mark.png'} alt="" className={nav ? 'ap-logo-full' : undefined} />
-        {nav && <img src="/f5_mark.png" alt="" className="ap-logo-mark" />}
+        <img src={nav ? '/f5_logo.webp' : '/f5_mark.webp'} alt="" className={nav ? 'ap-logo-full' : undefined} />
+        {nav && <img src="/f5_mark.webp" alt="" className="ap-logo-mark" />}
         {nav ? (
           <>
             {NAV_ORDER.map((id, k) => {

@@ -39,7 +39,7 @@ import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { pinnedLeadService } from '../../services/pinnedLeadService';
 import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
 import { findCardInFunnel } from '../../utils/cardInFunnel';
-import React, { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef, startTransition } from 'react';
+import React, { useDeferredValue, useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef, startTransition } from 'react';
 import { createPortal } from 'react-dom';
 import type { DropdownMenuItem } from '../ui/DropdownMenu';
 import { Upload,
@@ -1387,7 +1387,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
           background: '#0F172A',
           flexShrink: 0,
         }}>
-          <img src={funnel.customImageUrl} alt={funnel.name || 'Funil'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          <img loading="lazy" decoding="async" src={funnel.customImageUrl} alt={funnel.name || 'Funil'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         </div>
       );
     }
@@ -1601,6 +1601,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   };
 
   // Filter and Sort leads strictly isolated for the selected Funnel
+  const deferredSearch = useDeferredValue(search);
   const filteredLeads = useMemo(() => {
     if (switching || !selectedFunnelId) return [];
     const subFunnelIds = new Set(subFunnels.map(f => f.id));
@@ -1697,11 +1698,11 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       }
 
       // 4. Search Filter
-      if (search.trim()) {
+      if (deferredSearch.trim()) {
         // sem acento/maiúscula; telefone comparado só pelos dígitos
         const norm = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-        const q = norm(search.trim());
-        const qDigits = search.replace(/\D/g, '');
+        const q = norm(deferredSearch.trim());
+        const qDigits = deferredSearch.replace(/\D/g, '');
         const matchesName = norm(l.name).includes(q);
         const matchesPhone = qDigits.length >= 3 && String(l.phone || '').replace(/\D/g, '').includes(qDigits);
         const matchesDeb = norm(l.debutanteName).includes(q);
@@ -1720,7 +1721,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     });
 
     return sortLeadsByCriteria(matching, eff.sortBy || 'waiting_time', collabIdSet);
-  }, [boardLeads, subFunnels, currentFunnel, activeVenueId, eff, search, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates, managementOnlyIds, outOfView, switching, selectedFunnelId]);
+  }, [boardLeads, subFunnels, currentFunnel, activeVenueId, eff, deferredSearch, leadOwnershipFilter, currentUser, effectiveUser, isManagerOrMaster, bypassesRestrictions, columns, collabIdSet, showRemovedLeads, agentFilter, agentStates, managementOnlyIds, outOfView, switching, selectedFunnelId]);
 
   // Resumo do topo: sempre sobre os leads que estão na tela (filtros, busca e responsável)
   const funnelTotals = useMemo(() => {

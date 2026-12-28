@@ -88,6 +88,8 @@ export const useCallsOptional = () => useContext(Ctx);
 
 const READY_SECONDS = 5;
 const COOLDOWN_MS = 4000;
+/** Ninguém atendeu: o WhatsApp encerra em cerca de 50 s. Se o aviso não vier, o F5 encerra sozinho. */
+const RING_LIMIT_MS = 75_000;
 
 export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, scopedMasterId, leads, funnels, collaborators, callSources: sources, acrossVenues, entitlements, addLeadActivity } = useAdminState() as any;
@@ -126,7 +128,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const heartbeat = useRef<number | null>(null);
   const stopRing = useRef<() => void>(() => {});
   const settings = useRef<CallSettings>({ retentionDays: null, beep: false });
-  const attached = useRef<Set<string>>(new Set());
+  // por conexão, e não por número: a linha que reconecta é outra e precisa escutar de novo
+  const attached = useRef<WeakSet<Calls>>(new WeakSet());
+  const linkOf = useRef<Map<string, Calls>>(new Map());
+  /** Cada tentativa de ligar tem um número: a que foi desistida não volta a mexer na tela. */
+  const attempt = useRef(0);
   const idleTimers = useRef<Map<string, number>>(new Map());
   const incomingKey = useRef<string | null>(null);
 
@@ -212,36 +218,37 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // ---------- fim da ligação (comum a entrada e saída) ----------
-  const finish = useCallback(async (call: Call | null, reason: string) => {
+  const finish = useCallback(async (reason: string) => {
     const cur = liveRef.current;
     if (!cur) return;
+    attempt.current += 1;
     if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
     stopRing.current(); stopRing.current = () => {};
     const answered = Boolean(cur.answeredAt);
     const seconds = cur.answeredAt ? (Date.now() - cur.answeredAt) / 1000 : 0;
-    // fecha a gravação e envia
-    let path: string | null = null; let bytes = 0;
     const rec = recorder.current; recorder.current = null;
-    if (rec && rec.state !== 'inactive') await new Promise<void>(r => { rec.onstop = () => r(); try { rec.stop(); } catch { r(); } });
-    if (answered && cur.callId && chunks.current.length) {
-      const blob = new Blob(chunks.current, { type: 'audio/webm' });
-      bytes = blob.size;
-      if (bytes > 0) path = await uploadRecording(cur.callId, blob);
-    }
-    chunks.current = [];
+    const parts = chunks.current; chunks.current = [];
     sdkCall.current = null;
     incomingKey.current = null;
+    // a tela fecha já: enviar a gravação não pode segurar o botão de desligar
     setLiveBoth(null);
-    if (cur.callId) {
-      await callApi('call-end', { callId: cur.callId, answered, durationSeconds: Math.round(seconds), reason, recordingPath: path, recordingBytes: path ? bytes : 0 }).catch(() => {});
-    }
     // número aberto só para ligar: solta depois de um tempo parado
-    if (!listenRef.current.includes(cur.sourceId)) {
+    if (cur.sourceId && !listenRef.current.includes(cur.sourceId)) {
       const t = window.setTimeout(() => { if (liveRef.current?.sourceId !== cur.sourceId) disconnectSource(cur.sourceId); }, 120_000);
       const old = idleTimers.current.get(cur.sourceId); if (old) window.clearTimeout(old);
       idleTimers.current.set(cur.sourceId, t);
     }
-    void call;
+    // fecha a gravação e envia
+    let path: string | null = null; let bytes = 0;
+    if (rec && rec.state !== 'inactive') await new Promise<void>(r => { rec.onstop = () => r(); try { rec.stop(); } catch { r(); } window.setTimeout(r, 3000); });
+    if (answered && cur.callId && parts.length) {
+      const blob = new Blob(parts, { type: 'audio/webm' });
+      bytes = blob.size;
+      if (bytes > 0) path = await uploadRecording(cur.callId, blob);
+    }
+    if (cur.callId) {
+      await callApi('call-end', { callId: cur.callId, answered, durationSeconds: Math.round(seconds), reason, recordingPath: path, recordingBytes: path ? bytes : 0 }).catch(() => {});
+    }
   }, [setLiveBoth]);
 
   const startHeartbeat = useCallback(() => {
@@ -256,57 +263,69 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const stream = call.recordingStream;
       if (!stream || typeof MediaRecorder === 'undefined') return;
-      chunks.current = [];
+      const parts: Blob[] = [];
+      chunks.current = parts;
       const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : undefined;
       const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      r.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.current.push(e.data); };
+      r.ondataavailable = e => { if (e.data && e.data.size > 0) parts.push(e.data); };
       r.start(10_000);
       recorder.current = r;
     } catch { /* sem gravação: a ligação segue */ }
   };
 
+  const onAnswered = useCallback((call: Call) => {
+    const cur = liveRef.current;
+    if (!cur || cur.answeredAt) return;
+    stopRing.current(); stopRing.current = () => {};
+    sdkCall.current = call;
+    setLiveBoth(p => p && ({ ...p, state: 'active', answeredAt: Date.now() }));
+    if (cur.callId) callApi('call-answered', { callId: cur.callId, providerCallId: call.id || undefined }).catch(() => {});
+    if (cur.muted) { try { call.mute(true); } catch { /* ignora */ } }
+    if (settings.current.beep) { try { call.beep(); } catch { /* ignora */ } }
+    startRecording(call);
+    startHeartbeat();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setLiveBoth, startHeartbeat]);
+
+  const onEnded = useCallback((reason: string) => {
+    // outro aparelho do time atendeu ou recusou: some daqui sem registrar nada
+    if (reason === 'accepted_elsewhere' || reason === 'rejected_elsewhere') {
+      attempt.current += 1;
+      stopRing.current(); stopRing.current = () => {};
+      if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
+      sdkCall.current = null; incomingKey.current = null; setLiveBoth(null);
+      return;
+    }
+    // eu recusei: fica registrado como ligação recusada (a rejeição encerra a ligação para todos os aparelhos)
+    void finish(reason);
+  }, [finish, setLiveBoth]);
+
   // ---------- eventos do motor (um conjunto por número conectado) ----------
   const attach = useCallback((sourceId: string, calls: Calls) => {
-    if (attached.current.has(sourceId)) return;
-    attached.current.add(sourceId);
+    linkOf.current.set(sourceId, calls);
+    if (attached.current.has(calls)) return;
+    attached.current.add(calls);
 
     calls.on('incoming', (call: Call) => { console.info('[calls] ligação recebida em', sourceName(sourceId)); void handleIncoming(sourceId, call); });
     calls.on('answered', (call: Call) => {
-      const cur = liveRef.current;
-      if (!cur || cur.sourceId !== sourceId) return;
-      stopRing.current(); stopRing.current = () => {};
-      sdkCall.current = call;
-      setLiveBoth(p => p && ({ ...p, state: 'active', answeredAt: Date.now() }));
-      if (cur.callId) callApi('call-answered', { callId: cur.callId, providerCallId: call.id || undefined }).catch(() => {});
-      if (liveRef.current?.muted) { try { call.mute(true); } catch { /* ignora */ } }
-      if (settings.current.beep) { try { call.beep(); } catch { /* ignora */ } }
-      startRecording(call);
-      startHeartbeat();
+      if (liveRef.current?.sourceId === sourceId) onAnswered(call);
     });
     calls.on('ended', (call: Call, reason: string) => {
       const cur = liveRef.current;
       if (!cur || cur.sourceId !== sourceId) return;
       if (sdkCall.current && call !== sdkCall.current && cur.state !== 'ringing') return;
-      // outro aparelho do time atendeu ou recusou: some daqui sem registrar nada
-      if (reason === 'accepted_elsewhere' || reason === 'rejected_elsewhere') {
-        stopRing.current(); stopRing.current = () => {};
-        if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
-        sdkCall.current = null; incomingKey.current = null; setLiveBoth(null);
-        return;
-      }
-      // eu recusei: fica registrado como ligação recusada (a rejeição encerra a ligação para todos os aparelhos)
-      void finish(call, reason);
+      onEnded(reason);
     });
     calls.on('status', (status: string, detail: string) => {
       console.info('[calls] linha', sourceName(sourceId), status, detail || '');
       setLineStates(p => ({ ...p, [sourceId]: { state: status === 'connected' ? 'conectado' : status === 'connecting' ? 'conectando' : 'falhou', detail: status === 'disconnected' ? (detail || 'desconectado') : undefined } }));
       if (status === 'disconnected' && (detail === 'replaced' || detail === 'token_revoked')) {
-        dropConnection(sourceId); attached.current.delete(sourceId);
+        dropConnection(sourceId); linkOf.current.delete(sourceId);
         if (detail === 'replaced') setNotice('Este navegador foi desconectado da linha de ligação porque o número já tem 8 aparelhos conectados.');
       }
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finish, setLiveBoth, startHeartbeat]);
+  }, [onAnswered, onEnded]);
 
   const ensure = useCallback(async (sourceId: string) => {
     const t = idleTimers.current.get(sourceId); if (t) { window.clearTimeout(t); idleTimers.current.delete(sourceId); }
@@ -341,10 +360,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const recipients = getLeadNotificationRecipientIds(funnel, stage, lead, collabs, { masterId: mid || undefined });
       if (recipients.length > 0 && !recipients.includes(me.id)) return; // não é comigo
     }
-    if (incomingKey.current === key) return;
+    if (incomingKey.current === key || call.state === 'ended') return;
     incomingKey.current = key;
     let callId: string | null = null;
     try { callId = (await callApi<{ callId: string | null }>('call-incoming', { sourceId, phone, leadId: lead?.id || origin?.leadId, providerCallId: call.id || undefined })).callId; } catch { /* segue tocando */ }
+    if (liveRef.current || (call.state as string) === 'ended') {
+      // quem ligou já desistiu (ou outra ligação entrou): registra e não toca
+      incomingKey.current = null;
+      if (callId) callApi('call-end', { callId, answered: false, reason: 'remote' }).catch(() => {});
+      return;
+    }
     sdkCall.current = call;
     stopRing.current = startRingtone();
     setLiveBoth({
@@ -358,10 +383,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const c = sdkCall.current; const cur = liveRef.current;
     if (!c || !cur || cur.state !== 'ringing') return;
     stopRing.current(); stopRing.current = () => {};
+    if (c.state === 'ended') { onEnded(c.endReason || 'remote'); return; }
     c.answer().catch((e: any) => setLiveBoth(p => p && ({ ...p, error: e?.message || 'Não foi possível atender (microfone?).' })));
-  }, [setLiveBoth]);
+  }, [setLiveBoth, onEnded]);
 
-  const reject = useCallback(() => { try { sdkCall.current?.reject(); } catch { /* ignora */ } }, []);
+  const reject = useCallback(() => {
+    const c = sdkCall.current;
+    // registra antes: o motor avisa o fim na hora e gravaria como "desligada"
+    void finish('rejected');
+    try { c?.reject(); } catch { /* ignora */ }
+  }, [finish]);
 
   // ---------- ligar ----------
   const dial = useCallback(async (plan: { callId: string; sourceId: string; sourceName?: string; viaPool?: boolean; settings?: CallSettings }, t: CallTarget) => {
@@ -372,12 +403,19 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       state: 'preparing', startedAt: Date.now(), muted: false,
     });
     startHeartbeat();
+    sdkCall.current = null;
+    const mine = ++attempt.current;
     try {
       const calls = await ensure(plan.sourceId);
+      if (mine !== attempt.current) return; // desistiu antes de discar
+      // sobra de uma ligação anterior nesta linha impediria a nova
+      try { if (calls.current?.direction === 'out') calls.current.hangup(); } catch { /* ignora */ }
       const call = await calls.call(dialNumber(t.phone));
+      if (mine !== attempt.current) { try { call.hangup(); } catch { /* ignora */ } return; }
       sdkCall.current = call;
       setLiveBoth(p => p && ({ ...p, state: p.answeredAt ? 'active' : 'calling' }));
     } catch (e: any) {
+      if (mine !== attempt.current) return;
       const msg = e?.name === 'MicrophoneBlockedError' || /microfone|microphone/i.test(e?.message || '')
         ? 'O navegador bloqueou o microfone. Libere no cadeado ao lado do endereço e tente de novo.'
         : (e?.message || 'Não foi possível ligar agora.');
@@ -405,8 +443,14 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const proceed = useCallback(async (t: CallTarget, sourceId?: string) => {
     if (isDemoMode) { demoDial(t, sourceId); return; }
     setLiveBoth({ callId: null, leadId: t.leadId, phone: t.phone, name: t.name || t.phone, avatarUrl: t.avatarUrl, direction: 'out', sourceId: '', sourceName: '', viaPool: false, state: 'preparing', startedAt: Date.now(), muted: false });
+    const mine = ++attempt.current;
     try {
       const plan = await callApi<any>('call-plan', { leadId: t.leadId, phone: t.phone, preferredSourceId: t.preferredSourceId, sourceId });
+      if (mine !== attempt.current) {
+        if (plan.queued) callApi('call-queue-cancel').catch(() => {});
+        else if (plan.callId) callApi('call-end', { callId: plan.callId, answered: false, reason: 'hangup' }).catch(() => {});
+        return;
+      }
       if (plan.queued) {
         if (liveRef.current && !liveRef.current.callId) setLiveBoth(null);
         targetOfQueue.current = t;
@@ -415,6 +459,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       await dial(plan, t);
     } catch (e: any) {
+      if (mine !== attempt.current) return;
       setLiveBoth(null); setNotice(e?.message || 'Não foi possível ligar agora.');
     }
   }, [dial, setLiveBoth, demoDial]);
@@ -453,8 +498,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const hangup = useCallback(() => {
     const c = sdkCall.current; const cur = liveRef.current;
-    if (c) { try { c.hangup(); } catch { /* ignora */ } return; }
-    if (cur && isDemoMode) {
+    if (!cur) return;
+    if (isDemoMode) {
       const secs = cur.answeredAt ? Math.max(1, Math.round((Date.now() - cur.answeredAt) / 1000)) : 0;
       if (cur.leadId && typeof addLeadActivity === 'function') {
         addLeadActivity(cur.leadId, { type: 'contact', title: cur.answeredAt ? 'Ligação realizada' : 'Ligação não atendida', text: cur.answeredAt ? `Ligação de ${Math.floor(secs / 60)}min ${secs % 60}s pelo número ${cur.sourceName}.` : `Ligação cancelada antes de atender, pelo número ${cur.sourceName}.`, authorName: stateRef.current.currentUser?.name || 'Equipe' } as any);
@@ -462,13 +507,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLiveBoth(null);
       return;
     }
-    // ainda preparando: cancela
-    if (cur) {
-      if (heartbeat.current) { window.clearInterval(heartbeat.current); heartbeat.current = null; }
-      if (cur.callId) callApi('call-end', { callId: cur.callId, answered: false, reason: 'hangup' }).catch(() => {});
-      setLiveBoth(null);
-    }
-  }, [setLiveBoth, addLeadActivity]);
+    try { c?.hangup(); } catch { /* ignora */ }
+    // também o que a linha estiver discando e ainda não devolveu
+    try { const out = linkOf.current.get(cur.sourceId)?.current; if (out?.direction === 'out') out.hangup(); } catch { /* ignora */ }
+    void finish('hangup');
+  }, [setLiveBoth, addLeadActivity, finish]);
 
   const toggleMute = useCallback(() => {
     const cur = liveRef.current; if (!cur) return;
@@ -477,6 +520,26 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try { sdkCall.current?.mute(next); } catch { /* ignora */ }
     setLiveBoth(p => p && ({ ...p, muted: next }));
   }, [setLiveBoth]);
+
+  // Conferência a cada 2 s: se o aviso de "atendeu" ou "encerrou" se perder, a tela acompanha mesmo assim
+  const liveOn = Boolean(live);
+  useEffect(() => {
+    if (!liveOn || isDemoMode) return;
+    const t = window.setInterval(() => {
+      const cur = liveRef.current; const c = sdkCall.current;
+      if (!cur) return;
+      if (c && c.state === 'ended') { onEnded(c.endReason || 'remote'); return; }
+      if (c && c.state === 'active' && !cur.answeredAt) { onAnswered(c); return; }
+      // chamando há tempo demais: encerra
+      if (!cur.answeredAt && Date.now() - cur.startedAt > RING_LIMIT_MS) {
+        if (cur.direction === 'out') setNotice('Ninguém atendeu.');
+        void finish('remote'); // antes de desligar: o aviso do motor gravaria como "cancelada"
+        try { c?.hangup(); } catch { /* ignora */ }
+        try { const out = linkOf.current.get(cur.sourceId)?.current; if (out?.direction === 'out') out.hangup(); } catch { /* ignora */ }
+      }
+    }, 2000);
+    return () => window.clearInterval(t);
+  }, [liveOn, finish, onAnswered, onEnded]);
 
   // ---------- fila ----------
   const refreshQueue = useCallback(async () => {
@@ -565,7 +628,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const bye = () => { listenIdsAll().forEach(disconnectSource); };
-    const listenIdsAll = () => Array.from(attached.current);
+    const listenIdsAll = () => Array.from(linkOf.current.keys());
     window.addEventListener('pagehide', bye);
     return () => window.removeEventListener('pagehide', bye);
   }, []);

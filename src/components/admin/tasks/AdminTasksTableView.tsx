@@ -1016,7 +1016,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                       }}
                                     >
                                       {av.logoUrl ? (
-                                        <img
+                                        <img loading="lazy" decoding="async"
                                           src={av.logoUrl}
                                           alt={av.name}
                                           style={{
@@ -1458,7 +1458,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                 boxSizing: 'border-box',
                               }}>
                                 {venueLogo ? (
-                                  <img src={venueLogo} alt={venueName} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                                  <img loading="lazy" decoding="async" src={venueLogo} alt={venueName} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                                 ) : (
                                   <span style={{ fontSize: '0.68rem', fontWeight: 800, color: venueColor || 'var(--adm-text-title, #0F172A)' }}>
                                     {initials}
@@ -1493,7 +1493,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                 title={`Responsável: ${assignedName}`}
                                 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
                               >
-                                <img
+                                <img loading="lazy" decoding="async"
                                   src={assignedAvatar}
                                   alt={assignedName}
                                   style={{
@@ -1515,7 +1515,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                   title={`SDR Notificador: ${sdrName}`}
                                   style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
                                 >
-                                  <img
+                                  <img loading="lazy" decoding="async"
                                     src={sdrAvatar}
                                     alt={sdrName}
                                     style={{
@@ -1560,7 +1560,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                               <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title, #334155)', maxWidth: '105px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {assignedName}
                               </span>
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={assignedAvatar}
                                 alt={assignedName}
                                 style={{
@@ -1627,7 +1627,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
                                         if (!isCur) e.currentTarget.style.background = 'transparent';
                                       }}
                                     >
-                                      <img
+                                      <img loading="lazy" decoding="async"
                                         src={c.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(c.name)}`}
                                         alt={c.name}
                                         style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }}

@@ -31,7 +31,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!isAllowed(targetUrl)) return res.status(403).json({ error: 'Endereço não permitido.' });
 
     // redirect: 'error' impede pular da lista permitida para outro endereço
-    const remoteRes = await fetch(targetUrl, { redirect: 'error' });
+    const remoteRes = await fetch(targetUrl, { signal: AbortSignal.timeout(15_000), redirect: 'error' });
     if (!remoteRes.ok) {
       return res.status(remoteRes.status).json({ error: 'Remote image fetch failed' });
     }

@@ -192,7 +192,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
       {/* navegação */}
       <aside style={{ width: 236, flexShrink: 0, borderRight: '1px solid rgba(212, 175, 55, 0.15)', background: '#0B090E', display: 'flex', flexDirection: 'column', height: '100%' }}>
         <div style={{ padding: '20px 16px 16px', display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 6 }}>
-          <img src="/f5_mark.png" alt="F5 System" style={{ height: 38, width: 'auto', display: 'block', flexShrink: 0 }} />
+          <img src="/f5_mark.webp" alt="F5 System" style={{ height: 38, width: 'auto', display: 'block', flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '-0.01em', color: '#FFFFFF', lineHeight: 1.2 }}>F5 System</div>
             <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#8096A8', marginTop: 2 }}>Central de Gestão</div>

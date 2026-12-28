@@ -6,6 +6,6 @@ export const LeadChat: React.FC<{ open: boolean; onClose: () => void; mode?: 'di
   if (!open) return null;
   return (
     <ConversationForm slug="diagnostico" overlay intent={mode} onClose={onClose}
-      brand={{ title: 'Equipe F5 System', subtitle: mode === 'teste' ? 'Teste gratuito do Avatar de IA' : 'Diagnóstico gratuito da sua operação', logo: '/f5_mark.png' }} />
+      brand={{ title: 'Equipe F5 System', subtitle: mode === 'teste' ? 'Teste gratuito do Avatar de IA' : 'Diagnóstico gratuito da sua operação', logo: '/f5_mark.webp' }} />
   );
 };

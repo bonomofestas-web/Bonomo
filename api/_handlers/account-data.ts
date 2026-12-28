@@ -122,7 +122,7 @@ export async function runPurge(requestId: string, opts: { force?: boolean } = {}
     for (const token of tokens) {
       if (!UAZAPI_URL) { whatsapp.skipped += 1; continue; }
       try {
-        const r = await fetch(`${UAZAPI_URL}/instance`, { method: 'DELETE', headers: { token } });
+        const r = await fetch(`${UAZAPI_URL}/instance`, { signal: AbortSignal.timeout(20_000), method: 'DELETE', headers: { token } });
         if (r.ok || r.status === 404) whatsapp.removed += 1; else { whatsapp.failed += 1; }
       } catch { whatsapp.failed += 1; }
     }

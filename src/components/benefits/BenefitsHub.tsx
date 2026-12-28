@@ -303,7 +303,7 @@ export const BenefitsHub: React.FC = () => {
                     }}
                   >
                     <div style={{ position: 'relative', height: '160px', overflow: 'hidden', background: '#000' }}>
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={vip.imageUrl}
                         alt={vip.name}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}

@@ -9,7 +9,7 @@ const ORDER_TEXT: Record<MarketplaceOrder['status'], string> = { pending: 'Aguar
 
 const Photo: React.FC<{ item: MarketplaceItem; size: number; radius?: number }> = ({ item, size, radius = 20 }) => (
   item.photo_url
-    ? <img src={item.photo_url} alt={item.name} style={{ width: size, height: size, borderRadius: radius, objectFit: 'cover', flex: 'none', display: 'block' }} />
+    ? <img loading="lazy" decoding="async" src={item.photo_url} alt={item.name} style={{ width: size, height: size, borderRadius: radius, objectFit: 'cover', flex: 'none', display: 'block' }} />
     : <div aria-hidden="true" style={{ width: size, height: size, borderRadius: radius, flex: 'none', display: 'grid', placeItems: 'center', background: 'var(--adm-accent)', color: '#fff', fontWeight: 800, fontSize: size * 0.4 }}>{item.name.trim().charAt(0).toUpperCase()}</div>
 );
 

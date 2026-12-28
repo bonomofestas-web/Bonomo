@@ -1251,7 +1251,7 @@ async function postUazapi(ctx: AgentCtx, leadId: string, source: any, path: stri
   if (blocked) throw new AgentError(String(blocked));
   await markWriting(ctx, leadId);
   await db().from('agent_lead_state').update({ last_bot_send_at: new Date().toISOString() }).eq('lead_id', leadId).eq('agent_id', ctx.agentId);
-  const res = await fetch(`${UAZAPI_URL}${path}`, {
+  const res = await fetch(`${UAZAPI_URL}${path}`, { signal: AbortSignal.timeout(45_000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', token: tokenOf(source) },
     body: JSON.stringify(body),
@@ -1434,7 +1434,7 @@ export async function getProfilePhoto(ctx: AgentCtx, leadRef: string) {
   const source: any = usable.find((s: any) => s.id === lead.source_id) || usable.find((s: any) => s.funnel_id === lead.funnel_id);
   if (!source) throw new AgentError('Nenhum número de WhatsApp disponível para consultar a foto.');
 
-  const res = await fetch(`${UAZAPI_URL}/chat/details`, {
+  const res = await fetch(`${UAZAPI_URL}/chat/details`, { signal: AbortSignal.timeout(15_000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', token: tokenOf(source) },
     body: JSON.stringify({ number, preview: false }),

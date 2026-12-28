@@ -1907,7 +1907,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
 
     return {
       // numeros so aparecem completos: antes disso a tela mostraria o cache antigo ou parcial
-      loading: loadingCredit || loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && (factsKey !== venueIdsKey || fullBaseOf !== baseKey || loadingResponses)),
+      loading: loadingCredit || loadingGoals || (isSupabaseConfigured && !isInitialSyncComplete && !hasCachedData) || (Boolean(masterId) && (factsKey !== venueIdsKey || fullBaseOf !== baseKey)),
       drill,
       appts,
       originSplit,

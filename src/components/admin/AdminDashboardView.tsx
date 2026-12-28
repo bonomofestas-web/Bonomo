@@ -234,6 +234,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ onNaviga
           </div>
         )}
         </>)}
+        {!data.loading && data.loadingResponses && tab !== 'compare' && (
+          <div role="status" style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-muted)', padding: '6px 0' }}>Calculando o tempo de resposta. Os demais números já podem ser usados.</div>
+        )}
         {data.loading ? (
           <div role="status" style={{ padding: '40px 0', textAlign: 'center', fontSize: '0.82rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>Carregando os números...</div>
         ) : tab === 'main' ? (

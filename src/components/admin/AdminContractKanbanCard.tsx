@@ -876,7 +876,7 @@ export const AdminContractKanbanCard: React.FC<AdminContractKanbanCardProps> = (
         <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
           {/* Avatar com foto ou iniciais */}
           {responsibleAvatar ? (
-            <img 
+            <img loading="lazy" decoding="async" 
               src={responsibleAvatar} 
               alt={responsibleStaff}
               style={{

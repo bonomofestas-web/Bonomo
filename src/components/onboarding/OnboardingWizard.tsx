@@ -138,7 +138,7 @@ export const OnboardingWizard: React.FC<{ onFinish: (r: OnboardingResult) => voi
       <div className="ob-wiz">
         <div className="ob-top">
           <div className="ob-bar"><i style={{ width: `${(step / (ids.length - 1)) * 100}%` }} /></div>
-          <div className="ob-head"><img src="/f5_logo.png" alt="F5 System" /><span>{id !== 'welcome' && id !== 'build' ? `${number} de ${total}` : ''}</span></div>
+          <div className="ob-head"><img src="/f5_logo.webp" alt="F5 System" /><span>{id !== 'welcome' && id !== 'build' ? `${number} de ${total}` : ''}</span></div>
         </div>
 
         <div className="ob-stage">

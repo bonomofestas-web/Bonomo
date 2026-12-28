@@ -519,7 +519,7 @@ export const AdminFollowUpsView: React.FC<AdminFollowUpsViewProps> = ({ onOpenLe
                           {/* Collaborator info */}
                           {assignedCollab && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={assignedCollab.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(assignedCollab.name)}&background=14A9D7&color=FFFFFF`}
                                 alt={assignedCollab.name}
                                 style={{ width: '14px', height: '14px', borderRadius: '50%', objectFit: 'cover' }}

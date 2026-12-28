@@ -532,7 +532,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                       <Loader2 size={32} color="var(--adm-accent)" className="animate-spin" />
                     </div>
                   ) : selectedVenue.logoUrl ? (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={selectedVenue.logoUrl}
                       alt={selectedVenue.name}
                       style={{
@@ -830,7 +830,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
               position: 'relative',
               minHeight: '240px',
             }}>
-              <img
+              <img loading="lazy" decoding="async"
                 src={invitePhotoUrl}
                 alt={selectedVenue.name}
                 style={{
@@ -1211,7 +1211,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
                     {/* Foto / Avatar no Topo */}
                     <div style={{ position: 'relative', marginBottom: '12px' }}>
                       {collab.avatarUrl ? (
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={collab.avatarUrl}
                           alt={collab.name}
                           style={{
@@ -1950,7 +1950,7 @@ export const AdminVenuesView: React.FC<AdminVenuesViewProps> = ({ onNavigateToFu
 
                   {/* Logo PNG Centralizada sobre o Banner */}
                   {venue.logoUrl ? (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={venue.logoUrl}
                       alt={venue.name}
                       style={{

@@ -12,6 +12,7 @@ import {
   Check, Send, History, CheckSquare, Plus
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useUnitScope } from '../../hooks/useUnitScope';
 import { toast } from 'sonner';
 import { contractService } from '../../services/contractService';
@@ -116,7 +117,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
   const [proposalForm, setProposalForm] = useState<{ kind: 'new' | 'edit' | 'convert'; proposal?: Proposal } | null>(null);
   // A busca vem da barra do topo (filtra ao vivo); nao ha barra propria aqui
   const screenSearch = useScreenSearch();
-  const searchQuery = screenQueryTerm(screenSearch);
+  const searchQuery = useDebouncedValue(screenQueryTerm(screenSearch)); // consulta o banco só quando para de digitar
   const [venueFilterLocal, setSelectedVenueFilter] = useState<string>('all');
   const { unitId, unitVenues } = useUnitScope();
   const selectedVenueFilter = unitId || (venueFilterLocal !== 'all' ? venueFilterLocal : screenSearch.venueId);

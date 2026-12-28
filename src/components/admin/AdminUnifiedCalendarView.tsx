@@ -2,7 +2,7 @@ import { DateField, Select , MonthYearSwitcher } from '../ui';
 import { collaboratorsOfVenues, canDeleteAppointment } from '../../utils/accessPermissions';
 import { formatMonthYear } from '../ui';
 import { getTodayLocalStr } from '../../utils/dateUtils';
-import React, { useState, useMemo } from 'react';
+import React, { useDeferredValue, useState, useMemo } from 'react';
 import { 
   Calendar as CalendarIcon, Clock, Plus, 
   ChevronLeft, ChevronRight, User, Users, Building2,
@@ -176,6 +176,8 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
   }, [debutantes]);
 
   // Filtragem dos compromissos deste modo
+  // A digitação não espera o filtro da lista
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const filteredAppointments = useMemo(() => {
     return allAppointments.filter((apt: Appointment) => {
       // Filtro de casa
@@ -208,8 +210,8 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
       }
 
       // Filtro de busca
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+      if (deferredSearchQuery.trim()) {
+        const q = deferredSearchQuery.toLowerCase();
         const matchTitle = apt.title?.toLowerCase().includes(q);
         const matchLead = apt.leadName?.toLowerCase().includes(q);
         const matchDebutante = apt.debutanteName?.toLowerCase().includes(q);
@@ -220,7 +222,7 @@ export const AdminUnifiedCalendarView: React.FC<AdminUnifiedCalendarViewProps> =
 
       return true;
     });
-  }, [allAppointments, activeVenueId, mode, selectedStatusFilter, selectedMemberFilter, searchQuery]);
+  }, [allAppointments, activeVenueId, mode, selectedStatusFilter, selectedMemberFilter, deferredSearchQuery]);
 
   // Contadores de status
   const counts = useMemo(() => {

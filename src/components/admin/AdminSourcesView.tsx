@@ -466,7 +466,7 @@ export const AdminSourcesView: React.FC = () => {
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                                     <ChannelAvatar size={36} channel={channelOfSource(source)}>
                                       {conn.avatar ? (
-                                        <img src={conn.avatar} alt="" style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} />
+                                        <img loading="lazy" decoding="async" src={conn.avatar} alt="" style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} />
                                       ) : (
                                         <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'var(--adm-bg-input)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                           {isWa ? <Compass size={17} color="var(--adm-text-muted)" /> : source.type === 'form' ? <FileText size={17} color="var(--adm-accent)" /> : <Gift size={17} color="#8B5CF6" />}

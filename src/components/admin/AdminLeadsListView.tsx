@@ -4,7 +4,7 @@ import { Select } from '../ui';
 import { useScreenSearch } from '../../utils/screenSearch';
 import { toast } from 'sonner';
 import { HeaderActions } from './HeaderActions';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useDeferredValue, useState, useMemo, useEffect } from 'react';
 import { leadService } from '../../services/leadService';
 import { 
   Users, 
@@ -206,6 +206,8 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
   };
 
   // Filtragem e Métricas
+  // A digitação não espera o filtro da lista
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const filteredLeads = useMemo(() => {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -283,8 +285,8 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
       }
 
       // 9. Busca textual
-      if (searchTerm.trim()) {
-        const query = searchTerm.toLowerCase().trim();
+      if (deferredSearchTerm.trim()) {
+        const query = deferredSearchTerm.toLowerCase().trim();
         const rawDigits = query.replace(/\D/g, '');
         const matchesName = lead.name?.toLowerCase().includes(query);
         const matchesPhone = lead.phone?.includes(rawDigits || query);
@@ -307,7 +309,7 @@ export const AdminLeadsListView: React.FC<AdminLeadsListViewProps> = ({
     selectedSourceFilter, 
     selectedDateRange, 
     filterType, 
-    searchTerm, 
+    deferredSearchTerm, 
     funnelsMap
   ]);
 

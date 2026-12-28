@@ -84,7 +84,7 @@ export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canE
                   <td style={{ ...td, whiteSpace: 'nowrap' }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                       {it.closerPhoto
-                        ? <img src={it.closerPhoto} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
+                        ? <img loading="lazy" decoding="async" src={it.closerPhoto} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
                         : <span style={{ width: 22, height: 22, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: '0.56rem', fontWeight: 900, background: 'rgba(245,158,11,0.15)', color: '#D97706' }}>{it.closerAvatar}</span>}
                       {it.closerName}
                     </span>
