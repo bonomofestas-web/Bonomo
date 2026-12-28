@@ -5,6 +5,7 @@ import {
 import { toast } from 'sonner';
 import { agentService, type AgentLeadInfo, type AgentOperationData } from '../../../services/agentService';
 import { reactivateAgent } from './agentStore';
+import { confirmAgent } from './agentPause';
 import { BOT_COLOR, BOT_TINT } from './AgentStatus';
 
 /**
@@ -95,6 +96,7 @@ export const AgentPipeline: React.FC<{
   ];
 
   const reactivate = async (leadId: string) => {
+    if (!(await confirmAgent(`Ativar ${agentName}?`, `${agentName} é avisado na hora e volta a atender este cliente.`, 'Ativar'))) return;
     try { await reactivateAgent(leadId); toast.success(`${agentName} voltou a atender este cliente.`); await load(true); } catch (e: any) { toast.error(e.message); }
   };
   const stoppedByOff = columns[3].items.filter(l => l.reason === 'bot_fora');
@@ -119,6 +121,7 @@ export const AgentPipeline: React.FC<{
         <strong style={{ fontSize: '0.82rem', color: 'var(--adm-text-title)', flex: 1 }}>Esteira de atendimento</strong>
         {stoppedByOff.length > 0 && (
           <button type="button" style={iconBtn} disabled={busy} onClick={async () => {
+            if (!(await confirmAgent(`Ativar ${agentName}?`, `${agentName} é avisado na hora e volta a atender ${stoppedByOff.length} cliente(s).`, 'Ativar'))) return;
             let n = 0;
             for (const l of stoppedByOff) { try { await reactivateAgent(l.lead_id); n++; } catch { /* segue os demais */ } }
             toast.success(`${agentName} voltou a atender ${n} cliente(s).`); await load(true);

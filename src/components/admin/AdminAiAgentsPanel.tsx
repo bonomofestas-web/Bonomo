@@ -12,6 +12,13 @@ import { agentChatStore } from '../../services/agentChatStore';
 import { avatarService } from '../../services/avatarService';
 import { AgentPipeline, actionPhrase } from './aiAgents/AgentPipeline';
 import { BOT_COLOR, BOT_TINT } from './aiAgents/AgentStatus';
+import { confirmAgent } from './aiAgents/agentPause';
+
+/** Chave do avatar: ligar ou desligar só depois de confirmar. */
+const confirmActive = (name: string, on: boolean) => confirmAgent(
+  on ? `Ativar ${name}?` : `Pausar ${name}?`,
+  on ? `${name} entra em atividade, assume os leads dos funis dele e é avisado na hora.` : `${name} deixa de atender e os leads dele voltam para a equipe.`,
+  on ? 'Ativar' : 'Pausar');
 import { AgentAvatar, AgentStatusDots } from './aiAgents/agentPresence';
 import { FileText, Send, ArrowLeft, KeyRound, Copy, Plus, Check, ChevronDown, ChevronRight, ShieldCheck, Activity, Trash2, Webhook, Building2, Settings2, Workflow, PlugZap, Server, Save, MessageCircle, Bot, Wrench, MessagesSquare } from 'lucide-react';
 import { toast } from 'sonner';
@@ -373,7 +380,7 @@ const SummarizerCard: React.FC<{
           <div style={muted}>Mantém um resumo único e sempre atualizado na aba Resumo de cada ficha. Depois avisa o agente responsável.</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {isDev && <Switch checked={agent.active} disabled={busy} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />}
+          {isDev && <Switch checked={agent.active} disabled={busy} onChange={async e => { const on = e.target.checked; if (await confirmActive(agent.name, on)) await run(() => agentService.update({ agentId: agent.id, active: on })); }} />}
           <span style={{ ...muted, fontWeight: 700 }}>{agent.active ? 'Ativo' : 'Inativo'}{isDev ? '' : ' (definido pela equipe do F5)'}</span>
         </div>
       </div>
@@ -669,7 +676,7 @@ export const AgentCard: React.FC<{
             <span style={{ width: 7, height: 7, borderRadius: 999, background: status.color }} />{status.text}
           </span>
           {/* via API ainda não tem o motor: ligar agora só travaria clientes num bot que não responde */}
-          <Switch checked={agent.active} disabled={busy || (!ready && !isDev) || (isInternal && !agent.active)} onChange={e => run(() => agentService.update({ agentId: agent.id, active: e.target.checked }))} />
+          <Switch checked={agent.active} disabled={busy || (!ready && !isDev) || (isInternal && !agent.active)} onChange={async e => { const on = e.target.checked; if (await confirmActive(agent.name, on)) await run(() => agentService.update({ agentId: agent.id, active: on })); }} />
         </div>
       </div>
 

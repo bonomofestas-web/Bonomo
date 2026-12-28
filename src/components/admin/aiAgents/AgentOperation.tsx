@@ -3,6 +3,7 @@ import { RefreshCw, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { agentService, type AgentOperationData } from '../../../services/agentService';
 import { reactivateAgent } from './agentStore';
+import { confirmAgent } from './agentPause';
 import { BOT_COLOR } from './AgentStatus';
 
 /** Painel do agente: quem está sendo respondido, quem espera na fila e quem está com a equipe. */
@@ -49,6 +50,7 @@ export const AgentOperation: React.FC<{ agentId: string }> = ({ agentId }) => {
             <strong style={{ fontSize: '0.74rem', color: 'var(--adm-text-title)', flex: 1 }}>Com a equipe</strong>
             {withTeam.some(l => l.reason === 'bot_fora') && (
               <button type="button" style={btn} disabled={busy} onClick={async () => {
+                if (!(await confirmAgent('Ativar o avatar?', 'O avatar é avisado na hora e volta a atender os clientes parados pelo desligamento.', 'Ativar'))) return;
                 let n = 0;
                 for (const l of withTeam.filter(x => x.reason === 'bot_fora')) { try { await reactivateAgent(l.lead_id); n++; } catch { /* segue os demais */ } }
                 toast.success(`Avatar reativado em ${n} cliente(s).`); await load();
@@ -59,6 +61,7 @@ export const AgentOperation: React.FC<{ agentId: string }> = ({ agentId }) => {
             <div key={l.lead_id} style={row}>
               <span style={{ flex: 1 }}>{l.lead_name} <span style={muted}>· {REASON[l.reason || ''] || 'com a equipe'}</span></span>
               <button type="button" style={btn} onClick={async () => {
+                if (!(await confirmAgent('Ativar o avatar?', `O avatar é avisado na hora e volta a atender ${l.lead_name}.`, 'Ativar'))) return;
                 try { await reactivateAgent(l.lead_id); toast.success('Avatar reativado neste cliente.'); await load(); } catch (e: any) { toast.error(e.message); }
               }}><Play size={11} /> Reativar</button>
             </div>

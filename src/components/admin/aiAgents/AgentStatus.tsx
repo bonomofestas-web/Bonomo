@@ -6,7 +6,7 @@ import { Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { canInterveneAgent, canManageCommercial } from '../../../utils/accessPermissions';
 import { canPauseAgent } from '../../../utils/accessPermissions';
-import { askAgentPause } from './agentPause';
+import { askAgentPause, confirmAgent } from './agentPause';
 import { postSaleLeadOf, queuePosition, reactivateAgent, setClientAgent, standbyAgent, stopAgent, useAgentSnapshot, type AgentInfo, type AgentLeadState } from './agentStore';
 
 /** Cor própria do bot, usada em card, chat e ficha. */
@@ -134,6 +134,12 @@ function useLeadAgent(leadId?: string, funnelId?: string) {
   return { state, agent, funnelAgents, allowed, position: queuePosition(states, state), rid: rid as string, clientId };
 }
 
+/** Ativar ou desativar em um lead ou cliente: pergunta antes. */
+const confirmSwitch = (name: string, on: boolean, who: 'lead' | 'cliente') => confirmAgent(
+  on ? `Ativar ${name}?` : `Desativar ${name}?`,
+  on ? `${name} é avisado na hora, passa a atender este ${who} e pode enviar mensagens a ele.` : `${name} deixa de atender este ${who}.`,
+  on ? 'Ativar' : 'Desativar');
+
 function useAgentAction() {
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>, ok: string) => {
@@ -183,11 +189,12 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
       </div>
       {!readOnly && (owned ? (clientId ? true : canPause) : canManage) && (
         <button type="button" disabled={busy} style={smallBtn(acting ? '#fff' : BOT_COLOR)}
-          onClick={() => (clientId && funnelId
-            ? run(() => setClientAgent(rid, clientId, funnelId, !owned), owned ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`)
-            : owned
-            ? askAgentPause(rid)
-            : run(() => reactivateAgent(rid), `${agent.name} voltou a atender este lead.`))}>
+          onClick={async () => {
+            if (clientId && funnelId) {
+              if (await confirmSwitch(agent.name, !owned, 'cliente')) await run(() => setClientAgent(rid, clientId, funnelId, !owned), owned ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`);
+            } else if (owned) askAgentPause(rid);
+            else if (await confirmSwitch(agent.name, true, 'lead')) await run(() => reactivateAgent(rid), `${agent.name} voltou a atender este lead.`);
+          }}>
           {clientId && funnelId ? (owned ? <><Pause size={10} /> Desativar</> : <><Play size={10} /> Ativar</>) : owned ? <><Pause size={10} /> Pausar</> : <><Play size={10} /> Reativar</>}
         </button>
       )}
@@ -326,12 +333,12 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
       </span>
       {!readOnly && (active || canManage || canPause) && (clientId && funnelId
         ? <button type="button" disabled={busy} style={{ ...smallBtn(active ? color : BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }}
-            onClick={() => run(() => setClientAgent(rid, clientId, funnelId, !active), active ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`)}>
+            onClick={async () => { if (await confirmSwitch(agent.name, !active, 'cliente')) await run(() => setClientAgent(rid, clientId, funnelId, !active), active ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`); }}>
             {active ? <><Pause size={12} /> Desativar</> : <><Play size={12} /> Ativar</>}
           </button>
         : active || (state?.state === 'standby' && canPause)
         ? (canPause ? <button type="button" disabled={busy} style={{ ...smallBtn(color), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => askAgentPause(rid)}><Pause size={12} /> Pausar</button> : null)
-        : <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => run(() => reactivateAgent(rid), `${agent.name} voltou a atender este lead.`)}><Play size={12} /> {state ? 'Reativar' : 'Ativar'}</button>)}
+        : <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={async () => { if (await confirmSwitch(agent.name, true, 'lead')) await run(() => reactivateAgent(rid), `${agent.name} voltou a atender este lead.`); }}><Play size={12} /> {state ? 'Reativar' : 'Ativar'}</button>)}
     </div>
   );
 };
@@ -383,11 +390,12 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
             Avatar
             {!readOnly && !next && (active ? (clientMode || canPause) : canManage) && (
               <button type="button" disabled={busy} style={{ ...smallBtn(active ? MUTED : BOT_COLOR), padding: '1px 7px', fontSize: '0.64rem' }}
-                onClick={() => (clientMode
-                  ? run(() => setClientAgent(leadId, clientId as string, funnelId as string, !active, active ? undefined : agent.id), active ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`)
-                  : active
-                  ? askAgentPause(leadId)
-                  : run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`))}>
+                onClick={async () => {
+                  if (clientMode) {
+                    if (await confirmSwitch(agent.name, !active, 'cliente')) await run(() => setClientAgent(leadId, clientId as string, funnelId as string, !active, active ? undefined : agent.id), active ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`);
+                  } else if (active) askAgentPause(leadId);
+                  else if (await confirmSwitch(agent.name, true, 'lead')) await run(() => reactivateAgent(leadId), `${agent.name} voltou a atender este lead.`);
+                }}>
                 {clientMode ? (active ? <><Pause size={10} /> Desativar</> : <><Play size={10} /> Ativar</>) : active ? <><Pause size={10} /> Pausar</> : <><Play size={10} /> Reativar</>}
               </button>
             )}
@@ -527,14 +535,14 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
     <>
       {leadIds.length > BULK_ACTIVATE_MAX
         ? <span style={{ fontSize: '0.72rem', fontWeight: 700, color: MUTED }} title="Ativar muitos leads de uma vez sobrecarrega a fila do avatar">Ativar avatar: selecione até {BULK_ACTIVATE_MAX} leads</span>
-        : <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Ativar avatar" aria-label="Ativar avatar" onClick={() => apply(id => reactivateAgent(id), 'ativado')}><Play size={12} />{!compact && ' Ativar avatar'}</button>}
+        : <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Ativar avatar" aria-label="Ativar avatar" onClick={async () => { if (await confirmAgent(`Ativar o avatar em ${leadIds.length} lead(s)?`, 'O avatar é avisado na hora e passa a atender esses leads.', 'Ativar')) await apply(id => reactivateAgent(id), 'ativado'); }}><Play size={12} />{!compact && ' Ativar avatar'}</button>}
       {canPause && (
         <button type="button" disabled={busy || !leadIds.length} style={style(BOT_COLOR)} title="Avatar em Standby" aria-label="Avatar em Standby"
           onClick={() => { if (window.confirm(`Tem certeza que deseja colocar o avatar em Standby em ${leadIds.length} lead(s)? Ele acompanha as conversas e assume se a equipe demorar.`)) apply(id => standbyAgent(id), 'em Standby'); }}>
           <Eye size={12} />{!compact && ' Standby'}
         </button>
       )}
-      {canPause && <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar avatar" aria-label="Desativar avatar" onClick={() => apply(stopAgent, 'desativado')}><Pause size={12} />{!compact && ' Desativar avatar'}</button>}
+      {canPause && <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar avatar" aria-label="Desativar avatar" onClick={async () => { if (await confirmAgent(`Desativar o avatar em ${leadIds.length} lead(s)?`, 'O avatar deixa de atender esses leads.', 'Desativar')) await apply(stopAgent, 'desativado'); }}><Pause size={12} />{!compact && ' Desativar avatar'}</button>}
     </>
   );
 };

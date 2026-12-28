@@ -9,6 +9,10 @@
 
 ## Próxima versão (ainda não publicada)
 
+## Publicado na v6.45.1 (28/12/2026)
+
+- (fix) Ativar, desativar e pausar avatar (ficha, card, caixa de mensagem, seleção em lote, esteira e a chave do avatar) agora pede confirmação antes; nada é executado nem avisado ao agente antes do clique no pop-up.
+
 ## Publicado na v6.45.0 (28/12/2026)
 
 - Resumo do lead em texto corrido único: instruções do resumidor novas, gravação recusa títulos e listas, sem limite de 80 linhas, aba Resumo sem cartões. Vale para os próximos resumos; os antigos não são refeitos. Sem migração. Depois de publicar, recolar as orientações no agente resumidor.

@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { canPauseAgent } from '../../../utils/accessPermissions';
 import { standbyAgent, standbyWaitAgent, stopAgent, reactivateAgent, useAgentSnapshot } from './agentStore';
-import { AGENT_PAUSE_EVENT, type AgentPauseRequest } from './agentPause';
+import { AGENT_PAUSE_EVENT, AGENT_CONFIRM_EVENT, type AgentPauseRequest, type AgentConfirm } from './agentPause';
 
 /**
  * Pausa do avatar em um lead: Standby (o humano trabalha e o avatar volta se as regras do funil não forem cumpridas)
@@ -16,6 +16,17 @@ export const AgentPausePrompt: React.FC = () => {
   const { states, agents } = useAgentSnapshot();
   const [ask, setAsk] = useState<(AgentPauseRequest & { agentId: string }) | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmAsk, setConfirmAsk] = useState<AgentConfirm | null>(null);
+
+  useEffect(() => {
+    const open = (e: Event) => {
+      const req = (e as CustomEvent<AgentConfirm>).detail;
+      req.handled = true;
+      setConfirmAsk(prev => { prev?.resolve(false); return req; });
+    };
+    window.addEventListener(AGENT_CONFIRM_EVENT, open);
+    return () => window.removeEventListener(AGENT_CONFIRM_EVENT, open);
+  }, []);
 
   useEffect(() => {
     const open = (e: Event) => {
@@ -33,6 +44,24 @@ export const AgentPausePrompt: React.FC = () => {
     window.addEventListener(AGENT_PAUSE_EVENT, open);
     return () => window.removeEventListener(AGENT_PAUSE_EVENT, open);
   }, [states, funnels, leads, currentUser]);
+
+  if (confirmAsk) {
+    const answer = (ok: boolean) => { confirmAsk.resolve(ok); setConfirmAsk(null); };
+    const btn: React.CSSProperties = { borderRadius: 9, padding: '8px 16px', fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'inherit' };
+    return createPortal(
+      <div onClick={e => { e.stopPropagation(); answer(false); }} style={{ position: 'fixed', inset: 0, zIndex: 100400, background: 'rgba(2,6,23,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
+        <div role="alertdialog" aria-modal="true" aria-label={confirmAsk.title} onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 420, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{confirmAsk.title}</div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>{confirmAsk.message}</div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+            <button type="button" onClick={() => answer(false)} style={{ ...btn, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-muted)' }}>Cancelar</button>
+            <button type="button" className="adm-btn-primary" onClick={() => answer(true)} style={btn}>{confirmAsk.confirmLabel}</button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
 
   if (!ask) return null;
   const lead = (leads || []).find((l: any) => l.id === ask.leadId);

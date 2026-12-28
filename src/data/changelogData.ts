@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-45-1',
+    version: 'v6.45.1',
+    date: '28 de Dezembro de 2026',
+    title: 'Confirmação antes de ativar ou pausar um avatar',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Ativar ou pausar um avatar agora só acontece depois de confirmar no aviso.',
+    features: [
+      { name: 'Confirmação ao ativar ou pausar', description: 'No lead, no cartão do funil, na caixa de mensagem, na seleção em lote e nas telas do avatar, nada acontece antes da confirmação.', status: 'improved', kind: 'fix', area: 'Avatares' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-45-0',
     version: 'v6.45.0',
     date: '28 de Dezembro de 2026',
