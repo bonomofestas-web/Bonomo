@@ -1,4 +1,4 @@
-import { isBotName, isPlaceholderClientName } from './botAuthor';
+import { isBotName, isPlaceholderClientName } from './botAuthor.js';
 
 /**
  * Classificacao das atividades de conversa (lead_activities) para medir tempo de resposta.
