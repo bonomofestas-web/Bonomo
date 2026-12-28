@@ -9,6 +9,10 @@
 
 ## Próxima versão (ainda não publicada)
 
+## Publicado na v6.46.0 (28/12/2026)
+
+- Número só de ligação: escolher onde liga (todos os funis, só Comercial, só Pós-venda ou funis escolhidos) e "Todos os negócios, inclusive os novos". Tela e servidor seguem a mesma regra. Os números de WhatsApp passam a ser cartões em Origens; Configurações > Ligações fica só com gravação e aviso. Sem migração.
+
 ## Publicado na v6.45.1 (28/12/2026)
 
 - (fix) Ativar, desativar e pausar avatar (ficha, card, caixa de mensagem, seleção em lote, esteira e a chave do avatar) agora pede confirmação antes; nada é executado nem avisado ao agente antes do clique no pop-up.

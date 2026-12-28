@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase';
 import { isDemoMode } from '../demo/demoMode';
 import { isUserManager } from '../utils/accessPermissions';
 import { getLeadNotificationRecipientIds } from '../utils/funnelResponsibility';
-import { callShareOf, callSharedWith, isCallsOnlySource } from '../utils/callSharing';
+import { callShareOf, callServes, callFunnelOf, isCallsOnlySource } from '../utils/callSharing';
 import {
   callApi, connectSource, disconnectSource, dropConnection, isConnected, dialNumber, phoneTail, uploadRecording,
   type CallQueueItem, type CallSettings, type CallLine,
@@ -167,6 +167,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return (sources as any[] || []).filter(s => {
       if (s.type !== 'whatsapp_api' || s.status === 'inactive' || s.callsEnabled === false || (!s.funnelId && !isCallsOnlySource(s))) return false;
       if (masterId && s.masterId && s.masterId !== masterId) return false;
+      // número só de ligação: toca para quem atende um funil dentro do alcance dele
+      if (isCallsOnlySource(s)) return allFunnels.some(f => (inTeam(f) || myFunnels.has(f.id)) && callServes(s.configuration, f.venueId, callFunnelOf(f)));
       if (myFunnels.has(s.funnelId)) return true;
       // compartilhado a dedo: quem atende um negócio marcado também recebe (a marcação antiga, sem lista, segue só para ligar)
       const share = callShareOf(s.configuration);
@@ -198,7 +200,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (src.funnelId && l.funnelId === src.funnelId) score += 100;
         if (l.sourceId && l.sourceId === src.id) score += 50;
         if (src.venueId && l.venueId === src.venueId) score += 20;
-        else if (callSharedWith(src.configuration, l.venueId)) score += 20;
+        else if (callServes(src.configuration, l.venueId, callFunnelOf((stateRef.current.funnels as any[] || []).find(f => f.id === l.funnelId) || { id: l.funnelId }))) score += 20;
         if (score < 20) continue; // sem relação com o número chamado
       } else score = 1;
       const stage = String(l.stage || '');

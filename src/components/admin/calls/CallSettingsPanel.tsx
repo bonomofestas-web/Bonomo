@@ -6,28 +6,33 @@ import { callApi, type CallSettings } from '../../../services/callService';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { supabase } from '../../../lib/supabase';
 import { askUpgrade } from '../../../utils/upgrade';
-import { callSharedWith, callSharePatch, callShareOf, isCallShared, isCallsOnlySource } from '../../../utils/callSharing';
-import { CallSharePicker } from './CallSharePicker';
+import { CALL_SCOPE_LABEL, callFunnelOf, callScopeOf, callSharedWith, callSharePatch, callShareOf, isCallShared, isCallsOnlySource, type CallShare } from '../../../utils/callSharing';
+import type { Source } from '../../../types/sources';
+import { isModuleEnabled } from '../../../utils/entitlements';
+import { CallSharePicker, type CallReach } from './CallSharePicker';
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 14, padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 10 };
 const h: React.CSSProperties = { fontSize: '0.92rem', fontWeight: 800, color: 'var(--adm-text-title)' };
 const p: React.CSSProperties = { fontSize: '0.8rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 };
 const pill = (on: boolean): React.CSSProperties => ({ padding: '6px 14px', borderRadius: 999, fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer', border: '1px solid var(--adm-border)', background: on ? 'rgba(16,185,129,0.15)' : 'transparent', color: on ? '#10B981' : 'var(--adm-text-muted)' });
 
-/** Números do espaço: quais ligam e qual é a ligação global (usada quando o funil do lead não tem número habilitado). */
-const CallNumbers: React.FC = () => {
-  const { sources, callSources, scopedMasterId, venues, updateSource } = useAdminState();
+/**
+ * Números de WhatsApp em cartões (tela de Origens): para que servem, se ligam e onde.
+ * `only` são os números a mostrar; `onOpen` abre o cadastro; `footer` é o movimento do número.
+ */
+export const CallNumbers: React.FC<{ only: Source[]; onOpen: (s: Source) => void; footer?: (s: Source) => React.ReactNode }> = ({ only, onOpen, footer }) => {
+  const { sources, callSources, scopedMasterId, venues, funnels, entitlements, updateSource } = useAdminState();
+  const canCallModule = isModuleEnabled(entitlements, 'ligacoes');
   const [busy, setBusy] = useState<string | null>(null);
   const venueIds = new Set((venues || []).map((v: any) => v.id));
-  // Só aparecem números realmente conectados: não faz sentido habilitar ligação em instância parada
   // Foto e situação ao vivo (a foto salva é um link do WhatsApp que expira): consulta uma vez ao abrir a tela
   const [live, setLive] = useState<Record<string, { connected: boolean; avatar?: string }>>({});
   const [broken, setBroken] = useState<Record<string, boolean>>({});
-  const lines = (sources || []).filter(s => s.type === 'whatsapp_api' && s.status === 'active' && s.venueId && venueIds.has(s.venueId)
-    && (s.configuration as any)?.connectionStatus === 'connected' && live[s.id]?.connected !== false);
+  const lines: Source[] = only.filter(s => s.venueId && venueIds.has(s.venueId));
+  const isConnected = (s: Source) => live[s.id]?.connected ?? (s.configuration as any)?.connectionStatus === 'connected';
   useEffect(() => {
     let on = true;
-    const cands = (sources || []).filter(s => s.type === 'whatsapp_api' && s.status === 'active' && (s.configuration as any)?.connectionStatus === 'connected');
+    const cands: Source[] = (sources || []).filter((s: Source) => s.type === 'whatsapp_api' && s.status === 'active' && (s.configuration as any)?.connectionStatus === 'connected');
     void (async () => {
       for (const src of cands) {
         const cfg: any = src.configuration || {};
@@ -48,7 +53,7 @@ const CallNumbers: React.FC = () => {
   }, [(sources || []).length]);
   const venueName = (id?: string) => (venues || []).find((v: any) => v.id === id)?.name || '';
   // Cada negócio mostra os números dele e os que recebe emprestados de outro para ligar
-  const borrowedBy = (vid: string) => (callSources || []).filter(s => s.type === 'whatsapp_api' && s.status === 'active' && s.callsEnabled
+  const borrowedBy = (vid: string): Source[] => (canCallModule ? callSources || [] : []).filter((s: Source) => s.type === 'whatsapp_api' && s.status === 'active' && s.callsEnabled
     && s.venueId !== vid && (s.configuration as any)?.connectionStatus === 'connected' && callSharedWith(s.configuration, vid));
   const groups = (venues || []).map((v: any) => ({ vid: v.id as string, own: lines.filter(s => s.venueId === v.id), borrowed: borrowedBy(v.id) }))
     .filter(g => g.own.length || g.borrowed.length)
@@ -56,11 +61,12 @@ const CallNumbers: React.FC = () => {
   const sharedCount = lines.filter(s => isCallShared(s.configuration)).length;
   const enabledCount = lines.filter(s => s.callsEnabled).length;
 
-  const apply = async (id: string, patch: { callsEnabled?: boolean; shareWith?: string[] }) => {
+  const apply = async (id: string, patch: { callsEnabled?: boolean; shareWith?: CallShare; reach?: CallReach }) => {
     const src = lines.find(s => s.id === id);
     if (!src || !scopedMasterId) return;
     const cfg: any = { ...(src.configuration || {}) };
     if (patch.shareWith !== undefined) Object.assign(cfg, callSharePatch(patch.shareWith));
+    if (patch.reach) Object.assign(cfg, { calls_scope: patch.reach.scope, calls_funnel_ids: patch.reach.funnelIds });
     const enabled = patch.callsEnabled ?? (patch.shareWith?.length ? true : !!src.callsEnabled);
     setBusy(id);
     try {
@@ -78,13 +84,11 @@ const CallNumbers: React.FC = () => {
   const btn = (on: boolean): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 10, fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', border: '1px solid ' + (on ? '#10B981' : 'var(--adm-border)'), background: on ? 'rgba(16,185,129,0.12)' : 'transparent', color: on ? '#10B981' : 'var(--adm-text-muted)' });
 
   return (
-    <div style={card}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-        <div style={h}>Números para ligação</div>
-        <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>{lines.length} {lines.length === 1 ? 'número conectado' : 'números conectados'} · {enabledCount} com ligação habilitada · {sharedCount} {sharedCount === 1 ? 'compartilhado' : 'compartilhados'}</span>
+        <div style={h}>Números de WhatsApp</div>
+        <span style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>{lines.length} {lines.length === 1 ? 'número' : 'números'}{canCallModule ? ` · ${enabledCount} com ligação habilitada · ${sharedCount} ${sharedCount === 1 ? 'compartilhado' : 'compartilhados'}` : ''}</span>
       </div>
-      <div style={p}>Escolha quais números conectados fazem e recebem ligações. Para um time que atende mais de um negócio, marque no número em quais outros negócios ele também pode ligar.</div>
-      {lines.length === 0 && <div style={{ ...p, padding: '14px 16px', borderRadius: 12, border: '1px dashed var(--adm-border)' }}>Nenhum número conectado no momento. Conecte um número de WhatsApp em Origens para habilitar ligações.</div>}
       {groups.map(({ vid, own, borrowed }) => (
         <div key={vid} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
@@ -98,27 +102,39 @@ const CallNumbers: React.FC = () => {
           const on = !!s.callsEnabled;
           const share = callShareOf(cfg);
           const shared = isCallShared(cfg);
+          const connected = isConnected(s);
+          const funnel = (funnels || []).find((f: any) => f.id === s.funnelId);
+          const reach = callScopeOf(cfg);
+          const use = isCallsOnlySource(s)
+            ? `Só ligação · ${reach.scope === 'funnels' ? `${reach.funnelIds.length} ${reach.funnelIds.length === 1 ? 'funil escolhido' : 'funis escolhidos'}` : CALL_SCOPE_LABEL[reach.scope]}`
+            : funnel ? `Funil: ${funnel.name}${callFunnelOf(funnel)?.isPostSale ? ' (Pós-venda)' : ''}` : 'Sem funil';
           return (
-            <div key={s.id} style={{ border: `1px solid ${on ? 'var(--adm-accent)' : 'var(--adm-border)'}`, borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--adm-bg-card)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div key={s.id} style={{ border: `1px solid ${connected ? (on ? 'var(--adm-accent)' : 'var(--adm-border)') : '#EF4444'}`, borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--adm-bg-card)' }}>
+              <div role="button" tabIndex={0} title="Abrir o número" onClick={() => onOpen(s)} onKeyDown={e => { if (e.key === 'Enter') onOpen(s); }} style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
                 {(live[s.id]?.avatar || cfg.connectedAvatar) && !broken[s.id]
                   ? <img src={live[s.id]?.avatar || cfg.connectedAvatar} alt="" onError={() => setBroken(b => ({ ...b, [s.id]: true }))} style={{ width: 46, height: 46, borderRadius: '50%', objectFit: 'cover' }} />
                   : <span style={{ width: 46, height: 46, borderRadius: '50%', background: 'var(--adm-bg-input)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--adm-text-muted)' }}><Phone size={20} /></span>}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--adm-text-title)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--adm-text-muted)' }}>{phone}</div>
-                  {isCallsOnlySource(s) && <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#10B981' }}>Só ligação</div>}
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: isCallsOnlySource(s) ? '#10B981' : funnel ? 'var(--adm-text-title)' : '#F59E0B' }}>{use}</div>
                   {shared && <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', fontWeight: 800, color: 'var(--adm-accent)' }}><Globe size={11} /> Compartilhado</div>}
                 </div>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.68rem', fontWeight: 800, color: '#10B981' }}><span style={{ width: 7, height: 7, borderRadius: 999, background: '#10B981' }} />Conectado</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.68rem', fontWeight: 800, color: connected ? '#10B981' : '#EF4444' }}><span style={{ width: 7, height: 7, borderRadius: 999, background: connected ? '#10B981' : '#EF4444' }} />{connected ? 'Conectado' : 'Desconectado'}</span>
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" style={btn(on)} disabled={busy === s.id} onClick={() => apply(s.id, { callsEnabled: !on, ...(on && shared && !isCallsOnlySource(s) ? { shareWith: [] } : {}) })}>
-                  <PhoneCall size={14} /> {on ? 'Ligação habilitada' : 'Habilitar ligação'}
-                </button>
-              </div>
-              <CallSharePicker venues={venues || []} value={share} disabled={busy === s.id} callsOnly={isCallsOnlySource(s)}
-                onChange={ids => apply(s.id, { shareWith: isCallsOnlySource(s) && s.venueId && !ids.includes(s.venueId) ? [s.venueId, ...ids] : ids })} />
+              {footer?.(s)}
+              {canCallModule && (
+                <>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" style={btn(on)} disabled={busy === s.id || (!connected && !on)} onClick={() => apply(s.id, { callsEnabled: !on, ...(on && shared && !isCallsOnlySource(s) ? { shareWith: [] } : {}) })}>
+                      <PhoneCall size={14} /> {on ? 'Ligação habilitada' : 'Habilitar ligação'}
+                    </button>
+                  </div>
+                  <CallSharePicker venues={venues || []} value={share} disabled={busy === s.id} callsOnly={isCallsOnlySource(s)}
+                    onChange={next => apply(s.id, { shareWith: isCallsOnlySource(s) && s.venueId && next !== 'all' && !next.includes(s.venueId) ? [s.venueId, ...next] : next })}
+                    reach={reach} onReachChange={r => apply(s.id, { reach: r })} />
+                </>
+              )}
             </div>
           );
         })}
@@ -165,7 +181,7 @@ export const CallSettingsPanel: React.FC = () => {
 
   return (
     <div style={{ padding: '24px 32px 60px', display: 'flex', flexDirection: 'column', gap: 16, width: '100%', boxSizing: 'border-box' }}>
-      <CallNumbers />
+      <div style={p}>Os números e onde cada um liga são configurados em Origens, junto com o atendimento.</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16 }}>
       <div style={card}>
         <div style={h}>Gravações das ligações</div>

@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-46-0',
+    version: 'v6.46.0',
+    date: '28 de Dezembro de 2026',
+    title: 'Números de WhatsApp em um lugar só',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Os números viram cartões em Origens, e o número só de ligação passa a ter escolha de onde liga.',
+    features: [
+      { name: 'Números em cartões na tela Origens', description: 'Cada número mostra o funil, a conexão, o movimento, a ligação e os negócios. Em Configurações, Ligações ficou só com a gravação e o aviso.', status: 'improved', area: 'WhatsApp' },
+      { name: 'Onde o número só de ligação liga', description: 'Todos os funis, só Comercial, só Pós-venda ou funis escolhidos, nos negócios marcados ou em todos, inclusive os novos.', status: 'new', area: 'Ligações' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-45-1',
     version: 'v6.45.1',
     date: '28 de Dezembro de 2026',

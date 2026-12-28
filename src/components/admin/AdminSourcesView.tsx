@@ -13,6 +13,7 @@ import { AdminSourceEmbedModal } from './AdminSourceEmbedModal';
 import { AdminWhatsAppConnectModal } from './AdminWhatsAppConnectModal';
 import { isFinanceSource } from '../../utils/financeSource';
 import { isCallsOnlySource } from '../../utils/callSharing';
+import { CallNumbers } from './calls/CallSettingsPanel';
 import { AdminWhatsAppSyncModal } from './AdminWhatsAppSyncModal';
 import { formatPhone } from '../../utils/phoneFormatter';
 import { uazapiService } from '../../services/uazapiService';
@@ -205,16 +206,19 @@ export const AdminSourcesView: React.FC = () => {
 
     const groups: VenueGroup[] = [];
     for (const v of relevantVenues) {
-      const vSources = filteredSources.filter(s => s.venueId === v.id);
+      const vSources = filteredSources.filter(s => s.venueId === v.id && s.type !== 'whatsapp_api');
       if (vSources.length > 0) groups.push(build(v.id, v, v.name, vSources));
     }
-    const unassigned = filteredSources.filter(s => !s.venueId || s.venueId === 'all' || !venues.some(v => v.id === s.venueId));
+    const unassigned = filteredSources.filter(s => s.type !== 'whatsapp_api' || !venues.some(v => v.id === s.venueId)).filter(s => !s.venueId || s.venueId === 'all' || !venues.some(v => v.id === s.venueId));
     if (unassigned.length > 0) groups.push(build('unassigned', null, 'Origens gerais', unassigned));
     return groups;
   }, [filteredSources, venues, funnels, activeVenueId, movement]);
 
   const connectedCount = filteredSources.filter(s => s.type === 'whatsapp_api' && getSourceConnection(s, liveStatuses[s.id]).isConnected).length;
   const whatsappCount = filteredSources.filter(s => s.type === 'whatsapp_api').length;
+  // Números de WhatsApp aparecem em cartões; a lista fica para formulários, links e indicações
+  const numbers = filteredSources.filter(s => s.type === 'whatsapp_api' && !isFinanceSource(s));
+  const others = filteredSources.filter(s => s.type !== 'whatsapp_api');
   const contacts7 = filteredSources.reduce((a, s) => a + (movement[s.id]?.last7 || 0), 0);
 
   const handleCopyLink = (source: Source) => {
@@ -361,7 +365,19 @@ export const AdminSourcesView: React.FC = () => {
         </div>
       </div>
 
-      <div className="saas-card" style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '18px', overflow: 'hidden' }}>
+      {numbers.length > 0 && (
+        <CallNumbers only={numbers} onOpen={openDetail} footer={source => {
+          const mv = movement[source.id] || { total: 0, perDay: new Array(7).fill(0), last7: 0 };
+          return isCallsOnlySource(source) ? null : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.72rem', fontWeight: 700, color: 'var(--adm-text-muted)' }}>
+              <SourceSparkline values={mv.perDay} />
+              <span>{mv.total} {mv.total === 1 ? 'contato' : 'contatos'}{mv.last7 > 0 ? ` · +${mv.last7} em 7 dias` : ''}</span>
+            </div>
+          );
+        }} />
+      )}
+
+      {(others.length > 0 || filteredSources.length === 0) && <div className="saas-card" style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '18px', overflow: 'hidden' }}>
         {filteredSources.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--adm-text-muted)' }}>
             <Compass size={40} style={{ opacity: 0.3, marginBottom: '12px' }} />
@@ -522,7 +538,7 @@ export const AdminSourcesView: React.FC = () => {
             </table>
           </div>
         )}
-      </div>
+      </div>}
 
       {modals}
     </div>

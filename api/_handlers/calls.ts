@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
-import { callShareOf, callSharedWith, isCallShared } from '../../src/utils/callSharing.js';
+import { callShareOf, callScopeAllows, callServes, callFunnelOf, isCallShared, type CallFunnel } from '../../src/utils/callSharing.js';
 
 /**
  * /api/calls?action=... — ligações de voz pelo F5 (Orkesio). Tudo escopado pelo Master de quem chama.
@@ -147,13 +147,25 @@ async function liveByName(who: Caller, sourceIds: string[]) {
   return (data || []).map((r: any) => ({ sourceId: r.source_id, name: names.get(String(r.collaborator_id)) || 'Alguém', startedAt: r.answered_at || r.started_at }));
 }
 
+/** Funis da conta no formato da regra de alcance dos números. */
+async function funnelsById(who: Caller, ids: unknown[]) {
+  const list = Array.from(new Set(ids.map(v => String(v || '')).filter(v => UUID_RE.test(v))));
+  const out = new Map<string, CallFunnel>();
+  if (!list.length) return out;
+  const { data } = await who.svc.from('commercial_funnels').select('id, is_post_sale').eq('master_id', who.masterId).in('id', list);
+  (data || []).forEach((f: any) => out.set(String(f.id), callFunnelOf(f)!));
+  return out;
+}
+
 /** Escolha da linha: a da conversa (a que o chat usa), depois a do lead, depois as globais que ligaram há mais tempo. */
 async function pickLine(who: Caller, lead: any, usePool = true, preferredId?: string) {
   const sources = await masterSources(who);
-  const pref = (preferredId && sources.find((s: any) => s.id === preferredId))
+  const funnel = lead ? (await funnelsById(who, [lead.funnel_id])).get(String(lead.funnel_id)) || null : null;
+  const chosen = (preferredId && sources.find((s: any) => s.id === preferredId && (!lead || callScopeAllows(s.configuration, funnel))))
     || (lead ? (sources.find((s: any) => s.id === lead.source_id) || sources.find((s: any) => lead.funnel_id && String(s.funnel_id) === String(lead.funnel_id))) : null);
   // Número compartilhado só entra para o contato de um negócio marcado nele (ligação avulsa, sem contato: qualquer compartilhado)
-  const serves = (s: any) => (lead ? callSharedWith(s.configuration, lead.venue_id) : isCallShared(s.configuration));
+  const serves = (s: any) => (lead ? callServes(s.configuration, lead.venue_id, funnel) : isCallShared(s.configuration));
+  const pref = chosen;
   const pool = usePool ? sources.filter((s: any) => serves(s) && s.id !== pref?.id) : [];
   const { data: recent } = await who.svc.from('lead_calls').select('source_id, started_at').eq('master_id', who.masterId)
     .in('source_id', pool.map((s: any) => s.id).concat(pref ? [pref.id] : [])).order('started_at', { ascending: false }).limit(300);
@@ -192,11 +204,14 @@ async function promoteQueue(who: Caller, freedSource: any) {
     .eq('master_id', who.masterId).eq('status', 'waiting').order('created_at', { ascending: true }).limit(50);
   const leadIds = Array.from(new Set((items || []).map((i: any) => i.lead_id).filter(Boolean)));
   const venueByLead = new Map<string, string>();
+  const funnelByLead = new Map<string, string>();
+  let funnels = new Map<string, CallFunnel>();
   if (leadIds.length && isCallShared(freedSource?.configuration)) {
-    const { data: ls } = await who.svc.from('leads').select('id, venue_id').eq('master_id', who.masterId).in('id', leadIds);
-    (ls || []).forEach((l: any) => venueByLead.set(String(l.id), String(l.venue_id || '')));
+    const { data: ls } = await who.svc.from('leads').select('id, venue_id, funnel_id').eq('master_id', who.masterId).in('id', leadIds);
+    (ls || []).forEach((l: any) => { venueByLead.set(String(l.id), String(l.venue_id || '')); funnelByLead.set(String(l.id), String(l.funnel_id || '')); });
+    funnels = await funnelsById(who, Array.from(funnelByLead.values()));
   }
-  const serves = (i: any) => (i.lead_id ? callSharedWith(freedSource?.configuration, venueByLead.get(String(i.lead_id))) : isCallShared(freedSource?.configuration));
+  const serves = (i: any) => (i.lead_id ? callServes(freedSource?.configuration, venueByLead.get(String(i.lead_id)), funnels.get(funnelByLead.get(String(i.lead_id)) || '')) : isCallShared(freedSource?.configuration));
   const next = (items || []).find((i: any) => i.preferred_source_id === freedSource.id || (i.use_pool && serves(i)));
   if (!next) return;
   await who.svc.from('call_queue').update({ status: 'ready', chosen_source_id: freedSource.id, ready_at: new Date().toISOString(), expires_at: new Date(Date.now() + 10 * 60_000).toISOString() })
@@ -261,9 +276,10 @@ async function notifyMissed(who: Caller, call: any, src: any) {
   // número só de ligação não tem funil: avisa a equipe dos negócios marcados nele
   if (!ids.size && src?.configuration?.role === 'calls') {
     const share = callShareOf(src.configuration);
-    if (share !== 'all' && share.length) {
-      const { data: fs } = await who.svc.from('commercial_funnels').select('team_member_ids, assigned_sdr_ids, closer_ids').eq('master_id', who.masterId).in('venue_id', share);
-      (fs || []).forEach((f: any) => [f.team_member_ids, f.assigned_sdr_ids, f.closer_ids].forEach(v => Array.isArray(v) && v.forEach((i: unknown) => ids.add(String(i)))));
+    if (share === 'all' || share.length) {
+      const q = who.svc.from('commercial_funnels').select('id, is_post_sale, team_member_ids, assigned_sdr_ids, closer_ids').eq('master_id', who.masterId);
+      const { data: fs } = await (share === 'all' ? q : q.in('venue_id', share));
+      (fs || []).filter((f: any) => callScopeAllows(src.configuration, callFunnelOf(f))).forEach((f: any) => [f.team_member_ids, f.assigned_sdr_ids, f.closer_ids].forEach(v => Array.isArray(v) && v.forEach((i: unknown) => ids.add(String(i)))));
     }
   }
   if (!ids.size) return;

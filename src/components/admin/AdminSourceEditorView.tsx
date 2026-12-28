@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import { callShareOf, callSharePatch, type CallShare } from '../../utils/callSharing';
+import { callShareOf, callSharePatch, callScopeOf, type CallShare } from '../../utils/callSharing';
 import { CallSharePicker } from './calls/CallSharePicker';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { callApi } from '../../services/callService';
@@ -92,6 +92,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
   const [subSources, setSubSources] = useState<WhatsAppSubSource[]>([]);
   // Negócios em que o número também liga: padrão nenhum; só o que o Master marcar
   const [callShare, setCallShare] = useState<CallShare>([]);
+  const [callReach, setCallReach] = useState(() => callScopeOf(null));
   const [isCallsOnly, setIsCallsOnly] = useState(false);
   const [isAddSubModalOpen, setIsAddSubModalOpen] = useState(false);
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
@@ -158,6 +159,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       const config = (sourceToEdit.configuration as any) || {};
       setSubSources(config.subSources || []);
       setCallShare(callShareOf(config));
+      setCallReach(callScopeOf(config));
       setIsCallsOnly(config.role === 'calls');
       setConnectedPhone(config.connectedPhone || '');
       setConnectedProfileName(config.connectedProfileName || '');
@@ -389,6 +391,11 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       return null;
     }
 
+    if (callsOnly && callReach.scope === 'funnels' && !callReach.funnelIds.length) {
+      setErrorMsg('Escolha ao menos um funil para este número ligar.');
+      return null;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -409,8 +416,9 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
           senderFunnelIds: [],
           ...(callsOnly
             // só ligação: o negócio do número sempre entra na lista, e não há sub-origem
-            ? { role: 'calls' as const, subSources: [], ...callSharePatch(callShare === 'all' ? venues.map(v => v.id) : Array.from(new Set([venueId, ...callShare]))) }
-            : callShare === 'all' ? { calls_pool: true } : callSharePatch(callShare)),
+            ? { role: 'calls' as const, subSources: [], calls_scope: callReach.scope, calls_funnel_ids: callReach.funnelIds,
+              ...callSharePatch(callShare === 'all' ? 'all' : Array.from(new Set([venueId, ...callShare]))) }
+            : callSharePatch(callShare)),
           ...((sourceToEdit?.configuration as any)?.inbox_id ? { inbox_id: (sourceToEdit?.configuration as any).inbox_id } : {}),
         } : {}),
         ...(type === 'form' ? {
@@ -1670,7 +1678,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                 </button>
               )}
               </div>
-              <CallSharePicker venues={venues} value={callsOnly && callShare !== 'all' ? Array.from(new Set([venueId, ...callShare])) : callShare} onChange={setCallShare} callsOnly={callsOnly} />
+              <CallSharePicker venues={venues} value={callsOnly && callShare !== 'all' ? Array.from(new Set([venueId, ...callShare])) : callShare} onChange={setCallShare} callsOnly={callsOnly} reach={callReach} onReachChange={setCallReach} />
             </div>
           )}
 
