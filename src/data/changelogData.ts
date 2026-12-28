@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-42-1',
+    version: 'v6.42.1',
+    date: '28 de Dezembro de 2026',
+    title: 'Conversas, pós-venda e calendário financeiro',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'Corrige mensagens de clientes mostradas como notas, parcelas ausentes no calendário financeiro e decisões tomadas pelo texto de um nome.',
+    features: [
+      { name: 'Mensagens do cliente', description: 'Contatos cujo nome contém palavras como "bot", "comercial" ou "atendente" voltam a aparecer como conversa e a contar no tempo de espera.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Calendário financeiro', description: 'Parcelas vencidas ainda não conferidas passam a aparecer, separadas como "A conferir".', status: 'improved', kind: 'fix', area: 'Financeiro' },
+      { name: 'Funil de pós-venda', description: 'Só a marcação do funil define se ele é de pós-venda, nunca o nome.', status: 'improved', kind: 'fix', area: 'Funis' },
+      { name: 'Proteção das fichas', description: 'A gravação por telefone confere o DDD e não altera outras fichas, e um negócio nunca é excluído por semelhança de nome.', status: 'improved', kind: 'fix', area: 'Dados' },
+      { name: 'Jornada do lead', description: 'Só compromissos marcam visita e degustação, e anotações não viram mensagens.', status: 'improved', kind: 'fix', area: 'Ficha do lead' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-27-v6-42-0',
     version: 'v6.42.0',
     date: '27 de Dezembro de 2026',

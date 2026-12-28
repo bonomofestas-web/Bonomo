@@ -1062,11 +1062,17 @@ export const leadService = {
       if (updates.phone) {
         const cleanPhone = updates.phone.replace(/\D/g, '');
         if (cleanPhone.length >= 8) {
-          let query = supabase.from('leads').update(payload).ilike('phone', `%${cleanPhone.slice(-8)}%`);
+          // Só grava quando o telefone (com DDD) aponta para uma única ficha da conta: os 8 últimos dígitos não bastam
           const targetMaster = effectiveMasterId || payload.master_id;
-          if (targetMaster) query = query.eq('master_id', targetMaster);
-          const { data, error } = await query.select('id');
-          if (!error && data && data.length > 0) return true;
+          if (targetMaster) {
+            const { data: rows } = await supabase.from('leads').select('id, phone')
+              .eq('master_id', targetMaster).ilike('phone', `%${cleanPhone.slice(-8)}%`).limit(50);
+            const same = (rows || []).filter((r: any) => isPhoneMatch(r.phone, cleanPhone));
+            if (same.length === 1) {
+              const { data, error } = await supabase.from('leads').update(payload).eq('id', same[0].id).select('id');
+              if (!error && data && data.length > 0) return true;
+            }
+          }
         }
       }
 
@@ -1271,7 +1277,7 @@ export const leadService = {
         if (cleanPhone.length >= 8) {
           let checkQuery = supabase
             .from('leads')
-            .select('id, venue_id, funnel_id, stage, master_id')
+            .select('id, venue_id, funnel_id, stage, master_id, phone')
             .eq('funnel_id', payload.funnel_id)
             .ilike('phone', `%${cleanPhone.slice(-8)}%`);
 
@@ -1281,7 +1287,8 @@ export const leadService = {
             checkQuery = checkQuery.eq('venue_id', payload.venue_id);
           }
 
-          const { data: existingRecords } = await checkQuery.limit(1);
+          const { data: phoneRows } = await checkQuery.limit(50);
+          const existingRecords = (phoneRows || []).filter((r: any) => isPhoneMatch(r.phone, cleanPhone));
 
           if (existingRecords && existingRecords.length > 0) {
             const existingRecord = existingRecords[0];

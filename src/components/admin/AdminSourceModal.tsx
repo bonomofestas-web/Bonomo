@@ -144,11 +144,11 @@ export const AdminSourceModal: React.FC<AdminSourceModalProps> = ({
 
   // Agrupamento de Funis Comerciais e Pós-Venda
   const commercialFunnels = useMemo(() => {
-    return funnels.filter(f => !f.isPostSale && f.category !== 'Pós-Venda' && !f.name?.toLowerCase().includes('pós-venda'));
+    return funnels.filter(f => !f.isPostSale && f.category !== 'Pós-Venda');
   }, [funnels]);
 
   const postSaleFunnels = useMemo(() => {
-    return funnels.filter(f => f.isPostSale || f.category === 'Pós-Venda' || f.name?.toLowerCase().includes('pós-venda'));
+    return funnels.filter(f => f.isPostSale || f.category === 'Pós-Venda');
   }, [funnels]);
 
   // Handler para iniciar Conexão (QR Code ou Pairing Code) via UAZAPI

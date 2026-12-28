@@ -1360,8 +1360,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const isPostSaleTarget = Boolean(
           targetFunnelRow?.is_post_sale || 
           targetFunnelRow?.category === 'Pós-Venda' || 
-          targetFunnelRow?.category === 'pos_venda' || 
-          targetFunnelRow?.name?.toLowerCase().includes('pós-venda')
+          targetFunnelRow?.category === 'pos_venda'
         );
 
         // Isolamento: a mensagem pertence SEMPRE à unidade da origem. Sem unidade, ou com origem/unidade/funil de
@@ -1904,8 +1903,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               isPostSaleTarget = Boolean(
                 fRow.is_post_sale || 
                 fRow.category === 'Pós-Venda' || 
-                fRow.category === 'pos_venda' || 
-                fRow.name?.toLowerCase().includes('pós-venda')
+                fRow.category === 'pos_venda'
               );
               const isEntryActive = fRow.is_entry_stage_active !== false;
               if (fRow.stages && Array.isArray(fRow.stages) && fRow.stages.length > 0) {

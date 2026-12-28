@@ -144,6 +144,7 @@ import { WaForwardModal } from './whatsapp/WaForwardModal';
 import { WaSaveHistoryModal } from './whatsapp/WaSaveHistoryModal';
 import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { getLeadPendingWaitingTime, getLeadPendingClientCount, getLeadWaitTimeSla, getLeadConversationTime, memoByLead } from '../../utils/leadSorting';
+import { isBotName, isFromClientMessage, isPlaceholderClientName } from '../../utils/botAuthor';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
 import { getDefaultPostSaleFunnelId, filterExtraPostSaleLeads, groupFunnelsByVenue } from '../../utils/funnelUtils';
 import { buildVenueAccentMap } from '../../utils/venueColors';
@@ -1307,11 +1308,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     return (funnels || []).filter(f =>
       f.isPostSale ||
       f.category === 'Pós-Venda' ||
-      f.category === 'pos_venda' ||
-      f.name?.toLowerCase().includes('pós-venda') ||
-      f.name?.toLowerCase().includes('pos venda') ||
-      f.name?.toLowerCase().includes('sucesso do cliente') ||
-      f.name?.toLowerCase().includes('sucesso')
+      f.category === 'pos_venda'
     );
   }, [funnels]);
 
@@ -1393,10 +1390,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     activeFunnel?.isPostSale ||
     activeFunnel?.category === 'Pós-Venda' ||
     activeFunnel?.category === 'pos_venda' ||
-    activeFunnel?.name?.toLowerCase().includes('pós-venda') ||
-    activeFunnel?.name?.toLowerCase().includes('pos venda') ||
-    activeFunnel?.name?.toLowerCase().includes('sucesso do cliente') ||
-    activeFunnel?.name?.toLowerCase().includes('sucesso') ||
     activeFunnelId === 'post_sale_default' ||
     (activeFunnelId && activeFunnelId.includes('pos_venda')) ||
     (activeFunnelId && activeFunnelId.includes('post_sale')) ||
@@ -2495,7 +2488,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       const noteActivities = cNotes.map((n: any) => ({
         id: n.id || `note_${Date.now()}_${Math.random()}`,
         leadId: c.id,
-        type: (n.type === 'whatsapp' || (typeof n.text === 'string' && n.text.toLowerCase().includes('whatsapp'))) ? ('contact' as const) : ('note' as const),
+        type: n.type === 'whatsapp' ? ('contact' as const) : ('note' as const),
         title: n.title || 'Mensagem / Nota',
         text: n.text || '',
         timestamp: n.createdAt || new Date().toISOString(),
@@ -10300,33 +10293,23 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       if (idx < timelineHiddenCount) return null;
                       // Histórico anterior à primeira mensagem carregada só aparece quando a rolagem chegar lá
                       if (hasOlderInDb && act.type !== 'contact' && act.timestamp < oldestLoadedMessageIso && !reachedBeginningMap[selectedLeadId || '']) return null;
-                      const isIncoming = act.authorId === 'lead' ||
-                        act.authorName?.toLowerCase().includes('lead') ||
-                        act.authorName?.toLowerCase().includes('cliente') ||
-                        act.title?.toLowerCase().includes('recebid') ||
+                      const isIncoming = isFromClientMessage(act) ||
+                        isPlaceholderClientName(act.authorName) ||
                         (act.type === 'creation' && !act.authorName?.includes('API'));
 
                       // agente de IA é uma mensagem enviada normal (balão com foto e nome), mesmo que o nome tenha "bot"
-                      const isBot = (act as any).metadata?.via !== 'ai_agent' && (act.authorId === 'system_bot' ||
-                        act.authorName?.toLowerCase().includes('bot') ||
-                        act.authorName?.toLowerCase().includes('robô') ||
-                        act.authorName?.toLowerCase().includes('roleta'));
+                      const isBot = (act as any).metadata?.via !== 'ai_agent' && !isFromClientMessage(act) && (act.authorId === 'system_bot' || isBotName(act.authorName));
 
                       const checkIsIncoming = (a: LeadActivity | null) => {
                         if (!a) return false;
-                        return a.authorId === 'lead' ||
-                          a.authorName?.toLowerCase().includes('lead') ||
-                          a.authorName?.toLowerCase().includes('cliente') ||
-                          a.title?.toLowerCase().includes('recebid') ||
+                        return isFromClientMessage(a) ||
+                          isPlaceholderClientName(a.authorName) ||
                           (a.type === 'creation' && !a.authorName?.includes('API'));
                       };
 
                       const checkIsBot = (a: LeadActivity | null) => {
                         if (!a) return false;
-                        return a.authorId === 'system_bot' ||
-                          a.authorName?.toLowerCase().includes('bot') ||
-                          a.authorName?.toLowerCase().includes('robô') ||
-                          a.authorName?.toLowerCase().includes('roleta');
+                        return !isFromClientMessage(a) && (a.authorId === 'system_bot' || isBotName(a.authorName));
                       };
 
                       const prevAct = idx > 0 ? timelineActivities[idx - 1] : null;
@@ -12163,7 +12146,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     // Identifica se é ação puramente robô/sistema sem colaborador humano
                     const isPureBotOrSystem =
                       act.authorId === 'system_bot' ||
-                      (!act.authorId && (!act.authorName || act.authorName.toLowerCase().includes('bot') || act.authorName.toLowerCase() === 'sistema'));
+                      (!act.authorId && (!act.authorName || isBotName(act.authorName) || act.authorName.toLowerCase() === 'sistema'));
 
                     // Verifica se foi feita pelo usuário logado
                     const isMine = !isPureBotOrSystem && Boolean(

@@ -1,3 +1,5 @@
+import { isBotName, isPlaceholderClientName } from './botAuthor';
+
 /**
  * Classificacao das atividades de conversa (lead_activities) para medir tempo de resposta.
  * Mesmos criterios do selo de SLA (`getLeadPendingWaitingTime` em leadSorting.ts):
@@ -15,7 +17,8 @@ export interface ChatActivityLike {
   metadata?: Record<string, any> | null;
 }
 
-const BOT_WORDS = ['bot', 'robô', 'robo', 'roleta', 'automação', 'automacao', 'sistema'];
+// Só palavra inteira: um sobrenome como "Botelho" não é robô
+const isAutomatedName = (name: string) => isBotName(name) || /(^|[^\p{L}])(automação|automacao|sistema)($|[^\p{L}])/iu.test(name);
 
 export const classifyChatActivity = (act: ChatActivityLike, collaboratorIds?: Set<string>): ChatActivityKind => {
   const type = (act.type || '').toLowerCase();
@@ -42,11 +45,11 @@ export const classifyChatActivity = (act: ChatActivityLike, collaboratorIds?: Se
   if (isCapture) return 'client'; // lead que chegou pelo WhatsApp: primeira mensagem do cliente
 
   if (meta.fromMe === true || title.includes('enviad') || title.includes('outbound') || authorId === 'whatsapp_mobile') {
-    return authorId === 'system_bot' || BOT_WORDS.some(w => authorName.includes(w)) ? 'bot' : 'team';
+    return authorId === 'system_bot' || isAutomatedName(authorName) ? 'bot' : 'team';
   }
   if (meta.fromMe === false || title.includes('recebid') || title.includes('inbound') || authorId === 'lead') return 'client';
 
-  if (authorId === 'system_bot' || BOT_WORDS.some(w => authorName.includes(w))) return 'bot';
+  if (authorId === 'system_bot' || isAutomatedName(authorName)) return 'bot';
   if (collaboratorIds && authorId && collaboratorIds.has(authorId)) return 'team';
-  return authorName.includes('lead') || authorName.includes('cliente') ? 'client' : 'ignore';
+  return isPlaceholderClientName(authorName) ? 'client' : 'ignore';
 };

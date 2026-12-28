@@ -358,11 +358,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           f.id === initialFunnelId && (
             f.isPostSale ||
             f.category === 'Pós-Venda' ||
-            f.category === 'pos_venda' ||
-            f.name?.toLowerCase().includes('pós-venda') ||
-            f.name?.toLowerCase().includes('pos venda') ||
-            f.name?.toLowerCase().includes('sucesso') ||
-            f.name?.toLowerCase().includes('decor')
+            f.category === 'pos_venda'
           )
         );
         setSelectedFunnelId(isPs ? initialFunnelId : null);
@@ -509,12 +505,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       const isPs = Boolean(
         f.isPostSale ||
         f.category === 'Pós-Venda' ||
-        f.category === 'pos_venda' ||
-        f.name?.toLowerCase().includes('pós-venda') ||
-        f.name?.toLowerCase().includes('pos venda') ||
-        f.name?.toLowerCase().includes('sucesso do cliente') ||
-        f.name?.toLowerCase().includes('sucesso') ||
-        f.name?.toLowerCase().includes('decor')
+        f.category === 'pos_venda'
       );
       if (isPs) seenIds.add(f.id);
       return isPs;

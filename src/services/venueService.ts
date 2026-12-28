@@ -170,8 +170,8 @@ export const venueService = {
           return false;
         }
         return true;
-      } else if (venue.name) {
-        const { data: existing } = await supabase.from('venues').select('id').eq('name', venue.name).maybeSingle();
+      } else if (venue.name && venue.masterId) {
+        const { data: existing } = await supabase.from('venues').select('id').eq('master_id', venue.masterId).eq('name', venue.name).maybeSingle();
         if (existing?.id) {
           await supabase.from('venues').update(payload).eq('id', existing.id);
         } else {
@@ -190,10 +190,9 @@ export const venueService = {
     if (!isSupabaseConfigured) return false;
     try {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-      const query = isUuid 
-        ? supabase.from('venues').delete().eq('id', id)
-        : supabase.from('venues').delete().ilike('name', `%${id}%`);
-      const { error } = await query;
+      // Nunca apagar por semelhança de nome
+      if (!isUuid) return false;
+      const { error } = await supabase.from('venues').delete().eq('id', id);
       if (error) {
         console.error('Erro ao deletar casa de festa:', error);
         return false;

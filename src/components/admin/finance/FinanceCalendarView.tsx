@@ -19,12 +19,14 @@ type Layer = 'real' | 'approved' | 'pending';
 type Flow = 'in' | 'out';
 interface Entry {
   id: string; flow: Flow; layer: Layer; date: string | null; amount: number; title: string; detail: string;
+  /** Parcela vencida ainda não conferida (paga ou não). */
+  check?: boolean;
   venueId: string | null; contractId?: string | null; review?: PendingReview; payableId?: string;
   /** sinal | entrada | parcela | saldo | cartao | pos_evento (so nas entradas de contrato) */
   kind?: string | null;
 }
 type Scope = 'all' | 'approved' | 'pending';
-type Detail = 'day' | 'month' | 'in-prev' | 'in-late' | 'late-all' | 'in-real' | 'out-prev' | 'out-real' | 'all' | 'flag';
+type Detail = 'day' | 'month' | 'in-check' | 'check-all' | 'in-prev' | 'in-late' | 'late-all' | 'in-real' | 'out-prev' | 'out-real' | 'all' | 'flag';
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const money = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(v || 0);
@@ -50,17 +52,19 @@ const GENERAL_COLOR = '#64748B';
 /** Linhas de unidade que cabem em um dia; o resto vira "+N unidades". */
 const DAY_UNIT_LINES = 3;
 const LATE = '#EA580C';
+const CHECK = '#7C3AED';
 
 /** Um visual por camada, igual no calendario, na legenda e no painel: realizado e cheio; previsto e contornado. */
-const chip = (flow: Flow, layer: Layer, late = false): React.CSSProperties => {
-  const c = late ? LATE : flow === 'out' ? RED : layer === 'pending' ? AMBER : GREEN;
+const chip = (flow: Flow, layer: Layer, late = false, check = false): React.CSSProperties => {
+  const c = check ? CHECK : late ? LATE : flow === 'out' ? RED : layer === 'pending' ? AMBER : GREEN;
   if (layer === 'real') return { background: c, color: '#fff', border: `1px solid ${c}` };
   return { background: `${c}14`, color: c, border: `1px ${layer === 'pending' ? 'dashed' : 'solid'} ${c}66` };
 };
-interface Section { flow: Flow; layer: Layer; late?: boolean; label: string; legend: string }
+interface Section { flow: Flow; layer: Layer; late?: boolean; check?: boolean; label: string; legend: string }
 const SECTIONS: Section[] = [
   { flow: 'in', layer: 'real', label: 'Entraram', legend: 'Entrou (recebido)' },
   { flow: 'in', layer: 'approved', late: true, label: 'Deveriam ter entrado', legend: 'Deveria ter entrado (vencido)' },
+  { flow: 'in', layer: 'approved', check: true, label: 'A conferir · vencidas sem confirmação', legend: 'A conferir (pode já estar paga)' },
   { flow: 'in', layer: 'approved', label: 'Vão entrar · contratos aprovados', legend: 'Vai entrar · aprovado' },
   { flow: 'in', layer: 'pending', label: 'Vão entrar · em aprovação', legend: 'Vai entrar · em aprovação' },
   { flow: 'out', layer: 'real', label: 'Saídas realizadas', legend: 'Pago' },
@@ -217,7 +221,7 @@ export const FinanceCalendarView: React.FC = () => {
     // parcelas do mes mais as vencidas de outros meses (sem repetir)
     ...[...new Map([...overdue, ...moves.receivables].map(r => [r.id, r])).values()].map((r): Entry => ({
       kind: r.kind, id: r.id, flow: 'in', layer: 'approved', date: r.date, amount: r.amount, title: r.title,
-      detail: `${KIND[r.kind] || r.kind}${r.totalSeq > 1 ? ` ${r.seq}/${r.totalSeq}` : ''}`, venueId: r.venueId, contractId: r.contractId,
+      detail: `${KIND[r.kind] || r.kind}${r.totalSeq > 1 ? ` ${r.seq}/${r.totalSeq}` : ''}`, venueId: r.venueId, contractId: r.contractId, check: r.check,
     })),
     ...moves.payables.map((p): Entry => ({
       id: p.id, flow: 'out', layer: 'approved', date: p.date, amount: p.amount, title: p.description, detail: p.supplier || 'Conta a pagar', venueId: p.venueId, payableId: p.id,
@@ -236,18 +240,20 @@ export const FinanceCalendarView: React.FC = () => {
   const undated = visible.filter(e => !e.date).length;
 
   // vencida = entrada prevista cujo dia ja passou e nao teve baixa
-  const isLate = (e: Entry) => e.flow === 'in' && e.layer !== 'real' && Boolean(e.date) && e.date! < today;
-  const inSection = (e: Entry, s: Section) => e.flow === s.flow && (s.late ? isLate(e) : e.layer === s.layer && !isLate(e));
+  const isLate = (e: Entry) => e.flow === 'in' && e.layer !== 'real' && !e.check && Boolean(e.date) && e.date! < today;
+  const inSection = (e: Entry, s: Section) => e.flow === s.flow && (s.check ? Boolean(e.check) : !e.check && (s.late ? isLate(e) : e.layer === s.layer && !isLate(e)));
   const pick = (flow: Flow, real: boolean) => inMonth.filter(e => e.flow === flow && (e.layer === 'real') === real);
   const inReal = sum(pick('in', true));
   const inPrev = sum(pick('in', false));
   const lateMonth = inMonth.filter(isLate);
   const lateAll = visible.filter(isLate);
   const inLate = sum(lateMonth);
-  const inAhead = sum(pick('in', false).filter(e => !isLate(e)));
+  const inAhead = sum(pick('in', false).filter(e => !isLate(e) && !e.check));
+  const checkMonth = inMonth.filter(e => e.check);
+  const checkAll = visible.filter(e => e.check);
   const outReal = sum(pick('out', true));
   const outPrev = sum(pick('out', false));
-  const inApproved = sum(inMonth.filter(e => e.flow === 'in' && e.layer === 'approved' && !isLate(e)));
+  const inApproved = sum(inMonth.filter(e => e.flow === 'in' && e.layer === 'approved' && !isLate(e) && !e.check));
   const inPending = sum(inMonth.filter(e => e.flow === 'in' && e.layer === 'pending' && !isLate(e)));
 
   const byDay = useMemo(() => {
@@ -269,7 +275,9 @@ export const FinanceCalendarView: React.FC = () => {
     : detail === 'month' ? inMonth
     : detail === 'in-late' ? lateMonth
     : detail === 'late-all' ? lateAll
-    : detail === 'in-prev' ? pick('in', false).filter(e => !isLate(e))
+    : detail === 'in-check' ? checkMonth
+    : detail === 'check-all' ? checkAll
+    : detail === 'in-prev' ? pick('in', false).filter(e => !isLate(e) && !e.check)
     : detail === 'all' ? visible.filter(e => e.layer === 'pending')
     : pick(detail.startsWith('in') ? 'in' : 'out', detail.endsWith('real'));
   // dentro de cada camada, um bloco por contrato (ou por conta), com a soma e o que a forma
@@ -293,6 +301,8 @@ export const FinanceCalendarView: React.FC = () => {
     : detail === 'in-prev' ? 'Vão entrar no mês'
     : detail === 'in-late' ? 'Deveriam ter entrado no mês'
     : detail === 'late-all' ? 'Vencido em todos os meses'
+    : detail === 'in-check' ? 'A conferir no mês'
+    : detail === 'check-all' ? 'A conferir em todos os meses'
     : detail === 'in-real' ? 'Entraram no mês'
     : detail === 'out-prev' ? 'Saídas previstas no mês'
     : detail === 'out-real' ? 'Saídas realizadas no mês'
@@ -321,7 +331,7 @@ export const FinanceCalendarView: React.FC = () => {
 
   const renderSection = (s: ReturnType<typeof sectionsOf>[number]) => (
               <div key={s.label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ ...chip(s.flow, s.layer, s.late), display: 'flex', justifyContent: 'space-between', gap: 8, borderRadius: 8, padding: '5px 10px', fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                <div style={{ ...chip(s.flow, s.layer, s.late, s.check), display: 'flex', justifyContent: 'space-between', gap: 8, borderRadius: 8, padding: '5px 10px', fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase' }}>
                   <span>{s.label}</span><span>{money2(s.total)}</span>
                 </div>
                 {s.groups.map(g => {
@@ -420,6 +430,7 @@ export const FinanceCalendarView: React.FC = () => {
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', flexShrink: 0 }}>
         {kpi('in-real', 'Entrou no mês', inReal, GREEN, ArrowDownCircle, 'Baixas registradas', true)}
         {kpi('in-late', 'Deveria ter entrado', inLate, LATE, AlertCircle, 'Vencido no mês, sem baixa', false)}
+        {kpi('in-check', 'A conferir no mês', sum(checkMonth), CHECK, FileClock, 'Venceu: falta marcar se foi paga', false)}
         {kpi('in-prev', 'Vai entrar no mês', inAhead, scope === 'pending' ? AMBER : GREEN, ArrowDownCircle, `Aprovado ${money(inApproved)} · em aprovação ${money(inPending)}`, false)}
         {kpi('out-real', 'Pago no mês', outReal, RED, ArrowUpCircle, 'Saídas realizadas', true)}
         {kpi('out-prev', 'A pagar (previsto)', outPrev, RED, ArrowUpCircle, 'Saídas em aberto', false)}
@@ -429,7 +440,7 @@ export const FinanceCalendarView: React.FC = () => {
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}>
         {SECTIONS.map(s => (
           <span key={s.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>
-            <span style={{ ...chip(s.flow, s.layer, s.late), width: 14, height: 10, borderRadius: 3, display: 'inline-block' }} />{s.legend}
+            <span style={{ ...chip(s.flow, s.layer, s.late, s.check), width: 14, height: 10, borderRadius: 3, display: 'inline-block' }} />{s.legend}
           </span>
         ))}
         <span style={{ width: 1, height: 14, background: 'var(--adm-border)' }} />
@@ -445,6 +456,7 @@ export const FinanceCalendarView: React.FC = () => {
           </span>
         ))}
         <button type="button" onClick={() => setDetail('late-all')} style={{ ...smallBtn, marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, color: LATE, borderColor: `${LATE}66` }}><AlertCircle size={12} /> Vencido no total: {money(sum(lateAll))}</button>
+        {checkAll.length > 0 && <button type="button" onClick={() => setDetail('check-all')} style={{ ...smallBtn, display: 'inline-flex', alignItems: 'center', gap: 6, color: CHECK, borderColor: `${CHECK}66` }}><FileClock size={12} /> A conferir no total: {money(sum(checkAll))}</button>}
         {flagged > 0 && <button type="button" onClick={() => setDetail('flag')} style={{ ...smallBtn, display: 'inline-flex', alignItems: 'center', gap: 6, color: AMBER, borderColor: `${AMBER}66` }}><TriangleAlert size={12} /> {flagged} para revisar</button>}
         <button type="button" onClick={() => setDetail('all')} style={{ ...smallBtn, display: 'inline-flex', alignItems: 'center', gap: 6 }}><FileClock size={12} color={AMBER} /> {reviews.length} contratos em aprovação</button>
       </div>
@@ -496,7 +508,7 @@ export const FinanceCalendarView: React.FC = () => {
                   })() : SECTIONS.map(s => {
                     const l = list.filter(e => inSection(e, s));
                     return l.length === 0 ? null : (
-                      <span key={s.label} title={`${s.label}: ${money2(sum(l))}`} style={{ ...chip(s.flow, s.layer, s.late), display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0, fontSize: '0.64rem', fontWeight: 800, borderRadius: 5, padding: '0 5px', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                      <span key={s.label} title={`${s.label}: ${money2(sum(l))}`} style={{ ...chip(s.flow, s.layer, s.late, s.check), display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0, fontSize: '0.64rem', fontWeight: 800, borderRadius: 5, padding: '0 5px', whiteSpace: 'nowrap', overflow: 'hidden' }}>
                         {s.flow === 'in' ? '+' : '−'} {money(sum(l))}
                         <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 2 }}>{Object.keys(KIND_ICON).filter(x => l.some(e => e.kind === x)).map(x => <KindIcon key={x} kind={x} size={10} />)}</span>
                       </span>

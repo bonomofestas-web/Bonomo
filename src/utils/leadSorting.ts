@@ -1,5 +1,6 @@
 import type { Lead, Client, SystemSlaConfig } from '../types/admin';
 import { leadService } from '../services/leadService';
+import { isBotName, isFromClientMessage } from './botAuthor';
 
 /**
  * Utilitário Centralizado de Ordenação e Cálculo de Tempo de Espera de Leads
@@ -158,18 +159,16 @@ export function getLeadPendingWaitingTime(lead: Lead, collaboratorIdSet?: Set<st
     authorName.includes('closer') ||
     authorName.includes('sdr');
 
-  if (isFromTeam) {
+  if (isFromTeam && !isFromClientMessage(lastMsg)) {
     return -1;
   }
 
   // 2. Verificação se foi automação / bot da plataforma:
-  const isBot = 
+  const isBot = !isFromClientMessage(lastMsg) && (
     authorId === 'system_bot' ||
-    authorName.includes('bot') ||
-    authorName.includes('robô') ||
-    authorName.includes('roleta') ||
+    isBotName(authorName) ||
     authorName.includes('automação') ||
-    authorName.includes('sistema');
+    authorName.includes('sistema'));
 
   if (isBot) {
     return -1;
@@ -446,7 +445,7 @@ export function calculateLeadResponseMetrics(lead: Lead, collaboratorIdSet?: Set
     const authorName = (act.authorName || '').toLowerCase();
     const title = (act.title || '').toLowerCase();
     const metadata = (act as any).metadata;
-    const isBot = authorId === 'system_bot' || authorName.includes('bot') || authorName.includes('robô') || authorName.includes('sistema');
+    const isBot = !isFromClientMessage(act) && (authorId === 'system_bot' || isBotName(authorName) || authorName.includes('sistema'));
     if (isBot) continue;
 
     const isFromTeam = 
@@ -469,7 +468,7 @@ export function calculateLeadResponseMetrics(lead: Lead, collaboratorIdSet?: Set
     const msgTime = new Date(act.timestamp || 0).getTime();
     if (!msgTime) continue;
 
-    if (!isFromTeam) {
+    if (!isFromTeam || isFromClientMessage(act)) {
       if (pendingClientMsgTime === null) {
         pendingClientMsgTime = msgTime;
       }

@@ -92,10 +92,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
     return (funnels || []).filter(f => 
       f.isPostSale || 
       f.category === 'Pós-Venda' || 
-      f.category === 'pos_venda' ||
-      f.name?.toLowerCase().includes('pós-venda') || 
-      f.name?.toLowerCase().includes('pos venda') ||
-      f.name?.toLowerCase().includes('sucesso')
+      f.category === 'pos_venda'
     );
   }, [funnels]);
 

@@ -219,11 +219,11 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
 
   // Agrupamento de Funis (só da unidade escolhida)
   const commercialFunnels = useMemo(() => {
-    return availableVenueFunnels.filter(f => !f.isPostSale && f.category !== 'Pós-Venda' && !f.name?.toLowerCase().includes('pós-venda'));
+    return availableVenueFunnels.filter(f => !f.isPostSale && f.category !== 'Pós-Venda');
   }, [availableVenueFunnels]);
 
   const postSaleFunnels = useMemo(() => {
-    return availableVenueFunnels.filter(f => f.isPostSale || f.category === 'Pós-Venda' || f.name?.toLowerCase().includes('pós-venda'));
+    return availableVenueFunnels.filter(f => f.isPostSale || f.category === 'Pós-Venda');
   }, [availableVenueFunnels]);
 
   // Trocou a unidade: funil de outra unidade não fica selecionado
@@ -994,7 +994,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
 
             {(() => {
               const selectedF = funnels.find(f => f.id === funnelId);
-              const isPostSale = funnelId === 'post_sale_default' || selectedF?.isPostSale || selectedF?.category === 'Pós-Venda' || selectedF?.category === 'pos_venda' || selectedF?.name?.toLowerCase().includes('pós-venda');
+              const isPostSale = funnelId === 'post_sale_default' || selectedF?.isPostSale || selectedF?.category === 'Pós-Venda' || selectedF?.category === 'pos_venda';
               const funnelColor = isPostSale ? '#8B5CF6' : (selectedF?.badgeColor || '#D4AF37');
 
               return (
@@ -1190,7 +1190,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
 
                       {/* Opção 2: Funis Comerciais */}
                       {(funnels || []).filter(f => {
-                        if (f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda' || f.id === 'post_sale_default' || f.name?.toLowerCase().includes('pós-venda')) return false;
+                        if (f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda' || f.id === 'post_sale_default') return false;
                         return funnelServesVenue(f);
                       }).map(f => {
                         const isSelected = funnelId === f.id;
@@ -1276,7 +1276,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
                       {/* Opção 3: Todos os Funis de Pós-Venda */}
                       {(() => {
                         const postSaleFunnels = (funnels || []).filter(f => {
-                          const isPS = f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda' || f.id === 'post_sale_default' || f.name?.toLowerCase().includes('pós-venda');
+                          const isPS = f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda' || f.id === 'post_sale_default';
                           if (!isPS) return false;
                           return funnelServesVenue(f);
                         });

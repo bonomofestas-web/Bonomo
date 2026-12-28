@@ -483,10 +483,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
   const isFunnelPostSale = useCallback((f: any) => Boolean(
     f?.isPostSale ||
     f?.category === 'Pós-Venda' ||
-    f?.category === 'pos_venda' ||
-    f?.name?.toLowerCase().includes('pós-venda') ||
-    f?.name?.toLowerCase().includes('pos-venda') ||
-    f?.name?.toLowerCase().includes('pós venda')
+    f?.category === 'pos_venda'
   ), []);
 
   const otherPostSaleFunnels = useMemo(() => {

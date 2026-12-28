@@ -1197,10 +1197,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     if (isPostSaleView) {
       baseFunnels = funnels.filter(f =>
         f.isPostSale ||
-        f.category === 'Pós-Venda' ||
-        f.name?.toLowerCase().includes('pós-venda') ||
-        f.name?.toLowerCase().includes('pos venda') ||
-        f.name?.toLowerCase().includes('cliente')
+        f.category === 'Pós-Venda'
       );
       if (baseFunnels.length === 0) {
         const targetVenues = (activeVenueId && activeVenueId !== 'all')
@@ -1439,10 +1436,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
     return (
       currentFunnel.isPostSale === true ||
       currentFunnel.allowedRoles?.includes('pos_venda') ||
-      currentFunnel.category === 'Pós-Venda' ||
-      currentFunnel.name?.toLowerCase().includes('pós-venda') ||
-      currentFunnel.name?.toLowerCase().includes('pos-venda') ||
-      currentFunnel.name?.toLowerCase().includes('pós venda')
+      currentFunnel.category === 'Pós-Venda'
     );
   }, [currentFunnel]);
 
@@ -2756,7 +2750,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                         </span>
 
                         {/* Post-Sale Badge discreto */}
-                        {(funnel.isPostSale || funnel.category === 'Pós-Venda' || funnel.name?.toLowerCase().includes('pós-venda')) && (
+                        {(funnel.isPostSale || funnel.category === 'Pós-Venda') && (
                           <span style={{
                             fontSize: '0.62rem',
                             fontWeight: 800,

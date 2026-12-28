@@ -1565,8 +1565,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     const visitAppointment = relatedAppointments.find(a => (a as any).category === 'visit' || (a as any).type === 'visit');
     const visitTask = (lead.activities || []).find(a =>
       (a as any).customProperties?.commitmentType === 'visit' ||
-      a.title?.toLowerCase().includes('visita agendada') ||
-      a.text?.toLowerCase().includes('visita comercial')
+      a.title?.toLowerCase().includes('visita agendada')
     );
     const hasVisit = Boolean(visitAppointment || visitTask);
     const visitDateStr = visitAppointment ? `${visitAppointment.date} às ${visitAppointment.time}` : (visitTask ? visitTask.timestamp : null);
@@ -1577,8 +1576,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     const tastingAppointment = relatedAppointments.find(a => (a as any).category === 'tasting' || (a as any).type === 'tasting');
     const tastingTask = (lead.activities || []).find(a =>
       (a as any).customProperties?.commitmentType === 'tasting' ||
-      a.title?.toLowerCase().includes('degustação agendada') ||
-      a.text?.toLowerCase().includes('degustação')
+      a.title?.toLowerCase().includes('degustação agendada')
     );
     const hasTasting = Boolean(tastingAppointment || tastingTask);
     const tastingDateStr = tastingAppointment ? `${tastingAppointment.date} às ${tastingAppointment.time}` : (tastingTask ? tastingTask.timestamp : null);
@@ -1772,10 +1770,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const isFunnelPostSale = useCallback((f: any) => Boolean(
     f?.isPostSale ||
     f?.category === 'Pós-Venda' ||
-    f?.category === 'pos_venda' ||
-    f?.name?.toLowerCase().includes('pós-venda') ||
-    f?.name?.toLowerCase().includes('pos-venda') ||
-    f?.name?.toLowerCase().includes('sucesso do cliente')
+    f?.category === 'pos_venda'
   ), []);
 
   const currentIsPostSale = Boolean(isPostSale || isFunnelPostSale(leadFunnel));

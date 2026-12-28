@@ -6096,10 +6096,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const isDestPostSale = Boolean(
       destFunnel.isPostSale ||
       destFunnel.category === 'Pós-Venda' ||
-      destFunnel.category === 'pos_venda' ||
-      destFunnel.name?.toLowerCase().includes('pós-venda') ||
-      destFunnel.name?.toLowerCase().includes('pos-venda') ||
-      destFunnel.name?.toLowerCase().includes('sucesso do cliente')
+      destFunnel.category === 'pos_venda'
     );
 
     // Bloqueio Estrito Setorial: usuário estritamente comercial não pode enviar lead diretamente para o Pós-Venda
@@ -7557,9 +7554,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const psCandidates = funnels.filter(f =>
           f.isPostSale ||
           f.category === 'Pós-Venda' ||
-          f.category === 'pos_venda' ||
-          f.name?.toLowerCase().includes('pós-venda') ||
-          f.name?.toLowerCase().includes('sucesso')
+          f.category === 'pos_venda'
         );
         // 1º a automação da etapa de ganho; 2º o pós-venda principal da unidade do lead (nunca um subfunil)
         const triggerTarget = destStageConfig?.triggers?.find(t => t.type === 'create_post_sale_client' && t.targetFunnelId)?.targetFunnelId;
@@ -10795,7 +10790,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
           // 3. Fallback garantido: primeiro funil de pós-venda do sistema
           if (!resolvedFunnelId) {
-            const systemPostSaleFunnel = funnels.find(f => f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda' || f.name?.toLowerCase().includes('pós-venda') || f.name?.toLowerCase().includes('sucesso'));
+            const systemPostSaleFunnel = funnels.find(f => f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda');
             if (systemPostSaleFunnel) {
               resolvedFunnelId = systemPostSaleFunnel.id;
               resolvedStageId = systemPostSaleFunnel.stages?.[0]?.id || 'onboarding';

@@ -314,8 +314,6 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
       const isPostSale = Boolean(
         funnel?.isPostSale ||
         funnel?.category === 'Pós-Venda' ||
-        funnel?.name?.toLowerCase().includes('pós-venda') ||
-        funnel?.name?.toLowerCase().includes('pos-venda') ||
         l.isClient ||
         l.group === 'Pós-Venda' ||
         (Array.isArray(l.tags) && l.tags.some(t => t.toLowerCase() === 'cliente'))

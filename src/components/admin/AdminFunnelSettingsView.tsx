@@ -145,7 +145,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const activeFunnel = useMemo(() => {
     let found = funnels.find(f => f.id === selectedFunnelId);
     if (!found && selectedFunnelId?.startsWith('post_sale')) {
-      found = funnels.find(f => f.isPostSale || f.category === 'Pós-Venda' || f.name?.toLowerCase().includes('pós-venda'));
+      found = funnels.find(f => f.isPostSale || f.category === 'Pós-Venda');
     }
     return found || funnels[0];
   }, [funnels, selectedFunnelId]);
@@ -215,7 +215,6 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
   const isPostSale = Boolean(
     activeFunnel?.isPostSale || 
     activeFunnel?.category === 'Pós-Venda' || 
-    activeFunnel?.name?.toLowerCase().includes('pós-venda') || 
     selectedFunnelId?.startsWith('post_sale')
   );
 
@@ -934,11 +933,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
     return (funnels || []).filter(f => 
       f.isPostSale || 
       f.category === 'Pós-Venda' || 
-      f.category === 'pos_venda' ||
-      f.name?.toLowerCase().includes('pós-venda') || 
-      f.name?.toLowerCase().includes('pos venda') ||
-      f.name?.toLowerCase().includes('sucesso do cliente') ||
-      f.name?.toLowerCase().includes('sucesso')
+      f.category === 'pos_venda'
     );
   }, [funnels]);
 

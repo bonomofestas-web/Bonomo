@@ -81,7 +81,7 @@ export const AdminMqlConfigView: React.FC = () => {
 
   // ── 1. Filtro Estrito: Apenas funis comerciais (proibido pós-venda em ICP) ──
   const commercialFunnels = useMemo(() => {
-    return funnels.filter(f => !f.isPostSale && f.category !== 'Pós-Venda' && !f.name?.toLowerCase().includes('pós-venda'));
+    return funnels.filter(f => !f.isPostSale && f.category !== 'Pós-Venda');
   }, [funnels]);
 
   // ── 2. HUB: Agrupamento de perfis ICP por Funis Comerciais & Nome ──

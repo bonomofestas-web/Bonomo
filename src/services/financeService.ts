@@ -95,7 +95,9 @@ export interface CashCalendarData {
 
 export interface CalendarMovements {
   /** Parcelas de contratos aprovados que ainda faltam receber (previsto). */
-  receivables: Array<{ id: string; date: string; amount: number; contractId: string; title: string; kind: string; seq: number; totalSeq: number; venueId: string | null }>;
+  receivables: Array<{ id: string; date: string; amount: number; contractId: string; title: string; kind: string; seq: number; totalSeq: number; venueId: string | null;
+    /** Venceu e o financeiro ainda não conferiu se foi paga: não conta como atraso. */
+    check: boolean }>;
   /** Contas a pagar ainda em aberto (previsto). */
   payables: Array<{ id: string; date: string; amount: number; description: string; supplier: string | null; paid: number; venueId: string | null }>;
   /** Dinheiro que de fato entrou ou saiu (realizado). */
@@ -144,8 +146,8 @@ export const financeService = {
     if (!isSupabaseConfigured || !masterId || venueIds.length === 0) return empty;
     const inVenue = (v: string | null) => (v ? venueIds.includes(v) : includeGeneral);
     const [recs, pays, txs] = await Promise.all([
-      supabase.from('fin_receivables').select('id, due_date, amount, paid_amount, kind, seq, total_seq, contract_id, venue_id')
-        .eq('master_id', masterId).in('venue_id', venueIds).in('status', ['pendente', 'parcial']).gte('due_date', from).lte('due_date', to).limit(5000),
+      supabase.from('fin_receivables').select('id, due_date, amount, paid_amount, status, kind, seq, total_seq, contract_id, venue_id')
+        .eq('master_id', masterId).in('venue_id', venueIds).in('status', ['pendente', 'parcial', 'a_avaliar']).gte('due_date', from).lte('due_date', to).limit(5000),
       supabase.from('fin_payables').select('id, due_date, amount, paid_amount, description, supplier_name, venue_id')
         .eq('master_id', masterId).in('status', ['pendente', 'parcial']).gte('due_date', from).lte('due_date', to).limit(5000),
       supabase.from('fin_transactions').select('id, tx_date, direction, gross_amount, description, contract_id, venue_id, receivable_id')
@@ -169,7 +171,7 @@ export const financeService = {
     return {
       receivables: (recs.data || []).map((r: any) => ({
         id: r.id, date: String(r.due_date).slice(0, 10), amount: num(r.amount) - Math.min(num(r.paid_amount), num(r.amount)),
-        contractId: r.contract_id, title: titles.get(r.contract_id) || 'Contrato', kind: r.kind, seq: r.seq, totalSeq: r.total_seq, venueId: r.venue_id,
+        contractId: r.contract_id, title: titles.get(r.contract_id) || 'Contrato', kind: r.kind, seq: r.seq, totalSeq: r.total_seq, venueId: r.venue_id, check: r.status === 'a_avaliar',
       })),
       payables: (pays.data || []).filter((p: any) => inVenue(p.venue_id)).map((p: any) => ({
         id: p.id, date: String(p.due_date).slice(0, 10), amount: num(p.amount) - num(p.paid_amount), paid: num(p.paid_amount),
@@ -188,8 +190,8 @@ export const financeService = {
     if (!isSupabaseConfigured || !masterId || venueIds.length === 0) return [];
     const rows: any[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from('fin_receivables').select('id, due_date, amount, paid_amount, kind, seq, total_seq, contract_id, venue_id')
-        .eq('master_id', masterId).in('venue_id', venueIds).in('status', ['pendente', 'parcial']).lt('due_date', before)
+      const { data, error } = await supabase.from('fin_receivables').select('id, due_date, amount, paid_amount, status, kind, seq, total_seq, contract_id, venue_id')
+        .eq('master_id', masterId).in('venue_id', venueIds).in('status', ['pendente', 'parcial', 'a_avaliar']).lt('due_date', before)
         .order('due_date').order('id').range(from, from + 999);
       if (error) throw new Error(error.message);
       rows.push(...(data || []));
@@ -203,7 +205,7 @@ export const financeService = {
     }
     return rows.map(r => ({
       id: r.id, date: String(r.due_date).slice(0, 10), amount: num(r.amount) - Math.min(num(r.paid_amount), num(r.amount)),
-      contractId: r.contract_id, title: titles.get(r.contract_id) || 'Contrato', kind: r.kind, seq: r.seq, totalSeq: r.total_seq, venueId: r.venue_id,
+      contractId: r.contract_id, title: titles.get(r.contract_id) || 'Contrato', kind: r.kind, seq: r.seq, totalSeq: r.total_seq, venueId: r.venue_id, check: r.status === 'a_avaliar',
     }));
   },
 
