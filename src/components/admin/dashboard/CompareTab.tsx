@@ -53,6 +53,30 @@ function useIntake(masterId: string, start: number, end: number, enabled: boolea
   return { rows: state.rows, failed: state.failed, loading: enabled && state.key !== key };
 }
 
+/** Leads em que cada pessoa ou avatar entrou no período, pelo histórico de passagens (SDR de apoio não conta). */
+function useParticipation(masterId: string, ids: string[], start: number, end: number) {
+  const key = `${masterId}#${[...ids].sort().join(',')}#${start}#${end}`;
+  const [state, setState] = useState<{ key: string; byId: Map<string, Set<string>>; failed: boolean }>({ key: '', byId: new Map(), failed: false });
+  useEffect(() => {
+    let cancelled = false;
+    const [master, list, from, to] = key.split('#');
+    const byId = new Map<string, Set<string>>();
+    if (!isSupabaseConfigured || !master || !list) { setState({ key, byId, failed: false }); return; }
+    void (async () => {
+      for (let at = 0; at < 50_000; at += 1000) {
+        const { data, error } = await supabase.from('lead_handoffs').select('lead_id, to_id').eq('master_id', master).in('to_id', list.split(',')).neq('role', 'apoio')
+          .gte('at', new Date(Number(from)).toISOString()).lte('at', new Date(Number(to)).toISOString()).order('at').order('id').range(at, at + 999);
+        if (error) throw error;
+        (data || []).forEach(r => byId.set(r.to_id as string, (byId.get(r.to_id as string) || new Set<string>()).add(r.lead_id as string)));
+        if ((data?.length || 0) < 1000) break;
+      }
+      if (!cancelled) setState({ key, byId, failed: false });
+    })().catch(e => { console.error('[comparativo] participação', e); if (!cancelled) setState({ key, byId, failed: true }); });
+    return () => { cancelled = true; };
+  }, [key]);
+  return { byId: state.byId, failed: state.failed, loading: state.key !== key };
+}
+
 interface Entry { id: string; name: string; avatarUrl?: string; ai: boolean; cargo: string }
 interface Cell { value: number | null; text: string; sub?: string; items?: () => DrillItem[]; note?: string; locked?: boolean; unit?: 'money' | 'time' | 'clock' | 'pct' }
 /** better: qual lado é o melhor ('none' = só informa a diferença). */
@@ -141,6 +165,7 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
   const factLeads = useMemo(() => [...new Set([...compare.bookings.map(b => b.leadId), ...compare.sales.map(s => s.leadId).filter(Boolean)])], [compare]);
   const { first, handoffs, loading } = useConversationFacts(masterId, ids, factLeads, current.start.getTime(), current.end.getTime());
 
+  const part = useParticipation(masterId, ids, current.start.getTime(), current.end.getTime());
   const venueHandoffs = handoffs.filter(h => base.venueIds.includes(compare.leadById(h.leadId)?.venueId || ''));
 
   const intake = useIntake(masterId, current.start.getTime(), current.end.getTime(), ids.length >= MIN);
@@ -190,7 +215,7 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
       agent, person, own, helped, all: [...own, ...helped],
       canceled: compare.canceled.filter(x => x.creditId === id),
       rebooked: compare.rebooked.filter(x => x.creditId === id),
-      newLeads: compare.newLeads.filter(n => (e.ai ? n.botId === id : n.sdrId === id || n.closerId === id)).map(n => n.lead.id),
+      newLeads: compare.newLeads.filter(n => (e.ai ? n.botId === id : n.closerId === id || (n.sdrId === id && !n.botId))).map(n => n.lead.id),
       talked: compare.leadsTalked[id] || [],
       messages: agent ? agent.messages : person?.messages ?? 0,
       firstReply: compare.responses.filter(p => p.responderId === id && p.isFirst),
@@ -266,6 +291,7 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
 
   const sections: { label: string; metrics: Metric[] }[] = [
     { label: 'Leads e atendimento', metrics: [
+      { label: 'Leads que participou', better: 'high', get: e => (part.failed ? { value: null, text: 'sem medição' } : leadsCell([...(part.byId.get(e.id) || [])].filter(id => data.base.venueIds.includes(compare.leadById(id)?.venueId || '')))) },
       { label: 'Leads atendidos', better: 'high', get: e => leadsCell(s(e).talked) },
       { label: 'Leads atendidos do período', better: 'high', get: e => leadsCell(s(e).talked.filter(id => inRange(compare.leadById(id)?.createdAt, current))) },
       { label: 'Recebidos na entrada', better: 'none', get: e => intakeCell(mineOf(e.id, intakeRows), intakeRows.length) },
@@ -342,7 +368,7 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
 
   const ready = chosen.length >= MIN;
   // nada aparece pela metade: zero de dado que ainda não chegou parece resultado
-  const calculating = loading || data.loadingPresence || data.loadingResponses || data.loadingTeam || data.loadingCredit || intake.loading;
+  const calculating = loading || data.loadingPresence || data.loadingResponses || data.loadingTeam || data.loadingCredit || intake.loading || part.loading;
   const rows = ready && !calculating ? sections.map(sec => ({ label: sec.label, metrics: sec.metrics.map(m => ({ ...m, cells: chosen.map(m.get) })) })) : [];
 
   // detalhe de cada número: `linha|pessoa`

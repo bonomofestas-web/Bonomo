@@ -9,6 +9,25 @@
 
 ## Próxima versão (ainda não publicada)
 
+## Publicado na v6.49.0
+
+Em produção em 28/12: correção da entrada de dezembro e migração 20270201400000.
+
+### Histórico de passagens do lead
+- Toda troca de SDR, closer e avatar fica registrada pelo banco (migração 20270201400000; aplicada no staging e em produção).
+- A ficha mostra quem recebeu primeiro e as passagens; o Comparativo ganhou "Leads que participou".
+
+### Degustação escrita no cartão da agenda
+- Os agendamentos gravados como "Buffet & Degustação" passam a mostrar "Degustação" em destaque.
+
+### Recebidos na entrada
+- Corrigidos os leads antigos de dezembro: contam para quem a distribuição mandou, mesmo que o avatar tenha assumido depois (dados: supabase/manual/20261228_entrada_de_leads_corrigir.sql, rodado em produção em 28/12).
+- Lead que está com o avatar não entra na carteira do SDR de apoio.
+
+### Tela antes de ligar
+- Foto do WhatsApp, nome e telefone em destaque.
+- O número de saída fica em um seletor; a lista abre ao clicar, com busca quando há muitos.
+
 ## Publicado na v6.48.0
 
 ### Ligação em número reconectado

@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-49-0',
+    version: 'v6.49.0',
+    date: '28 de Dezembro de 2026',
+    title: 'Histórico de passagens do lead e nova tela antes de ligar',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Cada lead passa a mostrar quem recebeu primeiro e todas as passagens, e a tela antes de ligar mostra a foto e deixa escolher o número.',
+    features: [
+      { name: 'Histórico de passagens', description: 'Toda entrada e troca de SDR, closer e avatar fica registrada. A ficha mostra quem recebeu o lead primeiro e por quem ele passou.', status: 'new', area: 'Leads' },
+      { name: 'Leads que participou', description: 'O Comparativo ganha a participação de cada pessoa e avatar, a partir do histórico.', status: 'new', area: 'Dashboard' },
+      { name: 'Recebidos na entrada', description: 'Os leads de dezembro foram corrigidos para quem a distribuição realmente mandou.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+      { name: 'Tela antes de ligar', description: 'Foto, nome e telefone em destaque, e o número de saída escolhido em uma lista.', status: 'improved', area: 'Ligações' },
+      { name: 'Degustação na agenda', description: 'O cartão volta a mostrar "Degustação" em destaque.', status: 'improved', kind: 'fix', area: 'Agenda' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-48-0',
     version: 'v6.48.0',
     date: '28 de Dezembro de 2026',

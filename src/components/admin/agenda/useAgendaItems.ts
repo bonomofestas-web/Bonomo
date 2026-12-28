@@ -110,7 +110,7 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[], marks
       const typeKey = cat.startsWith('tipo:') ? cat.slice(5) : kind === 'appointment' ? 'other' : kind;
       items.push({
         ...coverOf(a.venueId, typeKey, a.title || ''),
-        id: `appt:${a.id}`, kind, creatorId: a.createdById || a.scheduledById || undefined, ai: avatarIds.has(a.createdById || a.scheduledById), title: a.title || 'Compromisso', subtitle: a.category ? (cat.startsWith('tipo:') ? (appointmentTypeLabel?.(cat.slice(5), a.venueId) || cat.slice(5)) : String(a.category)) : undefined,
+        id: `appt:${a.id}`, kind, creatorId: a.createdById || a.scheduledById || undefined, ai: avatarIds.has(a.createdById || a.scheduledById), title: a.title || 'Compromisso', subtitle: kind === 'tasting' && !cat.startsWith('tipo:') ? 'Degustação' : a.category ? (cat.startsWith('tipo:') ? (appointmentTypeLabel?.(cat.slice(5), a.venueId) || cat.slice(5)) : String(a.category)) : undefined,
         date: a.date, startTime: a.time || undefined, endTime: addMinutes(a.time, 60),
         allDay: !a.time, venueId: a.venueId, ownerIds: owners, mine: owners.includes(meId), calendarId: `venue:${a.venueId}`,
         color: AGENDA_KIND_COLORS[kind], done: a.status === 'completed',

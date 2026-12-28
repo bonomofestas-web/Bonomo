@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Minimize2, Maximize2, Phone, PhoneOff, PhoneIncoming, PhoneOutgoing, PhoneMissed, Mic, MicOff, Clock, Loader2, Radio, MessageSquare } from 'lucide-react';
+import { Minimize2, Maximize2, Phone, PhoneOff, PhoneIncoming, PhoneOutgoing, PhoneMissed, Mic, MicOff, Clock, Loader2, Radio, MessageSquare, ChevronDown, Check } from 'lucide-react';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { useCallsOptional, type CallTarget } from '../../../context/CallContext';
-import { formatClock, recordingUrl } from '../../../services/callService';
+import { formatClock, recordingUrl, type CallLine } from '../../../services/callService';
 import { formatPhone } from '../../../utils/phoneFormatter';
 import { WhatsAppAudioMessage } from '../WhatsAppAudioMessage';
 
@@ -11,11 +11,14 @@ const useTick = (on: boolean) => {
   useEffect(() => { if (!on) return; const t = window.setInterval(() => set(v => v + 1), 1000); return () => window.clearInterval(t); }, [on]);
 };
 
-const Face: React.FC<{ name: string; src?: string; size: number; ring?: boolean }> = ({ name, src, size, ring }) => (
-  <span style={{ width: size, height: size, borderRadius: '50%', flexShrink: 0, display: 'inline-grid', placeItems: 'center', overflow: 'hidden', background: 'var(--adm-accent, var(--brand, #0284C7))', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: size * 0.4, boxShadow: ring ? '0 0 0 4px rgba(255,255,255,0.1), 0 0 0 9px rgba(255,255,255,0.05)' : undefined }}>
-    {src ? <img src={src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (name || '?').trim().charAt(0).toUpperCase()}
-  </span>
-);
+const Face: React.FC<{ name: string; src?: string; size: number; ring?: boolean }> = ({ name, src, size, ring }) => {
+  const [broken, setBroken] = useState('');
+  return (
+    <span style={{ width: size, height: size, borderRadius: '50%', flexShrink: 0, display: 'inline-grid', placeItems: 'center', overflow: 'hidden', background: 'var(--adm-accent, var(--brand, #0284C7))', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: size * 0.4, boxShadow: ring ? '0 0 0 4px rgba(255,255,255,0.1), 0 0 0 9px rgba(255,255,255,0.05)' : undefined }}>
+      {src && src !== broken ? <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setBroken(src)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (name || '?').trim().charAt(0).toUpperCase()}
+    </span>
+  );
+};
 
 /* Janelas de ligação sempre escuras: legíveis em qualquer tema */
 const DARK = '#0b1220';
@@ -218,32 +221,71 @@ export const CallLayer: React.FC = () => {
   return null;
 };
 
-/** Antes de ligar: mostra o número que será usado, permite trocar (números do funil ou globais) e só liga em "Ligar". */
+/** Antes de ligar: quem é (foto, nome e telefone) e por qual número sai. A lista de números só abre ao clicar. */
 const LineChooser: React.FC<{ c: NonNullable<ReturnType<typeof useCallsOptional>> }> = ({ c }) => {
   const chooser = c.chooser!;
   const [picked, setPicked] = useState<string>(() => (chooser.lines.find(l => l.conversation) || chooser.lines.find(l => !l.busyBy) || chooser.lines[0])?.id || '');
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const sel = chooser.lines.find(l => l.id === picked);
   const many = chooser.lines.length > 1;
+  const name = chooser.target.name || formatPhone(chooser.target.phone);
+  const wanted = query.trim().toLowerCase();
+  const digits = wanted.replace(/\D/g, '');
+  const list = chooser.lines.filter(l => !wanted || `${l.name} ${l.venueName || ''}`.toLowerCase().includes(wanted) || Boolean(digits && l.phone.replace(/\D/g, '').includes(digits)));
+
+  const line = (l: CallLine) => (
+    <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
+      <span style={{ fontSize: '0.86rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.name}</span>
+      {l.phone && <span style={{ fontSize: '0.76rem', color: '#cbd5e1', fontVariantNumeric: 'tabular-nums' }}>{formatPhone(l.phone)}</span>}
+      <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>
+        {l.conversation ? 'Número da conversa' : l.pool ? 'Número compartilhado' : 'Número do funil'}{l.venueName ? ` · ${l.venueName}` : ''}
+      </span>
+      <span style={{ fontSize: '0.68rem', fontWeight: 800, color: l.busyBy ? '#fbbf24' : '#34d399' }}>{l.busyBy ? `Em ligação com ${l.busyBy.split(' ')[0]}: entra na fila` : 'Livre'}</span>
+    </span>
+  );
+  const box = (on: boolean): React.CSSProperties => ({ display: 'flex', alignItems: 'center', gap: 10, width: '100%', boxSizing: 'border-box', textAlign: 'left', padding: '10px 13px', borderRadius: 12, fontFamily: 'inherit', color: '#fff', border: `1.5px solid ${on ? 'var(--adm-accent, var(--brand, #0284C7))' : 'rgba(255,255,255,0.14)'}`, background: on ? 'rgba(var(--brand-rgb, 2, 132, 199),0.14)' : 'rgba(255,255,255,0.04)' });
+
   return (
     <div style={overlay} role="dialog" aria-modal="true" aria-label="Confirmar ligação" data-testid="call-chooser" onClick={c.closeChooser}>
-      <div style={{ ...sheet, alignItems: 'stretch', textAlign: 'left' }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...sheet, maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
         <CloseX onClick={c.closeChooser} />
-        <div style={{ fontSize: '1rem', fontWeight: 800 }}>Ligar para {chooser.target.name || formatPhone(chooser.target.phone)}</div>
-        <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginBottom: 6 }}>{many ? 'Número que será usado (você pode trocar):' : 'Número que será usado:'}</div>
-        {chooser.lines.map(l => {
-          const on = l.id === picked;
-          return (
-            <button key={l.id} type="button" className="f5-press" onClick={() => setPicked(l.id)} aria-pressed={on} disabled={!many}
-              style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left', padding: '11px 13px', borderRadius: 12, border: `1.5px solid ${on ? 'var(--adm-accent, var(--brand, #0284C7))' : 'rgba(255,255,255,0.14)'}`, background: on ? 'rgba(var(--brand-rgb, 2, 132, 199),0.14)' : 'rgba(255,255,255,0.04)', color: '#fff', cursor: many ? 'pointer' : 'default' }}>
-              <span style={{ fontSize: '0.86rem', fontWeight: 800 }}>{l.name}{l.phone ? ` · ${formatPhone(l.phone)}` : ''}</span>
-              <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-                {l.conversation ? 'Número da conversa' : l.pool ? 'Número compartilhado' : 'Número do funil'}{l.venueName ? ` · ${l.venueName}` : ''}{l.busyBy ? ` · em ligação com ${l.busyBy.split(' ')[0]} (entra na fila)` : ' · livre'}
-              </span>
+        <div style={{ margin: '8px 0 6px' }}><Face name={name} src={chooser.target.avatarUrl} size={104} ring /></div>
+        <div style={{ fontSize: '1.2rem', fontWeight: 800, maxWidth: '100%', overflowWrap: 'anywhere' }}>{name}</div>
+        <div style={{ fontSize: '0.88rem', color: '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{formatPhone(chooser.target.phone)}</div>
+
+        <div style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14, textAlign: 'left' }}>
+          <span style={{ fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#94a3b8' }}>Ligar pelo número</span>
+          {sel && (
+            <button type="button" className="f5-press" onClick={() => { setOpen(o => !o); setQuery(''); }} disabled={!many} aria-expanded={many ? open : undefined} style={{ ...box(true), cursor: many ? 'pointer' : 'default' }}>
+              {line(sel)}
+              {many && <ChevronDown size={18} style={{ flexShrink: 0, color: '#cbd5e1', transform: open ? 'rotate(180deg)' : undefined }} />}
             </button>
-          );
-        })}
-        <Btn primary style={{ marginTop: 8 }} onClick={() => sel && c.chooseLine(sel.id)}>Ligar</Btn>
-        <Btn onClick={c.closeChooser}>Cancelar</Btn>
+          )}
+          {many && !open && <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>Clique no número para trocar ({chooser.lines.length} disponíveis)</span>}
+          {open && (
+            <>
+              {chooser.lines.length > 6 && (
+                <input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar número ou negócio" aria-label="Buscar número"
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.06)', color: '#fff', fontFamily: 'inherit', fontSize: '0.8rem', outline: 'none' }} />
+              )}
+              <div role="listbox" aria-label="Números disponíveis" style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 250, overflowY: 'auto' }}>
+                {list.map(l => (
+                  <button key={l.id} type="button" role="option" aria-selected={l.id === picked} className="f5-press" onClick={() => { setPicked(l.id); setOpen(false); }} style={{ ...box(l.id === picked), flexShrink: 0, cursor: 'pointer' }}>
+                    {line(l)}
+                    {l.id === picked && <Check size={16} style={{ flexShrink: 0 }} />}
+                  </button>
+                ))}
+                {!list.length && <span style={{ fontSize: '0.76rem', color: '#94a3b8', padding: '6px 2px' }}>Nenhum número encontrado.</span>}
+              </div>
+            </>
+          )}
+        </div>
+
+        <div style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+          <Btn primary onClick={() => sel && c.chooseLine(sel.id)}>Ligar</Btn>
+          <Btn onClick={c.closeChooser}>Cancelar</Btn>
+        </div>
       </div>
     </div>
   );

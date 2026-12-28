@@ -1,3 +1,4 @@
+import { LeadHandoffs } from './LeadHandoffs';
 import { LeadSummaryTab } from './LeadSummaryTab';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { bySegment, isServices, isReferralsOn } from '../../utils/segment';
@@ -6897,7 +6898,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   {new Date(lead.funnelEnteredAt as string).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                 </OriginRow>
               )}
-              <OriginRow label="1º atendimento">
+              <OriginRow label="Primeira mensagem">
                 {lead.firstAttendantName ? (
                   <>
                     {lead.firstAttendantName}{lead.firstAttendantIsAgent ? ' (Avatar de IA)' : ''}
@@ -6905,6 +6906,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   </>
                 ) : <span style={{ fontWeight: 500, color: 'var(--adm-text-muted)' }}>Ainda sem mensagem enviada</span>}
               </OriginRow>
+              <LeadHandoffs leadId={lead.id} />
               <OriginRow label="Negócio">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   {leadVenue?.name || lead.venueName || 'F5 System'}
