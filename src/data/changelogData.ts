@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-28-v6-43-1',
+    version: 'v6.43.1',
+    date: '28 de Dezembro de 2026',
+    title: 'Botão Entrar do site mostra a sessão real',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'O site deixa de mostrar o nome de uma sessão antiga e passa a indicar quem está logado no sistema.',
+    features: [
+      { name: 'Botão Entrar', description: 'O nome só aparece quando há sessão em app.sistemaf5.com.br; os dados antigos do endereço principal são apagados.', status: 'improved', kind: 'fix', area: 'Acesso' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-43-0',
     version: 'v6.43.0',
     date: '28 de Dezembro de 2026',

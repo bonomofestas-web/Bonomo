@@ -12,7 +12,7 @@ import { FioreSection, Marquee, PhoneDemo } from './Sections';
 import { AI_PERSONA } from './demos';
 import './landing.css';
 
-import { APP_ORIGIN, isSiteHost } from '../../utils/siteHost';
+import { APP_ORIGIN, appSessionName, isSiteHost, storedSessionName } from '../../utils/siteHost';
 
 const NAV = [
   ['#avatar', AI_PERSONA], ['#fiore', 'Fiore'],
@@ -74,28 +74,16 @@ const Cta: React.FC<{ children?: React.ReactNode; className?: string }> = ({ chi
   return <button type="button" className={className} onClick={open}>{children} <ArrowRight size={16} /></button>;
 };
 
-// Quem já entrou no sistema: lê o que o próprio sistema guarda no navegador (a página pública não consulta o banco).
-// Exige o token de sessão do Supabase junto, para não mostrar um nome que sobrou depois de sair.
-const readSession = (): { name: string; avatar?: string } | null => {
-  try {
-    if (!Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k))) return null;
-    const user = JSON.parse(localStorage.getItem('bonomo_admin_user_v7') || 'null');
-    if (!user || typeof user.name !== 'string' || !user.name.trim()) return null;
-    const avatar = typeof user.avatarUrl === 'string' && /^https:\/\//.test(user.avatarUrl) ? user.avatarUrl : undefined;
-    return { name: user.name.trim(), avatar };
-  } catch { return null; }
-};
-
+// Quem já entrou no sistema: no domínio principal o aviso vem do app.; nos demais, do próprio navegador
 const LoginButton: React.FC = () => {
-  const [session] = useState(readSession);
-  // no domínio principal o sistema fica em app.; em desenvolvimento e no próprio app., na raiz
-  const href = isSiteHost(window.location.host) ? `${APP_ORIGIN}/` : '/';
-  if (!session) return <a className="lp-login" href={href}><LogIn size={16} /> Entrar<span>no sistema</span></a>;
-  const first = session.name.split(/\s+/)[0];
-  const initials = session.name.split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('');
+  const site = isSiteHost(window.location.host);
+  const [name] = useState(() => (site ? appSessionName() : storedSessionName()));
+  const href = site ? `${APP_ORIGIN}/` : '/';
+  if (!name) return <a className="lp-login" href={href}><LogIn size={16} /> Entrar<span>no sistema</span></a>;
+  const first = name.split(/\s+/)[0];
   return (
-    <a className="lp-login is-user" href={href} aria-label={`Entrar no sistema como ${session.name}`}>
-      {session.avatar ? <img src={session.avatar} alt="" referrerPolicy="no-referrer" /> : <i>{initials}</i>}
+    <a className="lp-login is-user" href={href} aria-label={`Entrar no sistema como ${first}`}>
+      <i>{first[0]?.toUpperCase()}</i>
       Entrar<span>como {first}</span>
       <LogIn size={16} />
     </a>

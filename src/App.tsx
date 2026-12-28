@@ -328,7 +328,7 @@ import { generateBlackGoldPwaIcon } from './utils/avatarUtils';
 import { lazyNamed } from './utils/lazyWithReload';
 import { OfflineScreen } from './components/common/OfflineScreen';
 import { installLockedNotice } from './lib/lockedNotice';
-import { decideRoot, isSiteHost } from './utils/siteHost';
+import { clearOldSystemLeftovers, decideRoot, isSiteHost, publishSession } from './utils/siteHost';
 
 // Conta em teste vencido: mostra a mensagem amigável quando o banco recusa uma gravação
 installLockedNotice();
@@ -687,12 +687,14 @@ if (typeof window !== 'undefined' && !isSiteHost(window.location.host) && /^\/pr
 const QrApprovePage = React.lazy(() => import('./components/auth/QrApprovePage'));
 
 export default function App() {
+  useEffect(() => publishSession(), []);
   const root = decideRoot(window.location, window.matchMedia('(display-mode: standalone)').matches || (window.navigator as { standalone?: boolean }).standalone === true);
   if (root.action === 'app') {
     window.location.replace(root.url);
     return null;
   }
   if (root.action === 'site') {
+    clearOldSystemLeftovers();
     return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;
   }
   if (/^\/qr\/?$/.test(window.location.pathname)) {
