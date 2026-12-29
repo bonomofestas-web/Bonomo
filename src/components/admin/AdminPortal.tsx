@@ -19,7 +19,7 @@ import { brandCss, useMyBranding } from '../../services/brandingService';
 import { BrandMark } from '../common/LoginBrand';
 import { PlanLimitNotice } from './PlanLimitNotice';
 import { BillingBanner, BillingLock, CancelNotice, LimitBanner } from './BillingNotice';
-import { SpaceGate } from './spaces/SpaceGate';
+import { SpaceGate, openSpacePicker } from './spaces/SpaceGate';
 import { TestBadge } from './TestBadge';
 import { TrialEndGate } from './TrialEndGate';
 import { LoginSuccessOverlay, OnboardingCover } from '../auth/LoginSuccess';
@@ -637,6 +637,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'appointment':
       case 'visit_tasting':
         handleSelectTab('post-sale-visits-tastings');
+        break;
+      case 'invite':
+        openSpacePicker(); // a tela de espaços lista o convite com Aceitar e Recusar
         break;
       case 'support':
         handleToggleSupport();

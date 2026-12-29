@@ -1,6 +1,6 @@
 import React from 'react';
 import { toast } from 'sonner';
-import { Bell, CalendarClock, CalendarCheck2, FileSignature, Headset, ListChecks, Megaphone, MessageCircle, Sparkles, Workflow } from 'lucide-react';
+import { Bell, CalendarClock, CalendarCheck2, FileSignature, Headset, ListChecks, Megaphone, MessageCircle, Sparkles, UserPlus, Workflow } from 'lucide-react';
 import { SafeAvatar } from '../SafeAvatar';
 import type { AdminNotification, NotificationType } from '../../../services/notificationService';
 import { pushActiveHere } from '../../../utils/push';
@@ -14,6 +14,7 @@ export const NOTIFICATION_META: Record<NotificationType, { label: string; kind?:
   appointment:     { label: 'Compromissos', kind: 'Compromisso', color: '#3B82F6', Icon: CalendarClock },
   visit_tasting:   { get label() { return 'Agendamentos'; }, get kind() { return 'Agendamento'; }, color: '#EC4899', Icon: CalendarCheck2 },
   support:         { label: 'Suporte', kind: 'Suporte', color: '#EF4444', Icon: Headset },
+  invite:          { label: 'Convites', kind: 'Convite', color: '#6366F1', Icon: UserPlus },
   announcement:    { label: 'Comunicados', kind: 'Comunicado', color: '#14A9D7', Icon: Megaphone },
 };
 

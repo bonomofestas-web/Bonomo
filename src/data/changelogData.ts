@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-29-v6-52-0',
+    version: 'v6.52.0',
+    date: '29 de Dezembro de 2026',
+    title: 'Convite chega nas notificações',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Quem já tem conta recebe o convite para um espaço no sino de notificações e no aparelho, e responde por ali.',
+    features: [
+      { name: 'Convite nas notificações', description: 'Tocar no aviso abre a tela com Aceitar e Recusar. Convites que esperavam resposta foram avisados de novo.', status: 'improved', area: 'Equipe' },
+      { name: 'Só para a pessoa convidada', description: 'O convite aparece apenas para quem o recebeu.', status: 'improved', kind: 'security', area: 'Equipe' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-29-v6-51-0',
     version: 'v6.51.0',
     date: '29 de Dezembro de 2026',
