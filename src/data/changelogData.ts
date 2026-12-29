@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-29-v6-50-0',
+    version: 'v6.50.0',
+    date: '29 de Dezembro de 2026',
+    title: 'Folgas da equipe com substituto',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Gerência e diretoria marcam a folga e quem assume as demandas. Quem está de folga não recebe lead novo.',
+    features: [
+      { name: 'Folgas', description: 'Em Colaboradores, o botão Folgas define início, fim e quem assume. Só gerência e diretoria marcam ou removem.', status: 'new', area: 'Equipe' },
+      { name: 'Distribuição automática', description: 'Quem está de folga é pulado na entrega de leads e de visitas e degustações.', status: 'new', area: 'Leads' },
+      { name: 'Cobertura', description: 'Tarefas e visitas do período passam para o substituto, que também atende os clientes que chamarem. Depois da folga, o que ainda estiver aberto volta.', status: 'new', area: 'Equipe' },
+      { name: 'Conta de Gestão', description: 'A conta de Gestão deixa de pedir upgrade.', status: 'improved', kind: 'fix', area: 'Planos' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-28-v6-49-0',
     version: 'v6.49.0',
     date: '28 de Dezembro de 2026',

@@ -1990,7 +1990,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     .in('id', targetSdrIds);
                   // agente de IA nunca entra no split de SDR (ele tem campo próprio)
                   const activeById = new Map((collabRows || []).filter((c: any) => c.active !== false && !c.is_agent).map((c: any) => [c.id, c]));
-                  const eligibleSdrs = targetSdrIds.map(id => activeById.get(id)).filter(Boolean) as any[];
+                  // quem está de folga hoje é pulado
+                  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+                  const { data: offRows } = await supabase.from('collaborator_time_off').select('collaborator_id')
+                    .in('collaborator_id', targetSdrIds).lte('start_date', today).gte('end_date', today);
+                  const off = new Set((offRows || []).map((r: any) => r.collaborator_id));
+                  const eligibleSdrs = targetSdrIds.filter(id => !off.has(id)).map(id => activeById.get(id)).filter(Boolean) as any[];
                   if (eligibleSdrs.length > 0) {
                     // Posição da roleta avançada no próprio banco (dois leads simultâneos não caem no mesmo SDR)
                     const { data: rrPos } = await supabase.rpc('wa_next_round_robin', { p_funnel: fRow.id, p_count: eligibleSdrs.length });

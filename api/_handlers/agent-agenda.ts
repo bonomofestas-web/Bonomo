@@ -157,8 +157,13 @@ function scheduleMissing(l: any): string[] {
 
 /* ───────────────────────────── Closer (fixo do lead ou rodízio da unidade) ───────────────────────────── */
 
-async function pickCloser(ctx: AgentCtx, config: any, lead: any, allowed?: string[]): Promise<{ id: string; name: string; phone: string | null } | null> {
+async function pickCloser(ctx: AgentCtx, config: any, lead: any, date: string, allowed?: string[]): Promise<{ id: string; name: string; phone: string | null } | null> {
+  // quem está de folga no dia do compromisso fica de fora
+  const { data: offRows } = await db().from('collaborator_time_off').select('collaborator_id')
+    .eq('master_id', ctx.masterId).lte('start_date', date).gte('end_date', date);
+  const off = new Set((offRows || []).map((r: any) => r.collaborator_id));
   const active = async (id: string) => {
+    if (off.has(id)) return null;
     const { data } = await db().from('collaborators').select('id, name, phone, active, master_id, is_agent').eq('id', id).maybeSingle();
     return data && data.active !== false && !data.is_agent && (data.master_id === ctx.masterId || data.id === ctx.masterId) ? data : null;
   };
@@ -245,7 +250,7 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
     return { lead_id: lead.id, booked: false, reason: 'horario_indisponivel', message: 'Esse horário não está mais livre.', other_times_same_day: alt };
   }
 
-  const closer = await pickCloser(ctx, config, lead, slot.specialistIds);
+  const closer = await pickCloser(ctx, config, lead, p.date, slot.specialistIds);
   const sdrId: string | null = lead.sdr_id || null;
   const sdrName: string | null = lead.sdr_name || null;
   const duration = slot.durationMinutes || (type === 'visit' ? 45 : 60);

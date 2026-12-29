@@ -83,6 +83,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { isDemoMode, isTourSandbox } from '../demo/demoMode';
 import { venueService } from '../services/venueService';
 import { funnelService } from '../services/funnelService';
+import { timeOffService, isOnLeave } from '../services/timeOffService';
 import { getDefaultPostSaleFunnelId } from '../utils/funnelUtils';
 import { leadService, isPhoneMatch, mergeAndSortActivities, findMatchingLead, isGenericOrFamilyNickname, formatActivityFromDb, formatLeadFromDb, normalizeMessageId, isLiveLeadRow, type ColdLeadQuery, type LeadCountQuery } from '../services/leadService';
 import { sourceService } from '../services/sourceService';
@@ -744,8 +745,8 @@ export interface AdminContextType {
   appointmentTypeLabel: (key: string, venueId?: string | null) => string;
   createAppointmentType: (venueId: string, label: string, opts?: { color?: string; area?: 'comercial' | 'pos_venda'; participantMode?: 'closer' | 'team' }) => Promise<AppointmentTypeDef | null>;
   updateAppointmentType: (id: string, patch: Partial<Pick<AppointmentTypeDef, 'label' | 'color' | 'area' | 'participantMode' | 'isActive' | 'cover' | 'settings'>>) => Promise<boolean>;
-  getNextCloserRoundRobinPreview: (venueId: string) => Collaborator | null;
-  consumeCloserRoundRobinSlot: (venueId: string) => Promise<Collaborator | null>;
+  getNextCloserRoundRobinPreview: (venueId: string, date?: string) => Collaborator | null;
+  consumeCloserRoundRobinSlot: (venueId: string, date?: string) => Promise<Collaborator | null>;
   updateCommercialCommitment: (leadId: string, type: string, patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string; date?: string; status?: CommercialCommitment['status'] }) => Promise<boolean>;
   deleteCommercialCommitment: (leadId: string, type: string) => Promise<boolean>;
   scheduleCommercialCommitment: (leadId: string, type: string, commitmentData: {
@@ -3391,6 +3392,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return assigned.length > 0 ? assigned : masterVenues;
   }, [venues, scopedMasterId, effectiveUser, effectiveViewingAsCollaborator]);
 
+  // Folgas: a distribuição na tela pula quem está de folga
+  useEffect(() => {
+    if (!scopedMasterId) return;
+    const load = () => { timeOffService.list(scopedMasterId).catch(() => {}); };
+    load();
+    const timer = window.setInterval(load, 5 * 60_000);
+    return () => window.clearInterval(timer);
+  }, [scopedMasterId]);
+
   // ── Compartilhamento entre unidades (definido pelo Master) ─────────────────
   const [venueShareMembership, setVenueShareMembership] = useState<VenueShareMembership[]>([]);
   const refreshVenueSharing = useCallback(async () => {
@@ -4465,7 +4475,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (venueCfg?.distributionMode === 'round_robin' && venueCfg.assignedSdrIds?.length) ids = venueCfg.assignedSdrIds;
       else if (venueCfg?.distributionMode === 'manual') ids = [];
       else if (funnel.distributionMode === 'round_robin' && funnel.assignedSdrIds?.length) ids = funnel.assignedSdrIds;
-      const eligible = ids.map(cid => scopedCollaborators.find(c => c.id === cid && c.active !== false && c.id !== id)).filter((c): c is Collaborator => Boolean(c));
+      const eligible = ids.map(cid => scopedCollaborators.find(c => c.id === cid && c.active !== false && c.id !== id && !isOnLeave(c.id))).filter((c): c is Collaborator => Boolean(c));
       if (eligible.length === 0) return null;
       const idx = roulettePointer.has(funnel.id) ? roulettePointer.get(funnel.id)! : (funnel.roundRobinNextIndex || 0);
       roulettePointer.set(funnel.id, (idx + 1) % eligible.length);
@@ -4944,7 +4954,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const venue = venues.find(v => v.id === venueId);
     if (!venue || venue.leadDistributionMode !== 'round_robin') return null;
 
-    const activeSdrIds = venue.leadDistributionSdrIds || [];
+    const activeSdrIds = (venue.leadDistributionSdrIds || []).filter(id => !isOnLeave(id));
     if (activeSdrIds.length === 0) return null;
 
     const currentIndex = venue.roundRobinNextIndex || 0;
@@ -7971,7 +7981,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     const eligibleSdrs = targetSdrIds
-      .map(id => collaborators.find(c => c.id === id && c.active !== false))
+      .map(id => collaborators.find(c => c.id === id && c.active !== false && !isOnLeave(c.id)))
       .filter((c): c is Collaborator => Boolean(c));
 
     if (eligibleSdrs.length === 0) return null;
@@ -12358,7 +12368,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   // Resolve a fila ordenada de closers elegíveis do split da unidade
-  const resolveCloserSplitQueue = (venueId: string): { config?: VenueAgendaConfig; eligibleQueue: Collaborator[] } => {
+  const resolveCloserSplitQueue = (venueId: string, date?: string): { config?: VenueAgendaConfig; eligibleQueue: Collaborator[] } => {
     const config = venueAgendaConfigs.find(c => c.venueId === venueId);
     if (!config || config.closerDistributionMode !== 'round_robin') {
       return { config, eligibleQueue: [] };
@@ -12367,23 +12377,23 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (configuredIds.length === 0) return { config, eligibleQueue: [] };
 
     const eligibleQueue = configuredIds
-      .map(id => scopedCollaborators.find(c => c.id === id && c.active !== false))
+      .map(id => scopedCollaborators.find(c => c.id === id && c.active !== false && !isOnLeave(c.id, date)))
       .filter((c): c is Collaborator => Boolean(c));
 
     return { config, eligibleQueue };
   };
 
   // Prévia sem alterar o ponteiro (exibição do próximo closer da lista ordenada)
-  const getNextCloserRoundRobinPreview = (venueId: string): Collaborator | null => {
-    const { config, eligibleQueue } = resolveCloserSplitQueue(venueId);
+  const getNextCloserRoundRobinPreview = (venueId: string, date?: string): Collaborator | null => {
+    const { config, eligibleQueue } = resolveCloserSplitQueue(venueId, date);
     if (!config || eligibleQueue.length === 0) return null;
     const idx = typeof config.closerNextIndex === 'number' ? config.closerNextIndex : 0;
     return eligibleQueue[idx % eligibleQueue.length] || null;
   };
 
   // Consome a vez da lista ordenada e avança o ponteiro atomicamente no banco
-  const consumeCloserRoundRobinSlot = async (venueId: string): Promise<Collaborator | null> => {
-    const { config, eligibleQueue } = resolveCloserSplitQueue(venueId);
+  const consumeCloserRoundRobinSlot = async (venueId: string, date?: string): Promise<Collaborator | null> => {
+    const { config, eligibleQueue } = resolveCloserSplitQueue(venueId, date);
     if (!config || eligibleQueue.length === 0) return null;
     const currentIdx = typeof config.closerNextIndex === 'number' ? config.closerNextIndex : 0;
     const assigned = eligibleQueue[currentIdx % eligibleQueue.length] || null;
