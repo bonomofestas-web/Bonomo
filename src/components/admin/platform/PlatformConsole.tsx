@@ -26,12 +26,13 @@ import { PlatformSupportInbox } from './PlatformSupportInbox';
 import { PlatformProfile } from './PlatformProfile';
 import { PlatformClients } from './PlatformClients';
 import { PlatformPlans } from './PlatformPlans';
+import { PlatformTeamAccess } from './PlatformTeamAccess';
 import { PlatformPrivacy } from './PlatformPrivacy';
 import { FinanceSummary } from './PlatformFinance';
 import { PlatformCashflow } from './PlatformCashflow';
 import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
 
-type Section = 'overview' | 'finance' | 'cashflow' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'marketplace' | 'comingsoon' | 'requests' | 'tests' | 'privacy' | 'profile';
+type Section = 'team' | 'overview' | 'finance' | 'cashflow' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'marketplace' | 'comingsoon' | 'requests' | 'tests' | 'privacy' | 'profile';
 
 const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: string }> = [
   { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, group: 'Plataforma' },
@@ -50,7 +51,8 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'marketplace', label: 'Marketplace', icon: <Package size={16} /> },
   { id: 'comingsoon', label: 'Em breve', icon: <Megaphone size={16} /> },
   { id: 'privacy', label: 'Privacidade', icon: <ShieldCheck size={16} /> },
-  { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} />, group: 'Conta' },
+  { id: 'team', label: 'Acesso à Gestão', icon: <ShieldCheck size={16} />, group: 'Conta' },
+  { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} /> },
 ];
 
 interface Alert { tone: 'red' | 'amber'; text: string; fix?: 'presence'; action?: { label: string; go: Section } }
@@ -381,6 +383,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
         {section === 'clients' && <PlatformClients />}
         {section === 'plans' && <PlatformPlans />}
         {section === 'privacy' && <PlatformPrivacy />}
+        {section === 'team' && <PlatformTeamAccess />}
 
         {loadError && !loading && (section === 'accounts' || section === 'users') && (
           <div style={{ ...card, borderColor: RED, display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.84rem', marginBottom: 12 }}>

@@ -161,7 +161,7 @@ const FirstAccess: React.FC = () => {
             userId, venue, updateVenue,
             emptyFunnel: funnels.find(f => !f.isPostSale && !f.parentFunnelId && (!f.venueId || f.venueId === 'all' || f.venueId === venue?.id) && !leads.some(l => l.funnelId === f.id)),
           }), r.name, r.company)} />
-        : <CollaboratorWelcome name={currentUser?.name || ''} unitName={venue?.name || 'seu negócio'} roleLabel={ROLE_LABEL[String(currentUser?.role)] || 'Colaborador'}
+        : <CollaboratorWelcome name={currentUser?.name || ''} unitName={venue?.name || 'seu negócio'} roleLabel={ROLE_LABEL[String(currentUser?.role)] || 'Colaborador'} hasPhoto={Boolean(currentUser?.avatarUrl)}
           onFinish={photo => void finish(() => saveCollaboratorPhoto(userId, photo || ''), currentUser?.name || '', venue?.name || '')} />}
     </div>
   );

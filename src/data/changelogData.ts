@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-29-v6-53-0',
+    version: 'v6.53.0',
+    date: '29 de Dezembro de 2026',
+    title: 'Acesso à Gestão pessoa a pessoa e boas-vindas sem pedir foto de novo',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A Central de Gestão ganha a página de quem tem acesso a ela, e quem já tem foto não é chamado a colocar outra ao entrar num novo espaço.',
+    features: [
+      { name: 'Acesso à Gestão', description: 'Na Central, convide por e-mail e ligue ou desligue, pessoa por pessoa, quem abre a Gestão.', status: 'new', area: 'Gestão' },
+      { name: 'Boas-vindas sem repetir a foto', description: 'Ao aceitar o convite para outro espaço, o passo da foto é pulado quando a pessoa já tem uma.', status: 'improved', area: 'Equipe' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-29-v6-52-0',
     version: 'v6.52.0',
     date: '29 de Dezembro de 2026',
