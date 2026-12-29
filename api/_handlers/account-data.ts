@@ -37,7 +37,8 @@ async function isPlatformAdmin(req: VercelRequest): Promise<boolean> {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
-  const { data, error } = await db.rpc('f5_is_platform_admin');
+  // apagar uma conta é ação marcada pessoa a pessoa na Gestão
+  const { data, error } = await db.rpc('f5_platform_can', { p_area: 'privacy', p_action: 'delete_account' });
   return !error && data === true;
 }
 

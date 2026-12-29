@@ -31,6 +31,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-29-v6-54-0',
+    version: 'v6.54.0',
+    date: '29 de Dezembro de 2026',
+    title: 'Gestão com acesso por área e por ação',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'Quem abre a Central de Gestão vê só as áreas liberadas, e as ações mais sensíveis são marcadas pessoa a pessoa.',
+    features: [
+      { name: 'Áreas por pessoa', description: 'Em Acesso à Gestão, escolha o que cada pessoa vê. Um acesso novo começa só com Suporte.', status: 'improved', area: 'Gestão' },
+      { name: 'Ações sensíveis marcadas uma a uma', description: 'Apagar contas, bloquear e reativar, reembolsar e apagar lançamentos só valem para quem for marcado.', status: 'new', area: 'Gestão', kind: 'security' },
+      { name: 'Diretores da Gestão', description: 'Entram sozinhos e veem todas as áreas. Só o dono da conta muda acessos.', status: 'new', area: 'Gestão' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-29-v6-53-0',
     version: 'v6.53.0',
     date: '29 de Dezembro de 2026',

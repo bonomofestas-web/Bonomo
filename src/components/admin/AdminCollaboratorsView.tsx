@@ -836,11 +836,11 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   // Acesso à Central de Gestão (só aparece para quem pode gerir: admin da plataforma ou diretor da conta da Gestão)
   const [platformIds, setPlatformIds] = useState<string[] | null>(null);
   useEffect(() => {
-    if (!isFormOpen || !collaboratorToEdit) return;
+    if (!(isFormOpen && collaboratorToEdit) && !profileCollabId) return;
     let alive = true;
     void platformService.accessList().then(l => { if (alive) setPlatformIds(l); }).catch(() => { if (alive) setPlatformIds(null); });
     return () => { alive = false; };
-  }, [isFormOpen, collaboratorToEdit?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isFormOpen, collaboratorToEdit?.id, profileCollabId]); // eslint-disable-line react-hooks/exhaustive-deps
   const togglePlatformAccess = async (id: string, on: boolean) => {
     try {
       await platformService.setAccess(id, on);
@@ -914,8 +914,8 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
         {platformIds && collaboratorToEdit && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '14px 18px', borderRadius: 14, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }}>
             <div style={{ minWidth: 0 }}>
-              <strong style={{ fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>Acesso Master</strong>
-              <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Permite abrir a Central de Gestão da plataforma (clientes, planos, finanças e uso) e voltar a ela de dentro do sistema. Vale na hora, sem precisar salvar.</p>
+              <strong style={{ fontSize: '0.86rem', color: 'var(--adm-text-title)' }}>Acesso à Gestão</strong>
+              <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Liga só com Suporte; as outras áreas você escolhe na Central, em Acesso à Gestão. Permite abrir a Central e voltar a ela de dentro do sistema. Vale na hora, sem precisar salvar.</p>
             </div>
             <Switch checked={platformIds.includes(collaboratorToEdit.id)} onChange={() => void togglePlatformAccess(collaboratorToEdit.id, !platformIds.includes(collaboratorToEdit.id))} />
           </div>
@@ -1471,6 +1471,11 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
         {/* Time: faixa de resumo, filtros e lista agrupada por setor */}
         {profileCollab ? (
           <CollaboratorProfile
+            gestao={platformIds ? {
+              on: platformIds.includes(profileCollab.id),
+              locked: ['diretor', 'diretoria'].includes(String(profileCollab.role).toLowerCase()) ? 'Diretor entra automaticamente.' : profileCollab.id === currentUser?.id ? 'Você não muda o próprio acesso.' : null,
+              onToggle: (on: boolean) => void togglePlatformAccess(profileCollab.id, on),
+            } : null}
             collaborator={profileCollab}
             collaborators={collaborators}
             kind={teamData.kindOf(profileCollab)}

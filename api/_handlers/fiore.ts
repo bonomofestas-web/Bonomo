@@ -1508,7 +1508,7 @@ async function resolveMember(token: string): Promise<{ id: string; masterId: str
 }
 
 async function isPlatformAdmin(token: string): Promise<boolean> {
-  const { data, error } = await (await userClient(token)).rpc('f5_is_platform_admin');
+  const { data, error } = await (await userClient(token)).rpc('f5_platform_can', { p_area: 'product' });
   return !error && data === true;
 }
 

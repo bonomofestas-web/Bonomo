@@ -52,7 +52,8 @@ const send = (res: VercelResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
-async function isPlatformAdmin(req: VercelRequest): Promise<boolean> {
+/** Acesso à Gestão por área (o banco decide com o token de quem chama). */
+async function canPlatform(req: VercelRequest, area: string): Promise<boolean> {
   const header = String(req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!token || !SUPABASE_URL || !ANON_KEY) return false;
@@ -60,7 +61,7 @@ async function isPlatformAdmin(req: VercelRequest): Promise<boolean> {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
-  const { data, error } = await db.rpc('f5_is_platform_admin');
+  const { data, error } = await db.rpc('f5_platform_can', { p_area: area });
   return !error && data === true;
 }
 
@@ -425,9 +426,10 @@ async function createOwnSpace(req: VercelRequest, res: VercelResponse) {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     if (!SUPABASE_URL || !SERVICE_KEY) return notFound(res);
-    if (!(await isPlatformAdmin(req))) return notFound(res);
-
     const action = String(Array.isArray(req.query.action) ? req.query.action[0] : req.query.action || '');
+    // criar espaço próprio só para quem tem todas as áreas; o resto pede a área correspondente
+    const area = action === 'create-client' ? 'clients' : action === 'create-own-space' ? '' : 'infra';
+    if (!(await canPlatform(req, area))) return notFound(res);
     const force = String(req.query.force || '') === '1';
 
     if (action === 'create-client') {

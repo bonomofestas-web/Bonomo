@@ -20,6 +20,7 @@ import {
   RoleChip, SECTOR_META, SectorChip, StatusChip, VenueLogos, getVenueDisplay, whatsappLink,
   type CollabPerms, type PresenceView, type TeamActions,
 } from './teamShared';
+import { Switch } from '../../ui';
 
 interface Props {
   collaborator: Collaborator;
@@ -40,6 +41,8 @@ interface Props {
   masterId?: string;
   sendingInviteEmail: boolean;
   onBack: () => void;
+  /** Só na conta de Gestão: quem abre a Central. null = não se aplica. */
+  gestao?: { on: boolean; locked: string | null; onToggle: (on: boolean) => void } | null;
 }
 
 type Tab = 'overview' | 'assets' | 'performance' | 'access';
@@ -82,7 +85,7 @@ const Section: React.FC<{ title: string; count?: number; children: React.ReactNo
 
 export const CollaboratorProfile: React.FC<Props> = ({
   collaborator: c, collaborators, kind, perms, jobLabels, venues, leads, clients, tasks, appointments, funnels, assets, kindOf, actions,
-  presence, masterId, sendingInviteEmail, onBack,
+  presence, masterId, sendingInviteEmail, onBack, gestao,
 }) => {
   const { resolve: credit } = useSupportCredit();
   const manager = isManagerKind(kind);
@@ -373,6 +376,15 @@ export const CollaboratorProfile: React.FC<Props> = ({
 
       {tab === 'access' && (
         <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))' }}>
+          {gestao && (
+            <Section title="Acesso à Gestão">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingTop: 6 }}>
+                <div style={{ flex: 1, fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>Abre a Central de Gestão. Liga só com Suporte; as outras áreas você escolhe na Central, em Acesso à Gestão. {gestao.locked}</div>
+                <Switch checked={gestao.on} disabled={Boolean(gestao.locked)} aria-label="Acesso à Central de Gestão"
+                  onChange={e => { if (!e.target.checked || window.confirm(`Liberar a Central de Gestão para ${c.name}?`)) gestao.onToggle(e.target.checked); }} />
+              </div>
+            </Section>
+          )}
           <Section title="Setores de acesso">
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingTop: 6 }}>{sectorList.map(s => <SectorChip key={s} sector={s} />)}</div>
             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginTop: 10 }}>O setor define o que a pessoa enxerga no sistema.</div>

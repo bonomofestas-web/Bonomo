@@ -29,6 +29,10 @@ export interface PlatformOnline {
   state?: PresenceState;
 }
 
+export interface PlatformAccess { owner: boolean; full: boolean; areas: string[]; actions: string[] }
+export interface PlatformMember { id: string; name: string; email: string; director: boolean; allowed: boolean; areas: string[]; actions: string[] }
+export const hasPlatformArea = (a: PlatformAccess | null, area: string) => Boolean(a && (a.owner || a.full || a.areas.includes(area)));
+
 export interface PlatformUser {
   id: string; name: string; email: string; avatar_url: string | null;
   role: string; job_title: string | null; department: string | null;
@@ -326,8 +330,17 @@ export const platformService = {
     const { error } = await supabase.rpc('f5_set_platform_access', { p_collaborator: collaboratorId, p_on: on });
     if (error) throw new Error(error.message);
   },
-  async isPlatformAdmin(): Promise<boolean> {
-    return (await rpc<boolean>('f5_is_platform_admin')) === true;
+  /** O meu acesso à Gestão (áreas e ações). null = não tenho. */
+  async me(): Promise<PlatformAccess | null> {
+    return (await rpc<PlatformAccess>('f5_platform_me')) || null;
+  },
+  /** Equipe da conta de Gestão com o acesso de cada um (só o dono recebe linhas). */
+  async team(): Promise<PlatformMember[]> {
+    return (await rpc<PlatformMember[]>('f5_platform_team')) || [];
+  },
+  async saveAccess(collaboratorId: string, on: boolean, areas: string[], actions: string[]): Promise<void> {
+    const { error } = await supabase.rpc('f5_platform_access_save', { p_collaborator: collaboratorId, p_on: on, p_areas: areas, p_actions: actions });
+    if (error) throw new Error(error.message);
   },
   overview: () => rpc<PlatformOverview>('platform_overview'),
   /** null = a consulta falhou (a tela avisa em vez de parecer vazia). */

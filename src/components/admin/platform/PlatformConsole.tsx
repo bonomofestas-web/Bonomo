@@ -27,6 +27,7 @@ import { PlatformProfile } from './PlatformProfile';
 import { PlatformClients } from './PlatformClients';
 import { PlatformPlans } from './PlatformPlans';
 import { PlatformTeamAccess } from './PlatformTeamAccess';
+import { hasPlatformArea } from '../../../services/platformService';
 import { PlatformPrivacy } from './PlatformPrivacy';
 import { FinanceSummary } from './PlatformFinance';
 import { PlatformCashflow } from './PlatformCashflow';
@@ -55,10 +56,21 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} /> },
 ];
 
+const SECTION_AREA: Partial<Record<Section, string>> = {
+  overview: 'infra', infra: 'infra', cashflow: 'finance', finance: 'finance', clients: 'clients', plans: 'plans', accounts: 'accounts', users: 'accounts', online: 'accounts',
+  support: 'support', requests: 'product', announcements: 'product', flags: 'product', fiore: 'product', marketplace: 'product', comingsoon: 'product', privacy: 'privacy',
+};
+
 interface Alert { tone: 'red' | 'amber'; text: string; fix?: 'presence'; action?: { label: string; go: Section } }
 
 export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnterTests }) => {
-  const { theme, setTheme, logout, currentUser, featureFlags, updateFeatureFlag } = useAdminState();
+  const { theme, setTheme, logout, currentUser, featureFlags, updateFeatureFlag, platformAccess } = useAdminState();
+  // o que a pessoa vê: o banco também recusa o que não foi liberado
+  const allowed = (id: Section) => id === 'profile' || id === 'tests' || (id === 'team' ? Boolean(platformAccess?.owner) : hasPlatformArea(platformAccess, SECTION_AREA[id] || ''));
+  const nav = NAV.filter(n => allowed(n.id)).map((n, i, list) => {
+    const groupOf = (x: Section) => [...NAV.slice(0, NAV.findIndex(y => y.id === x) + 1)].reverse().find(y => y.group)?.group;
+    return { ...n, group: i === 0 || groupOf(list[i - 1].id) !== groupOf(n.id) ? groupOf(n.id) : undefined };
+  });
   const [section, setSection] = useState<Section>('overview');
   // A Central é sempre no modo claro (sem alternância).
   useEffect(() => {
@@ -81,6 +93,10 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
   const [openAccount, setOpenAccount] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
 
+  useEffect(() => {
+    if (platformAccess && !allowed(section) && nav[0]) setSection(nav[0].id);
+  }, [platformAccess, section]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const load = useCallback(async () => {
     setLoading(true);
     const [ov, acc, onl, us, ts, health, me, usage] = await Promise.all([
@@ -101,7 +117,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
 
   // atualiza ao abrir: o servidor devolve o cache se ainda for recente e só mede de novo quando venceu
   useEffect(() => {
-    if (loading) return;
+    if (loading || !hasPlatformArea(platformAccess, 'infra')) return;
     void platformService.measureR2(false).then(v => v && setR2(v));
     void platformService.measureSupabase(false).then(v => v && setSb(v));
     void platformService.measureVercel(false).then(v => v && setVercel(v));
@@ -178,7 +194,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
   const msgsPrev7 = days.slice(-14, -7).reduce((a, d) => a + d.received + d.sent, 0);
   const trend = msgsPrev7 ? ((msgs7 - msgsPrev7) / msgsPrev7) * 100 : 0;
 
-  const goAccount = (id: string) => { setOpenAccount(id); setSection('accounts'); };
+  const goAccount = (id: string) => { if (!allowed('accounts')) return; setOpenAccount(id); setSection('accounts'); };
   const displayName = profile?.name || currentUser?.name || 'Gestão';
   const smallBtn: React.CSSProperties = { ...iconBtn, width: 'auto', padding: '0 10px', fontSize: '0.74rem', fontWeight: 700 };
 
@@ -207,7 +223,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           </button>
         </div>
         <nav style={{ flex: 1, padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto' }}>
-          {NAV.map(n => (
+          {nav.map(n => (
             <React.Fragment key={n.id}>
               {n.group && <div style={{ ...label, fontSize: '0.62rem', padding: '12px 10px 4px', color: '#8096A8' }}>{n.group}</div>}
               <button
@@ -488,7 +504,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
           <PlatformInfra db={db} sb={sb} r2={r2} vercel={vercel} measuring={measuring} onMeasure={what => void measureNow(what)} accountName={accountName} />
         )}
 
-        {section === 'support' && <PlatformSupportInbox onOpenAccount={goAccount} />}
+        {section === 'support' && <PlatformSupportInbox onOpenAccount={allowed('accounts') ? goAccount : undefined} />}
         {section === 'announcements' && <AdminDevAnnouncementsView embedded />}
         {section === 'flags' && <AdminDevFeatureFlagsView embedded />}
         {section === 'fiore' && <FioreAdminPanel />}

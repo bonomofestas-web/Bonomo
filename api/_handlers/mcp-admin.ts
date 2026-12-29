@@ -57,14 +57,22 @@ async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: st
 }
 
 /** Admin da plataforma (Gestão), conferido no banco com o token de quem chama. */
-async function resolvePlatformAdmin(req: VercelRequest): Promise<{ id: string; name: string } | null> {
+/** Com acesso só de Suporte: apenas o que monta o avatar na conta do cliente. */
+const SUPPORT_OPS = new Set(['list', 'account_structure', 'update_agent', 'create_key', 'update_key_scopes', 'revoke_key',
+  'save_webhook', 'toggle_webhook', 'delete_webhook', 'test_webhook', 'save_ai_credential', 'test_ai_credential', 'revoke_ai_credential']);
+
+async function resolvePlatformAdmin(req: VercelRequest, op: string): Promise<{ id: string; name: string } | null> {
   const header = String(req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
   if (!token || token.startsWith('f5_sk_') || !SUPABASE_URL || !anon) return null;
   const asUser = createClient(SUPABASE_URL, anon, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { autoRefreshToken: false, persistSession: false } });
-  const { data: ok } = await asUser.rpc('f5_is_platform_admin');
-  if (ok !== true) return null;
+  const { data: full } = await asUser.rpc('f5_is_platform_admin');
+  if (full !== true) {
+    if (!SUPPORT_OPS.has(op)) return null;
+    const { data: support } = await asUser.rpc('f5_platform_can', { p_area: 'support' });
+    if (support !== true) return null;
+  }
   const { data: auth } = await db().auth.getUser(token);
   const email = (auth?.user?.email || '').trim().toLowerCase();
   const { data: me } = await db().from('collaborators').select('id, name').eq('email', email).limit(1).maybeSingle();
@@ -218,7 +226,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
   // Gestão configurando o avatar NA conta do cliente: só admin da plataforma; tudo é gravado com o master_id do cliente
   if (b.asMaster !== undefined && b.asMaster !== null && b.asMaster !== '') {
     if (!isUuid(String(b.asMaster))) return send(res, 400, { error: 'Conta inválida.' });
-    const admin = await resolvePlatformAdmin(req);
+    const admin = await resolvePlatformAdmin(req, String(b.op || ''));
     if (!admin) return send(res, 403, { error: 'Somente a Gestão configura avatares em contas de clientes.' });
     caller = { id: admin.id, name: admin.name, masterId: String(b.asMaster), isDev: true };
   }

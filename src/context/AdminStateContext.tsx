@@ -66,7 +66,7 @@ import type {
 import type { Source } from '../types/sources';
 import type { ShareResource, VenueShareMembership } from '../types/admin';
 import { venueSharingService, expandSharedVenueIds } from '../services/venueSharingService';
-import { platformService } from '../services/platformService';
+import { platformService, type PlatformAccess } from '../services/platformService';
 import { ALL_ACCESS, type Entitlements, isModuleEnabled } from '../utils/entitlements';
 import { postSaleModeService, type PostSaleMode } from '../services/postSaleModeService';
 import type {
@@ -405,6 +405,8 @@ export interface AdminContextType {
   /** Módulos ativados pelo Master por unidade (Diretoria). */
   /** Admin da plataforma (Central de Gestão). Só o banco decide (f5_is_platform_admin). */
   isPlatformAdmin: boolean;
+  /** Áreas e ações liberadas na Gestão. null = sem acesso. */
+  platformAccess: PlatformAccess | null;
   collaborators: Collaborator[];
   venues: Venue[];
   /** Módulos, limites e marca do plano da conta. */
@@ -3422,14 +3424,15 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [refreshVenueSharing]);
   // ── Módulos por unidade (ativados pelo Master em Diretoria) ─────────────
   // Central de Gestão: o banco diz se o usuário logado é admin da plataforma (nada fica no cliente)
-  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [platformAccess, setPlatformAccess] = useState<PlatformAccess | null>(null);
+  const isPlatformAdmin = platformAccess !== null;
   useEffect(() => {
     if (!currentUser || !isSupabaseConfigured) {
-      setIsPlatformAdmin(false);
+      setPlatformAccess(null);
       return;
     }
     let cancelled = false;
-    void platformService.isPlatformAdmin().then(v => { if (!cancelled) setIsPlatformAdmin(v); });
+    void platformService.me().then(v => { if (!cancelled) setPlatformAccess(v); });
     return () => { cancelled = true; };
   }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -13425,6 +13428,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       scopedVenueIdsFor,
       refreshVenueSharing,
       isPlatformAdmin,
+      platformAccess,
       entitlements,
       postSaleMode,
       setPostSaleMode,

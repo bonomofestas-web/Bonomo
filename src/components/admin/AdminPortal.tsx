@@ -20,6 +20,7 @@ import { BrandMark } from '../common/LoginBrand';
 import { PlanLimitNotice } from './PlanLimitNotice';
 import { BillingBanner, BillingLock, CancelNotice, LimitBanner } from './BillingNotice';
 import { SpaceGate, openSpacePicker } from './spaces/SpaceGate';
+import { hasPlatformArea } from '../../services/platformService';
 import { TestBadge } from './TestBadge';
 import { TrialEndGate } from './TrialEndGate';
 import { LoginSuccessOverlay, OnboardingCover } from '../auth/LoginSuccess';
@@ -175,6 +176,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     isRefreshing,
     featureFlags,
     isPlatformAdmin,
+    platformAccess,
     entitlements,
     loadColdLeads,
     ensureLead,
@@ -1363,16 +1365,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         return <AdminFinanceView section="aprovacao" />;
       case 'finance-calendar':
         // Conta da Gestão: o mesmo calendário de entradas e saídas da Central
-        return isPlatformAdmin ? <PlatformCashflowView /> : <FinanceCalendarView />;
+        return hasPlatformArea(platformAccess, 'finance') ? <PlatformCashflowView /> : <FinanceCalendarView />;
       case 'finance-payables':
         return <AdminFinanceView section="soon" soonTitle="Contas a pagar" soonText="Lançamento de contas a pagar, custos fixos e variáveis, recorrências (aluguel, folha) e rateio de custo entre festas." />;
       case 'finance-cashflow':
-        if (isPlatformAdmin) return <PlatformCashflowView />;
+        if (hasPlatformArea(platformAccess, 'finance')) return <PlatformCashflowView />;
         return <AdminFinanceView section="soon" soonTitle="Fluxo de caixa" soonText="Entradas e saídas realizadas e projetadas até 2031, por casa, com a liquidação líquida do cartão." />;
       case 'finance-dre':
         return <AdminFinanceView section="soon" soonTitle="DRE" soonText="Demonstração do resultado por casa e por mês, com análise vertical e horizontal e exportação em PDF e Excel." />;
       case 'finance-settings':
-        return isPlatformAdmin ? <PlatformCashflowView /> : <FinanceFixedCostsView />;
+        return hasPlatformArea(platformAccess, 'finance') ? <PlatformCashflowView /> : <FinanceFixedCostsView />;
       case 'venue-goals':
         return <AdminVenueGoalsView />;
       case 'tv-mode':

@@ -1,38 +1,45 @@
-// Central de Gestão > Acesso à Gestão: a equipe da própria conta de Gestão e, pessoa a pessoa, quem abre a Central.
-// A regra é do banco (f5_set_platform_access): só alcança gente da própria conta; clientes nunca aparecem aqui.
+// Central de Gestão > Acesso à Gestão (só o dono): quem abre a Central, quais áreas vê e quais ações perigosas pode fazer.
+// A trava é do banco (f5_platform_can); aqui só se escolhe. Clientes nunca aparecem nesta lista.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
-import { platformService, type PlatformUser } from '../../../services/platformService';
-import { Switch } from '../../ui';
-import { card, field, muted, primary } from './platformUi';
+import { platformService, type PlatformMember } from '../../../services/platformService';
+import { Checkbox, Switch } from '../../ui';
+import { RED, card, field, label, muted, primary } from './platformUi';
+
+const AREAS = [
+  ['support', 'Suporte', 'Chamados e configuração do avatar do cliente'],
+  ['clients', 'Clientes', 'Cadastro, planos contratados, cobranças'],
+  ['accounts', 'Contas e usuários', 'Contas, pessoas e quem está online'],
+  ['finance', 'Financeiro', 'Entradas e saídas da F5'],
+  ['plans', 'Planos', 'Planos e cupons'],
+  ['product', 'Produto', 'Avisos, funções, Em breve, Marketplace, Fiore'],
+  ['infra', 'Visão geral e infraestrutura', 'Números da plataforma e custos'],
+  ['privacy', 'Privacidade', 'Termos, aceites e pedidos de exclusão'],
+] as const;
+const ACTIONS = [
+  ['delete_account', 'Apagar contas'],
+  ['block', 'Bloquear e reativar contas e usuários'],
+  ['money', 'Reembolsar e apagar lançamentos'],
+] as const;
 
 export const PlatformTeamAccess: React.FC = () => {
-  const { currentUser, inviteCollaborator } = useAdminState();
-  const account = currentUser?.masterId || currentUser?.id || '';
-  const [team, setTeam] = useState<PlatformUser[] | null>(null);
-  const [allowed, setAllowed] = useState<string[] | null>(null);
+  const { inviteCollaborator } = useAdminState();
+  const [team, setTeam] = useState<PlatformMember[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [email, setEmail] = useState('');
 
-  const load = useCallback(async () => {
-    const [users, ids] = await Promise.all([platformService.users().catch(() => null), platformService.accessList().catch(() => null)]);
-    setTeam((users || []).filter(u => u.account_id === account && !u.is_agent && u.active));
-    setAllowed(ids);
-  }, [account]);
+  const load = useCallback(async () => setTeam(await platformService.team()), []);
   useEffect(() => { void load(); }, [load]);
 
-  const toggle = async (user: PlatformUser, on: boolean) => {
-    if (on && !window.confirm(`Liberar a Central de Gestão para ${user.name}? A pessoa passa a ver clientes, planos, finanças e uso.`)) return;
-    setBusy(user.id);
-    try {
-      await platformService.setAccess(user.id, on);
-      toast.success(on ? `${user.name} agora abre a Central de Gestão.` : `${user.name} não abre mais a Central de Gestão.`);
-      await load();
-    } catch (e) { toast.error((e as Error).message || 'Não foi possível alterar o acesso.'); }
+  const save = async (m: PlatformMember, on: boolean, areas: string[], actions: string[]) => {
+    setBusy(m.id);
+    try { await platformService.saveAccess(m.id, on, areas, actions); await load(); toast.success('Acesso salvo.'); }
+    catch (e) { toast.error((e as Error).message || 'Não foi possível alterar o acesso.'); }
     setBusy(null);
   };
+  const flip = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter(x => x !== id));
 
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,22 +56,43 @@ export const PlatformTeamAccess: React.FC = () => {
   if (team === null) return <div style={{ ...card, display: 'flex', justifyContent: 'center', padding: 24 }}><Loader2 size={18} className="animate-spin" /></div>;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 720 }}>
-      <div style={muted}>Quem estiver ligado abre a Central de Gestão. Convidar alguém não libera o acesso: ligue o interruptor depois que a pessoa aparecer na lista.</div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 860 }}>
+      <div style={muted}>Convidar não libera o acesso: ligue o interruptor quando a pessoa aparecer na lista. Quem não é diretor começa só com Suporte. Diretores veem todas as áreas; as ações perigosas são marcadas uma a uma.</div>
       <form onSubmit={invite} style={{ ...card, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <input style={{ ...field, flex: '1 1 240px' }} type="email" placeholder="E-mail da pessoa" value={email} onChange={e => setEmail(e.target.value)} aria-label="E-mail da pessoa" />
         <button type="submit" style={primary} disabled={busy !== null || !email.trim()}>{busy === 'invite' ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Convidar para a equipe</button>
       </form>
-      {allowed === null && <div style={card}>Você não tem permissão para mudar esses acessos.</div>}
-      {allowed !== null && team.map(u => (
-        <div key={u.id} style={{ ...card, display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--adm-text-title)' }}>{u.name}{u.id === currentUser?.id ? ' (você)' : ''}</div>
-            <div style={{ ...muted, overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.email}</div>
+      {team.map(m => (
+        <div key={m.id} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--adm-text-title)' }}>{m.name}</div>
+              <div style={{ ...muted, overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.email}{m.director ? ' · Diretor: entra automaticamente' : ''}</div>
+            </div>
+            {busy === m.id && <Loader2 size={14} className="animate-spin" />}
+            <Switch checked={m.allowed} disabled={busy !== null || m.director} aria-label={`Acesso de ${m.name} à Central de Gestão`}
+              onChange={e => { if (!e.target.checked || window.confirm(`Liberar a Central de Gestão para ${m.name}?`)) void save(m, e.target.checked, ['support'], []); }} />
           </div>
-          {busy === u.id && <Loader2 size={14} className="animate-spin" />}
-          <Switch checked={allowed.includes(u.id)} disabled={busy !== null || u.id === currentUser?.id} aria-label={`Acesso de ${u.name} à Central de Gestão`}
-            onChange={e => void toggle(u, e.target.checked)} />
+          {m.allowed && (
+            <>
+              <div style={label}>O que vê</div>
+              {m.director ? <div style={muted}>Todas as áreas.</div> : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 8 }}>
+                  {AREAS.map(([id, name, hint]) => (
+                    <Checkbox key={id} size={15} disabled={busy !== null} checked={m.areas.includes(id)} onChange={e => void save(m, true, flip(m.areas, id, e.target.checked), m.actions)}
+                      label={<span><strong style={{ fontSize: '0.8rem' }}>{name}</strong><span style={{ ...muted, display: 'block', fontSize: '0.68rem' }}>{hint}</span></span>} />
+                  ))}
+                </div>
+              )}
+              <div style={{ ...label, color: RED }}>Ações perigosas</div>
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                {ACTIONS.map(([id, name]) => (
+                  <Checkbox key={id} size={15} disabled={busy !== null} checked={m.actions.includes(id)} label={<span style={{ fontSize: '0.8rem' }}>{name}</span>}
+                    onChange={e => { if (!e.target.checked || window.confirm(`Permitir que ${m.name} possa: ${name.toLowerCase()}?`)) void save(m, true, m.areas, flip(m.actions, id, e.target.checked)); }} />
+                ))}
+              </div>
+            </>
+          )}
         </div>
       ))}
     </div>
