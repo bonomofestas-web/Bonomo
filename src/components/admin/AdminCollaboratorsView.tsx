@@ -105,7 +105,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     appointments,
     funnels,
     deleteCollaborator,
-    addCollaborator,
+    inviteCollaborator,
     updateCollaborator,
     currentUser,
     leads,
@@ -137,6 +137,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
 
   // Estados do Formulário em Área de Conteúdo
   const [formName, setFormName] = useState('');
+  const [inviting, setInviting] = useState(false);
   const [formEmail, setFormEmail] = useState('');
   const [formPhone, setFormPhone] = useState('');
   const [formCustomJobTitle, setFormCustomJobTitle] = useState('');
@@ -416,8 +417,6 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     try {
       const d = JSON.parse(raw) as { name?: string; phone?: string; email?: string };
       handleOpenAdd();
-      setFormName(d.name || '');
-      setFormPhone(d.phone || '');
       setFormEmail(d.email || '');
     } catch { /* ignore */ }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -483,10 +482,10 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
     setIsFormOpen(true);
   };
 
-  const handleSaveCollaborator = (e?: React.FormEvent) => {
+  const handleSaveCollaborator = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!formName.trim() || !formEmail.trim()) {
-      showSystemAlert('Preencha ao menos o nome e e-mail do colaborador.', 'Campos Obrigatórios', 'warning');
+    if (!formEmail.trim()) {
+      showSystemAlert('Informe o e-mail da pessoa.', 'Campos Obrigatórios', 'warning');
       return;
     }
 
@@ -529,10 +528,8 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       cleanJobRoles = cleanJobRoles.filter(r => r !== 'diretoria:master');
     }
 
+    // Só o que é do espaço. Nome, telefone, foto e e-mail são da própria pessoa e não passam por aqui.
     const payload = {
-      name: formName.trim(),
-      email: formEmail.trim().toLowerCase(),
-      phone: formPhone.trim() || undefined,
       customJobTitle: formCustomJobTitle.trim() || undefined,
       // Cargo so vale para setores marcados (acesso x cargo)
       jobRoles: cleanJobRoles,
@@ -541,7 +538,6 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       department: formSectors[0] || 'comercial',
       venueId: isMasterRole ? 'all' : primaryVenueId,
       venueIds: isMasterRole ? venues.map(v => v.id) : formSelectedVenueIds,
-      avatarUrl: formAvatarUrl.trim() || undefined,
       active: formActive,
       // Mantém o que não é metadado de cargo/setor (o serviço recompõe o resto); salvar não apaga outras permissões
       permissions: [...(collaboratorToEdit?.permissions || []).filter(p => !/^(dept|sector|job_title|jobrole):/.test(p) && p !== 'hide_phone' && p !== 'view_sensitive_data'), ...(formHidePhone ? ['hide_phone'] : []), ...(formSensitive ? ['view_sensitive_data'] : [])],
@@ -579,20 +575,18 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
         isFirstAccess: collaboratorToEdit.isFirstAccess,
       });
     } else {
-      // Novo colaborador inicia com primeiro acesso pendente; ele próprio definirá a senha via Link Oficial
-      const newId = addCollaborator({
-        ...payload,
-        password: '',
-        isFirstAccess: true,
-      });
-      logHistory(newId, 'created', `Cadastrado com acesso: ${(payload.sectors || []).join(', ') || 'nenhum'}`);
-      // Abre o modal do Link de Entrada para o Master copiar ou enviar no WhatsApp na hora
-      setCollabForInviteModal({
-        ...payload,
-        id: newId,
-        isFirstAccess: true,
-        createdAt: new Date().toISOString().split('T')[0],
-      } as Collaborator);
+      const email = formEmail.trim().toLowerCase();
+      setInviting(true);
+      const result = await inviteCollaborator({ ...payload, email, password: '', isFirstAccess: true });
+      setInviting(false);
+      if (!result.success) { showSystemAlert(result.message, 'Convite não enviado'); return; }
+      if (result.pendingInvite) {
+        toast.success('Convite enviado. A pessoa já tem conta e aceita por dentro dela.');
+      } else if (result.collabId) {
+        logHistory(result.collabId, 'created', `Convidado com acesso: ${(payload.sectors || []).join(', ') || 'nenhum'}`);
+        // Link de entrada para copiar ou mandar no WhatsApp
+        setCollabForInviteModal({ ...payload, id: result.collabId, email, name: email.split('@')[0], isFirstAccess: true, createdAt: new Date().toISOString().split('T')[0] } as Collaborator);
+      }
     }
 
     setIsFormOpen(false);
@@ -830,10 +824,9 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   const editorSnapshot = JSON.stringify([formName, formEmail, formPhone, formCustomJobTitle, formJobRoles, formSectors, formSelectedVenueIds, formAvatarUrl, formActive]);
   useEffect(() => { if (isFormOpen) { const t = setTimeout(() => setEditorBaseline(editorSnapshot), 120); return () => clearTimeout(t); } setEditorBaseline(''); }, [isFormOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const editorDirty = isFormOpen && editorBaseline !== '' && editorSnapshot !== editorBaseline;
-  const nameError = formName.trim().length === 0 ? 'Informe o nome completo.' : '';
   const emailError = formEmail.trim().length === 0 ? 'Informe o e-mail.' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formEmail.trim()) ? 'E-mail inválido.' : '';
   const venueError = formSelectedVenueIds.length === 0 ? 'Selecione ao menos um negócio.' : '';
-  const editorInvalid = Boolean(nameError || emailError);
+  const editorInvalid = Boolean(emailError) || inviting;
   const closeEditor = () => {
     if (editorDirty && !window.confirm('Descartar as alterações não salvas?')) return;
     setIsFormOpen(false);
@@ -902,7 +895,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
             </button>
             <div style={{ minWidth: 0 }}>
               <h1 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)', letterSpacing: '-0.3px', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {collaboratorToEdit ? `Editar: ${collaboratorToEdit.name}` : 'Novo colaborador'}
+                {collaboratorToEdit ? `Editar: ${collaboratorToEdit.name}` : 'Convidar pessoa'}
               </h1>
               <p style={{ fontSize: '0.72rem', color: editorDirty ? '#F59E0B' : 'var(--adm-text-muted)', margin: '2px 0 0 0', fontWeight: editorDirty ? 700 : 500 }}>
                 {editorDirty ? 'Alterações não salvas' : 'Nenhuma alteração'}
@@ -913,7 +906,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
             <button type="button" onClick={closeEditor} className="adm-btn adm-btn-secondary">Cancelar</button>
             <button type="button" onClick={() => handleSaveCollaborator()} disabled={editorInvalid} className="adm-btn-primary"
               style={{ borderRadius: '12px', padding: '9px 22px', fontSize: '0.84rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px', opacity: editorInvalid ? 0.5 : 1, cursor: editorInvalid ? 'not-allowed' : 'pointer' }}>
-              <Check size={16} /><span>{collaboratorToEdit ? 'Salvar alterações' : 'Criar colaborador'}</span>
+              <Check size={16} /><span>{collaboratorToEdit ? 'Salvar alterações' : inviting ? 'Enviando...' : 'Enviar convite'}</span>
             </button>
           </div>
         </div>
@@ -934,7 +927,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
           <aside className="team-editor-side" style={{ position: 'sticky', top: 92, display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <nav style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {[
-                { id: 'ed-dados', label: 'Dados', bad: Boolean(nameError || emailError) },
+                { id: 'ed-dados', label: 'Dados', bad: Boolean(emailError) },
                 { id: 'ed-acesso', label: 'Acesso e negócios', bad: Boolean(venueError) },
                 { id: 'ed-cargo', label: 'Cargo', bad: false },
                 { id: 'ed-metas', label: 'Metas e regras', bad: false },
@@ -976,39 +969,25 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 </h2>
               </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
-                  Nome Completo *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Amanda Silveira"
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  aria-invalid={Boolean(nameError)}
-                  style={{
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    background: 'var(--adm-bg-input)',
-                    border: `1px solid ${nameError ? '#EF4444' : 'var(--adm-border)'}`,
-                    borderRadius: '10px',
-                    padding: '10px 14px',
-                    color: 'var(--adm-text-title)',
-                    fontSize: '0.86rem',
-                    outline: 'none',
-                  }}
-                />
-                {nameError && <div role="alert" style={{ marginTop: 4, fontSize: '0.72rem', fontWeight: 700, color: '#EF4444' }}>{nameError}</div>}
-              </div>
+              {collaboratorToEdit && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  {collaboratorToEdit.avatarUrl && <img src={collaboratorToEdit.avatarUrl} alt="" style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover' }} />}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{collaboratorToEdit.name}</div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>{collaboratorToEdit.phone ? formatPhone(collaboratorToEdit.phone) : 'Telefone não informado'}</div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>Nome, telefone e foto são da própria pessoa: só ela altera.</div>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
-                  E-mail Corporativo *
+                  E-mail *
                 </label>
                 <input
                   type="email"
                   required
+                  readOnly={Boolean(collaboratorToEdit)}
                   placeholder="nome@empresa.com.br"
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
@@ -1028,29 +1007,6 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 {emailError && <div role="alert" style={{ marginTop: 4, fontSize: '0.72rem', fontWeight: 700, color: '#EF4444' }}>{emailError}</div>}
               </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-muted)', marginBottom: '6px' }}>
-                  WhatsApp / Telefone
-                </label>
-                <input
-                  type="text"
-                  placeholder="(21) 99999-9999"
-                  value={formPhone}
-                  onChange={(e) => setFormPhone(maskPhoneInput(e.target.value))}
-                  style={{
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    background: 'var(--adm-bg-input)',
-                    border: '1px solid var(--adm-border)',
-                    borderRadius: '10px',
-                    padding: '10px 14px',
-                    color: 'var(--adm-text-title)',
-                    fontSize: '0.86rem',
-                    outline: 'none',
-                  }}
-                />
-              </div>
-
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <div>
                   <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Ocultar telefone dos leads e contatos</div>
@@ -1059,37 +1015,11 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 <Switch checked={formHidePhone} onChange={(e) => setFormHidePhone(e.target.checked)} />
               </div>
 
-              {/* Aviso de Primeiro Acesso por E-mail (Sem Senha Provisória) */}
-              <div style={{
-                background: 'rgba(var(--brand-rgb, 59, 130, 246), 0.08)',
-                border: '1px solid rgba(var(--brand-rgb, 59, 130, 246), 0.25)',
-                borderRadius: '12px',
-                padding: '12px 14px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-              }}>
-                <ShieldCheck size={20} color="var(--adm-accent, var(--brand, #3B82F6))" style={{ flexShrink: 0 }} />
+              {!collaboratorToEdit && (
                 <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
-                  <strong style={{ color: 'var(--adm-text-title)' }}>Acesso Seguro por E-mail:</strong> Senhas provisórias foram removidas. O colaborador receberá um convite oficial por e-mail e definirá sua senha pessoal com código de segurança no primeiro acesso.
+                  Quem já tem conta aceita o convite por dentro dela. Quem é novo recebe o e-mail e preenche nome, telefone e foto no primeiro acesso.
                 </div>
-              </div>
-
-
-
-              {/* Foto de Perfil */}
-              <div>
-                <ImageUploadField
-                  label="Foto de perfil"
-                  value={formAvatarUrl}
-                  onChange={setFormAvatarUrl}
-                  folder="avatars"
-                  shape="circle"
-                  aspectRatio="1:1"
-                  previewHeight="88px"
-                  placeholder="Adicionar foto"
-                />
-              </div>
+              )}
             </div>
 
             {/* Card 2: Nível de Acesso por Setores & Casas de Festa */}
@@ -1530,7 +1460,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
               }}
             >
               <UserPlus size={15} />
-              <span>Novo Colaborador</span>
+              <span>Convidar pessoa</span>
             </button>
           </div>
           {headerSwitcher}

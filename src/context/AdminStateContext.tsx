@@ -97,7 +97,7 @@ import { isStandardKey, standardLabel } from '../utils/standardFormats';
 import { getCommitment, commitmentPatch, categoryForType, typeKeyOfCategory, isPresenceTooEarly, PRESENCE_TOO_EARLY_MESSAGE } from '../utils/commitmentAccess';
 import { venueEventService, STORAGE_KEY_VENUE_EVENTS } from '../services/venueEventService';
 import { catalogService } from '../services/catalogService';
-import { collaboratorService, featureFlagService, mapCollaboratorRow } from '../services/collaboratorService';
+import { collaboratorService, featureFlagService, mapCollaboratorRow, buildPermissions } from '../services/collaboratorService';
 import { journeyTemplateService } from '../services/journeyTemplateService';
 import { contactService, getContactBaseIds, clearContactBaseCache } from '../services/contactService';
 import { quickMessageService } from '../services/quickMessageService';
@@ -389,6 +389,9 @@ const DEFAULT_LEADS: Lead[] = [];
 const DEFAULT_DEBUTANTES: DebutanteAccount[] = [];
 
 // ── Context Interface ─────────────────────────────────────────────────────────
+
+export type InviteData = Omit<Collaborator, 'id' | 'createdAt' | 'name' | 'phone' | 'avatarUrl'>;
+export interface InviteResult { success: boolean; message: string; collabId?: string; pendingInvite?: boolean; isNewPerson?: boolean; }
 
 export interface AdminContextType {
   currentUser: AdminUser | null;
@@ -836,8 +839,11 @@ export interface AdminContextType {
       venueIds?: string[];
       sectors?: string[];
       department?: string;
+      permissions?: string[];
     }
-  ) => Promise<{ success: boolean; message: string }>;
+  ) => Promise<InviteResult>;
+  /** Convida só pelo e-mail: nome, telefone e foto são preenchidos pela própria pessoa. */
+  inviteCollaborator: (data: InviteData) => Promise<InviteResult>;
   systemSlaConfig: SystemSlaConfig;
   updateSystemSlaConfig: (config: Partial<SystemSlaConfig>) => Promise<void>;
   forceLogout: (reason?: string) => void;
@@ -4049,8 +4055,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       venueIds?: string[];
       sectors?: string[];
       department?: string;
+      permissions?: string[];
     }
-  ): Promise<{ success: boolean; message: string }> => {
+  ): Promise<InviteResult> => {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const cleanEmail = email.trim().toLowerCase();
     const finalRedirectTo = `${origin}/?admin=true&type=recovery`;
@@ -4073,49 +4080,44 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           venueIds: extra?.venueIds,
           sectors: extra?.sectors,
           department: extra?.department,
+          permissions: extra?.permissions,
           invitedByName: currentUser?.name || 'Administração F5 System',
           redirectTo: finalRedirectTo,
           captchaToken: await getCaptchaToken('password_reset'),
         }),
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        if (data?.success) {
-          return {
-            success: true,
-            message: data?.message || 'Convite enviado com sucesso!',
-          };
-        }
+      const data = await response.json().catch(() => null);
+      if (response.ok && data?.success) {
+        return { success: true, message: data.message || 'Convite enviado.', collabId: data.collabId || undefined, pendingInvite: Boolean(data.pendingInvite), isNewPerson: Boolean(data.isNewPerson) };
       }
-    } catch (err: any) {
-      console.warn('[Auth] /api/invite-collaborator indisponível ou com erro, acionando fallback direto do Supabase Auth:', err);
+      return { success: false, message: data?.error || 'Não foi possível enviar o convite.' };
+    } catch (err) {
+      console.warn('[Auth] /api/invite-collaborator indisponível:', err);
+      return { success: false, message: 'Não foi possível enviar o convite. Tente de novo.' };
     }
+  };
 
-    // Fallback Client-side direto caso a API /api/invite-collaborator não responda (ex: dev local) ou retorne falha
-    try {
-      if (isSupabaseConfigured) {
-        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo: finalRedirectTo,
-          captchaToken: await getCaptchaToken('password_reset'),
-        });
-        if (!resetErr) {
-          return {
-            success: true,
-            message: 'E-mail de primeiro acesso e ativação enviado com sucesso!',
-          };
-        } else {
-          console.warn('[Auth] Erro no fallback resetPasswordForEmail:', resetErr.message);
-        }
-      }
-    } catch (clientErr: any) {
-      console.warn('[Auth] Falha no fallback client-side:', clientErr);
+  const inviteCollaborator = async (data: InviteData): Promise<InviteResult> => {
+    const name = data.email.split('@')[0];
+    // demonstração (sem banco): a pessoa entra direto na lista, só na memória
+    if (!isSupabaseConfigured) {
+      const collabId = addCollaborator({ ...data, name, isFirstAccess: true });
+      return { success: true, message: 'Convite registrado.', collabId, isNewPerson: true };
     }
-
-    return {
-      success: false,
-      message: 'Não foi possível enviar o e-mail automaticamente. Verifique as configurações de SMTP.',
-    };
+    const result = await sendCollaboratorInvite(data.email, undefined, data.role, {
+      masterId: scopedMasterId || currentUser?.id,
+      venueId: data.venueId,
+      venueIds: data.venueIds,
+      sectors: data.sectors,
+      department: data.department,
+      permissions: buildPermissions(data),
+    });
+    if (result.success && result.collabId && !result.pendingInvite) {
+      const { data: row } = await supabase.from('collaborators').select('*').eq('id', result.collabId).maybeSingle();
+      if (row) setCollaborators(prev => [mapCollaboratorRow(row), ...prev.filter(c => c.id !== row.id)]);
+    }
+    return result;
   };
 
   const addCollaborator = (data: Omit<Collaborator, 'id' | 'createdAt'>): string => {
@@ -4154,23 +4156,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return updated;
     });
 
-    // Persiste primeiro na tabela collaborators antes do disparo de convite no Auth,
-    // evitando race condition com o trigger handle_new_auth_user
-    collaboratorService.upsert(newCollab).finally(() => {
-      if (newCollab.email) {
-        sendCollaboratorInvite(newCollab.email, newCollab.name, newCollab.role, {
-          masterId: resolvedMasterId,
-          venueId: newCollab.venueId,
-          venueIds: newCollab.venueIds,
-          sectors: newCollab.sectors,
-          department: newCollab.department,
-        }).then(res => {
-          console.log('[Auth] Convite automático enviado:', res);
-        }).catch(err => {
-          console.warn('[Auth] Falha no envio automático do convite:', err);
-        });
-      }
-    });
+    collaboratorService.upsert(newCollab);
 
     return id;
   };
@@ -13670,6 +13656,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       dataLoadFailed,
       hasCachedData,
       sendCollaboratorInvite,
+      inviteCollaborator,
       activateCollabFirstAccess,
       showSystemAlert,
       userPinnedFunnelIds,

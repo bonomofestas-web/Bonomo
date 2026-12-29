@@ -2,6 +2,7 @@ import { OPEN_UPGRADE_EVENT } from '../../utils/upgrade';
 import { markFirstStep } from '../../utils/firstSteps';
 import { AgentPausePrompt } from './aiAgents/AgentPausePrompt';
 import { AgentReturnPrompt } from './aiAgents/AgentStatus';
+import { ProfileSetupModal } from './ProfileSetupModal';
 import { accessSectorsOf, canAccessFinance, isUserDirector } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -1553,6 +1554,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       {entitlements.deletion_scheduled_for && entitlements.billing?.state === 'closed' && <AccountDeletionLock scheduledFor={entitlements.deletion_scheduled_for} />}
       {!isPlatformAdmin && entitlements.billing?.state === 'blocked' && (entitlements.billing.reason === 'blocked' || entitlements.billing.reason === 'canceled') && <BillingLock billing={entitlements.billing} onLogout={logout} />}
       {currentUser?.email && <SpaceGate userEmail={currentUser.email} />}
+      <ProfileSetupModal />
       <OnboardingCover />
       <LoginSuccessOverlay />
       {!isPlatformAdmin && currentUser && <LegalGate onLogout={logout} />}

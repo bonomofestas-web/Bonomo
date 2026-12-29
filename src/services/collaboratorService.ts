@@ -43,6 +43,23 @@ export const mapCollaboratorRow = (row: any): Collaborator => {
   };
 };
 
+/** Lista gravada em `permissions`: acesso por setor, departamento e cargos. */
+export const buildPermissions = (collab: Partial<Collaborator>): string[] => {
+  let perms = Array.isArray(collab.permissions) ? [...collab.permissions] : [];
+  if (collab.department && !perms.includes(`dept:${collab.department}`)) perms.push(`dept:${collab.department}`);
+  (collab.sectors || []).forEach(s => { if (!perms.includes(`sector:${s}`)) perms.push(`sector:${s}`); });
+  if (collab.customJobTitle !== undefined) {
+    perms = perms.filter(p => !p.startsWith('job_title:'));
+    if (collab.customJobTitle && collab.customJobTitle.trim()) perms.push(`job_title:${encodeURIComponent(collab.customJobTitle.trim())}`);
+  }
+  // Cargos por setor: substitui o conjunto inteiro (cargo removido some do cadastro)
+  if (collab.jobRoles !== undefined) {
+    perms = perms.filter(p => !p.startsWith('jobrole:'));
+    collab.jobRoles.forEach(r => perms.push(`jobrole:${r}`));
+  }
+  return perms;
+};
+
 export const collaboratorService = {
   async getAll(): Promise<Collaborator[]> {
     if (!isSupabaseConfigured) return [];
@@ -95,27 +112,7 @@ export const collaboratorService = {
 
       // Preserva metadados de setores e cargo na coluna permissions (que é array no Supabase)
       if (collab.sectors || collab.department || collab.permissions || collab.customJobTitle !== undefined || collab.jobRoles !== undefined) {
-        let perms = Array.isArray(collab.permissions) ? [...collab.permissions] : [];
-        if (collab.department && !perms.includes(`dept:${collab.department}`)) {
-          perms.push(`dept:${collab.department}`);
-        }
-        if (Array.isArray(collab.sectors)) {
-          collab.sectors.forEach(s => {
-            if (!perms.includes(`sector:${s}`)) perms.push(`sector:${s}`);
-          });
-        }
-        if (collab.customJobTitle !== undefined) {
-          perms = perms.filter(p => !p.startsWith('job_title:'));
-          if (collab.customJobTitle && collab.customJobTitle.trim()) {
-            perms.push(`job_title:${encodeURIComponent(collab.customJobTitle.trim())}`);
-          }
-        }
-        // Cargos por setor: substitui o conjunto inteiro (cargo removido some do cadastro)
-        if (collab.jobRoles !== undefined) {
-          perms = perms.filter(p => !p.startsWith('jobrole:'));
-          collab.jobRoles.forEach(r => perms.push(`jobrole:${r}`));
-        }
-        payload.permissions = perms;
+        payload.permissions = buildPermissions(collab);
       }
 
       const stripOptionalColumns = (obj: Record<string, any>) => {

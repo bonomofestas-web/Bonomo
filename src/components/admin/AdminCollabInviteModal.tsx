@@ -55,7 +55,9 @@ export const AdminCollabInviteModal: React.FC<AdminCollabInviteModalProps> = ({
     const rawPhone = (collaborator.phone || '').replace(/\D/g, '');
     const cleanPhone = rawPhone.startsWith('55') ? rawPhone : (rawPhone.length >= 10 ? `55${rawPhone}` : '');
 
-    const message = `Olá, ${collaborator.name}! Seu acesso ao F5 System foi liberado.\n\nAcesse pelo link abaixo para confirmar seu acesso e definir sua primeira senha:\n${inviteLink}\n\nSeja bem-vindo(a) à equipe!`;
+    // quem ainda não completou o perfil tem só o começo do e-mail no lugar do nome
+    const hello = collaborator.name && collaborator.name !== collaborator.email.split('@')[0] ? `Olá, ${collaborator.name}!` : 'Olá!';
+    const message = `${hello} Seu acesso ao F5 System foi liberado.\n\nAcesse pelo link abaixo para confirmar seu acesso e definir sua primeira senha:\n${inviteLink}\n\nSeja bem-vindo(a) à equipe!`;
 
     const encodedMsg = encodeURIComponent(message);
     const waUrl = cleanPhone 

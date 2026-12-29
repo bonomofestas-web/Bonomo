@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-29-v6-51-0',
+    version: 'v6.51.0',
+    date: '29 de Dezembro de 2026',
+    title: 'Convite só pelo e-mail',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O convite pede apenas o e-mail e o acesso. Nome, telefone e foto são preenchidos pela própria pessoa.',
+    features: [
+      { name: 'Convite por e-mail', description: 'Quem convida informa o e-mail, o setor, o cargo e os negócios. Quem já tem conta aceita o convite por dentro dela.', status: 'improved', area: 'Equipe' },
+      { name: 'Dados pessoais', description: 'Nome, telefone, foto e e-mail só podem ser alterados pela própria pessoa. Quem é novo completa o perfil no primeiro acesso.', status: 'improved', kind: 'security', area: 'Equipe' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-29-v6-50-0',
     version: 'v6.50.0',
     date: '29 de Dezembro de 2026',

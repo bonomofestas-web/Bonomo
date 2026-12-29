@@ -27,13 +27,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const { 
       email, 
-      name, 
       role, 
       masterId, 
       venueId, 
       venueIds, 
       sectors, 
       department, 
+      permissions,
       invitedByName, 
       redirectTo 
     } = req.body || {};
@@ -43,7 +43,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const cleanEmail = email.trim().toLowerCase();
-    const cleanName = (name && typeof name === 'string') ? name.trim() : cleanEmail.split('@')[0];
+    // Só o e-mail identifica a pessoa: nome, telefone e foto são dela. Aqui entra apenas o que ela pode acessar.
+    const placeholderName = cleanEmail.split('@')[0];
+    const invitedPerms: string[] = (Array.isArray(permissions) ? permissions : [])
+      .filter((p: unknown): p is string => typeof p === 'string' && p.length <= 200 && /^(jobrole:|job_title:|dept:|sector:|hide_phone$|view_sensitive_data$)/.test(p))
+      .slice(0, 60);
     const inviter = (invitedByName && typeof invitedByName === 'string') ? invitedByName.trim() : 'Administração F5 System';
     const finalRole = role || 'crm';
 
@@ -78,7 +82,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!callerIsManager) {
       return res.status(403).json({ error: 'Sem permissão para convidar colaboradores nesta conta.' });
     }
-    if (isTop(String(finalRole), []) && !callerIsTop) {
+    const invitedIsTop = isTop(String(finalRole), invitedPerms) || invitedPerms.includes('sector:diretoria') || (Array.isArray(sectors) && sectors.includes('diretoria'));
+    if (invitedIsTop && !callerIsTop) {
       return res.status(403).json({ error: 'Somente o Master ou a Diretoria pode convidar esse nível de acesso.' });
     }
 
@@ -86,7 +91,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // para aceitar (nao entra direto); alterar a ficha de outro espaco continua proibido.
     const { data: targetRows } = await supabase
       .from('collaborators')
-      .select('id, master_id, role, is_dev, email, permissions')
+      .select('id, master_id, role, is_dev, email, permissions, activated_at')
       .ilike('email', cleanEmail.replace(/[\\%_]/g, '\\$&'))
       .limit(20);
     const ownerOf = (t: any) => t.master_id || (t.role === 'master' || t.is_dev ? t.id : null);
@@ -97,19 +102,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(403).json({ error: 'Sem permissão para alterar este colaborador.' });
       }
     }
-    if (inThisSpace.length === 0 && inOtherSpace.length > 0) {
+    // conta própria sem espaço (já ativada) também é "já tem conta": aceita por dentro dela
+    const hasOwnAccount = (targetRows || []).some((t: any) => !ownerOf(t) && t.activated_at);
+    if (inThisSpace.length === 0 && (inOtherSpace.length > 0 || hasOwnAccount)) {
       const { data: limitMsg } = await supabase.rpc('f5_saas_limit_check', { p_master: masterId, p_key: 'users' });
       if (limitMsg) return res.status(403).json({ error: String(limitMsg) });
       const { data: space } = await supabase.from('spaces').select('id').eq('id', masterId).maybeSingle();
       if (!space) return res.status(400).json({ error: 'Espaço de trabalho não encontrado.' });
       const effVenues = Array.isArray(venueIds) ? venueIds : ((venueId && venueId !== 'all') ? [venueId] : []);
-      const perms2: string[] = [];
-      if (department) perms2.push(`dept:${department}`);
-      (Array.isArray(sectors) ? sectors : []).forEach((s: string) => { if (s) perms2.push(`sector:${s}`); });
+      const perms2: string[] = [...invitedPerms];
+      if (department && !perms2.includes(`dept:${department}`)) perms2.push(`dept:${department}`);
+      (Array.isArray(sectors) ? sectors : []).forEach((s: string) => { if (s && !perms2.includes(`sector:${s}`)) perms2.push(`sector:${s}`); });
       await supabase.from('space_invites').update({ status: 'revoked', answered_at: new Date().toISOString() })
         .eq('space_id', masterId).ilike('email', cleanEmail).eq('status', 'pending');
       const { error: invErr } = await supabase.from('space_invites').insert({
-        space_id: masterId, email: cleanEmail, name: cleanName, role: finalRole, venue_ids: effVenues,
+        space_id: masterId, email: cleanEmail, name: null, role: finalRole, venue_ids: effVenues,
         permissions: perms2, sectors: Array.isArray(sectors) ? sectors : [], department: department || null,
         invited_by: mine.find((c: any) => c.id === authUser.id)?.id || mine[0]?.id || null, inviter_name: inviter,
       });
@@ -143,7 +150,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 1. Cria o acesso SEM link de sessão: nada fica aberto por e-mail. A pessoa entra pelo primeiro acesso, pede o próprio
     //    código (vale 5 minutos) e cria a senha. O e-mail leva só ao /primeiro-acesso.
     const meta = {
-      name: cleanName, invited_by: inviter, role: finalRole, master_id: masterId || null, venue_id: effectiveVenueId,
+      name: placeholderName, invited_by: inviter, role: finalRole, master_id: masterId || null, venue_id: effectiveVenueId,
       venue_ids: effectiveVenueIds, sectors: sectors || [], department: department || 'comercial',
     };
     try {
@@ -162,11 +169,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     let emailed = false;
     if (inviteSuccess) {
-      const mail = accessInviteMail(cleanName, inviter, 'https://app.sistemaf5.com.br');
+      const mail = accessInviteMail('', inviter, 'https://app.sistemaf5.com.br');
       emailed = await sendMail(cleanEmail, mail.subject, mail.html);
     }
 
     // 3. Blindagem de Persistência: Upsert garantido na tabela 'collaborators' com Service Role Key
+    let collabId: string | null = null;
+    let isNewPerson = false;
     try {
       // Verifica se o colaborador já existe por email (case-insensitive)
       const { data: existingRows } = await supabase
@@ -181,6 +190,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const targetId = existing?.id || authUserId || undefined;
 
       const existingPerms: string[] = Array.isArray(existing?.permissions) ? [...existing.permissions] : [];
+      invitedPerms.forEach(p => { if (!existingPerms.includes(p)) existingPerms.push(p); });
       if (department && !existingPerms.includes(`dept:${department}`)) {
         existingPerms.push(`dept:${department}`);
       }
@@ -190,8 +200,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
+      // ficha nova (ou a neutra, criada junto com o login e nunca ativada): a pessoa completa o perfil ao entrar
+      isNewPerson = !existing || (!existing.master_id && !existing.activated_at);
       const payload: Record<string, any> = {
-        name: cleanName,
+        ...(isNewPerson ? { name: placeholderName, needs_profile: true } : {}),
         email: cleanEmail,
         role: finalRole,
         active: true,
@@ -222,16 +234,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return copy;
       };
 
-      if (targetId) {
+      // o id devolvido é o da ficha gravada (para o link de acesso)
+      if (targetId && !existing) payload.id = targetId;
+      if (existing) {
+        collabId = existing.id;
         const { error: upErr } = await supabase.from('collaborators').update(payload).eq('id', targetId);
         if (upErr) {
           await supabase.from('collaborators').update(stripOptionalCols(payload)).eq('id', targetId);
         }
       } else {
-        const { error: insErr } = await supabase.from('collaborators').insert(payload);
-        if (insErr) {
-          await supabase.from('collaborators').insert(stripOptionalCols(payload));
-        }
+        let { data: created, error: insErr } = await supabase.from('collaborators').insert(payload).select('id').single();
+        if (insErr) ({ data: created, error: insErr } = await supabase.from('collaborators').insert(stripOptionalCols(payload)).select('id').single());
+        if (insErr) return res.status(500).json({ error: 'Não foi possível registrar o convite.' });
+        collabId = created?.id || null;
       }
     } catch (dbErr: any) {
       console.warn('[invite-collaborator] Erro ao sincronizar tabela collaborators:', dbErr);
@@ -241,6 +256,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       success: inviteSuccess,
       email: cleanEmail,
       emailed,
+      collabId,
+      isNewPerson,
       message: inviteSuccess
         ? (emailed ? 'E-mail de acesso enviado com sucesso!' : 'Acesso criado, mas o e-mail não saiu. Peça para a pessoa abrir app.sistemaf5.com.br/primeiro-acesso e usar o próprio e-mail.')
         : 'Colaborador registrado no sistema com sucesso. Verifique as configurações de e-mail.',
