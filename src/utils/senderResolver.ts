@@ -64,8 +64,17 @@ export function messageSourceId(a: any, sources: any[] = []): string {
 export function subfunnelMessageFilter(
   funnel: { id: string; parentFunnelId?: string | null; parentStageId?: string | null } | undefined,
   sources: any[],
+  funnels: Array<{ id: string; parentFunnelId?: string | null; parentStageId?: string | null }> = [],
 ): ((a: any) => boolean) | null {
-  if (!funnel?.parentFunnelId || funnel.parentStageId) return null;
+  if (!funnel) return null;
+  if (!funnel.parentFunnelId) {
+    // Funil principal: não mostra a conversa dos números que são só de um subfunil (ex.: Financeiro no Pós)
+    const subs = funnels.filter(f => f.parentFunnelId === funnel.id && !f.parentStageId);
+    const theirs = new Set((sources || []).filter(s => s.type === 'whatsapp_api' && !sourceServesFunnel(s, funnel.id) && subs.some(f => sourceServesFunnel(s, f.id))).map(s => s.id));
+    if (!theirs.size) return null;
+    return (a: any) => (a?.type !== 'contact' && a?.type !== 'whatsapp') || !theirs.has(messageSourceId(a, sources) || '');
+  }
+  if (funnel.parentStageId) return null;
   const mine = new Set((sources || []).filter(s => s.type === 'whatsapp_api' && sourceServesFunnel(s, funnel.id)).map(s => s.id));
   return (a: any) => {
     if (a?.type !== 'contact' && a?.type !== 'whatsapp') return true;

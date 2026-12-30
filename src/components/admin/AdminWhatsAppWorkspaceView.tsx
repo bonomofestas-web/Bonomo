@@ -2578,11 +2578,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       mergedActivities.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
       // Subfunil: só a conversa dos números configurados nele
-      const onlyHere = subfunnelMessageFilter(funnels.find(f => f.id === c.funnelId), sources || []);
+      const cardFunnel = funnels.find(f => f.id === c.funnelId);
+      const onlyHere = subfunnelMessageFilter(cardFunnel, sources || [], funnels);
       if (onlyHere) mergedActivities.splice(0, mergedActivities.length, ...mergedActivities.filter(onlyHere));
       // data e prévia vêm da linha da conversa mesmo sem as mensagens carregadas (senão "Mais recentes" não ordena)
       const previewSource = [...linked, ...familyLeads.filter(fl => !linked.some(l => l.id === fl.id))];
-      const previewLinked = onlyHere ? previewSource.filter(l => l.funnelId === c.funnelId) : previewSource;
+      // subfunil: só a própria conversa; principal: tudo menos o que está num subfunil dele
+      const previewLinked = !onlyHere ? previewSource : cardFunnel?.parentFunnelId
+        ? previewSource.filter(l => l.funnelId === c.funnelId)
+        : previewSource.filter(l => funnels.find(f => f.id === l.funnelId)?.parentFunnelId !== c.funnelId);
 
       // Extrai última mensagem agregada da família para exibição no card da lista
       const lastContactAct = [...mergedActivities].reverse().find(a => a.type === 'contact' || (a as any).type === 'whatsapp');
@@ -2630,12 +2634,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         createdAt: c.createdAt || c.contractDate || new Date().toISOString(),
         updatedAt: c.updatedAt || c.contractDate || new Date().toISOString(),
         activities: mergedActivities,
-        lastMessageText: lastContactAct?.text || (onlyHere ? undefined : (c as any).lastMessageText),
-        lastMessageAt: lastContactAct?.timestamp || (onlyHere ? undefined : (c as any).lastMessageAt),
+        lastMessageText: lastContactAct?.text || (onlyHere && cardFunnel?.parentFunnelId ? undefined : (c as any).lastMessageText),
+        lastMessageAt: lastContactAct?.timestamp || (onlyHere && cardFunnel?.parentFunnelId ? undefined : (c as any).lastMessageAt),
         lastMessageDirection: (lastContactAct?.authorId === 'lead' || lastContactAct?.title?.toLowerCase().includes('recebid')) ? 'incoming' : 'outgoing',
         // conversa do contato vinculado ainda não carregada: a prévia e as não lidas vêm da linha dele
         ...previewLinked.reduce((acc, l) => {
-          const known = acc.lastMessageAt || lastContactAct?.timestamp || (onlyHere ? '' : (c as any).lastMessageAt) || '';
+          const known = acc.lastMessageAt || lastContactAct?.timestamp || (onlyHere && cardFunnel?.parentFunnelId ? '' : (c as any).lastMessageAt) || '';
           const newer = Boolean(l.lastMessageAt) && new Date(l.lastMessageAt!).getTime() > (known ? new Date(known).getTime() : 0);
           return {
             ...acc,
@@ -6549,7 +6553,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     }
 
     const onlyHere = (selectedLead as any)?.isClient
-      ? subfunnelMessageFilter(funnels.find(f => f.id === selectedLead?.funnelId), sources || []) : null;
+      ? subfunnelMessageFilter(funnels.find(f => f.id === selectedLead?.funnelId), sources || [], funnels) : null;
     const all = onlyHere ? Array.from(actMap.values()).filter(onlyHere) : Array.from(actMap.values());
 
     // Se o lead possui uma última mensagem gravada mas nenhuma atividade de chat foi carregada ainda,

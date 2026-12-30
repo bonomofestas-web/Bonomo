@@ -7,7 +7,7 @@
 
 ---
 
-## Próxima versão (ainda não publicada)
+## Publicado na v6.58.2 (30/12/2026)
 
 ### Pós-venda não mistura a conversa dos subfunis
 - No funil principal, o card do cliente deixa de mostrar mensagens dos números que são só de um subfunil (ex.: Financeiro no RLZ POS).

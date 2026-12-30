@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-58-2',
+    version: 'v6.58.2',
+    date: '30 de Dezembro de 2026',
+    title: 'Pós-venda sem conversa misturada',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'O funil principal do pós-venda deixa de mostrar mensagens dos números que são só de um subfunil.',
+    features: [
+      { name: 'Conversas por funil', description: 'As mensagens do número de um subfunil, como o Financeiro, ficam no subfunil.', status: 'improved', area: 'Pós-venda', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-58-1',
     version: 'v6.58.1',
     date: '30 de Dezembro de 2026',
