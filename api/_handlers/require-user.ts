@@ -3,6 +3,19 @@ import { createClient } from '@supabase/supabase-js';
 
 export interface SessionUser { id: string; masterId: string }
 
+/**
+ * Conta do espaço de trabalho aberto nesta sessão, pela mesma regra que o banco usa nas telas (f5_active_space).
+ * Quem participa de vários espaços nunca pode ser resolvido pela "primeira ficha" do e-mail. Null = recusar.
+ */
+export async function activeMasterId(token: string): Promise<string | null> {
+  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+  const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+  if (!url || !anon || !token) return null;
+  const asUser = createClient(url, anon, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { autoRefreshToken: false, persistSession: false } });
+  const { data, error } = await asUser.rpc('f5_current_master_id');
+  return !error && data ? String(data) : null;
+}
+
 /** Quem está chamando: sessão válida do Supabase com ficha ativa ligada a uma conta. Null = recusar. */
 export async function requireUser(req: VercelRequest): Promise<SessionUser | null> {
   const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';

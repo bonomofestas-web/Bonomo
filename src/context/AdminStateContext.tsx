@@ -67,6 +67,7 @@ import type { Source } from '../types/sources';
 import type { ShareResource, VenueShareMembership } from '../types/admin';
 import { venueSharingService, expandSharedVenueIds } from '../services/venueSharingService';
 import { platformService, type PlatformAccess } from '../services/platformService';
+import { PLATFORM_MODE_KEY } from '../services/spaceService';
 import { ALL_ACCESS, type Entitlements, isModuleEnabled } from '../utils/entitlements';
 import { postSaleModeService, type PostSaleMode } from '../services/postSaleModeService';
 import type {
@@ -283,7 +284,11 @@ export const purgeAllTenantStorage = () => {
     localStorage.removeItem(STORAGE_KEY_LEAD_GOAL);
     localStorage.removeItem(STORAGE_KEY_MQL_QUESTIONS);
     localStorage.removeItem(STORAGE_KEY_SUPPORT_TICKETS);
+    // A escolha "sistema ou Gestão" e o espaço já conferido sobrevivem à limpeza: na troca de espaço ela
+    // também roda depois da escolha (renovação da sessão) e jogava a pessoa na Gestão. Saem no logout.
+    const kept = [PLATFORM_MODE_KEY, 'f5_space_checked'].map(k => [k, sessionStorage.getItem(k)] as const);
     sessionStorage.clear();
+    kept.forEach(([k, v]) => { if (v !== null) sessionStorage.setItem(k, v); });
   } catch { }
   void chatCache.clearAll(); // cache local de conversas (IndexedDB) tambem sai no logout/troca de Master
   void leadRowCache.clearAll();
@@ -3069,7 +3074,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const logout = () => {
-    try { sessionStorage.removeItem('f5_space_checked'); } catch { /* sem sessionStorage */ }
+    try { sessionStorage.removeItem('f5_space_checked'); sessionStorage.removeItem(PLATFORM_MODE_KEY); } catch { /* sem sessionStorage */ }
     // Cobre a tela na hora: a pessoa vê "Saindo..." em vez da tela de login piscando antes de a página recarregar
     try {
       if (!document.getElementById('f5-logout-cover')) {

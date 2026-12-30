@@ -17,6 +17,7 @@ import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type Hoo
 import { askAgent as chatWithAgent, chatLevel, claimSession } from './followup-admin.js';
 import { CampaignError } from './followup-engine.js';
 import { directHelp, directStep, parseDirectCommand, toWhatsApp } from './fiore-direct-rules.js';
+import { activeMasterId } from './require-user.js';
 
 /**
  * Fiore Assistente: agente de WhatsApp que atende gestores/Masters por número cadastrado.
@@ -1535,8 +1536,9 @@ async function resolveMember(token: string): Promise<{ id: string; masterId: str
   if (!user) return null;
   const email = (user.email || '').trim().toLowerCase();
   const { data: rows } = await db().from('collaborators').select('id, role, master_id, active, is_agent')
-    .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`).limit(5);
-  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false);
+    .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`).limit(100);
+  const space = await activeMasterId(token);
+  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false && (r.master_id || r.id) === space);
   if (!me) return null;
   const masterId = me.master_id || me.id;
   if (!isUuid(masterId)) return null;

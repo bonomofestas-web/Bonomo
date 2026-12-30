@@ -7,6 +7,7 @@ import { encryptSecret, decryptSecret } from './agent-crypto.js';
 import { validateWebhookUrl, generateWebhookSecret, sendPing, clearWebhookCache } from './agent-webhook.js';
 import { activateLead, publishFunnelRules, releaseAgentLeads, signalCommitmentRecovery } from './agent-queue.js';
 import { campaignOp } from './followup-admin.js';
+import { activeMasterId } from './require-user.js';
 
 /**
  * /api/mcp?action=admin — gestão dos agentes de IA pela tela de Equipe (login do usuário, só Gerência/Master/Diretoria).
@@ -46,8 +47,9 @@ async function resolveCaller(req: VercelRequest): Promise<{ id: string; name: st
   const { data: rows } = await db().from('collaborators')
     .select('id, name, role, master_id, is_dev, active, is_agent, permissions')
     .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`)
-    .limit(5);
-  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false && (MANAGER_ROLES.includes(String(r.role)) || r.is_dev
+    .limit(100);
+  const space = await activeMasterId(token);
+  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false && (r.master_id || r.id) === space && (MANAGER_ROLES.includes(String(r.role)) || r.is_dev
     // qualquer cargo do setor Diretoria (inclusive criado à mão) gerencia como diretor
     || (Array.isArray(r.permissions) && r.permissions.some((p: unknown) => String(p).startsWith('jobrole:diretoria:')))));
   if (!me) return null;
@@ -91,8 +93,9 @@ async function resolveMember(req: VercelRequest): Promise<{ id: string; name: st
   const { data: rows } = await db().from('collaborators')
     .select('id, name, master_id, active, is_agent')
     .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`)
-    .limit(5);
-  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false);
+    .limit(100);
+  const space = await activeMasterId(token);
+  const me = (rows || []).find((r: any) => !r.is_agent && r.active !== false && (r.master_id || r.id) === space);
   if (!me) return null;
   const masterId = me.master_id || me.id;
   return isUuid(masterId) ? { id: me.id, name: me.name, masterId } : null;

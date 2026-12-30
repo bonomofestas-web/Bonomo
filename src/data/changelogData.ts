@@ -31,6 +31,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-55-2',
+    version: 'v6.55.2',
+    date: '30 de Dezembro de 2026',
+    title: 'Cada espaço com os próprios dados e telas',
+    type: 'security',
+    badge: 'Correções',
+    summary: 'Quem participa de mais de um espaço vê somente o que é do espaço aberto.',
+    features: [
+      { name: 'Avatares do espaço aberto', description: 'Avatares, chat do Fiore e Modo TV passam a valer para o espaço aberto, também para quem participa de vários.', status: 'improved', area: 'Espaços', kind: 'security' },
+      { name: 'Troca começa do começo', description: 'Trocar de espaço ou de conta abre o Início, e entrar no F5 System abre o sistema.', status: 'improved', area: 'Espaços', kind: 'fix' },
+      { name: 'Conversa abre em Mensagem', description: 'Ao abrir outra conversa, a aba escolhida na anterior não acompanha.', status: 'improved', area: 'Mensagens', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-55-1',
     version: 'v6.55.1',
     date: '30 de Dezembro de 2026',

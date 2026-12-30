@@ -7,6 +7,7 @@ import { rankSdrs } from '../../src/utils/sdrScore.js';
 import { buildSales, type Sale } from '../../src/utils/sales.js';
 import { buildCommercialEvents, commitmentType } from '../../src/utils/commercialEvents.js';
 import { appointmentCredit, createCreditResolver, keepCredit, supportMap, type CreditResolver } from '../../src/utils/supportCredit.js';
+import { activeMasterId } from './require-user.js';
 
 /**
  * /api/tv — Modo TV. A TV externa manda o token da tela e recebe SOMENTE os numeros prontos (nada de banco, nada de
@@ -562,8 +563,9 @@ async function editorOf(req: VercelRequest): Promise<{ masterId: string; venueId
   const email = (user.email || '').trim().toLowerCase();
   const { data: rows } = await db().from('collaborators')
     .select('id, role, department, sectors, permissions, master_id, venue_ids, is_dev, active, is_agent')
-    .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`).limit(5);
-  const me: any = (rows || []).find((r: any) => !r.is_agent && r.active !== false && (r.is_dev
+    .or(`id.eq.${user.id}${email ? `,email.eq.${email}` : ''}`).limit(100);
+  const space = await activeMasterId(token);
+  const me: any = (rows || []).find((r: any) => !r.is_agent && r.active !== false && String(r.master_id || r.id) === space && (r.is_dev
     || ['master', 'admin', 'gerencia', 'gerente', 'diretor', 'diretoria'].includes(String(r.role || '').toLowerCase())
     || ['diretoria', 'gerencia'].includes(String(r.department || '').toLowerCase())
     || (r.sectors || []).some((x: string) => x === 'diretoria' || x === 'gerencia')

@@ -7,6 +7,19 @@
 
 ---
 
+## Publicado na v6.55.2 (30/12/2026)
+
+### Cada troca começa do começo (correção)
+
+- Trocar de espaço ou de conta abre o Início, sem a tela, o funil ou a conversa de antes.
+- Abrir outra conversa volta para Mensagem.
+- Entrar no F5 System deixa de cair na Gestão.
+
+### Avatares, Fiore e Modo TV do espaço aberto (correção de isolamento)
+
+- Quem participa de mais de um espaço via e alterava os avatares de outra conta: o servidor usava a primeira ficha do e-mail. Agora vale o espaço aberto, como no restante do sistema.
+
+
 ## Publicado na v6.55.1 (30/12/2026)
 
 ### Calendário financeiro separado por espaço (correção)

@@ -228,6 +228,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return 'home';
   });
 
+  // Saiu ou mudou de conta: a próxima começa no início, não na tela onde a anterior estava
+  const lastAccountRef = React.useRef('');
+  useEffect(() => {
+    const account = currentUser ? `${currentUser.id}:${scopedMasterId || ''}` : '';
+    const previous = lastAccountRef.current;
+    if (currentUser && !scopedMasterId) return;
+    lastAccountRef.current = account;
+    if (!previous || previous === account) return;
+    const url = new URL(window.location.href);
+    ['tab', 'funnel_id', 'lead_id', 'crm_lead_id', 'section', 'funnel_settings'].forEach(k => url.searchParams.delete(k));
+    window.history.replaceState({}, '', url.pathname + (url.searchParams.toString() ? `?${url.searchParams.toString()}` : '') + url.hash);
+    setActiveTab((window.matchMedia('(max-width: 768px)').matches ? 'whatsapp' : 'home') as AdminTabType);
+  }, [currentUser?.id, scopedMasterId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+
 
   // Presenca ao vivo da equipe (sem Realtime; parada pela chave remota team_presence)
   usePresencePublisher({

@@ -48,7 +48,8 @@ export const spaceService = {
 
   /** Troca o espaço ativo: o servidor grava no token, a sessão é renovada e a tela recarrega do zero (sem sobras do espaço anterior). */
   /** system: a pessoa escolheu o workspace pelo nome (abre o sistema, não a Central). */
-  async switchTo(spaceId: string, purge: () => void, system = false): Promise<void> {
+  /** keepUrl: só na entrada automática, para não perder o link aberto. Numa troca pedida, começa do início. */
+  async switchTo(spaceId: string, purge: () => void, system = false, keepUrl = false): Promise<void> {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new Error('Sessão expirada. Entre de novo.');
@@ -65,7 +66,9 @@ export const spaceService = {
     purge();
     if (system) preferSystem(); // depois da limpeza, que zera a sessionStorage
     try { sessionStorage.setItem(ACTIVE_FLAG, '1'); } catch { /* sem sessionStorage */ }
-    window.location.reload();
+    // tela, funil e conversa abertos eram do espaço anterior
+    if (keepUrl) window.location.reload();
+    else window.location.replace(window.location.pathname);
   },
   wasChecked(): boolean { try { return sessionStorage.getItem(ACTIVE_FLAG) === '1'; } catch { return false; } },
   markChecked(): void { try { sessionStorage.setItem(ACTIVE_FLAG, '1'); } catch { /* sem sessionStorage */ } },

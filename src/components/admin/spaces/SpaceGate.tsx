@@ -45,9 +45,9 @@ export const SpaceGate: React.FC<{ userEmail: string }> = ({ userEmail }) => {
     } catch { setSpaces([]); return { sp: [] as MySpace[], inv: [] as SpaceInvite[] }; }
   }, []);
 
-  const switchTo = useCallback(async (spaceId: string, system = false) => {
+  const switchTo = useCallback(async (spaceId: string, system = false, keepUrl = false) => {
     setBusy(spaceId);
-    try { await spaceService.switchTo(spaceId, purgeAllTenantStorage, system); }
+    try { await spaceService.switchTo(spaceId, purgeAllTenantStorage, system, keepUrl); }
     catch (e: any) { toast.error(e?.message || 'Não foi possível trocar de espaço.'); setBusy(null); }
   }, []);
 
@@ -60,7 +60,7 @@ export const SpaceGate: React.FC<{ userEmail: string }> = ({ userEmail }) => {
       const target = sp[0]; // my_spaces já vem em ordem: prioritário, depois o mais antigo
       if (!spaceService.wasChecked()) {
         spaceService.markChecked();
-        if (target && !target.isActive && sp.length > 0) { void switchTo(target.spaceId); return; }
+        if (target && !target.isActive && sp.length > 0) { void switchTo(target.spaceId, false, true); return; }
         if (inv.length > 0) setOpen(true);
       }
     })();

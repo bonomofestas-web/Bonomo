@@ -3318,6 +3318,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   );
   // barra de abas em duas partes: a seta recolhe as do dia a dia e mostra as demais
   const [moreTabs, setMoreTabs] = useState(false);
+  // Outra conversa abre sempre em Mensagem: a aba escolhida (histórico, ligações...) não acompanha
+  const lastChatRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selectedLeadId || lastChatRef.current === selectedLeadId) return;
+    const first = lastChatRef.current === null;
+    lastChatRef.current = selectedLeadId;
+    if (first) return;
+    setComposerTab((selectedLeadId === initialLeadId && initialComposerTab) || 'whatsapp');
+    setMoreTabs(false);
+  }, [selectedLeadId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (['upsell', 'documents'].includes(composerTab)) setMoreTabs(true);
     else if (composerTab !== 'whatsapp') setMoreTabs(false);
