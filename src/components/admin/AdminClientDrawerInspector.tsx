@@ -2222,11 +2222,11 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                 setIsLinkContractorOpen(false);
                 void loadLinkedContract();
               }}
-              onLinked={(_ct, conversationLeadId) => {
+              onLinked={(_ct, contractCardId) => {
                 setIsLinkContractorOpen(false);
                 void loadLinkedContract();
-                if (conversationLeadId && onLeadMerged) {
-                  onLeadMerged(conversationLeadId);
+                if (contractCardId && onLeadMerged) {
+                  onLeadMerged(contractCardId);
                 }
               }}
             />

@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-59-1',
+    version: 'v6.59.1',
+    date: '30 de Dezembro de 2026',
+    title: 'Vínculo leva a conversa e abre o contrato',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Depois de vincular, a tela abre o contrato e as conversas da pessoa aparecem nele.',
+    features: [
+      { name: 'Vínculo com contrato', description: 'As conversas vão para o card do contrato, a tela abre direto nele e a ficha avulsa sai do quadro.', status: 'improved', area: 'Pós-venda', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-59-0',
     version: 'v6.59.0',
     date: '30 de Dezembro de 2026',

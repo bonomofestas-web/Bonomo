@@ -588,7 +588,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
       const p = placed?.get(c.id);
       if (p) return [{ ...c, funnelId, stage: p.stageId as ClientStage, isRemovedFromFunnel: false }];
       // Cliente cadastrado direto no subfunil (importado, sem contrato): vale a etapa da ficha
-      return c.funnelId === funnelId ? [c] : [];
+      return c.funnelId === funnelId && (c.stage as string) !== 'archived' ? [c] : [];
     });
   };
 
@@ -2063,6 +2063,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
         leadId={linkLeadId}
         venueId={(currentFunnel?.venueId && currentFunnel.venueId !== 'all') ? currentFunnel.venueId : (activeVenueId !== 'all' ? activeVenueId : undefined)}
         onClose={() => setLinkLeadId(null)}
+        onLinked={(_ct, contractCardId) => { if (contractCardId) { setSelectedClientId(contractCardId); setViewMode('inbox'); } }}
       />
       <AdminConfirmModal
         isOpen={Boolean(pendingCancel)}

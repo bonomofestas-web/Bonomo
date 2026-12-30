@@ -7,6 +7,11 @@
 
 ---
 
+## Publicado na v6.59.1 (30/12/2026)
+
+### Vínculo leva a conversa e abre o contrato
+- Ao vincular, as conversas da pessoa passam a aparecer no card do contrato, a tela abre o contrato e a ficha avulsa sai do quadro.
+
 ## Publicado na v6.59.0 (30/12/2026)
 
 ### Vincular cliente a qualquer contrato

@@ -1196,7 +1196,7 @@ export const contractService = {
     contractId: string;
     kinship: string;
     disassociateFromContractor?: boolean;
-  }): Promise<{ success: boolean; message?: string; clientId?: string; conversationLeadId?: string | null }> {
+  }): Promise<{ success: boolean; message?: string; clientId?: string; linkedLeads?: Array<{ id: string; customFieldValues: Record<string, unknown> }>; archivedClientId?: string | null; contacts?: any[] }> {
     if (!isSupabaseConfigured || !params.masterId || !isUuid(params.contractId)) return { success: false, message: 'Parâmetros inválidos.' };
     try {
       const { data: c } = await supabase.from('contracts')
@@ -1320,7 +1320,9 @@ export const contractService = {
         if (direct.success) clientId = ownCard.id;
       }
       if (!clientId) clientId = await this.createClientFromContract({ contractId: c.id, masterId: params.masterId });
-      let conversationLeadId: string | null = null;
+      const linkedLeads: Array<{ id: string; customFieldValues: Record<string, unknown> }> = [];
+      let archivedClientId: string | null = null;
+      let contacts: any[] | undefined;
       if (clientId) {
         const { data: cl } = await supabase.from('clients').select('contacts, commercial_lead_id, stage, funnel_id').eq('id', clientId).eq('master_id', params.masterId).maybeSingle();
         const digits = (params.looseLead.phone || '').replace(/\D/g, '');
@@ -1334,7 +1336,8 @@ export const contractService = {
             isPrimaryDecisionMaker: isSelf
           });
         }
-        conversationLeadId = (cl?.commercial_lead_id as string | null) || null;
+        contacts = list;
+        let conversationLeadId = (cl?.commercial_lead_id as string | null) || null;
         // Mesma pessoa com outro contrato: o card compartilha a conversa que ja existe (um numero = uma conversa)
         if (!conversationLeadId) {
           const { data: siblings } = await supabase.from('contracts')
@@ -1416,8 +1419,30 @@ export const contractService = {
             updated_at: new Date().toISOString(),
           }, { onConflict: 'contract_id,funnel_id', ignoreDuplicates: true });
         }
+
+        // As conversas desta pessoa passam a aparecer no card do contrato (marca linkedClientId)
+        const tail = (params.looseLead.phone || '').replace(/\D/g, '').slice(-8);
+        let talks = supabase.from('leads').select('id, custom_field_values').eq('master_id', params.masterId).is('linked_parent_id', null);
+        talks = tail.length === 8
+          ? talks.eq('contract_id', c.id).eq('venue_id', c.venue_id).ilike('phone', `%${tail}`)
+          : talks.eq('id', params.looseLead.id);
+        const { data: talkRows } = await talks;
+        for (const t of talkRows || []) {
+          const customFieldValues = { ...((t.custom_field_values as Record<string, unknown>) || {}), linkedClientId: clientId };
+          const { error } = await supabase.from('leads').update({ custom_field_values: customFieldValues }).eq('id', t.id).eq('master_id', params.masterId);
+          if (!error) linkedLeads.push({ id: t.id as string, customFieldValues });
+        }
+
+        // A ficha avulsa sai do quadro: quem representa a pessoa agora é o card do contrato
+        if (ownCard && ownCard.id !== clientId) {
+          const { data: held } = await supabase.from('contracts').select('id').eq('master_id', params.masterId).eq('client_id', ownCard.id).limit(1);
+          if (!held?.length) {
+            const { error } = await supabase.from('clients').update({ stage: 'archived', updated_at: new Date().toISOString() }).eq('id', ownCard.id).eq('master_id', params.masterId);
+            if (!error) archivedClientId = ownCard.id as string;
+          }
+        }
       }
-      return { success: true, clientId: clientId || undefined, conversationLeadId: conversationLeadId && conversationLeadId !== params.looseLead.id ? conversationLeadId : null };
+      return { success: true, clientId: clientId || undefined, linkedLeads, archivedClientId, contacts };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Erro ao vincular.' };
     }

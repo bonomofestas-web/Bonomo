@@ -14,7 +14,8 @@ interface Props {
   /** Negócio vinculado para filtro universal (sem vazamento de contratos) */
   venueId?: string | null;
   onClose: () => void;
-  onLinked?: (contract: Contract, conversationLeadId?: string | null) => void;
+  /** clientId: card do contrato, para a tela abrir direto nele */
+  onLinked?: (contract: Contract, clientId?: string) => void;
 }
 
 const KINSHIPS = [
@@ -44,7 +45,7 @@ const dig = (s?: string | null) => (s || '').replace(/\D/g, '');
 
 /** Vincula um lead solto ao contratante de um contrato: o numero vira dependente/participante do card. */
 export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onClose, onLinked }) => {
-  const { scopedVenueIdsFor, leads, clients, venues, activeVenueId, updateLead, scopedMasterId, currentUser } = useAdminState() as any;
+  const { scopedVenueIdsFor, leads, clients, venues, activeVenueId, updateLeadData, updateClient, scopedMasterId, currentUser } = useAdminState() as any;
   const client = leadId ? (clients || []).find((c: any) => c.id === leadId || (c as any).leadId === leadId || (c as any).commercialLeadId === leadId) : null;
   // A tela pode mandar o id da ficha: vale o lead dela e, sem lead, a propria ficha
   const found = leadId ? (leads || []).find((l: any) => l.id === leadId) || (leads || []).find((l: any) => l.id === (client as any)?.commercialLeadId) : null;
@@ -308,19 +309,17 @@ export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onC
       toast.error(res.message || 'Não foi possível vincular.');
       return;
     }
-    // REGRA SUPREMA: O card continua exatamente onde está, na mesma etapa e no mesmo funil.
-    // NUNCA executar mergeLeads (que deletava o lead do funil).
-    if (updateLead) {
-      updateLead(lead.id, {
-        isClient: true,
-        primaryContactRole: kinship,
-        associated_contract_id: picked.id,
-      });
-    }
+    // Atualiza a tela na hora: conversas no contrato e ficha avulsa fora do quadro
+    (res.linkedLeads || []).forEach(l => updateLeadData(l.id, {
+      customFieldValues: l.customFieldValues,
+      ...(l.id === lead.id ? { isClient: true, primaryContactRole: kinship, associated_contract_id: picked.id } : {}),
+    }));
+    if (res.clientId && res.contacts) updateClient(res.clientId, { contacts: res.contacts });
+    if (res.archivedClientId) updateClient(res.archivedClientId, { stage: 'archived' });
     window.dispatchEvent(new CustomEvent('f5:contracts-changed'));
     setSaving(false);
     toast.success(`${lead.name} vinculado com sucesso a ${picked.contractTitle || picked.title || picked.contractCode}`);
-    onLinked?.(picked, res.conversationLeadId);
+    onLinked?.(picked, res.clientId);
     onClose();
   };
 
