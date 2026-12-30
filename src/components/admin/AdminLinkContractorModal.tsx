@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Search, Link2, Loader2, Calendar, Building2, User, Sparkles, Phone, PhoneForwarded } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -45,8 +45,11 @@ const dig = (s?: string | null) => (s || '').replace(/\D/g, '');
 /** Vincula um lead solto ao contratante de um contrato: o numero vira dependente/participante do card. */
 export const AdminLinkContractorModal: React.FC<Props> = ({ leadId, venueId, onClose, onLinked }) => {
   const { scopedVenueIdsFor, leads, clients, venues, activeVenueId, updateLead, scopedMasterId, currentUser } = useAdminState() as any;
-  const lead = leadId ? (leads || []).find((l: any) => l.id === leadId) : null;
-  const client = leadId ? (clients || []).find((c: any) => c.id === leadId || (c as any).leadId === leadId) : null;
+  const client = leadId ? (clients || []).find((c: any) => c.id === leadId || (c as any).leadId === leadId || (c as any).commercialLeadId === leadId) : null;
+  // A tela pode mandar o id da ficha: vale o lead dela e, sem lead, a propria ficha
+  const found = leadId ? (leads || []).find((l: any) => l.id === leadId) || (leads || []).find((l: any) => l.id === (client as any)?.commercialLeadId) : null;
+  // memorizado: um objeto novo a cada render apagaria a busca digitada
+  const lead = useMemo(() => found || (client ? { id: client.id, name: client.name, phone: client.payerPhone || '', venueId: client.venueId, masterId: client.masterId } : null), [found, client]);
   const effectiveMasterId = scopedMasterId || lead?.masterId || (lead as any)?.master_id || client?.masterId || currentUser?.masterId || currentUser?.id || 'a0000000-0000-0000-0000-000000000001';
 
   // Negócio inicial do funil/lead para o Filtro Universal (sem vazamento de contratos)

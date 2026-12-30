@@ -1200,8 +1200,9 @@ export const contractService = {
     if (!isSupabaseConfigured || !params.masterId || !isUuid(params.contractId)) return { success: false, message: 'Parâmetros inválidos.' };
     try {
       const { data: c } = await supabase.from('contracts')
-        .select('id, contact_id, client_id, venue_id, client_name, client_phone, client_document, client_email').eq('id', params.contractId).eq('master_id', params.masterId).maybeSingle();
+        .select('id, contact_id, client_id, venue_id, client_snapshot').eq('id', params.contractId).eq('master_id', params.masterId).maybeSingle();
       if (!c) return { success: false, message: 'Contrato não encontrado.' };
+      const holder = (c.client_snapshot || {}) as Record<string, any>;
 
       // Garante que o contato do contratante existe na tabela contacts (auto-cura de integridade referencial)
       let parentContactId = c.contact_id;
@@ -1212,14 +1213,14 @@ export const contractService = {
       }
 
       if (!parentExists) {
-        const parentName = (c as any).client_name || params.looseLead.name;
-        const parentPhone = (c as any).client_phone || params.looseLead.phone;
+        const parentName = holder.payerName || holder.name || params.looseLead.name;
+        const parentPhone = holder.payerPhone || holder.phone || params.looseLead.phone;
         const parentRes = await contactService.findOrCreateContact({
           masterId: params.masterId,
           name: parentName,
           primaryPhone: parentPhone,
-          cpf: (c as any).client_document || undefined,
-          email: (c as any).client_email || undefined,
+          cpf: holder.cpf || holder.payerCpf || undefined,
+          email: holder.email || holder.payerEmail || undefined,
           venueId: c.venue_id,
         });
         if (parentRes.contact?.id) {
@@ -1307,7 +1308,17 @@ export const contractService = {
         }
       }
 
+      // Ficha que a pessoa vinculada ja tem: a etapa dela vale para a colocacao do contrato no funil
+      const { data: ownCards } = await supabase.from('clients').select('id, funnel_id, stage').eq('master_id', params.masterId)
+        .or(`id.eq.${params.looseLead.id},commercial_lead_id.eq.${params.looseLead.id}`);
+      const ownCard = (ownCards || []).find((x: any) => x.id !== c.client_id) || null;
+
       let clientId = (c.client_id as string | null) || null;
+      // Contrato ainda sem ficha e quem vincula e o titular: a propria ficha passa a ser a do contrato
+      if (!clientId && isSelf && ownCard) {
+        const direct = await this.linkContractToClient({ contractId: c.id, clientId: ownCard.id, masterId: params.masterId });
+        if (direct.success) clientId = ownCard.id;
+      }
       if (!clientId) clientId = await this.createClientFromContract({ contractId: c.id, masterId: params.masterId });
       let conversationLeadId: string | null = null;
       if (clientId) {
@@ -1338,8 +1349,10 @@ export const contractService = {
         const upd: Record<string, any> = { contacts: list, updated_at: new Date().toISOString() };
         // REGRA SUPREMA: NUNCA alterar etapa nem resetar card ao vincular contrato
         // Card sem lead de conversa: o proprio lead solto passa a ser a conversa do card (e deixa de aparecer como solto)
-        if (!conversationLeadId) upd.commercial_lead_id = params.looseLead.id;
-        else if (!cl?.commercial_lead_id) upd.commercial_lead_id = conversationLeadId;
+        // Ficha sem lead (looseLead.id e o id da propria ficha) nao vira conversa
+        const isLead = ownCard?.id !== params.looseLead.id;
+        if (!conversationLeadId && isLead) upd.commercial_lead_id = params.looseLead.id;
+        else if (!cl?.commercial_lead_id && conversationLeadId) upd.commercial_lead_id = conversationLeadId;
         await supabase.from('clients').update(upd).eq('id', clientId).eq('master_id', params.masterId);
 
         // Busca o estado atual do lead para preservar estritamente funil e etapa existentes
@@ -1391,15 +1404,17 @@ export const contractService = {
         }
 
         // Garante a colocação no funil em contract_funnel_placements sem alterar a etapa
-        if (preservedFunnelId && isUuid(preservedFunnelId)) {
+        // Se o contrato ja esta nesse funil, a etapa dele continua como esta
+        const placeFunnelId = ownCard?.funnel_id || preservedFunnelId;
+        if (placeFunnelId && isUuid(placeFunnelId)) {
           await supabase.from('contract_funnel_placements').upsert({
             master_id: params.masterId,
             contract_id: c.id,
-            funnel_id: preservedFunnelId,
-            stage_id: preservedStage,
+            funnel_id: placeFunnelId,
+            stage_id: ownCard?.stage || preservedStage,
             status: 'in_progress',
             updated_at: new Date().toISOString(),
-          }, { onConflict: 'contract_id,funnel_id' });
+          }, { onConflict: 'contract_id,funnel_id', ignoreDuplicates: true });
         }
       }
       return { success: true, clientId: clientId || undefined, conversationLeadId: conversationLeadId && conversationLeadId !== params.looseLead.id ? conversationLeadId : null };

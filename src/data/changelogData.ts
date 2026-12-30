@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-59-0',
+    version: 'v6.59.0',
+    date: '30 de Dezembro de 2026',
+    title: 'Vincule qualquer cliente a um contrato',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'O vínculo mostra todos os contratos aprovados e quem vincula escolhe o tipo de relação.',
+    features: [
+      { name: 'Qualquer contrato', description: 'A busca encontra também contratos que já têm ficha, por nome, CPF, celular ou data, e pede o tipo de vínculo: mãe, pai, titular, tia e outros.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Vínculo gravando', description: 'Corrigido o erro "Contrato não encontrado" ao confirmar o vínculo.', status: 'improved', area: 'Pós-venda', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-58-2',
     version: 'v6.58.2',
     date: '30 de Dezembro de 2026',

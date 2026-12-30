@@ -37,7 +37,6 @@ import { clientSheetBlocks } from '../../utils/clientFieldCatalog';
 import { LeadSummaryTab } from './LeadSummaryTab';
 import { ContractPaymentsModule } from './finance/ContractPaymentsModule';
 import { EventRolesPanel } from './EventRolesPanel';
-import { AdminLinkContractModal } from './AdminLinkContractModal';
 import { AdminLinkContractorModal } from './AdminLinkContractorModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { isUserMaster, isUserManager, canChangeLeadVenue } from '../../utils/accessPermissions';
@@ -622,7 +621,6 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
     else updateLeadData(lead.id, { assignedTo: collab ? collab.name : '' } as any);
     setIsSuccessManagerDropdownOpen(false);
   };
-  const [isLinkContractOpen, setIsLinkContractOpen] = useState(false);
   const [isLinkContractorOpen, setIsLinkContractorOpen] = useState(false);
   const [isDeleteClientOpen, setIsDeleteClientOpen] = useState(false);
   const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
@@ -2196,7 +2194,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                       loading={contractLoading}
                       masterId={fichaMasterId}
                       readOnly={readOnly}
-                      onOpenLink={() => setIsLinkContractOpen(true)}
+                      onOpenLink={() => setIsLinkContractorOpen(true)}
                     />
                     <ClientSheet client={cl} contract={linkedContract} funnelId={openFunnelId} readOnly={readOnly} only="base" />
                   </SheetGroup>
@@ -2216,20 +2214,6 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
             </div>
 
             {fieldsEditorFor && <SheetLayoutEditor funnelId={fieldsEditorFor} onClose={() => setFieldsEditorFor(null)} />}
-
-            {(client || effectiveClient) && (
-              <AdminLinkContractModal
-                isOpen={isLinkContractOpen}
-                clientId={(client || effectiveClient)!.id}
-                masterId={fichaMasterId}
-                venueId={funnels?.find((f: any) => f.id === (client || effectiveClient)?.funnelId)?.venueId || (client || effectiveClient)?.venueId || lead.venueId}
-                venueName={venues?.find((v: any) => v.id === (funnels?.find((f: any) => f.id === (client || effectiveClient)?.funnelId)?.venueId || (client || effectiveClient)?.venueId || lead.venueId))?.name}
-                phones={[(client || effectiveClient)?.payerPhone, (client as any)?.birthdayPersonPhone, lead.phone]}
-                cpf={(client as any)?.payerCpf || (lead as any)?.cpf}
-                onClose={() => setIsLinkContractOpen(false)}
-                onLinked={(patch) => { updateClient((client || effectiveClient)!.id, patch as any); void loadLinkedContract(); }}
-              />
-            )}
 
             <AdminLinkContractorModal
               leadId={isLinkContractorOpen ? lead.id : null}

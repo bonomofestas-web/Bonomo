@@ -7,6 +7,12 @@
 
 ---
 
+## Publicado na v6.59.0 (30/12/2026)
+
+### Vincular cliente a qualquer contrato
+- A janela de vínculo lista qualquer contrato aprovado, mesmo o que já tem ficha, e quem vincula escolhe o tipo (mãe, pai, tia etc.).
+- Corrigido o erro que impedia gravar o vínculo ("Contrato não encontrado").
+
 ## Publicado na v6.58.2 (30/12/2026)
 
 ### Pós-venda não mistura a conversa dos subfunis
