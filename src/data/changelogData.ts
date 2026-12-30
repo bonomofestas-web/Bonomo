@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-29-v6-54-1',
+    version: 'v6.54.1',
+    date: '29 de Dezembro de 2026',
+    title: 'Pós-venda abre mais rápido',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'A tela de pós-venda deixa de carregar todos os contatos da conta ao abrir.',
+    features: [
+      { name: 'Pós-venda sem travar', description: 'A tela busca só os contatos dos funis de pós-venda.', status: 'improved', area: 'Pós-venda', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-29-v6-54-0',
     version: 'v6.54.0',
     date: '29 de Dezembro de 2026',

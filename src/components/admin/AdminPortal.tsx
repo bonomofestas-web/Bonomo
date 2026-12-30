@@ -148,7 +148,7 @@ const isSafeEntityId = (v: string | null | undefined): v is string =>
   Boolean(v && (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) || /^[A-Z]{2,6}(-[A-Z0-9]{2,12}){1,3}$/.test(v)));
 
 /** Telas que trabalham com o que já está carregado; todas as outras pedem a base inteira ao serem abertas. */
-const LIGHT_LEAD_VIEWS = new Set<AdminTabType>(['home', 'dashboard', 'crm', 'whatsapp', 'tasks', 'followups', 'team-calendar', 'agenda', 'post-sale-appointments',
+const LIGHT_LEAD_VIEWS = new Set<AdminTabType>(['home', 'dashboard', 'crm', 'post-sale-crm', 'whatsapp', 'tasks', 'followups', 'team-calendar', 'agenda', 'post-sale-appointments',
   'quick-messages', 'notifications', 'templates', 'venue-events', 'marketing-ads', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow',
   'finance-calendar', 'finance-dre', 'finance-settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support']);
 

@@ -344,6 +344,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     tasks,
     appointments,
     sectorAccessOf,
+    loadFunnelLeads,
   } = useAdminState();
 
   const [selectedFunnelId, setSelectedFunnelId] = useState<string | null>(initialFunnelId || null);
@@ -520,6 +521,15 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
     }
     return null;
   }, [postSaleFunnels, selectedFunnelId]);
+
+  // Só os leads dos funis de pós-venda: a base inteira (com perdidos) deixava a tela lenta
+  const postSaleLoadIds = postSaleFunnels.map(f => f.id).join(',');
+  useEffect(() => {
+    if (!postSaleLoadIds) return;
+    void loadFunnelLeads(postSaleLoadIds.split(',')).then(ok => {
+      if (!ok) toast.error('Não foi possível carregar todos os contatos do pós-venda. Recarregue a página.');
+    });
+  }, [postSaleLoadIds, loadFunnelLeads]);
 
   // Todo funil volta ao padrão do cargo; a escolha vale enquanto estiver no mesmo funil
   useEffect(() => { setClientOwnershipFilter(defaultOwnership); }, [currentFunnel?.id, defaultOwnership]);
