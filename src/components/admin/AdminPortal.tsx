@@ -3,7 +3,7 @@ import { markFirstStep } from '../../utils/firstSteps';
 import { AgentPausePrompt } from './aiAgents/AgentPausePrompt';
 import { AgentReturnPrompt } from './aiAgents/AgentStatus';
 import { ProfileSetupModal } from './ProfileSetupModal';
-import { accessSectorsOf, canAccessFinance, isUserDirector } from '../../utils/accessPermissions';
+import { accessSectorsOf, canAccessFinance, isUserDirector, isUserManager } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
@@ -20,6 +20,8 @@ import { BrandMark } from '../common/LoginBrand';
 import { PlanLimitNotice } from './PlanLimitNotice';
 import { BillingBanner, BillingLock, CancelNotice, LimitBanner } from './BillingNotice';
 import { SpaceGate, openSpacePicker } from './spaces/SpaceGate';
+import { PLATFORM_MODE_KEY } from '../../services/spaceService';
+import { useViewPrefs } from '../../utils/viewPrefs';
 import { hasPlatformArea } from '../../services/platformService';
 import { TestBadge } from './TestBadge';
 import { TrialEndGate } from './TrialEndGate';
@@ -62,6 +64,7 @@ const ModuleSkeleton: React.FC = () => (
   </div>
 );
 const AdminAppsView = lazyWithReload(() => import('./apps/AdminAppsView'));
+const AdminWorkScheduleView = lazyNamed(() => import('./AdminWorkScheduleView'), 'AdminWorkScheduleView');
 const AdminProductivityView = lazyNamed(() => import('./productivity/AdminProductivityView'), 'AdminProductivityView');
 const AdminTvView = lazyWithReload(() => import('./tv/AdminTvView'));
 const PlatformConsole = lazyNamed(() => import('./platform/PlatformConsole'), 'PlatformConsole');
@@ -141,7 +144,7 @@ const AdminDebutanteModal = lazyOnOpen(() => import('./AdminDebutanteModal'), 'A
 const AdminLeadDetailModal = lazyOnOpen(() => import('./AdminLeadDetailModal'), 'AdminLeadDetailModal');
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'sites', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'produtividade', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'sites', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'produtividade', 'work-schedule', 'agentes-ia', 'assistente', 'my-goals']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -184,7 +187,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   } = useAdminState();
   // Marca própria: a cor do cliente vale em todo o sistema
   const myBrand = useMyBranding(scopedMasterId);
-  const [platformMode, setPlatformMode] = useState<'console' | 'tests'>('console');
+  const [viewPrefs] = useViewPrefs();
+  const [platformMode, setPlatformMode] = useState<'console' | 'tests'>(() => (sessionStorage.getItem(PLATFORM_MODE_KEY) === 'tests' ? 'tests' : 'console'));
+  useEffect(() => { try { sessionStorage.setItem(PLATFORM_MODE_KEY, platformMode); } catch { /* sem sessionStorage */ } }, [platformMode]);
   // O seletor de unidades (menu lateral) troca entre a Gestão e o F5 System
   useEffect(() => {
     const h = (e: Event) => { const m = (e as CustomEvent).detail; if (m === 'console' || m === 'tests') setPlatformMode(m); };
@@ -786,7 +791,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       return;
     }
     const commercialTabs: AdminTabType[] = ['whatsapp', 'crm', 'leads', 'followups']; // o Dashboard é de todos
-    const gerenciaTabs: AdminTabType[] = ['agentes-ia', 'system-settings', 'collaborators', 'venues', 'master-dashboard', 'sources', 'mql', 'venue-goals', 'tv-mode', 'surveys', 'templates', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support'];
+    const gerenciaTabs: AdminTabType[] = ['agentes-ia', 'system-settings', 'collaborators', 'venues', 'master-dashboard', 'sources', 'mql', 'venue-goals', 'work-schedule', 'produtividade', 'tv-mode', 'surveys', 'templates', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support'];
     const posVendaTabs: AdminTabType[] = ['post-sale-crm', 'debutantes'];
 
     if (commercialTabs.includes(activeTab) && !effectiveSectors.includes('comercial')) {
@@ -986,7 +991,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       ((activeTab === 'marketing-ads' || activeTab === 'sites') && !canUseMarketing(accessUser)) ||
       (activeTab === 'marketplace' && !isAccountOwner) ||
       (activeTab === 'usage' && !isAccountOwner) ||
-      ((activeTab === 'diretoria' || activeTab === 'produtividade') && !(isAccountOwner || isUserDirector(accessUser as any)));
+      (activeTab === 'diretoria' && !(isAccountOwner || isUserDirector(accessUser as any))) ||
+      ((activeTab === 'produtividade' || activeTab === 'work-schedule') && !(isAccountOwner || isUserManager(accessUser as any)));
     if (blockedForUser) {
       return (
         <AdminHomeView
@@ -1015,6 +1021,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             <h1 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)', margin: '0 0 8px' }}>Anúncios</h1>
             <p style={{ fontSize: '0.86rem', color: 'var(--adm-text-muted)', margin: 0 }}>Em breve: campanhas e resultados dos anúncios.</p>
           </div>
+        );
+      case 'work-schedule':
+        return (
+          <React.Suspense fallback={<ModuleSkeleton />}>
+            <AdminWorkScheduleView />
+          </React.Suspense>
         );
       case 'produtividade':
         return (
@@ -1585,7 +1597,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         {!isPlatformAdmin && <LimitBanner />}
         {!isPlatformAdmin && <TestBadge />}
         {/* Top Header Bar (Fixed & Always Black #0B090E as specified in Audio 1) */}
-        <header className="admin-portal-header" style={{
+        <header className={viewPrefs.hideTopbar ? 'admin-portal-header f5-autohide' : 'admin-portal-header'} style={{
           position: 'sticky',
           top: 0,
           width: '100%',
@@ -1670,7 +1682,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'master-dashboard') { category = 'Gerência'; title = 'Dashboard Gerência'; }
               else if (activeTab === 'marketing-ads') { category = 'Marketing'; title = 'Anúncios'; }
               else if (activeTab === 'diretoria') { category = 'Diretoria'; title = 'Aplicativos'; }
-              else if (activeTab === 'produtividade') { category = 'Diretoria'; title = 'Produtividade'; }
+              else if (activeTab === 'produtividade') { category = 'Gerência'; title = 'Produtividade'; }
+              else if (activeTab === 'work-schedule') { category = 'Gerência'; title = 'Escala de trabalho'; }
               else if (activeTab === 'agentes-ia') { category = 'Configurações'; title = 'Avatares'; }
               else if (activeTab === 'system-settings') { category = 'Configurações'; title = 'Negócios, Colaboradores e Avatares'; }
               else if (activeTab === 'collaborators') { category = 'Configurações'; title = 'Colaboradores'; }

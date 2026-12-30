@@ -3,6 +3,7 @@ import { usePhotoCrop } from '../ui/PhotoCropModal';
 import { getCaptchaToken } from '../../utils/turnstile';
 import React, { useEffect, useRef, useState } from 'react';
 import { useInboxMode } from '../../utils/inboxMode';
+import { useViewPrefs, type ViewPrefs } from '../../utils/viewPrefs';
 import { startRingback, startRingtone } from '../../utils/ringback';
 import { getSoundVolume, setSoundVolume } from '../../utils/soundVolume';
 import { getSoundStyle, playCue, playNotificationSound, setSoundStyle, soundKindOf, SOUND_STYLES, type SoundStyle } from '../../utils/notificationSound';
@@ -268,6 +269,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
 
   const [section, setSection] = useState<SettingsSection>('profile');
   const [inboxMode, setInboxMode] = useInboxMode();
+  const [viewPrefs, setViewPrefs] = useViewPrefs();
 
   // Perfil
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -444,7 +446,7 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
     { id: 'profile', label: 'Perfil', icon: <User size={16} /> },
     { id: 'workspaces', label: 'Workspaces', icon: <Building2 size={16} />, hidden: isPlatformAdmin },
     { id: 'security', label: 'Segurança', icon: <Lock size={16} /> },
-    { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />, hidden: isPlatformAdmin },
+    { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} /> },
     { id: 'notifications', label: 'Notificações', icon: <Bell size={16} /> },
     { id: 'integration', label: 'Integração entre negócios', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
     { id: 'billing', label: 'Assinatura', icon: <CreditCard size={16} />, hidden: !isMaster },
@@ -849,6 +851,23 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
                       : <><div style={{ width: 14, borderRadius: 4, background: 'var(--adm-accent)' }} /><div style={{ flex: 1, borderRadius: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }} /><div style={{ width: '30%', borderRadius: 6, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-accent)' }} /></>}
                   </div>
                 )))}
+              </div>
+            </div>
+          )}
+
+          {section === 'appearance' && (
+            <div style={card}>
+              {sectionHeader('Mais espaço na tela', 'Esconde partes da tela e encolhe as fichas para sobrar mais lugar. Vale neste navegador.')}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {([
+                  ['hideTopbar', 'Esconder a barra superior', 'A busca, os atalhos e os filtros das conversas do pós-venda aparecem quando o mouse chega no topo.'],
+                  ['compactChat', 'Conversa sem cabeçalho', 'Sai a foto e o nome do contato. Ligar, Acesso Rápido e encerrar passam para o botão + da mensagem.'],
+                  ['hideComposerTabs', 'Abas da conversa em ícones', 'Mensagem, ligações e histórico ficam pequenos e abrem quando o mouse passa.'],
+                  ['compactCards', 'Fichas pequenas no Kanban', 'O cartão do lead fica sem a data de criação e sem a última mensagem. O aviso de mensagem sem resposta continua.'],
+                ] as Array<[keyof ViewPrefs, string, string]>).map(([id, name, hint]) => toggleRow(
+                  id, <PanelLeftDashed size={18} color="var(--adm-accent)" />, name, hint,
+                  <Switch checked={viewPrefs[id]} onChange={e => setViewPrefs({ [id]: e.target.checked })} aria-label={name} />
+                ))}
               </div>
             </div>
           )}

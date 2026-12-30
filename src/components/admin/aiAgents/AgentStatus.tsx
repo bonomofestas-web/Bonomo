@@ -330,18 +330,18 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
           : <span style={{ width: 24, height: 24, borderRadius: '50%', background: BOT_TINT, border: `2px solid ${color}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Bot size={13} color={color} /></span>}
         <span style={{ position: 'absolute', right: -1, bottom: -1, width: 8, height: 8, borderRadius: '50%', background: color, border: '2px solid var(--adm-bg-input, #fff)', animation: visual === 'acting' ? 'f5AgentPulse 1.6s ease-in-out infinite' : undefined }} />
       </span>
-      <span style={{ flex: 1, minWidth: 0, lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${title} · ${sub}`}>
-        <span style={{ fontSize: '0.76rem', fontWeight: 800, color }}>{title}</span>
-        <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}> · {sub}</span>
+      <span className="f5-agent-text" style={{ flex: 1, minWidth: 0, lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${title} · ${sub}`}>
+        <span style={{ fontSize: '0.76rem', fontWeight: 800, color }}>{agent.name}<span className="f5-agent-more">{title.slice(agent.name.length)}</span></span>
+        <span className="f5-agent-more f5-agent-sub" style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}> · {sub}</span>
       </span>
-      {!readOnly && (active || canManage || canPause) && (clientId && funnelId
+      {!readOnly && (active || canManage || canPause) && <span className="f5-agent-more f5-agent-action">{(clientId && funnelId
         ? <button type="button" disabled={busy} style={{ ...smallBtn(active ? color : BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }}
             onClick={async () => { if (await confirmSwitch(agent.name, !active, 'cliente')) await run(() => setClientAgent(rid, clientId, funnelId, !active), active ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`); }}>
             {active ? <><Pause size={12} /> Desativar</> : <><Play size={12} /> Ativar</>}
           </button>
         : active || (state?.state === 'standby' && canPause)
         ? (canPause ? <button type="button" disabled={busy} style={{ ...smallBtn(color), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={() => askAgentPause(rid)}><Pause size={12} /> Pausar</button> : null)
-        : <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={async () => { const mode = await askAgentActivation(`Ativar ${agent.name}?`, 'Como o avatar entra neste lead?', canPause); if (mode) await run(() => activateAs(mode, rid), activationDone(mode, agent.name)); }}><Play size={12} /> {state ? 'Reativar' : 'Ativar'}</button>)}
+        : <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }} onClick={async () => { const mode = await askAgentActivation(`Ativar ${agent.name}?`, 'Como o avatar entra neste lead?', canPause); if (mode) await run(() => activateAs(mode, rid), activationDone(mode, agent.name)); }}><Play size={12} /> {state ? 'Reativar' : 'Ativar'}</button>)}</span>}
     </div>
   );
 };

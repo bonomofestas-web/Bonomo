@@ -50,6 +50,7 @@ import { AdminDuplicateLeadModal } from './AdminDuplicateLeadModal';
 import { ContractContactSuggestion } from './ContractContactSuggestion';
 import { linkedClientIdOf } from '../../utils/contractContactLink';
 import { isUserDirector, canChangeLeadVenue, collaboratorsOfVenues, canManageCommercial, canDeleteAppointment } from '../../utils/accessPermissions';
+import { withParentOutcomes } from '../../utils/funnelFamily';
 import { lastSystemSentSourceId } from '../../utils/senderResolver';
 import { ContactExtraPhones } from './ContactExtraPhones';
 import { AdminLinkLeadsModal } from './AdminLinkLeadsModal';
@@ -1421,7 +1422,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const leadAgentState = agentSnapForSdr.states.get(lead.id);
   const ownerAgent = isAgentLead(leadAgentState) ? agentSnapForSdr.agents.find(a => a.id === leadAgentState!.agent_id) : undefined;
 
-  const canAccessPostSale = effectiveUser?.role === 'master' || effectiveUser?.role === 'admin' || effectiveUser?.role === 'pos_venda' || (effectiveUser as any)?.sectors?.includes('pos_venda');
+  const canAccessPostSale = isUserDirector(effectiveUser) || effectiveUser?.role === 'admin' || effectiveUser?.role === 'pos_venda' || (effectiveUser as any)?.sectors?.includes('pos_venda');
 
   const commercialCollaborators = useMemo(() => {
     // só quem é da unidade do lead
@@ -1504,7 +1505,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
 
   // Estágios dinâmicos obtidos diretamente do Funil do Lead
   const funnelStages = useMemo(() => {
-    let rawStages = leadFunnel?.stages || [];
+    let rawStages = withParentOutcomes(leadFunnel, funnels);
     if (rawStages.length === 0) {
       rawStages = [
         { id: 'new_lead', name: 'NOVO LEAD', color: '#60A5FA', icon: 'inbox' },
@@ -1528,7 +1529,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
     }
 
     return rawStages;
-  }, [leadFunnel, isManagerOrMaster, effectiveUser]);
+  }, [leadFunnel, funnels, isManagerOrMaster, effectiveUser]);
 
   const currentStageConfig = useMemo(() => {
     const effectiveStage = parentView ? parentView.stageId : (currentStageId || lead.stage);
@@ -1745,7 +1746,11 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       return;
     }
 
-    if (onStageChange) {
+    if (parentView) {
+      // Vendo pelo funil principal: a etapa escolhida é do principal, então o lead sai do subfunil.
+      // Sem dizer o quadro, o subfunil (que tem etapas com os mesmos códigos) ficava com o lead.
+      updateLeadStage(lead.id, newStageId as CrmStage, undefined, parentView.parent.id);
+    } else if (onStageChange) {
       onStageChange(newStageId as CrmStage);
     } else {
       updateLeadStage(lead.id, newStageId as CrmStage);
@@ -1800,7 +1805,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       }
 
       // Restrição de unidade para colaboradores comuns
-      if (currentUser?.role !== 'master' && currentUser?.role !== 'admin') {
+      if (!isUserDirector(currentUser) && currentUser?.role !== 'admin') {
         const userVenueIds = (currentUser as any)?.venueIds || [];
         if (userVenueIds.length > 0 && f.venueId && f.venueId !== 'all') {
           const funnelVenueIds = Array.isArray((f as any).venueIds) ? (f as any).venueIds : [f.venueId];
@@ -2137,7 +2142,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
       return true;
     }
     const closed = lead.stage === 'contract_signed' || (lead.stage as string) === 'deal_closed' || lead.stage === 'lost';
-    const allowed = currentUser?.role === 'master' || currentUser?.role === 'admin' || Boolean(currentUser?.isDev);
+    const allowed = isUserDirector(currentUser) || currentUser?.role === 'admin' || Boolean(currentUser?.isDev);
     if (!allowed || closed) {
       toast.error(closed
         ? 'Este é o único número do lead, e leads ganhos ou perdidos não podem ser apagados.'

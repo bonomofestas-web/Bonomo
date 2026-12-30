@@ -5,6 +5,8 @@ import { TYPE_LABEL, type PageNode } from './model';
 import type { DropMark } from './PageRenderer';
 
 interface LayersProps {
+  /** Largura já ocupada à direita (conversa com o Fiore). */
+  beside?: number;
   nodes: PageNode[]; selectedId: string | null;
   onSelect: (id: string) => void; onMove: (id: string, target: DropMark) => void;
   onRename: (id: string, name: string) => void;
@@ -15,8 +17,8 @@ interface LayersProps {
 export const nodeLabel = (n: PageNode, depth = 0, index = 0) =>
   n.name || (n.type === 'container' ? `${depth ? 'Bloco' : 'Container'} ${index + 1}` : n.props.text ? `${TYPE_LABEL[n.type]}: ${n.props.text.slice(0, 22)}` : TYPE_LABEL[n.type]);
 
-export const Layers: React.FC<LayersProps> = ({ nodes, selectedId, onSelect, onMove, onRename, onToggleHidden, onDuplicate, onRemove }) => {
-  const [pos, setPos] = useState(() => ({ x: Math.max(12, window.innerWidth - 292), y: 70 }));
+export const Layers: React.FC<LayersProps> = ({ beside = 0, nodes, selectedId, onSelect, onMove, onRename, onToggleHidden, onDuplicate, onRemove }) => {
+  const [pos, setPos] = useState(() => ({ x: Math.max(12, window.innerWidth - 292 - beside), y: beside ? 130 : 70 }));
   const [open, setOpen] = useState(true);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [mark, setMark] = useState<DropMark | null>(null);

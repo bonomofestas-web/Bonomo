@@ -11,6 +11,7 @@ import { ImageUploadField } from './ImageUploadField';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import type { DebutanteAccount, EventType } from '../../types/admin';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
+import { isUserDirector } from '../../utils/accessPermissions';
 
 interface AdminDebutanteModalProps {
   isOpen: boolean;
@@ -46,7 +47,7 @@ export const AdminDebutanteModal: React.FC<AdminDebutanteModalProps> = ({
     activeVenueId 
   } = useAdminState();
 
-  const canManage = currentUser?.role === 'master' || currentUser?.role === 'admin';
+  const canManage = isUserDirector(currentUser) || currentUser?.role === 'admin';
 
   const getEffectiveInitialVenueId = () => {
     if (activeVenueId && activeVenueId !== 'all' && venues.some(v => v.id === activeVenueId)) {

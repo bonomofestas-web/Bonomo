@@ -10,7 +10,7 @@ import {
   UserPlus, ShieldCheck,
   CheckCircle2, Clock, Check, ArrowLeft,
   UserX, AlertTriangle, CheckSquare, Target, X,
-  Lock, UserCheck, Shield, CalendarOff,
+  Lock, UserCheck, Shield,
   ArrowRightLeft, Search, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -28,7 +28,6 @@ import { jobRoleService } from '../../services/jobRoleService';
 import { collaboratorHistoryService, type CollaboratorHistoryAction } from '../../services/collaboratorHistoryService';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { AdminJobRolesModal } from './AdminJobRolesModal';
-import { TimeOffModal } from './TimeOffModal';
 import { toast } from 'sonner';
 import { TeamDirectory } from './team/TeamDirectory';
 import { useCollaboratorPresence } from '../../hooks/usePresence';
@@ -149,7 +148,6 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   const [customRoles, setCustomRoles] = useState<CustomJobRole[]>([]);
   const [sectors, setSectors] = useState<JobSectorConfig[]>(DEFAULT_JOB_SECTORS);
   const [isRolesModalOpen, setIsRolesModalOpen] = useState(false);
-  const [isTimeOffOpen, setIsTimeOffOpen] = useState(false);
   const [profileCollabId, setProfileCollabId] = useState<string | null>(null);
   const [addingRoleSector, setAddingRoleSector] = useState<JobSector | null>(null);
   const [addingRoleName, setAddingRoleName] = useState('');
@@ -813,7 +811,7 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
   };
 
   // Presenca ao vivo: so Master/Gerencia veem, so com a chave ligada, e so enquanto esta tela esta aberta
-  const canSeePresence = PRESENCE_ENABLED && (currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.role === 'gerencia')
+  const canSeePresence = PRESENCE_ENABLED && (isUserDirector(currentUser) || currentUser?.role === 'admin' || currentUser?.role === 'gerencia')
     && featureFlags.team_presence !== 'disabled' && featureFlags.team_presence !== 'coming_soon';
   // So le a presenca quando o perfil de alguem esta aberto, e so mostra se a pessoa estiver online
   const presenceRow = useCollaboratorPresence({ enabled: canSeePresence && Boolean(profileCollabId), masterId: masterId || undefined, collaboratorId: profileCollabId });
@@ -1404,7 +1402,6 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
       fontFamily: "'Plus Jakarta Sans', sans-serif",
     }}>
       {isUserMaster(currentUser) && <TrafficAccessPanel />}
-      {isTimeOffOpen && <TimeOffModal masterId={masterId} collaborators={allCollaborators} onClose={() => setIsTimeOffOpen(false)} />}
       {/* Cabeçalho interno da seção de Colaboradores */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
         <div>
@@ -1434,15 +1431,6 @@ export const AdminCollaboratorsView: React.FC<AdminCollaboratorsViewProps> = ({ 
                 }}
               >
                 <UserCheck size={15} /> <span>Cargos</span>
-              </button>
-            )}
-            {canManageRoles && (
-              <button
-                type="button"
-                onClick={() => setIsTimeOffOpen(true)}
-                style={{ height: '36px', padding: '0 14px', borderRadius: '10px', fontWeight: 700, fontSize: '0.80rem', display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', color: 'var(--adm-text-title)', cursor: 'pointer' }}
-              >
-                <CalendarOff size={15} /> <span>Folgas</span>
               </button>
             )}
             <button

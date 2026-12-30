@@ -1,7 +1,7 @@
 // Desenha a página. É o mesmo desenho no editor, na prévia e no site publicado.
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Code2, Image as ImageIcon, MapPin, Video } from 'lucide-react';
-import { findNode, menuItems, TYPE_LABEL, safeHref, sectionDomId, styleFor, videoEmbed, type Device, type PageContent, type PageNode, type Style } from './model';
+import { findNode, menuItems, PHOTO_PENDING, TYPE_LABEL, safeHref, sectionDomId, styleFor, videoEmbed, type Device, type PageContent, type PageNode, type Style } from './model';
 import { SITE_ICONS } from './icons';
 import { loadFont } from './fonts';
 import { siteSlugFromHost } from './address';
@@ -35,6 +35,9 @@ const FormSketch: React.FC<{ primary: string; radius?: number; note?: string }> 
 
 // no endereço do cliente, o formulário é servido pelo domínio do F5
 const formUrl = (slug: string) => `${siteSlugFromHost(window.location.host) ? 'https://sistemaf5.com.br' : ''}/f/${encodeURIComponent(slug)}`;
+
+// atrás de texto, o ícone do fundo de reserva fica clarinho
+const PENDING_BACKDROP = PHOTO_PENDING.split(encodeURIComponent('#666666')).join(encodeURIComponent('#D6D6D6'));
 
 const px = (v?: number) => (v === undefined ? undefined : `${v}px`);
 
@@ -215,12 +218,15 @@ const NodeView: React.FC<{ n: PageNode; device: Device; content: PageContent; ed
       <div {...editProps} id={n.props.anchor || undefined} className={cls} style={{ ...boxStyle(s), width: boxStyle(s).width || '100%', alignSelf: s.width && s.width < 100 ? (s.textAlign === 'left' ? 'flex-start' : s.textAlign === 'right' ? 'flex-end' : 'center') : undefined, position: 'relative',
         height: px(s.height), padding: padding(s), left: px(s.offsetX), top: px(s.offsetY), zIndex: s.offsetX || s.offsetY || (s.marginTop || 0) < 0 ? 2 : undefined }}>
         <Element n={n} s={s} content={content} edit={edit} />
+        {edit && n.props.photoWanted && (n.props.src === PHOTO_PENDING || (n.props.items || []).some(i => i.src === PHOTO_PENDING)) && <span className="f5p-wanted">Foto: {n.props.photoWanted}</span>}
       </div>
     );
   }
 
   const slides = n.props.bgImages || [];
   const image = s.bgImage;
+  // foto de fundo que ainda não chegou: fundo de reserva, sem escurecer e com texto escuro para continuar legível
+  const pending = image === PHOTO_PENDING;
   return (
     <div {...editProps} id={depth === 0 ? sectionDomId(n) : n.props.anchor || undefined} className={cls}
       style={{
@@ -228,12 +234,14 @@ const NodeView: React.FC<{ n: PageNode; device: Device; content: PageContent; ed
         minHeight: px(s.minHeight), padding: padding(s),
         // só recorta quando há fotos passando: elemento deslocado pode sair da caixa
         overflow: slides.length ? 'hidden' : undefined,
-        background: image ? `url("${image.replace(/["\\]/g, '')}") center / cover` : s.background2 ? `linear-gradient(135deg, ${s.background || '#000000'}, ${s.background2})` : s.background,
+        ...(pending ? { color: '#0F172A' } : {}),
+        background: pending ? `#EEEEEE url("${PENDING_BACKDROP}") center / auto 340px no-repeat` : image ? `url("${image.replace(/["\\]/g, '')}") center / cover` : s.background2 ? `linear-gradient(135deg, ${s.background || '#000000'}, ${s.background2})` : s.background,
         border: s.borderWidth ? `${s.borderWidth}px solid ${s.borderColor || '#E2E8F0'}` : undefined,
         ...(depth === 0 && s.sticky && !edit ? { position: 'sticky', top: 0, zIndex: 30 } : {}),
       }}>
       {slides.length > 0 && <div style={{ position: 'absolute', inset: 0 }}>{slides.map((src, i) => <img key={src + i} src={src} alt="" className="f5p-slide" style={{ animationDelay: `${i * 5}s`, animationDuration: `${slides.length * 5}s`, opacity: slides.length === 1 ? 1 : undefined, animationName: slides.length === 1 ? 'none' : undefined }} />)}</div>}
-      {(image || slides.length > 0) && !!s.overlay && <div style={{ position: 'absolute', inset: 0, background: `rgba(2,6,23,${s.overlay / 100})` }} />}
+      {(image || slides.length > 0) && !pending && !!s.overlay && <div style={{ position: 'absolute', inset: 0, background: `rgba(2,6,23,${s.overlay / 100})` }} />}
+      {edit && n.props.photoWanted && (pending || slides.includes(PHOTO_PENDING)) && <span className="f5p-wanted">Foto: {n.props.photoWanted}</span>}
       <div style={{
         position: 'relative', display: 'flex', width: '100%', maxWidth: s.boxed ? px(s.maxWidth || 1100) : undefined, margin: s.boxed ? '0 auto' : undefined,
         ...(depth === 0

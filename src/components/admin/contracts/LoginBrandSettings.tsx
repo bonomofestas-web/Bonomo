@@ -1,10 +1,10 @@
 // Tela de login do workspace: endereço, logo, cor e fotos, com prévia.
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowRight, Copy, ImagePlus, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, ExternalLink, ImagePlus, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
-import { brandingService, textOn, type Branding } from '../../../services/brandingService';
+import { brandingService, openLoginPreview, textOn, type Branding } from '../../../services/brandingService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
 import { BrandArt, BrandLogos } from '../../common/LoginBrand';
 import { SlugStatus, useSlugStatus } from '../../sites/SlugStatus';
@@ -121,6 +121,17 @@ export const LoginBrandSettings: React.FC<{ onClose: () => void }> = ({ onClose 
                   </div>
                 </label>
 
+                <div style={label}>
+                  Fundo do lado do acesso
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {([['', 'Branco'], ['#F7F4EF', 'Creme'], ['#EEF2F7', 'Cinza claro'], ['#0B1526', 'Azul escuro'], ['#09090B', 'Preto']] as const).map(([value, name]) => (
+                      <button key={name} type="button" title={name} aria-label={name} disabled={locked} aria-pressed={(brand.backgroundColor || '') === value} onClick={() => patch({ backgroundColor: value })}
+                        style={{ width: 32, height: 32, borderRadius: 8, cursor: 'pointer', padding: 0, background: value || '#FFFFFF', border: (brand.backgroundColor || '') === value ? '2.5px solid var(--adm-accent)' : '1px solid var(--adm-border)' }} />
+                    ))}
+                    <input type="color" aria-label="Outra cor de fundo" title="Outra cor" value={brand.backgroundColor || '#FFFFFF'} disabled={locked} onChange={e => patch({ backgroundColor: e.target.value })} style={{ width: 44, height: 32, border: '1px solid var(--adm-border)', borderRadius: 8, background: 'transparent', padding: 2, cursor: 'pointer' }} />
+                  </div>
+                </div>
+
                 <label style={label}>
                   Frase sobre as fotos (opcional)
                   <input style={input} value={brand.headline} disabled={locked} maxLength={90} onChange={e => patch({ headline: e.target.value })} />
@@ -154,7 +165,7 @@ export const LoginBrandSettings: React.FC<{ onClose: () => void }> = ({ onClose 
               <div style={{ flex: '1 1 420px', minWidth: 0, position: 'sticky', top: 0 }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: muted, marginBottom: 6 }}>Prévia</div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', height: 340, background: '#fff', borderRadius: 14, overflow: 'hidden', border: '1px solid var(--adm-border)', padding: 6, gap: 6 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 10, minWidth: 0 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 10, minWidth: 0, borderRadius: 10, background: brand.backgroundColor || '#FFFFFF' }}>
                     <div style={{ marginBottom: 6, maxWidth: '100%', overflow: 'hidden' }}><BrandLogos brand={brand} size={38} /></div>
                     <div style={{ width: '100%', height: 24, borderRadius: 6, background: '#F1F5F9' }} />
                     <div style={{ width: '100%', height: 24, borderRadius: 6, background: '#F1F5F9' }} />
@@ -168,6 +179,7 @@ export const LoginBrandSettings: React.FC<{ onClose: () => void }> = ({ onClose 
           )}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 18px', borderTop: '1px solid var(--adm-border)' }}>
+          {brand && <button type="button" style={{ ...ghost, marginRight: 'auto' }} disabled={sending} onClick={() => openLoginPreview(brand)}><ExternalLink size={13} /> Ver prévia em nova aba</button>}
           <button type="button" style={ghost} onClick={onClose}>Fechar</button>
           <button type="button" disabled={!brand || locked || saving || sending} onClick={() => void save()} style={{ border: 'none', borderRadius: 9, background: 'var(--adm-accent)', color: '#fff', fontWeight: 800, fontSize: '0.8rem', padding: '9px 20px', cursor: 'pointer', opacity: !brand || locked || saving || sending ? 0.55 : 1 }}>{saving ? 'Salvando' : 'Salvar'}</button>
         </div>

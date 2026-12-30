@@ -1,4 +1,4 @@
-import { collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { isUserDirector, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { Select } from '../ui';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { animateList } from '../../utils/animateList';
@@ -32,7 +32,7 @@ export const AdminTeamView: React.FC<{ embedded?: boolean }> = ({ embedded = fal
   useEffect(() => { setSelectedVenueFilter(activeVenueId || 'all'); }, [activeVenueId]);
   const [collabForInviteModal, setCollabForInviteModal] = useState<Collaborator | null>(null);
 
-  const isMasterOrManager = currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.role === 'gerencia';
+  const isMasterOrManager = isUserDirector(currentUser) || currentUser?.role === 'admin' || currentUser?.role === 'gerencia';
 
   // Filter and sort collaborators by strict hierarchy
   const sortedCollaborators = useMemo(() => {

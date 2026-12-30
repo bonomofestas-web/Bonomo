@@ -1,8 +1,11 @@
 // Páginas do site do cliente. Toda leitura e gravação é escopada pelo workspace (master_id) e pelas regras do banco.
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import type { PageContent, PageNode } from '../components/sites/model';
+import type { BuildStep } from '../components/sites/steps';
 
-export interface LandingPage { id: string; venueId: string; name: string; path: string; publishedAt: string | null; updatedAt: string }
+/** Quem está com a construção: o Fiore, a pessoa (assumiu) ou ninguém. */
+export type Builder = 'fiore' | 'person' | null;
+export interface LandingPage { id: string; venueId: string; name: string; path: string; publishedAt: string | null; updatedAt: string; builder: Builder }
 export interface SavedBlock { id: string; name: string; content: PageNode }
 export type SlugStatus = 'free' | 'taken' | 'reserved' | 'invalid';
 
@@ -10,8 +13,8 @@ export const SLUG_MESSAGE: Record<SlugStatus, string> = {
   free: 'Disponível', taken: 'Este endereço já está em uso', reserved: 'Este endereço é reservado', invalid: 'Use de 3 a 40 letras, números ou hífen',
 };
 
-const META = 'id, venue_id, name, path, published_at, updated_at';
-const toPage = (r: any): LandingPage => ({ id: r.id, venueId: r.venue_id, name: r.name, path: r.path, publishedAt: r.published_at, updatedAt: r.updated_at });
+const META = 'id, venue_id, name, path, published_at, updated_at, builder';
+const toPage = (r: any): LandingPage => ({ id: r.id, venueId: r.venue_id, name: r.name, path: r.path, publishedAt: r.published_at, updatedAt: r.updated_at, builder: r.builder ?? null });
 const fail = (error: { message: string; code?: string } | null) => {
   if (!error) return;
   throw new Error(error.code === '23505' ? 'Já existe uma página neste endereço.' : error.message);
@@ -29,6 +32,26 @@ export const landingService = {
     const { data, error } = await supabase.from('landing_pages').select('draft').eq('id', id).single();
     fail(error);
     return data!.draft as PageContent;
+  },
+  async builderOf(id: string): Promise<Builder> {
+    const { data, error } = await supabase.from('landing_pages').select('builder').eq('id', id).single();
+    fail(error);
+    return (data!.builder as Builder) ?? null;
+  },
+  /** Assumir ('person') ou devolver ao Fiore ('fiore'). */
+  async setBuilder(id: string, builder: Exclude<Builder, null>): Promise<void> {
+    const { error } = await supabase.from('landing_pages').update({ builder }).eq('id', id).select('id').single();
+    fail(error);
+  },
+  async lastStepId(pageId: string): Promise<number> {
+    const { data, error } = await supabase.from('landing_build_steps').select('id').eq('page_id', pageId).order('id', { ascending: false }).limit(1);
+    fail(error);
+    return Number(data?.[0]?.id || 0);
+  },
+  async steps(pageId: string, after: number): Promise<Array<{ id: number; step: BuildStep }>> {
+    const { data, error } = await supabase.from('landing_build_steps').select('id, step').eq('page_id', pageId).gt('id', after).order('id').limit(40);
+    fail(error);
+    return (data || []).map(r => ({ id: Number(r.id), step: r.step as BuildStep }));
   },
   async create(masterId: string, venueId: string, name: string, path: string, draft: PageContent): Promise<LandingPage> {
     const { data, error } = await supabase.from('landing_pages').insert({ master_id: masterId, venue_id: venueId, name, path, draft }).select(META).single();

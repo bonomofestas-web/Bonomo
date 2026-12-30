@@ -7,7 +7,79 @@
 
 ---
 
-## Próxima versão (ainda não publicada)
+## Publicado na v6.55.0 (30/12/2026)
+
+### Avatar sem funil aparece na lista (correção)
+
+- Um avatar recém-criado, ainda sem funil, sumia da tela de Avatares quando havia um negócio escolhido no topo.
+
+### Troca de espaço num clique
+
+- O seletor de negócios mostra o nome do espaço atual e, para quem tem a Gestão, o sistema da F5 e a Gestão juntos. A mesma lista aparece dentro da Gestão, sem precisar sair.
+- Migração 20270201510000 (aplicada no staging; produção pendente).
+
+### Fichas pequenas no Kanban
+
+- Nas preferências visuais dá para deixar o cartão do lead sem a data de criação e sem a última mensagem. Vem desligado.
+
+### Avatar recolhido embaixo
+
+- O avatar fica sempre embaixo, só foto e nome, e abre com o mouse para pausar ou ativar.
+
+### Subfunil: mudar etapa, ganho e perda
+
+- Correção: pela ficha vista no funil principal, escolher uma etapa do principal (ex.: Degustação agendada) passa o lead para o principal, em vez de mexer na etapa do subfunil.
+- Subfunil comercial passa a oferecer Ganho e Perdido; o lead é marcado no funil principal.
+
+### Tela de login
+
+- E-mail e senha direto; embaixo, Apple e Google (ainda indisponíveis) e QR Code. Com cor de fundo escolhida, a tela inteira, os campos e os contornos das logos acompanham.
+
+### Prévia da tela de login
+
+- Botão "Ver prévia em nova aba" na marca própria, mostrando a tela como vai ficar, antes mesmo de salvar. Dá para escolher a cor de fundo, e a frase sobre as fotos passa a ficar no canto inferior esquerdo. Migration `20270201500000_marca_fundo_login.sql` (staging; produção pendente).
+
+### Quem está aberto na caixa de entrada
+
+- Conversa aberta com destaque na cor do sistema; aberta pelo funil, busca ou Acesso Rápido, sobe para o topo. No pós-venda, os contatos flutuam em vidro fosco sobre a conversa, sem faixa branca.
+
+### Diretor com o poder de Master nos negócios liberados
+
+- Diretor passa a excluir leads, clientes, contatos e aniversariantes, reatribuir, ver equipe e presença, gerenciar tarefas, configurar o pós-venda, homologar contratos e editar páginas. Migration `20270201490000_diretor_como_master.sql` (staging; produção pendente).
+
+### Mais espaço nas mensagens e textos ajustados
+
+- Aparência ganha "Mais espaço na tela": barra superior escondida, conversa sem cabeçalho (ligar ao lado do X; Acesso Rápido e encerrar no +), abas em ícones pequenos que abrem com o mouse, filtros e etapas do pós-venda recolhidos nas conversas. Ligadas de início em todas as contas (quem quiser desliga, por navegador).
+- No computador, caixa de entrada com texto um pouco menor e menu lateral com texto maior. Aparência passa a aparecer também para a conta de Gestão. MINOR, sem mudança no banco.
+
+### Nome do contrato editável
+
+- No topo da ficha, o nome do contrato pode ser editado (também em contrato aprovado; os dados do snapshot não mudam). O nome escrito à mão não é mais trocado pelo padrão automático. MINOR, sem mudança no banco.
+
+### Trocar de workspace abre o sistema
+
+- Quem tem acesso à Gestão caía sempre na Central ao escolher o workspace da F5 pelo nome. Agora o nome abre o sistema e "Gestão" abre a Central; recarregar a página mantém onde a pessoa estava. PATCH, sem mudança no banco.
+
+### Chave do F5 na conta de Gestão (correção)
+
+- A conta de Gestão agora vê as chaves de acesso, o webhook e a conexão nos próprios avatares, em Configuração. Antes a seção só aparecia para usuário marcado como desenvolvedor. Sem chave ativa, o bloco "Gerar a chave do F5" já vem aberto.
+
+### Escala de trabalho na Gerência
+- Nasce desligada: só interfere na entrega quando a gerência liga. (Convite por e-mail já publicado na v6.51.0.)
+- Tela nova em Gerência: semana padrão por pessoa (CLT obrigatório, PJ opcional), almoço, planilha do mês com ajuste por dia, download em CSV e aba de Folgas (saiu de Colaboradores).
+- Distribuição: fora do horário a pessoa é pulada (leads e visitas/degustações). Se ninguém da fila estiver no horário, vai para quem não está de folga. O SDR de apoio do avatar não muda por horário.
+- Produtividade passou para a Gerência e a gerência passa a ver.
+- No deploy: aplicar 20270201440000_escala_de_trabalho.sql em produção ANTES do app (já no staging). MINOR.
+
+### Conta de Gestão sem upgrade
+- A conta de Gestão deixa de pedir upgrade (avatares personalizados, catálogo, espaços e módulos). Só banco: 20270201420000_gestao_sem_limite_de_plano.sql (já aplicado em staging e produção em 29/12).
+
+### Fiore constrói páginas ao vivo
+- O Fiore monta páginas no construtor (perguntas, fotos, seções, textos e fundos); a tela mostra o cursor "Fiore" arrastando e escrevendo.
+- Cartão roxo "Fiore construindo" em Site e páginas; botões Assumir e Devolver; conversa com envio de foto ao lado da página.
+- Fundo de reserva cinza onde a foto ainda não chegou; publicar pelo WhatsApp com código de aprovação.
+- Deploy: aplicar a migração 20270201410000_fiore_constroi_paginas.sql em produção ANTES do app; colar docs/PROMPT_FIORE.md no agente.
+- Teste: `npx tsx scripts/check-fiore-sites.ts` (staging).
 
 ## Publicado na v6.49.0
 

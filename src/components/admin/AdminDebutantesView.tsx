@@ -16,6 +16,7 @@ import { AdminDebutanteModal } from './AdminDebutanteModal';
 import { AdminDebutanteDetailView } from './AdminDebutanteDetailView';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import type { DebutanteAccount, EventType } from '../../types/admin';
+import { isUserDirector } from '../../utils/accessPermissions';
 
 interface AdminDebutantesViewProps {
   onOpenDebutanteApp?: (slug: string) => void;
@@ -37,8 +38,8 @@ export const AdminDebutantesView: React.FC<AdminDebutantesViewProps> = ({
     templates,
   } = useAdminState();
 
-  const canManage = currentUser?.role === 'master' || currentUser?.role === 'admin';
-  const canAccessVipAndPrizes = ['master', 'admin', 'pos_venda', 'gerencia', 'dev'].includes(currentUser?.role || '');
+  const canManage = isUserDirector(currentUser) || currentUser?.role === 'admin';
+  const canAccessVipAndPrizes = ['master', 'admin', 'pos_venda', 'gerencia', 'dev'].includes(currentUser?.role || '') || isUserDirector(currentUser);
 
   // Selected Debutante for In-Page Detail View
   const [selectedDebutanteId, setSelectedDebutanteId] = useState<string | null>(null);

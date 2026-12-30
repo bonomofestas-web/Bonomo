@@ -88,6 +88,6 @@ export const fioreService = {
 /** Chat do Fiore na tela: a mensagem entra na mesma fila do WhatsApp e a resposta volta para cá. */
 export interface FioreChatMessage { id: string; role: 'user' | 'assistant'; text: string; created_at: string }
 export const fioreChat = {
-  send: (text: string) => call<{ message: FioreChatMessage }>('web_send', { text }),
+  send: (text: string, photo?: string) => call<{ message: FioreChatMessage }>('web_send', { text, ...(photo ? { photo } : {}) }),
   poll: (after?: string) => call<{ messages: FioreChatMessage[]; busy: boolean }>('web_poll', after ? { after } : {}),
 };

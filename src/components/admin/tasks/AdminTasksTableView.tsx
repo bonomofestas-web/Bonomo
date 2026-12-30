@@ -1,5 +1,5 @@
 import { useUnitScope } from '../../../hooks/useUnitScope';
-import { collaboratorsOfVenues } from '../../../utils/accessPermissions';
+import { isUserDirector, collaboratorsOfVenues } from '../../../utils/accessPermissions';
 import { MonthYearSwitcher, DropdownMenu } from '../../ui';
 import { formatMonthYear } from '../../ui';
 import React, { useState, useMemo } from 'react';
@@ -84,7 +84,7 @@ export const AdminTasksTableView: React.FC<AdminTasksTableViewProps> = ({
   const venueAgendaConfigs = adminState?.venueAgendaConfigs || [];
   const activeVenueId = adminState?.activeVenueId;
   const currentUser = adminState?.currentUser;
-  const isMasterOrAdmin = currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.isDev;
+  const isMasterOrAdmin = isUserDirector(currentUser) || currentUser?.role === 'admin' || (currentUser as any)?.isDev;
   const [reassignPopoverTaskId, setReassignPopoverTaskId] = useState<string | null>(null);
 
   const tomorrowStr = useMemo(() => {

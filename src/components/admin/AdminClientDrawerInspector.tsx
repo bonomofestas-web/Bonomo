@@ -937,12 +937,37 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
         {/* Linha 1: nome (editavel, igual ao comercial) + acoes */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
           {linkedContract ? (
-            <div
-              title="O nome segue o padrão do contrato"
-              style={{ flex: 1, minWidth: 0, fontSize: '0.92rem', fontWeight: 900, color: '#FFFFFF', padding: '2px 4px', overflowWrap: 'anywhere', lineHeight: 1.25 }}
-            >
-              {linkedContract.contractTitle || linkedContract.title || client?.name || lead.name}
-            </div>
+            <input
+              key={`${linkedContract.id}:${linkedContract.contractTitle || linkedContract.title || ''}`}
+              type="text"
+              aria-label="Nome do contrato"
+              defaultValue={linkedContract.contractTitle || linkedContract.title || client?.name || lead.name}
+              disabled={readOnly}
+              title={readOnly ? 'Nome bloqueado para edição' : 'Clique para editar o nome do contrato'}
+              style={{
+                flex: 1, minWidth: 0, background: 'transparent', border: '1px solid transparent', borderRadius: '6px',
+                color: '#FFFFFF', fontSize: '0.92rem', fontWeight: 900, padding: '2px 4px', outline: 'none',
+                fontFamily: "'Plus Jakarta Sans', sans-serif", cursor: readOnly ? 'default' : 'text', textOverflow: 'ellipsis',
+              }}
+              onFocus={(e) => { if (!readOnly) { e.target.style.background = 'rgba(255,255,255,0.08)'; e.target.style.borderColor = 'rgba(var(--brand-rgb, 20, 169, 215), 0.5)'; } }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') { e.currentTarget.value = linkedContract.contractTitle || linkedContract.title || ''; e.currentTarget.blur(); }
+              }}
+              onBlur={(e) => {
+                const input = e.target;
+                input.style.background = 'transparent'; input.style.borderColor = 'transparent';
+                const current = linkedContract.contractTitle || linkedContract.title || '';
+                const name = input.value.replace(/\s+/g, ' ').trim();
+                if (readOnly || !name || name === current) { if (!name) input.value = current; return; }
+                void contractService.renameContract(linkedContract.id, fichaMasterId, name).then(res => {
+                  if (!res.success) { input.value = current; toast.error(res.message || 'Não foi possível salvar o nome.'); return; }
+                  if (client) updateClient(client.id, { contractTitle: name });
+                  toast.success('Nome do contrato salvo.');
+                  void loadLinkedContract();
+                });
+              }}
+            />
           ) : (
             <input
               type="text"

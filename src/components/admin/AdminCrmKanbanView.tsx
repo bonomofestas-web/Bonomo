@@ -39,6 +39,7 @@ import { findCollaboratorMatch } from '../../utils/collaboratorAssets';
 import { pinnedLeadService } from '../../services/pinnedLeadService';
 import { useKeepCardAcrossFunnels } from '../../hooks/useKeepCardAcrossFunnels';
 import { findCardInFunnel } from '../../utils/cardInFunnel';
+import { useViewPrefs } from '../../utils/viewPrefs';
 import React, { useDeferredValue, useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef, startTransition } from 'react';
 import { createPortal } from 'react-dom';
 import type { DropdownMenuItem } from '../ui/DropdownMenu';
@@ -840,6 +841,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const filterBarRef = useRef<HTMLDivElement>(null);
   useCloseOnOutside(filterBarRef, isFilterBarExpanded, useCallback(() => setIsFilterBarExpanded(false), []));
   const isMobile = useIsMobile();
+  const [{ compactCards }] = useViewPrefs();
 
   const sortOptions = [
     { id: 'message_recent', label: 'Mensagem Mais Recente' },
@@ -1069,7 +1071,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
   const effectiveSectors: string[] = (effectiveUser && 'sectors' in effectiveUser && Array.isArray((effectiveUser as any).sectors) && (effectiveUser as any).sectors.length > 0)
     ? (effectiveUser as any).sectors
     : (effectiveRole === 'admin' ? ['gerencia', 'comercial', 'pos_venda'] : effectiveRole === 'pos_venda' ? ['pos_venda', 'comercial'] : ['comercial']);
-  const isManagerOrMaster = effectiveRole === 'master' || (effectiveRole === 'admin' && effectiveSectors.includes('gerencia')) || effectiveRole === 'gerencia';
+  const isManagerOrMaster = isUserDirector(effectiveUser) || (effectiveRole === 'admin' && effectiveSectors.includes('gerencia')) || effectiveRole === 'gerencia';
   // gerente comercial configura e enxerga tudo no funil comercial (não no pós-venda)
   const isCommercialLead = !isPostSaleView && canManageCommercial(effectiveUser as any);
   const canConfigureFunnels = isManagerOrMaster || isCommercialLead;
@@ -1090,7 +1092,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                                       { id: 'archive', label: 'Arquivar lead', icon: <Archive size={14} />, iconColor: '#8B5CF6', onSelect: async () => { if (confirm(`Deseja arquivar o lead "${lead.name}"? Ele será desanexado dos funis ativos.`)) await archiveLead(lead.id); } },
                                       {
                                         id: 'delete', label: 'Excluir lead', icon: <Trash2 size={14} />, iconColor: '#EF4444', danger: true, separatorBefore: true,
-                                        hidden: !((currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev) && lead.stage !== 'contract_signed' && (lead.stage as string) !== 'deal_closed' && lead.stage !== 'lost'),
+                                        hidden: !((isUserDirector(currentUser) || currentUser?.role === 'admin' || currentUser?.isDev) && lead.stage !== 'contract_signed' && (lead.stage as string) !== 'deal_closed' && lead.stage !== 'lost'),
                                         onSelect: () => { if (confirm(`Deseja realmente excluir o lead "${lead.name}"?`)) deleteLead(lead.id); },
                                       },
                                     ];
@@ -1972,7 +1974,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
       return;
     }
 
-    const isPrivileged = currentUser?.role === 'master' || currentUser?.role === 'admin';
+    const isPrivileged = isUserDirector(currentUser) || currentUser?.role === 'admin';
     if (currentUser?.role === 'sdr' && lead.sdrId && lead.sdrId !== currentUser.id && !isPrivileged) {
       toast.warning(`Este lead já está sendo atendido por ${lead.assignedTo || 'outro SDR'}. Apenas Gerentes ou Master podem reatribuir.`);
       setDraggedLeadId(null);
@@ -4586,31 +4588,33 @@ return (
                               const rawPreview = String((lead as any).lastMessageText || '');
                               const preview = rawPreview.replace(/\[(media|failed):[^\]]*\]/g, '').trim() || (rawPreview ? 'Mídia' : '');
                               const lineStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, fontSize: '0.72rem', fontWeight: 500, color: 'var(--adm-text-muted, #64748B)' };
+                              const unreadBadge = unreadN > 0 && (
+                                <button
+                                  type="button"
+                                  title={`${unreadN} mensagem(ns) sem resposta`}
+                                  onClick={(e) => { e.stopPropagation(); handleOpenLeadWorkspace(lead, 'whatsapp'); }}
+                                  style={{ minWidth: '18px', height: '18px', padding: '0 5px', borderRadius: '9999px', border: 'none', cursor: 'pointer', background: '#10B981', color: '#fff', fontSize: '0.62rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...(compactCards ? { order: 1 } : {}) }}
+                                >
+                                  {unreadN > 99 ? '99+' : unreadN}
+                                </button>
+                              );
                               return (
                                 <>
-                                  {lead.createdAt && (
+                                  {!compactCards && lead.createdAt && (
                                     <div style={lineStyle} title="Data de criação">
                                       <Clock size={12} style={{ flexShrink: 0 }} />
                                       Criado em {new Date(lead.createdAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })}
                                     </div>
                                   )}
-                                  {(preview || unreadN > 0) && (
+                                  {!compactCards && (preview || unreadN > 0) && (
                                     <div style={lineStyle}>
                                       <MessageCircle size={12} color={pendingN > 0 ? '#DC2626' : undefined} fill={pendingN > 0 ? 'rgba(220,38,38,0.18)' : 'none'} style={{ flexShrink: 0 }} />
                                       <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: pendingN > 0 ? 'var(--adm-text-title)' : undefined, fontWeight: pendingN > 0 ? 700 : undefined }}>{preview || 'Mensagem nova'}</span>
-                                      {unreadN > 0 && (
-                                        <button
-                                          type="button"
-                                          title={`${unreadN} mensagem(ns) sem resposta`}
-                                          onClick={(e) => { e.stopPropagation(); handleOpenLeadWorkspace(lead, 'whatsapp'); }}
-                                          style={{ minWidth: '18px', height: '18px', padding: '0 5px', borderRadius: '9999px', border: 'none', cursor: 'pointer', background: '#10B981', color: '#fff', fontSize: '0.62rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
-                                        >
-                                          {unreadN > 99 ? '99+' : unreadN}
-                                        </button>
-                                      )}
+                                      {unreadBadge}
                                     </div>
                                   )}
                                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', margin: '2px -14px -12px', padding: '9px 14px', borderTop: '1px solid var(--adm-border)', background: 'var(--adm-bg-input, #F8FAFC)', borderRadius: '0 0 11px 11px' }}>
+                                {compactCards && unreadBadge}
                                 {(() => {
                                   const downPayment = lead.downPayment || 0;
                                   const installments = lead.installments || 0;
@@ -5073,7 +5077,7 @@ return (
           { id: 'link', label: 'Vincular 2 leads', icon: <Link2 size={14} />, hidden: selectedLeadIds.length !== 2 || isPostSaleView, onClick: () => setLinkLeadsOpen(true) },
           {
             id: 'client', label: 'Para cliente', icon: <ShieldCheck size={14} />,
-            hidden: !(currentUser?.role === 'master' || currentUser?.role === 'admin' || (currentUser as any)?.accessPostSale || (currentUser as any)?.access_post_sale),
+            hidden: !(isUserDirector(currentUser) || currentUser?.role === 'admin' || (currentUser as any)?.accessPostSale || (currentUser as any)?.access_post_sale),
             onClick: () => {
               const first = funnels.filter(f => f.isPostSale || f.category === 'Pós-Venda')[0];
               setTargetPostSaleFunnelId(first?.id || '');

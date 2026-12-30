@@ -157,11 +157,15 @@ function scheduleMissing(l: any): string[] {
 
 /* ───────────────────────────── Closer (fixo do lead ou rodízio da unidade) ───────────────────────────── */
 
-async function pickCloser(ctx: AgentCtx, config: any, lead: any, date: string, allowed?: string[]): Promise<{ id: string; name: string; phone: string | null } | null> {
+async function pickCloser(ctx: AgentCtx, config: any, lead: any, date: string, time: string, allowed?: string[]): Promise<{ id: string; name: string; phone: string | null } | null> {
   // quem está de folga no dia do compromisso fica de fora
   const { data: offRows } = await db().from('collaborator_time_off').select('collaborator_id')
     .eq('master_id', ctx.masterId).lte('start_date', date).gte('end_date', date);
   const off = new Set((offRows || []).map((r: any) => r.collaborator_id));
+  // e quem a escala não cobre nesse dia e horário (se sobrar alguém)
+  const candidates = [...new Set([...(allowed || []), ...(config.closerIds || []), lead.closer_id].filter(Boolean))].filter((id: any) => !off.has(id)) as string[];
+  const { data: onDuty } = await db().rpc('f5_on_duty_ids', { p_ids: candidates, p_at: `${date}T${time}:00-03:00` });
+  if (Array.isArray(onDuty) && onDuty.length) for (const id of candidates) if (!(onDuty as string[]).includes(id)) off.add(id);
   const active = async (id: string) => {
     if (off.has(id)) return null;
     const { data } = await db().from('collaborators').select('id, name, phone, active, master_id, is_agent').eq('id', id).maybeSingle();
@@ -250,7 +254,7 @@ export async function bookAppointment(ctx: AgentCtx, leadRef: string, p: { type:
     return { lead_id: lead.id, booked: false, reason: 'horario_indisponivel', message: 'Esse horário não está mais livre.', other_times_same_day: alt };
   }
 
-  const closer = await pickCloser(ctx, config, lead, p.date, slot.specialistIds);
+  const closer = await pickCloser(ctx, config, lead, p.date, slot.time, slot.specialistIds);
   const sdrId: string | null = lead.sdr_id || null;
   const sdrName: string | null = lead.sdr_name || null;
   const duration = slot.durationMinutes || (type === 'visit' ? 45 : 60);

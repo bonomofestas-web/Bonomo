@@ -124,8 +124,8 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
   }, []);
   useEffect(() => { void reload(); }, [reload]);
 
-  // Negócio do agente = unidade do funil dele
-  const venueOfAgent = useCallback((a: AiAgent) => funnels.find(f => f.id === a.agent_funnel_id)?.venueId || null, [funnels]);
+  // Negócio do agente = unidade do funil dele; antes de ter funil vale o negócio para o qual foi pedido
+  const venueOfAgent = useCallback((a: AiAgent) => funnels.find(f => f.id === a.agent_funnel_id)?.venueId || a.venue_id || null, [funnels]);
   const venueName = useCallback((id?: string | null) => venues.find(v => v.id === id)?.name || '', [venues]);
   const funnelName = useCallback((id?: string | null) => funnels.find(x => x.id === id)?.name || 'Funil indisponível', [funnels]);
 
@@ -133,7 +133,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
   const groups = useMemo(() => {
     const onlyVenue = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? activeVenueId : null;
     const pool = agents.filter(a => (a.agent_config.role === 'summarizer') === isAgentMode);
-    const visible = pool.filter(a => a.agent_config.role === 'summarizer' || !onlyVenue || venueOfAgent(a) === onlyVenue);
+    const visible = pool.filter(a => a.agent_config.role === 'summarizer' || !onlyVenue || !venueOfAgent(a) || venueOfAgent(a) === onlyVenue);
     const map = new Map<string, AiAgent[]>();
     for (const a of visible) {
       const k = a.agent_config.role === 'summarizer' ? 'default' : (venueOfAgent(a) || 'none');
@@ -234,7 +234,7 @@ export const AdminAiAgentsPanel: React.FC<{ onOpenLead?: OpenLead; mode?: 'avata
             <div key={venueId} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
                 <Building2 size={14} color="var(--adm-text-muted)" />
-                {venueId === 'default' ? 'Agentes padrões' : venueId === 'none' ? 'Sem negócio (funil sem negócio definido)' : venueName(venueId) || 'Negócio'}
+                {venueId === 'default' ? 'Agentes padrões' : venueId === 'none' ? 'Sem negócio definido' : venueName(venueId) || 'Negócio'}
                 <span style={muted}>· {list.length} {isAgentMode ? 'agente(s)' : 'avatar(s)'}</span>
               </div>
               {/* cada agente como um colega: foto, função, onde trabalha e situação */}
@@ -605,7 +605,8 @@ export const AgentCard: React.FC<{
   // Na Gestão (forceDev) a conversa e o acesso da equipe são do cliente: ficam de fora
   const isDirector = canChat && !forceDev;
   // Cliente (dono): esteira, atividade e ajustes simples. Conexão, chaves, webhook e orientações ficam só com a equipe do F5.
-  const isDev = Boolean(forceDev || ctx.currentUser?.isDev);
+  // a conta de Gestão é a própria equipe do F5: configura os avatares dela por aqui
+  const isDev = Boolean(forceDev || ctx.currentUser?.isDev || ctx.isPlatformAdmin);
   const [tab, setTab] = useState<Tab>(forceDev ? 'config' : 'pipeline');
   const [edit, setEdit] = useState({
     venueId: venueId || '', funnelIds: agent.agent_funnel_ids?.length ? agent.agent_funnel_ids : agent.agent_funnel_id ? [agent.agent_funnel_id] : [], max: agent.agent_config.max_messages_per_hour || 30,
@@ -856,8 +857,8 @@ export const AgentCard: React.FC<{
                         )}
                       </React.Fragment>
                     ))}
-                    <details>
-                      <summary style={{ ...muted, cursor: 'pointer', fontWeight: 700 }}>Gerar outra chave</summary>
+                    <details open={activeKeys.length === 0 || undefined}>
+                      <summary style={{ ...muted, cursor: 'pointer', fontWeight: 700 }}>{activeKeys.length === 0 ? 'Gerar a chave do F5' : 'Gerar outra chave'}</summary>
                       <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
                         {Object.entries(SCOPE_LABELS).map(([sc, l]) => (
                           <Checkbox key={sc} size={14} checked={scopes.includes(sc)} label={<span style={{ fontSize: '0.76rem' }}>{l}</span>}

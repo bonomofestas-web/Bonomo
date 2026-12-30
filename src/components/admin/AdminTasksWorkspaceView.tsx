@@ -2,7 +2,7 @@ import { useUnitScope } from '../../hooks/useUnitScope';
 import { scheduledByNameOf } from '../../utils/leadUtils';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { Select } from '../ui';
-import { collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
+import { isUserDirector, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
 import React, { useDeferredValue, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Plus, Search, Filter, List, Calendar as CalendarIcon, Utensils,
@@ -181,7 +181,7 @@ export const AdminTasksWorkspaceView: React.FC<AdminTasksWorkspaceViewProps> = (
 
   const canUserInteractWithTask = useCallback((task: AdminTask): boolean => {
     const effectiveRole = currentUser?.role || 'master';
-    if (effectiveRole === 'master' || effectiveRole === 'admin' || (currentUser as any)?.isDev) {
+    if (isUserDirector(currentUser) || effectiveRole === 'master' || effectiveRole === 'admin' || (currentUser as any)?.isDev) {
       return true;
     }
     const currentUserId = currentUser?.id;

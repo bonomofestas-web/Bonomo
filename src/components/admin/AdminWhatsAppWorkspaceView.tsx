@@ -11,9 +11,10 @@ import { LeadCallsPanel } from './calls/LeadCallsPanel';
 import { InstanceDateBadge } from './whatsapp/InstanceDateBadge';
 import { COMPOSER_CHIP, COMPOSER_ROW, composerButton, composerPill, composerText } from './whatsapp/composerStyles';
 import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
-import { sameFunnelFamily, scopeFunnelIds, sourceServesFunnel } from '../../utils/funnelFamily';
+import { sameFunnelFamily, scopeFunnelIds, sourceServesFunnel, withParentOutcomes } from '../../utils/funnelFamily';
 import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
 import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
+import { useViewPrefs } from '../../utils/viewPrefs';
 import { leadSearchScore } from '../../utils/leadSearch';
 import { useMessageSearch } from '../../hooks/useMessageSearch';
 import { useAgentSnapshot } from './aiAgents/agentStore';
@@ -1567,6 +1568,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   useEffect(() => { onSelectedLeadChange?.(selectedLeadId); }, [selectedLeadId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Conversa aberta por fora (funil, busca, Acesso Rápido) sobe para o topo da caixa; clique na lista não reordena
+  const [openedLeadId, setOpenedLeadId] = useState<string | null>(initialLeadId || null);
+  useEffect(() => {
+    if (initialLeadId && initialLeadId !== selectedLeadId) setOpenedLeadId(initialLeadId);
+  }, [initialLeadId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (openedLeadId) requestAnimationFrame(() => document.querySelector('.f5-inbox-list')?.scrollTo({ top: 0 }));
+  }, [openedLeadId]);
+
   const handleCloseActiveChat = () => {
     isChatClosedByUserRef.current = true;
     lastInitialLeadIdRef.current = undefined;
@@ -1665,7 +1675,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   useEffect(() => {
     const onOpenLead = (e: Event) => {
       const lid = (e as CustomEvent<{ leadId?: string }>).detail?.leadId;
-      if (lid) setSelectedLeadId(lid);
+      if (lid) { setSelectedLeadId(lid); setOpenedLeadId(lid); }
     };
     window.addEventListener('f5:open-lead-in-workspace', onOpenLead);
     return () => window.removeEventListener('f5:open-lead-in-workspace', onOpenLead);
@@ -1724,7 +1734,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     (isPostSaleFunnel ? canAccessPostSale : canAccessCommercial) ||
     currentUser?.role === 'gerencia' ||
     (currentUser as any)?.role === 'admin' ||
-    (currentUser as any)?.role === 'master' ||
+    isUserDirector(currentUser) ||
     (currentUser as any)?.isDev
   );
 
@@ -1836,6 +1846,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Popups: Anexos, Emojis e Figurinhas (Stickers por Negócio)
   const [isAttachmentMenuOpen, setIsAttachmentMenuOpen] = useState(false);
+  const [viewPrefs] = useViewPrefs();
+  const pinButtonRef = useRef<HTMLButtonElement>(null);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   // Encaminhar / salvar no histórico (menu da seta em cada mensagem)
   const [waForwardAct, setWaForwardAct] = useState<LeadActivity | null>(null);
@@ -3120,8 +3132,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const visibleLeads = useMemo(() => {
     const rows = filteredLeads.slice(0, visibleCount).flatMap(splitByContact);
     if (!activeSearch.trim() && (localSortBy === 'recent' || localSortBy === 'message_recent')) rows.sort((a, b) => getLeadConversationTime(b) - getLeadConversationTime(a));
-    return rows;
-  }, [filteredLeads, visibleCount, localSortBy]);
+    if (!openedLeadId || activeSearch.trim()) return rows;
+    const opened = rows.filter(r => r.id === openedLeadId);
+    if (!opened.length) {
+      const lead = filteredLeads.find(l => l.id === openedLeadId);
+      return lead ? [...splitByContact(lead), ...rows] : rows;
+    }
+    return [...opened, ...rows.filter(r => r.id !== openedLeadId)];
+  }, [filteredLeads, visibleCount, localSortBy, openedLeadId, activeSearch]);
   const pendingContactRef = useRef<{ leadId: string; tails: string[] } | null>(null);
   useEffect(() => {
     void prefetchLeadConversations(filteredLeads.slice(0, visibleCount).map(l => l.id), 10);
@@ -3400,7 +3418,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const isMasterOrManager = Boolean(
     currentUser?.role === 'gerencia' || 
     (currentUser as any)?.role === 'admin' || 
-    (currentUser as any)?.role === 'master' ||
+    isUserDirector(currentUser) ||
     (currentUser as any)?.isDev
   );
 
@@ -4586,6 +4604,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const hasAssignee = Boolean(selectedLead.sdrId || selectedLead.closerId || selectedLead.sdrName?.trim() || selectedLead.closerName?.trim() || selectedLead.assignedTo?.trim());
     return hasAssignee && !isCollaboratorAssignedToLead(selectedLead, viewer);
   }, [selectedLead, isReadOnlyForPosVenda, isSectorViewOnly, isAgentLockedForMe, selectedLeadSector, effectiveUser, currentUser, viewingAsCollaborator, conversationsFull]);
+
+  // Mais espaço na tela: sem cabeçalho só quando dá para agir pelo "+" (senão ligar e encerrar ficariam sem lugar)
+  const compactHead = viewPrefs.compactChat && !isMobile && !isLeadSpectator && composerTab === 'whatsapp';
+  const plusItemStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10, background: 'transparent', border: 'none', color: isDarkMode ? '#e9edef' : '#111b21', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' };
+  const plusIconStyle = (color: string): React.CSSProperties => ({ width: 28, height: 28, borderRadius: '50%', background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' });
 
   // Controle de rolagem do chat para não prender o usuário quando ele sobe para ler mensagens antigas
   const isUserScrolledUpRef = useRef<boolean>(false);
@@ -8215,7 +8238,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         )}
 
         {/* Leads Conversations Scrollable List */}
-        <div ref={animateList} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain', touchAction: isMobile ? 'pan-y' : undefined, display: 'flex', flexDirection: 'column', paddingBottom: isMobile ? 'var(--f5-nav-space, 0px)' : undefined }}>
+        <div ref={animateList} className="f5-inbox-list" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain', touchAction: isMobile ? 'pan-y' : undefined, display: 'flex', flexDirection: 'column', paddingBottom: isMobile ? 'var(--f5-nav-space, 0px)' : undefined }}>
           {filteredLeads.length === 0 && !isInitialSyncComplete && !hasCachedData && leads.length === 0 ? (
             <SkeletonRows />
           ) : filteredLeads.length === 0 ? (
@@ -8410,13 +8433,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   ? (isSelected ? `4px solid ${sla.color}` : `3px solid ${sla.color}`)
                   : (isSelected ? '3px solid var(--adm-accent)' : contractMark === 'contract' ? '4px solid #D4AF37' : contractMark === 'loose' ? '3px dashed #94A3B8' : '3px solid transparent');
 
+              const isOpenRow = isSelected && !isMultiSelectMode;
               const swipeOpen = isMobile && swipeOpenLeadId === lead.rowKey;
               return (
                 <div
                   key={lead.rowKey}
                   data-lead-row
                   // no celular o deslize mostra botões fora da linha
-                  className={isMobile ? undefined : 'f5-cv-row'}
+                  className={[isMobile ? '' : 'f5-cv-row', isOpenRow ? 'is-open' : ''].filter(Boolean).join(' ') || undefined}
                   onPointerDown={isMobile ? (e) => { if (e.pointerType !== 'touch') return; swipeStartRef.current = { x: e.clientX, y: e.clientY, id: lead.rowKey, moved: false }; } : undefined}
                   onPointerMove={isMobile ? (e) => {
                     const st = swipeStartRef.current;
@@ -9349,7 +9373,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         {selectedLead ? (
           <>
             {/* Chat Top Header */}
-            <div style={{
+            <div className={compactHead ? 'f5-chat-head is-compact' : 'f5-chat-head'} style={{
               padding: isMobile ? '10px 12px' : '14px 20px',
               borderBottom: '1px solid var(--adm-border)',
               display: 'flex',
@@ -9359,6 +9383,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               gap: '12px',
             }}>
               <div
+                className="f5-chat-who"
                 onClick={isMobile ? () => setIsInspectorOpen(true) : undefined}
                 style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1, cursor: isMobile ? 'pointer' : undefined }}
               >
@@ -9640,8 +9665,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 {!isMobile && selectedLead && (
                   <>
                     <LiveCallBadge leadId={selectedLead.id} />
+                    <span className="f5-chat-call" style={{ display: 'contents' }}>
                     {/* Comercial, pós-venda e financeiro: quem pode ligar é decidido pelo acesso ao funil (canCallLead), não pelo setor da ficha */}
                       <CallButton target={{ leadId: selectedLead.id, phone: selectedLead.phone, name: selectedLead.name, avatarUrl: selectedLead.avatarUrl, preferredSourceId: activeSenderSource?.id }} size={15} style={{ width: 30, height: 30, borderRadius: 8 }} />
+                    </span>
                   </>
                 )}
                 {!isMobile && selectedLead && (() => {
@@ -9651,6 +9678,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   const targetEntityType = (selectedLead.isClient || clients.some(c => c.id === selectedLead.id)) ? 'client' : 'lead';
                   return (
                     <button
+                      ref={pinButtonRef}
+                      className="f5-chat-pin"
                       type="button"
                       onClick={async () => {
                         const mId = scopedMasterId || currentUser?.masterId || currentUser?.id;
@@ -9692,6 +9721,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 })()}
                 {!isMobile && !isLeadSpectator && (
                   <button
+                    className="f5-chat-end"
                     type="button"
                     disabled={isConversationClosed}
                     onClick={() => !isConversationClosed && handleEndConversation()}
@@ -9864,7 +9894,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
             {/* ── BARRA DE CANAIS DE CONTATO CONECTADOS (PÓS-VENDA) ── */}
             {(isPostSaleWorkspace || allRecipientsWithInfo.length > 1) && (
-                <div style={{
+                <div className={compactHead ? 'f5-contact-bar is-floating' : 'f5-contact-bar'} style={{
                   padding: '7px 20px',
                   borderBottom: '1px solid var(--adm-border)',
                   background: 'var(--adm-bg-card)',
@@ -9913,6 +9943,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       <button
                         key={rec.key || `${rec.name}-${rec.roleBadge}-${rec.phone}`}
                         type="button"
+                        aria-pressed={isSelected}
                         disabled={rec.noPhone}
                         onClick={() => {
                           if (rec.noPhone) return;
@@ -14306,7 +14337,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 {selectedLead && <AgentComposerStrip leadId={selectedLead.id} funnelId={(selectedLead as any).funnelId} readOnly={isLeadSpectator || isSectorViewOnly} lastAgentAt={lastAgentActivityAt(selectedLead)} />}
 
                 {/* Tab Selector Pills (5 Abas Unificadas) */}
-                <div className="f5-composer-tabs" data-tour="composer-tabs" style={{
+                <div className={viewPrefs.hideComposerTabs && !isMobile && composerTab === 'whatsapp' ? 'f5-composer-tabs is-mini' : 'f5-composer-tabs'} data-tour="composer-tabs" style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
@@ -16217,8 +16248,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             <span>Contato</span>
                           </button>
 
-                          {/* 5. Encerrar conversa (celular: sai do cabecalho) */}
-                          {isMobile && !isLeadSpectator && (
+                          {compactHead && selectedLead && (
+                            <>
+                              <button type="button" onClick={() => { setIsAttachmentMenuOpen(false); pinButtonRef.current?.click(); }} style={plusItemStyle}>
+                                <div style={plusIconStyle('#14A9D7')}><Plus size={15} /></div>
+                                <span>{pinnedLeadIds.has(selectedLead.id) ? 'Tirar do Acesso Rápido' : 'Adicionar ao Acesso Rápido'}</span>
+                              </button>
+                            </>
+                          )}
+
+                          {/* 5. Encerrar conversa (celular ou tela sem cabecalho) */}
+                          {(isMobile || compactHead) && !isLeadSpectator && (
                             <button
                               type="button"
                               disabled={isConversationClosed}
@@ -16850,7 +16890,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         boxSizing: 'border-box',
                       }}>
                         {/* Botão + (Anexos) */}
-                        <button disabled={!activeSenderToken || isSenderDisconnected}
+                        <button disabled={!compactHead && (!activeSenderToken || isSenderDisconnected)}
                           ref={attachmentButtonRef}
                           type="button"
                           onClick={() => {
@@ -16862,8 +16902,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             background: 'transparent',
                             border: 'none',
                             color: isAttachmentMenuOpen ? '#00a884' : (isDarkMode ? '#8696a0' : '#54656f'),
-                            cursor: (!activeSenderToken || isSenderDisconnected) ? 'not-allowed' : 'pointer',
-                            opacity: (!activeSenderToken || isSenderDisconnected) ? 0.4 : 1,
+                            cursor: !compactHead && (!activeSenderToken || isSenderDisconnected) ? 'not-allowed' : 'pointer',
+                            opacity: !compactHead && (!activeSenderToken || isSenderDisconnected) ? 0.4 : 1,
                             padding: 0,
                             width: isMobile ? '36px' : '34px',
                             height: isMobile ? '36px' : '34px',
@@ -17248,7 +17288,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             style={{ width: '100%', maxHeight: '70dvh', overflowY: 'auto', background: 'var(--adm-bg-card)', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', padding: '14px 12px calc(14px + env(safe-area-inset-bottom, 0px))' }}
           >
             <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--adm-text-muted)', padding: '0 6px 10px' }}>Mudar etapa</div>
-            {(selectedLeadFunnel.stages || [])
+            {withParentOutcomes(selectedLeadFunnel, funnels)
               .filter(st => !st.isWon && !['deal_closed', 'contract_signed', 'contrato_fechado'].includes(st.id))
               .filter(st => isManagerOrMaster || isUserDirector(effectiveUser) || !st.allowedCollaboratorIds || st.allowedCollaboratorIds.length === 0 || (effectiveUser?.id ? st.allowedCollaboratorIds.includes(effectiveUser.id) : false))
               .map(st => {
@@ -17271,7 +17311,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               })}
             {(() => {
               const isWonStage = (st: { id: string; isWon?: boolean }) => Boolean(st.isWon) || ['deal_closed', 'contract_signed', 'contrato_fechado', 'ganho'].includes(st.id);
-              const allowedWon = (selectedLeadFunnel.stages || []).find(st => isWonStage(st)
+              const allowedWon = withParentOutcomes(selectedLeadFunnel, funnels).find(st => isWonStage(st)
                 && (isManagerOrMaster || isUserDirector(effectiveUser) || !st.allowedCollaboratorIds || st.allowedCollaboratorIds.length === 0 || (effectiveUser?.id ? st.allowedCollaboratorIds.includes(effectiveUser.id) : false)));
               const isClosed = selectedLead.stage === 'lost' || isWonStage({ id: selectedLead.stage, isWon: selectedLeadFunnel.stages?.find(st => st.id === selectedLead.stage)?.isWon });
               if (!allowedWon || isClosed || isReadOnlyForPosVenda || isSelectedLeadPostSale) return null;

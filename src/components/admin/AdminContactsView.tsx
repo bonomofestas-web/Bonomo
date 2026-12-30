@@ -19,7 +19,7 @@ import { DateRangeField } from '../ui';
 import { useScreenSearch } from '../../utils/screenSearch';
 import { SupplierPanel } from './contacts/SupplierPanel';
 import { ConvertContactModal } from './contacts/ConvertContactModal';
-import { canAccessFinance, canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { isUserDirector, canAccessFinance, canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
 import { ContractQuickViewModal } from './ContractQuickViewModal';
 
@@ -341,7 +341,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
   }, [selectedContact, contactAssets, venues]);
 
   // Permissão de apagar contato (Apenas Master e Gerência)
-  const canDeleteContact = currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.role === 'gerencia';
+  const canDeleteContact = isUserDirector(currentUser) || currentUser?.role === 'admin' || currentUser?.role === 'gerencia';
 
   // Exclusão do contato
   const [_isDeletingContact, setIsDeletingContact] = useState(false);

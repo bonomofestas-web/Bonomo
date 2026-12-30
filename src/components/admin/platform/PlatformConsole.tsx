@@ -29,6 +29,8 @@ import { PlatformPlans } from './PlatformPlans';
 import { PlatformTeamAccess } from './PlatformTeamAccess';
 import { hasPlatformArea } from '../../../services/platformService';
 import { PlatformPrivacy } from './PlatformPrivacy';
+import { WorkspaceList } from '../spaces/WorkspaceList';
+import { spaceService, type MySpace } from '../../../services/spaceService';
 import { FinanceSummary } from './PlatformFinance';
 import { PlatformCashflow } from './PlatformCashflow';
 import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
@@ -72,6 +74,8 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
     return { ...n, group: i === 0 || groupOf(list[i - 1].id) !== groupOf(n.id) ? groupOf(n.id) : undefined };
   });
   const [section, setSection] = useState<Section>('overview');
+  const [mySpaces, setMySpaces] = useState<MySpace[]>([]);
+  useEffect(() => { void spaceService.mySpaces().then(setMySpaces).catch(() => setMySpaces([])); }, []);
   // A Central é sempre no modo claro (sem alternância).
   useEffect(() => {
     if (theme !== 'light') setTheme('light');
@@ -216,11 +220,14 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
             <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#8096A8', marginTop: 2 }}>Central de Gestão</div>
           </div>
         </div>
-        <div style={{ padding: '4px 10px 2px' }}>
-          <button type="button" onClick={onEnterTests}
-            style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: 'none', cursor: 'pointer', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.8rem' }}>
-            Acessar sistema <ArrowRight size={15} />
-          </button>
+        <div style={{ padding: '4px 10px 6px', display: 'flex', flexDirection: 'column', gap: 2, maxHeight: '38vh', overflowY: 'auto', flexShrink: 0, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+          {mySpaces.some(sp => sp.spaceId === platformAccess?.space) ? null : (
+            <button type="button" onClick={onEnterTests}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '10px 12px', borderRadius: 10, border: 'none', cursor: 'pointer', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.8rem' }}>
+              Acessar sistema <ArrowRight size={15} />
+            </button>
+          )}
+          <WorkspaceList spaces={mySpaces} isPlatformAdmin platformSpaceId={platformAccess?.space} inGestao onGestao={() => undefined} onActiveSpace={onEnterTests} />
         </div>
         <nav style={{ flex: 1, padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto' }}>
           {nav.map(n => (

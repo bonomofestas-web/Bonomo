@@ -26,7 +26,7 @@ import { formatPhone } from '../../utils/phoneFormatter';
 import { getLeadPendingWaitingTime } from '../../utils/leadSorting';
 import { collaboratorSectors } from '../../utils/collaboratorAssets';
 import { useActiveMenuSections, useActiveMenuPresetId } from '../../hooks/useMenuPreset';
-import { accessSectorsOf, canAccessFinance, isMarketingOnly, isUserManager } from '../../utils/accessPermissions';
+import { isUserDirector, accessSectorsOf, canAccessFinance, isMarketingOnly, isUserManager } from '../../utils/accessPermissions';
 import { useHomeFinance } from '../../hooks/useHomeFinance';
 import { useHomeLayout } from './home/useHomeLayout';
 import { HomeParties, usePartiesInRange } from './home/HomeParties';
@@ -271,6 +271,7 @@ export const AdminHomeView: React.FC<AdminHomeViewProps> = ({
     const role = (effectiveUser.role as string) || '';
     const roleTitle = ((effectiveUser as any).roleTitle || '').toLowerCase();
     return (
+      isUserDirector(effectiveUser) ||
       role === 'master' || 
       role === 'admin' || 
       role === 'gerencia' || 

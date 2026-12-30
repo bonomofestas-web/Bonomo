@@ -17,6 +17,8 @@ export interface Item { title?: string; text?: string; src?: string }
 export interface Props {
   text?: string; src?: string; alt?: string; href?: string; newTab?: boolean; variant?: 'solid' | 'outline'; fit?: 'contain'; code?: string; size?: 'sm' | 'md' | 'lg'; full?: boolean;
   icon?: string; items?: Item[]; url?: string; address?: string; formSlug?: string; height?: number; anchor?: string; bgImages?: string[];
+  /** Foto que falta: o que ela deve mostrar (só aparece no editor). */
+  photoWanted?: string;
 }
 
 export interface PageNode { id: string; type: NodeType; name?: string; props: Props; style: Style; tablet?: Style; mobile?: Style; children?: PageNode[] }
@@ -109,6 +111,16 @@ export const moveNode = (list: PageNode[], id: string, parentId: string | null, 
   return insertNode(removeNode(list, id), parentId, target, item);
 };
 export const cloneNode = (n: PageNode): PageNode => ({ ...JSON.parse(JSON.stringify(n)), id: uid(), ...(n.children ? { children: n.children.map(cloneNode) } : {}) });
+
+/** Fundo de reserva de onde a foto ainda não chegou: cinza liso com o ícone de imagem, sem arquivo externo. */
+export const PHOTO_PENDING = `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1093 980' width='1093' height='980'><rect x='-1000' y='-1000' width='3093' height='2980' fill='#EEEEEE'/><rect x='392' y='382' width='336' height='222' fill='none' stroke='#666666' stroke-width='10'/><circle cx='610' cy='455' r='25' fill='#666666'/><path d='M397 599V570L500 470L590 560L652 498L723 569V599Z' fill='#666666'/></svg>")}`;
+
+/** Fotos que ainda faltam na página, com o que cada uma deve mostrar. */
+export const pendingPhotos = (list: PageNode[]): Array<{ id: string; wanted: string }> => list.flatMap(n => {
+  const p = n.props;
+  const missing = p.src === PHOTO_PENDING || n.style.bgImage === PHOTO_PENDING || (p.bgImages || []).includes(PHOTO_PENDING) || (p.items || []).some(i => i.src === PHOTO_PENDING);
+  return [...(missing ? [{ id: n.id, wanted: p.photoWanted || n.name || TYPE_LABEL[n.type] }] : []), ...pendingPhotos(n.children || [])];
+});
 
 /** Só endereços que não executam código. */
 export const safeHref = (href?: string) => (href && /^(https?:\/\/|mailto:|tel:|#|\/(?!\/))/i.test(href.trim()) ? href.trim() : '#');

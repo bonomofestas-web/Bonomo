@@ -1,6 +1,6 @@
 import { DateField } from '../ui';
 import { formatPhone } from '../../utils/phoneFormatter';
-import { collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { isUserDirector, collaboratorsOfVenues } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, CheckSquare, 
@@ -111,7 +111,7 @@ export const AdminTaskModal: React.FC<AdminTaskModalProps> = ({
 
   if (!isOpen) return null;
 
-  const isManager = currentUser?.role === 'master' || currentUser?.role === 'admin';
+  const isManager = isUserDirector(currentUser) || currentUser?.role === 'admin';
 
   const toggleCollaborator = (collabId: string) => {
     if (!isManager && collabId === currentUser?.id) {

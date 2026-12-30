@@ -26,6 +26,7 @@ export interface AiAgent {
   active: boolean;
   agent_funnel_id: string | null;
   agent_funnel_ids?: string[] | null;
+  venue_id?: string | null;
   agent_config: { role?: 'summarizer'; sector?: 'comercial' | 'pos_venda'; sectors?: Array<'comercial' | 'pos_venda'>; instructions?: string; company_info?: string; max_messages_per_hour?: number; setup_pending?: boolean; mode?: 'external' | 'internal'; wizard_step?: number; tool_scopes?: string[] };
   avatar_url?: string | null;
   created_at: string;

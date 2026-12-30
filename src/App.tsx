@@ -342,6 +342,7 @@ const PublicTrackingRedirectView = lazyNamed(() => import('./components/public/P
 const PublicFormLandingView = lazyNamed(() => import('./components/public/PublicFormLandingView'), 'PublicFormLandingView');
 const PublicSurveyView = lazyNamed(() => import('./components/public/PublicSurveyView'), 'PublicSurveyView');
 import type { LegalPage } from './components/public/legalText';
+import { isLoginPreview } from './services/brandingService';
 const LegalPages = lazyNamed(() => import('./components/public/LegalPages'), 'LegalPages');
 const PublicChangelogView = lazyNamed(() => import('./components/public/PublicChangelogView'), 'PublicChangelogView');
 const GuestPublicLandingPage = lazyNamed(() => import('./components/guests/GuestPublicLandingPage'), 'GuestPublicLandingPage');
@@ -687,6 +688,7 @@ if (typeof window !== 'undefined' && !isSiteHost(window.location.host) && /^\/pr
   window.history.replaceState(null, '', '/');
 }
 
+const LoginPreview = React.lazy(() => import('./components/admin/AdminLoginView').then(m => ({ default: m.AdminLoginView })));
 const QrApprovePage = React.lazy(() => import('./components/auth/QrApprovePage'));
 
 export default function App() {
@@ -699,6 +701,15 @@ export default function App() {
   if (root.action === 'site') {
     clearOldSystemLeftovers();
     return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;
+  }
+  // Prévia da tela de login do workspace: só para olhar, sem clicar nem enviar nada
+  if (isLoginPreview()) {
+    return (
+      <AdminStateProvider>
+        <div inert><React.Suspense fallback={null}><LoginPreview /></React.Suspense></div>
+        <div style={{ position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 9999, background: '#0B1526', color: '#fff', borderRadius: 999, padding: '6px 14px', fontSize: '0.76rem', fontWeight: 800, pointerEvents: 'none' }}>Prévia da tela de login</div>
+      </AdminStateProvider>
+    );
   }
   if (/^\/qr\/?$/.test(window.location.pathname)) {
     return <React.Suspense fallback={null}><QrApprovePage /></React.Suspense>;

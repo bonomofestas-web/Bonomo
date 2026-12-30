@@ -20,10 +20,12 @@ const BLOCK_ICON: Record<string, typeof Type> = {
   testimonials: Quote, prices: CircleDollarSign, faq: HelpCircle, logos: BadgeCheck, location: MapPin, contact: FileText, footer: PanelBottom,
 };
 import { Layers, nodeLabel } from './Layers';
+import { FioreCursor, useFioreBuild } from './FioreCursor';
+import { FioreBuildChat } from './FioreBuildChat';
 import { BLOCKS } from './blocks';
 import {
   cloneNode, findNode, insertNode, levelOf, moveNode, newBlock, newContainer, newElement, normalize, parentOf, placeNode, rowOf, toContainer, removeNode, TYPE_LABEL, updateNode,
-  menuItems, type Device, type Level, type NodeType, type PageContent, type PageNode, type PageSettings, type Props, type Style,
+  menuItems, pendingPhotos, type Device, type Level, type NodeType, type PageContent, type PageNode, type PageSettings, type Props, type Style,
 } from './model';
 
 const ELEMENTS: Array<[NodeType, typeof Type]> = [
@@ -81,6 +83,36 @@ export const SiteBuilder: React.FC<BuilderProps> = ({ page, initial, masterId, p
   const settings = (patch: Partial<PageSettings>) => change(c => ({ ...c, settings: { ...c.settings, ...patch } }), `settings:${Object.keys(patch).join()}`);
   const undo = () => { lastKey.current = { key: '', at: 0 }; setHist(h => (h.past.length ? { past: h.past.slice(0, -1), now: h.past[h.past.length - 1], next: [h.now, ...h.next] } : h)); };
   const redo = () => { lastKey.current = { key: '', at: 0 }; setHist(h => (h.next.length ? { past: [...h.past, h.now], now: h.next[0], next: h.next.slice(1) } : h)); };
+
+  /** Conteúdo que já está salvo no servidor: aparece sem entrar no desfazer e sem ser regravado. */
+  const show = useCallback((next: PageContent) => {
+    contentRef.current = next;
+    savedRef.current = next;
+    setSaving('saved');
+    setHist({ past: [], now: next, next: [] });
+  }, []);
+  const fiore = useFioreBuild({ pageId: page.id, initial: page.builder, canvas, read: () => contentRef.current, show: c => show(normalize(c)) });
+  const watching = fiore.builder === 'fiore';
+  const takeOver = async () => {
+    try {
+      await landingService.setBuilder(page.id, 'person');
+      fiore.setBuilder('person');
+      fiore.setWorkingId(null);
+      setSelectedId(null);
+      show(normalize(await landingService.draft(page.id)));
+      onChanged({ builder: 'person' });
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível assumir.'); }
+  };
+  const giveBack = async () => {
+    if (!(await saveNow())) return;
+    try {
+      await landingService.setBuilder(page.id, 'fiore');
+      setSelectedId(null);
+      fiore.setBuilder('fiore');
+      onChanged({ builder: 'fiore' });
+      toast.success('Devolvido ao Fiore. Peça a ele para continuar.');
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível devolver.'); }
+  };
 
   // Rascunho salvo sozinho, pouco depois da última mudança
   const saveNow = useCallback(async () => {
@@ -182,6 +214,7 @@ export const SiteBuilder: React.FC<BuilderProps> = ({ page, initial, masterId, p
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keys.current = (e: KeyboardEvent) => {
+    if (watching) return;
     const el = e.target as HTMLElement;
     if (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
     const cmd = e.metaKey || e.ctrlKey;
@@ -197,6 +230,8 @@ export const SiteBuilder: React.FC<BuilderProps> = ({ page, initial, masterId, p
   }, []);
 
   const publish = async () => {
+    const photos = pendingPhotos(contentRef.current.nodes);
+    if (photos.length && !window.confirm(`Ainda faltam ${photos.length} foto(s):\n- ${photos.map(p => p.wanted).join('\n- ')}\n\nElas aparecem com o fundo cinza. Publicar assim mesmo?`)) return;
     setPublishing(true);
     try {
       const at = await landingService.publish(masterId, page.id, contentRef.current);
@@ -243,8 +278,11 @@ export const SiteBuilder: React.FC<BuilderProps> = ({ page, initial, masterId, p
     else if (window.confirm('Há mudanças que não foram salvas. Sair mesmo assim?')) onClose();
   };
 
+  // acompanhando o Fiore, o destaque segue o item em que ele está mexendo
+  const watchApi: EditApi = { selectedId: fiore.workingId, mark: null, onSelect: () => undefined, onText: () => undefined, onDragStart: () => undefined, onDragOver: () => undefined, onDrop: () => undefined, onContextMenu: () => undefined };
+
   const tile = (key: string, label: string, Icon: typeof Type, make: () => PageNode, kind: Level) => (
-    <button key={key} type="button" className="f5b-tile" draggable onClick={() => add(make, kind)}
+    <button key={key} data-tile={`${kind}:${key}`} type="button" className="f5b-tile" draggable={!watching} onClick={() => add(make, kind)}
       onDragStart={e => { drag.current = { kind: 'new', make, level: kind }; e.dataTransfer.setData('text/plain', key); }} onDragEnd={() => { drag.current = null; setMark(null); }}>
       <Icon size={18} />{label}
     </button>
@@ -254,15 +292,27 @@ export const SiteBuilder: React.FC<BuilderProps> = ({ page, initial, masterId, p
   ));
 
   return createPortal(
-    <div className="f5b" onClick={() => setMenu(null)}>
+    <div className={`f5b${watching ? ' is-watching' : ''}`} onClick={() => setMenu(null)}>
+      {watching && (
+        <div className="f5b-fiore" role="status">
+          <Sparkles size={15} /><span style={{ flex: 1 }}>O Fiore está construindo esta página</span>
+          <button type="button" className="f5b-btn" onClick={() => void takeOver()}>Assumir a construção</button>
+        </div>
+      )}
+      {fiore.builder === 'person' && (
+        <div className="f5b-fiore is-person">
+          <span style={{ flex: 1 }}>Você assumiu esta página. O Fiore não altera nada enquanto isso.</span>
+          <button type="button" className="f5b-btn" onClick={() => void giveBack()}><Sparkles size={14} /> Devolver ao Fiore</button>
+        </div>
+      )}
       <div className="f5b-top">
         {preview
           ? <button type="button" className="f5b-btn" onClick={() => setPreview(false)}><Pencil size={14} /> Voltar a editar</button>
           : <button type="button" className="f5b-btn" onClick={() => void close()}><ArrowLeft size={14} /> Voltar ao sistema</button>}
         <strong style={{ color: 'var(--adm-text-title)' }}>{page.name}</strong>
-        <span style={{ color: saving === 'error' ? '#EF4444' : 'var(--adm-text-muted)' }}>{saving === 'saving' ? 'Salvando' : saving === 'error' ? 'Não salvo' : 'Rascunho salvo'}</span>
+        <span style={{ color: saving === 'error' ? '#EF4444' : 'var(--adm-text-muted)' }}>{watching ? 'Ao vivo' : saving === 'saving' ? 'Salvando' : saving === 'error' ? 'Não salvo' : 'Rascunho salvo'}</span>
         <div className="f5b-row" style={{ margin: '0 auto' }}>{deviceButtons}</div>
-        {!preview && (
+        {!preview && !watching && (
           <>
             <button type="button" className="f5b-btn" aria-label="Desfazer" title="Desfazer" disabled={!hist.past.length} onClick={undo}><Undo2 size={15} /></button>
             <button type="button" className="f5b-btn" aria-label="Refazer" title="Refazer" disabled={!hist.next.length} onClick={redo}><Redo2 size={15} /></button>
@@ -276,14 +326,14 @@ export const SiteBuilder: React.FC<BuilderProps> = ({ page, initial, masterId, p
           </>
         )}
         {publishedAt && publicUrl && <a className="f5b-btn" href={publicUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}><ExternalLink size={14} /> Ver no ar</a>}
-        {publishedAt && !preview && <button type="button" className="f5b-btn" onClick={() => void unpublish()}>Tirar do ar</button>}
-        <button type="button" className="f5b-btn is-primary" disabled={publishing} onClick={() => void publish()}>{publishing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Publicar</button>
+        {publishedAt && !preview && !watching && <button type="button" className="f5b-btn" onClick={() => void unpublish()}>Tirar do ar</button>}
+        <button type="button" className="f5b-btn is-primary" disabled={publishing || watching} onClick={() => void publish()}>{publishing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Publicar</button>
       </div>
 
       <div className="f5b-body">
         {!preview && (
           <aside className="f5b-panel">
-            {selected ? (
+            {selected && !watching ? (
               <>
                 <div className="f5b-head">
                   <button type="button" className="f5b-back" aria-label="Voltar" title="Voltar" onClick={() => setSelectedId(null)}><ArrowLeft size={18} /></button>
@@ -347,7 +397,7 @@ export const SiteBuilder: React.FC<BuilderProps> = ({ page, initial, masterId, p
                       <Section title="Elementos" icon={Shapes}>
                       <div className="f5b-grid">{ELEMENTS.map(([type, Icon]) => tile(type, TYPE_LABEL[type], Icon, () => newElement(type), 'element'))}</div>
                       </Section>
-                      <Section title="Containers prontos" icon={LayoutList} closed>
+                      <Section title="Containers prontos" icon={LayoutList} closed={!watching}>
                       <div className="f5b-grid">{BLOCKS.map(b => tile(b.id, b.label, BLOCK_ICON[b.id] || LayoutList, b.make, 'container'))}</div>
                       </Section>
                       {saved.length > 0 && (
@@ -390,14 +440,17 @@ export const SiteBuilder: React.FC<BuilderProps> = ({ page, initial, masterId, p
           onDragOver={e => { if (!drag.current) return; e.preventDefault(); setMark(null); }}
           onDrop={e => { e.preventDefault(); if (drag.current) place(drag.current, null); drag.current = null; setMark(null); }}>
           <div className="f5b-sheet" style={{ maxWidth: WIDTH[device], scrollBehavior: 'smooth' }}>
-            <PageRenderer content={content} device={device} edit={preview ? undefined : edit} />
-            {!preview && !content.nodes.length && <div className="f5p-hole" style={{ minHeight: 260, margin: 20 }}>Arraste um container pronto ou um elemento para cá</div>}
+            <PageRenderer content={content} device={device} edit={preview ? undefined : watching ? watchApi : edit} />
+            {!preview && !watching && !content.nodes.length && <div className="f5p-hole" style={{ minHeight: 260, margin: 20 }}>Arraste um container pronto ou um elemento para cá</div>}
           </div>
         </div>
+        {fiore.builder !== null && !preview && <FioreBuildChat masterId={masterId} active={watching} />}
       </div>
 
-      {!preview && (
-        <Layers nodes={content.nodes} selectedId={selectedId} onSelect={scrollTo}
+      {watching && !preview && fiore.ready && <FioreCursor state={fiore.cursor} />}
+
+      {!preview && !watching && (
+        <Layers beside={fiore.builder !== null ? 300 : 0} nodes={content.nodes} selectedId={selectedId} onSelect={scrollTo}
           onRename={(id, name) => nodes(l => updateNode(l, id, n => ({ ...n, name: name || undefined })), `name:${id}`)} onMove={(id, target) => place({ kind: 'move', id }, target)}
           onToggleHidden={toggleHidden} onDuplicate={duplicate} onRemove={remove} />
       )}

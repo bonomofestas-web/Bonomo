@@ -33,7 +33,7 @@ export const InstanceDateBadge: React.FC<{
   }, [containerRef]);
 
   return (
-    <div style={{ position: 'sticky', top: 0, zIndex: 8, display: 'flex', justifyContent: 'center', marginBottom: 8, pointerEvents: 'none' }}>
+    <div className="f5-date-badge" style={{ position: 'sticky', top: 0, zIndex: 8, display: 'flex', justifyContent: 'center', marginBottom: 8, pointerEvents: 'none' }}>
       <div
         onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onClick={() => setOpen(v => !v)}
         style={{

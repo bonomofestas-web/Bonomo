@@ -1,6 +1,6 @@
 // Site e páginas: escolhe o negócio, vê as páginas dele e entra no modo construção.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Copy, ExternalLink, FilePlus2, LayoutTemplate, Loader2, Pencil, Trash2 } from 'lucide-react';
+import { Copy, ExternalLink, Eye, FilePlus2, LayoutTemplate, Loader2, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../context/AdminStateContext';
 import { landingService, type LandingPage } from '../../services/landingService';
@@ -40,6 +40,12 @@ export const SitesView: React.FC = () => {
     void landingService.sites(scopedMasterId).then(setSites).catch(() => undefined);
   }, [scopedMasterId]);
   useEffect(() => { setPages(null); setSites({}); setOpen(null); load(); }, [load]);
+  // o Fiore pode criar ou começar uma página a qualquer momento: a lista se atualiza sozinha
+  useEffect(() => {
+    if (!scopedMasterId || open || !allowed) return;
+    const t = window.setInterval(() => { if (!document.hidden) void landingService.list(scopedMasterId).then(setPages).catch(() => undefined); }, 12_000);
+    return () => window.clearInterval(t);
+  }, [scopedMasterId, open, allowed]);
   useEffect(() => {
     if (!scopedMasterId || !venueId || open) return;
     void landingService.drafts(scopedMasterId, venueId).then(d => setDrafts(old => ({ ...old, ...d }))).catch(() => undefined);
@@ -97,18 +103,19 @@ export const SitesView: React.FC = () => {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
             {list.map(p => (
-              <article key={p.id} style={{ background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+              <article key={p.id} style={{ background: 'var(--adm-bg-card)', border: p.builder === 'fiore' ? '2px solid #7C3AED' : '1px solid var(--adm-border)', boxShadow: p.builder === 'fiore' ? '0 0 0 4px rgba(124,58,237,.18)' : undefined, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                 <button type="button" aria-label={`Editar ${p.name}`} onClick={() => void openPage(p)} style={{ padding: 0, border: 'none', borderBottom: '1px solid var(--adm-border)', cursor: 'pointer', background: '#fff', display: 'block' }}>
                   {drafts[p.id] ? <Thumb content={drafts[p.id]} height={220} /> : <div style={{ height: 220, display: 'grid', placeItems: 'center' }}><Loader2 size={18} className="animate-spin" /></div>}
                 </button>
                 <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <strong style={{ flex: 1, color: 'var(--adm-text-title)' }}>{p.name}</strong>
+                    {p.builder === 'fiore' && <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '3px 8px', borderRadius: 999, background: '#7C3AED', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 5 }}><Sparkles size={11} /> Fiore construindo</span>}
                     <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '3px 8px', borderRadius: 999, background: p.publishedAt ? 'rgba(16,185,129,0.15)' : 'var(--adm-bg-input)', color: p.publishedAt ? '#10B981' : 'var(--adm-text-muted)' }}>{p.publishedAt ? 'No ar' : 'Rascunho'}</span>
                   </div>
                   <span style={muted}>{slug ? siteAddress(slug, p.path) : p.path ? `/${p.path}` : 'Página inicial'}</span>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" className="f5b-btn" style={{ flex: 1 }} onClick={() => void openPage(p)}><Pencil size={13} /> Editar</button>
+                    <button type="button" className="f5b-btn" style={{ flex: 1 }} onClick={() => void openPage(p)}>{p.builder === 'fiore' ? <><Eye size={13} /> Acompanhar</> : <><Pencil size={13} /> Editar</>}</button>
                     {p.publishedAt && slug && (
                       <>
                         <button type="button" className="f5b-btn" aria-label="Copiar endereço" title="Copiar endereço" onClick={() => { void navigator.clipboard?.writeText(previewUrl(slug, p.path)); toast.success('Link copiado.'); }}><Copy size={13} /></button>

@@ -18,11 +18,11 @@ import { Activity,
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, Repeat, FileCheck2, LogOut, MessageSquare, BarChart3,
-  CalendarDays, LayoutGrid, Megaphone, ShoppingBag, ArrowLeftRight, Rocket, Plus, } from 'lucide-react';
+  CalendarDays, CalendarClock, LayoutGrid, Megaphone, ShoppingBag, Rocket, Plus, } from 'lucide-react';
 import { openSpacePicker } from './spaces/SpaceGate';
+import { WorkspaceList, workspaceHeading } from './spaces/WorkspaceList';
 import { askUpgrade } from '../../utils/upgrade';
 import { spaceService, type MySpace } from '../../services/spaceService';
-import { purgeAllTenantStorage } from '../../context/AdminStateContext';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -39,6 +39,7 @@ import { fioreService } from '../../services/fioreService';
 export type AdminTabType =
   | 'home'
   | 'produtividade'
+  | 'work-schedule'
   | 'agenda'
   | 'tasks'
   | 'quick-messages'
@@ -143,6 +144,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     postSaleMode,
     isInitialSyncComplete,
     isPlatformAdmin,
+    platformAccess,
     scopedMasterId,
   } = useAdminState();
   // Marca própria: a logo do cliente no lugar da F5
@@ -158,7 +160,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const showUsage = !isFounderPlan && !isPlatformAdmin && hasAnyLimit;
   // Espaços de trabalho: aparecem no seletor de unidades quando a pessoa tem mais de um (ou é da Gestão)
   const [mySpaces, setMySpaces] = useState<MySpace[]>([]);
-  const [switchingSpace, setSwitchingSpace] = useState<string | null>(null);
   useEffect(() => { void spaceService.mySpaces().then(setMySpaces).catch(() => setMySpaces([])); }, [currentUser?.email]);
   const hasSpaceChoices = mySpaces.length > 1;
   // Criar espaço próprio só com vaga no plano (sem plano o limite é 0; com plano, no mínimo 1)
@@ -423,6 +424,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'mql', label: 'Qualificação', icon: <IcpTargetUserIcon size={15} />, roles: ['master', 'admin'] },
     { id: 'sources', label: 'Origens', icon: <Compass size={15} />, roles: ['master', 'admin'], alertBadge: hasUnconfiguredSources },
     { id: 'venue-goals', label: 'Metas', icon: <Star size={15} />, roles: ['master', 'admin'] },
+    { id: 'work-schedule', label: 'Escala de trabalho', icon: <CalendarClock size={15} />, roles: ['master', 'admin'] },
+    { id: 'produtividade', label: 'Produtividade', icon: <Activity size={15} />, roles: ['master', 'admin'] },
     { id: 'tv-mode', label: 'Modo TV', icon: <Tv size={15} />, roles: ['master', 'admin'] },
     { id: 'surveys', label: 'Pesquisa', icon: <ClipboardList size={15} />, roles: ['master', 'admin'] },
     { id: 'master-dashboard', label: 'Dashboard Gerência', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin'] },
@@ -437,7 +440,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   // 7. Diretoria: central de Aplicativos (ativar e configurar apps por unidade). Só o Master.
   const directorateItems: { id: AdminTabType; label: string; icon: React.ReactNode; roles: string[] }[] = [
     { id: 'diretoria', label: 'Aplicativos', icon: <LayoutGrid size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda', 'financeiro', 'marketing', 'diretor', 'diretoria', 'gerencia', 'comercial'] },
-    { id: 'produtividade', label: 'Produtividade', icon: <Activity size={15} />, roles: ['master', 'diretor', 'diretoria'] },
     { id: 'finance-calendar', label: 'Calendário financeiro', icon: <CalendarDays size={15} />, roles: ['master', 'diretor', 'diretoria'] },
     { id: 'finance-settings', label: 'Saídas fixas', icon: <Repeat size={15} />, roles: ['master', 'diretor', 'diretoria'] },
   ];
@@ -587,7 +589,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           border: isFunnelActive ? `1px solid ${funnelColor}77` : '1px solid transparent',
           borderTop: isDragOverThis ? '2px solid var(--adm-accent)' : isFunnelActive ? `1px solid ${funnelColor}77` : '1px solid transparent',
           color: isFunnelActive ? funnelColor : 'rgba(255, 255, 255, 0.75)',
-          fontSize: '0.72rem',
+          fontSize: '0.81rem',
           fontWeight: isFunnelActive ? 700 : 500,
           cursor: 'pointer',
           textAlign: 'left',
@@ -677,7 +679,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         }}
       >
         <div style={{
-          fontSize: '0.62rem',
+          fontSize: '0.69rem',
           fontWeight: 800,
           textTransform: 'uppercase',
           letterSpacing: '0.6px',
@@ -712,7 +714,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   background: isActive ? `${alpha(accentColor, 13)}` : 'transparent',
                   border: isActive ? `1px solid ${alpha(accentColor, 53)}` : '1px solid transparent',
                   color: isActive ? accentColor : '#E2E8F0',
-                  fontSize: '0.74rem',
+                  fontSize: '0.83rem',
                   fontWeight: isActive ? 800 : 600,
                   cursor: 'pointer',
                   textAlign: 'left',
@@ -740,7 +742,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         {/* Funis fixados do setor: no menu recolhido aparecem aqui, não como ícones soltos */}
         {sector !== 'gerencia' && (sector === 'comercial' ? pinnedCommercialFunnels : pinnedPostSaleFunnels).length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '6px', marginTop: '2px' }}>
-            <div style={{ fontSize: '0.58rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px', color: '#8096A8', padding: '2px 8px' }}>Fixados</div>
+            <div style={{ fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px', color: '#8096A8', padding: '2px 8px' }}>Fixados</div>
             {(sector === 'comercial' ? pinnedCommercialFunnels : pinnedPostSaleFunnels).map(f => {
               const tab: AdminTabType = sector === 'comercial' ? 'crm' : 'post-sale-crm';
               const isActive = activeTab === tab && activeFunnelId === f.id;
@@ -753,7 +755,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   style={{
                     display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', width: '100%', textAlign: 'left', cursor: 'pointer',
                     background: isActive ? `${alpha(accentColor, 13)}` : 'transparent', border: isActive ? `1px solid ${alpha(accentColor, 53)}` : '1px solid transparent',
-                    color: isActive ? accentColor : '#E2E8F0', fontSize: '0.74rem', fontWeight: isActive ? 800 : 600,
+                    color: isActive ? accentColor : '#E2E8F0', fontSize: '0.83rem', fontWeight: isActive ? 800 : 600,
                   }}
                   onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)'; }}
                   onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
@@ -933,7 +935,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         onClick={() => toggleSection(sectionKey)}
         title={isSectionCollapsed ? `Expandir ${title}` : `Recolher ${title}`}
         style={{
-          fontSize: '0.58rem',
+          fontSize: '0.65rem',
           fontWeight: 800,
           textTransform: 'uppercase',
           color: 'var(--brand, #14A9D7)',
@@ -1141,7 +1143,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               title={`${teamChatUnread} mensagem(ns) da equipe não lida(s)`}
               style={{
                 position: 'absolute', top: '-2px', right: '-2px', minWidth: '16px', height: '16px', padding: '0 4px',
-                borderRadius: '9999px', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontSize: '0.60rem', fontWeight: 800,
+                borderRadius: '9999px', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontSize: '0.67rem', fontWeight: 800,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1.5px solid #1E293B', lineHeight: 1, zIndex: 2,
               }}
             >
@@ -1161,7 +1163,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 borderRadius: '9999px',
                 background: '#EF4444',
                 color: '#FFFFFF',
-                fontSize: '0.60rem',
+                fontSize: '0.67rem',
                 fontWeight: 800,
                 display: 'flex',
                 alignItems: 'center',
@@ -1216,7 +1218,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             ? (isActive ? 'var(--brand-light, #38BDF8)' : '#E0F2FE')
             : (isActive ? 'var(--brand, #14A9D7)' : '#FFFFFF'),
           fontWeight: (isDev || isActive) ? 700 : 500,
-          fontSize: isSubItem ? '0.70rem' : '0.75rem',
+          fontSize: isSubItem ? '0.78rem' : '0.84rem',
           cursor: 'pointer',
           textAlign: 'left',
           transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
@@ -1237,7 +1239,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>
           {isComingSoon && (
             <span style={{
-              fontSize: '0.48rem',
+              fontSize: '0.54rem',
               fontWeight: 800,
               padding: '1px 4px',
               borderRadius: '3px',
@@ -1278,7 +1280,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 background: 'rgba(245, 158, 11, 0.18)',
                 border: '1px solid rgba(245, 158, 11, 0.4)',
                 color: '#F59E0B',
-                fontSize: '0.62rem',
+                fontSize: '0.69rem',
                 fontWeight: 800,
                 flexShrink: 0,
               }}
@@ -1292,7 +1294,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               title={`${teamChatUnread} mensagem(ns) da equipe não lida(s)`}
               style={{
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '18px', height: '18px', padding: '0 5px',
-                borderRadius: '9999px', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontSize: '0.65rem', fontWeight: 800, lineHeight: 1, flexShrink: 0,
+                borderRadius: '9999px', background: 'var(--brand, #14A9D7)', color: 'var(--brand-on, #fff)', fontSize: '0.73rem', fontWeight: 800, lineHeight: 1, flexShrink: 0,
               }}
             >
               {teamChatUnread > 99 ? '99+' : teamChatUnread}
@@ -1311,7 +1313,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 borderRadius: '9999px',
                 background: '#EF4444',
                 color: '#FFFFFF',
-                fontSize: '0.65rem',
+                fontSize: '0.73rem',
                 fontWeight: 800,
                 boxShadow: '0 0 8px rgba(239, 68, 68, 0.6)',
                 lineHeight: 1,
@@ -1462,7 +1464,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     background: 'linear-gradient(135deg, var(--brand, #14A9D7) 0%, #06B6D4 100%)',
                     color: '#080C14',
                     fontWeight: 900,
-                    fontSize: '0.72rem',
+                    fontSize: '0.81rem',
                     alignItems: 'center',
                     justifyContent: 'center',
                     boxShadow: '0 0 10px rgba(var(--brand-rgb, 20, 169, 215), 0.5)',
@@ -1579,7 +1581,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     F5
                   </span>
                   <span style={{
-                    fontSize: '0.74rem',
+                    fontSize: '0.83rem',
                     fontWeight: 800,
                     letterSpacing: '1.5px',
                     color: '#FFFFFF',
@@ -1681,11 +1683,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 {renderVenueIconBadge(allowedVenues[0], 26)}
                 {!isCollapsed && (
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: 'var(--brand, #14A9D7)', fontWeight: 800, letterSpacing: '0.5px' }}>
+                    <div style={{ fontSize: '0.58rem', textTransform: 'uppercase', color: 'var(--brand, #14A9D7)', fontWeight: 800, letterSpacing: '0.5px' }}>
                       Seu Negócio
                     </div>
                     <div style={{
-                      fontSize: '0.74rem',
+                      fontSize: '0.83rem',
                       fontWeight: 800,
                       color: '#FFFFFF',
                       whiteSpace: 'nowrap',
@@ -1788,11 +1790,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
                 {renderVenueIconBadge(shownVenue, 24)}
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: 'var(--brand, #14A9D7)', fontWeight: 800, letterSpacing: '0.5px' }}>
+                  <div style={{ fontSize: '0.58rem', textTransform: 'uppercase', color: 'var(--brand, #14A9D7)', fontWeight: 800, letterSpacing: '0.5px' }}>
                     Negócio
                   </div>
                   <div style={{
-                    fontSize: '0.72rem',
+                    fontSize: '0.81rem',
                     fontWeight: 700,
                     color: '#FFFFFF',
                     whiteSpace: 'nowrap',
@@ -1860,6 +1862,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 gap: '4px',
               }}
             >
+              {hasSpaceChoices && allowedVenues.length > 0 && !(isPlatformAdmin && mySpaces.find(sp => sp.isActive)?.spaceId === platformAccess?.space) && (
+                <div style={workspaceHeading}>{mySpaces.find(sp => sp.isActive)?.name}</div>
+              )}
               {allowedVenues.length > 1 && (
                 <button
                   type="button"
@@ -1874,7 +1879,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     background: activeVenueId === null ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)' : 'transparent',
                     border: activeVenueId === null ? '1px solid var(--brand, #14A9D7)' : '1px solid transparent',
                     color: activeVenueId === null ? 'var(--brand, #14A9D7)' : '#FFFFFF',
-                    fontSize: '0.76rem',
+                    fontSize: '0.85rem',
                     fontWeight: activeVenueId === null ? 700 : 500,
                     textAlign: 'left',
                     cursor: 'pointer',
@@ -1905,7 +1910,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                       background: isSelected ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.2)' : 'transparent',
                       border: isSelected ? '1px solid var(--brand, #14A9D7)' : '1px solid transparent',
                       color: isSelected ? 'var(--brand, #14A9D7)' : '#FFFFFF',
-                      fontSize: '0.76rem',
+                      fontSize: '0.85rem',
                       fontWeight: isSelected ? 700 : 500,
                       textAlign: 'left',
                       cursor: 'pointer',
@@ -1923,30 +1928,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               })}
               {(isPlatformAdmin || hasSpaceChoices || userRole === 'master') && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', paddingTop: '6px', marginTop: '2px', borderTop: '1px solid rgba(148,163,184,0.18)' }}>
-                  <div style={{ fontSize: '0.52rem', textTransform: 'uppercase', color: '#94A3B8', fontWeight: 800, letterSpacing: '0.5px', padding: '2px 6px' }}>Mudar de espaço de trabalho</div>
-                  {isPlatformAdmin && ['Gestão'].map(label => {
-                    const mode = label === 'Gestão' ? 'console' : 'tests';
-                    return (
-                      <button key={label} type="button" onClick={() => goPlatform(mode)}
-                        style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px solid transparent', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 500, textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <ArrowLeftRight size={14} /><span>{label}</span>
-                      </button>
-                    );
-                  })}
-                  {mySpaces.filter(sp => !sp.isActive).map(sp => (
-                    <button key={sp.spaceId} type="button" disabled={switchingSpace !== null}
-                      onClick={() => { setSwitchingSpace(sp.spaceId); void spaceService.switchTo(sp.spaceId, purgeAllTenantStorage).catch(() => setSwitchingSpace(null)); }}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px solid transparent', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 500, textAlign: 'left', cursor: switchingSpace ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', gap: '8px', opacity: switchingSpace && switchingSpace !== sp.spaceId ? 0.5 : 1 }}>
-                      <ArrowLeftRight size={14} /><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sp.name}</span>
-                    </button>
-                  ))}
+                  <WorkspaceList spaces={mySpaces} isPlatformAdmin={isPlatformAdmin} platformSpaceId={platformAccess?.space}
+                    onGestao={() => goPlatform('console')} onActiveSpace={() => setIsVenueDropdownOpen(false)} />
                   {!isPlatformAdmin && (
                     <button type="button" onClick={() => {
                       setIsVenueDropdownOpen(false);
                       // com vaga no plano: fluxo de criação (por ora feito pelo suporte); sem vaga ou sem plano: página de upgrade (provisório: suporte)
                       if (canAddSpace) openSpacePicker(); else askUpgrade('workspaces');
                     }}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px dashed rgba(148,163,184,0.4)', color: '#94A3B8', fontSize: '0.74rem', fontWeight: 600, textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px dashed rgba(148,163,184,0.4)', color: '#94A3B8', fontSize: '0.83rem', fontWeight: 600, textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <Plus size={14} /><span style={{ flex: 1 }}>Adicionar novo espaço</span>
                     </button>
                   )}
@@ -2005,7 +1995,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 <SafeAvatar src={viewingAsCollaborator.avatarUrl} name={viewingAsCollaborator.name} size={28} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{
-                    fontSize: '0.54rem',
+                    fontSize: '0.60rem',
                     fontWeight: 800,
                     textTransform: 'uppercase',
                     letterSpacing: '0.5px',
@@ -2015,7 +2005,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     Vendo com os olhos
                   </div>
                   <div style={{
-                    fontSize: '0.74rem',
+                    fontSize: '0.83rem',
                     fontWeight: 700,
                     color: '#FFFFFF',
                     whiteSpace: 'nowrap',
@@ -2108,7 +2098,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             }}>
               {!isCollapsed && (
                 <div style={{
-                  fontSize: '0.58rem',
+                  fontSize: '0.65rem',
                   fontWeight: 900,
                   textTransform: 'uppercase',
                   color: 'var(--brand-light, #38BDF8)',
@@ -2125,7 +2115,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     <span>Desenvolvedor & Suporte</span>
                   </div>
                   <span style={{
-                    fontSize: '0.48rem',
+                    fontSize: '0.54rem',
                     background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.25)',
                     color: 'var(--brand-light, #38BDF8)',
                     padding: '1px 5px',
@@ -2154,10 +2144,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             <Building2 size={22} color="#D4AF37" style={{ margin: '0 auto 4px auto' }} />
             {!isCollapsed && (
               <>
-                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#FFFFFF', marginBottom: '4px' }}>
+                <div style={{ fontSize: '0.87rem', fontWeight: 800, color: '#FFFFFF', marginBottom: '4px' }}>
                   1ª Casa de Festas
                 </div>
-                <div style={{ fontSize: '0.68rem', color: '#D3E0EA', lineHeight: 1.35 }}>
+                <div style={{ fontSize: '0.76rem', color: '#D3E0EA', lineHeight: 1.35 }}>
                   Cadastre seu primeiro negócio para liberar o CRM e a equipe.
                 </div>
               </>
@@ -2196,10 +2186,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           }}>
             <Sparkles size={22} />
           </div>
-          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}>
+          <div style={{ fontSize: '0.87rem', fontWeight: 700, color: '#FFFFFF' }}>
             Primeiro Acesso
           </div>
-          <div style={{ fontSize: '0.7rem', color: '#8096A8', lineHeight: 1.45 }}>
+          <div style={{ fontSize: '0.78rem', color: '#8096A8', lineHeight: 1.45 }}>
             O menu será liberado assim que você concluir o cadastro do seu perfil.
           </div>
         </div>
@@ -2222,7 +2212,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             }}>
               {!isCollapsed && (
                 <div style={{
-                  fontSize: '0.58rem',
+                  fontSize: '0.65rem',
                   fontWeight: 900,
                   textTransform: 'uppercase',
                   color: 'var(--brand-light, #38BDF8)',
@@ -2239,7 +2229,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     <span>Desenvolvedor & Suporte</span>
                   </div>
                   <span style={{
-                    fontSize: '0.48rem',
+                    fontSize: '0.54rem',
                     background: 'rgba(var(--brand-rgb, 56, 189, 248), 0.25)',
                     color: 'var(--brand-light, #38BDF8)',
                     padding: '1px 5px',
@@ -2377,7 +2367,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             ) : (
               <div>
                 <div style={{
-                  fontSize: '0.56rem',
+                  fontSize: '0.63rem',
                   fontWeight: 800,
                   textTransform: 'uppercase',
                   color: '#8096A8',
@@ -2392,7 +2382,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 >
                   <span>Gerência</span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '0.48rem', background: 'rgba(148, 163, 184, 0.12)', color: 'var(--adm-text-muted)', padding: '1px 4px', borderRadius: '3px' }}>
+                    <span style={{ fontSize: '0.54rem', background: 'rgba(148, 163, 184, 0.12)', color: 'var(--adm-text-muted)', padding: '1px 4px', borderRadius: '3px' }}>
                       Em Breve
                     </span>
                     <ChevronDown size={11} style={{ transform: collapsedSections['gerencia'] ? 'rotate(-90deg)' : 'none', transition: 'transform 0.15s ease' }} />
@@ -2413,7 +2403,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           {canUseMarketing(effectiveUser) && (isModuleEnabled(entitlements, 'marketing') || isModuleEnabled(entitlements, 'sites')) && (
             <div>
               {!isCollapsed && <div style={{
-                fontSize: '0.56rem',
+                fontSize: '0.63rem',
                 fontWeight: 800,
                 textTransform: 'uppercase',
                 color: '#8096A8',
@@ -2434,7 +2424,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           {canSeeDirectorate && (
             <div>
               {!isCollapsed && <div style={{
-                fontSize: '0.56rem',
+                fontSize: '0.63rem',
                 fontWeight: 800,
                 textTransform: 'uppercase',
                 color: '#8096A8',
@@ -2509,7 +2499,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   {currentUser.name}
                 </div>
                 <div style={{
-                  fontSize: '0.66rem',
+                  fontSize: '0.74rem',
                   color: 'var(--brand, #14A9D7)',
                   fontWeight: 600,
                   whiteSpace: 'nowrap',
@@ -2571,7 +2561,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
       {/* Assinatura discreta quando o workspace usa a própria marca */}
       {myBrand && !isCollapsed && (
-        <div style={{ flexShrink: 0, textAlign: 'center', fontSize: '0.56rem', fontWeight: 600, letterSpacing: '0.3px', color: '#64748B', padding: '4px 0 6px' }}>
+        <div style={{ flexShrink: 0, textAlign: 'center', fontSize: '0.63rem', fontWeight: 600, letterSpacing: '0.3px', color: '#64748B', padding: '4px 0 6px' }}>
           Desenvolvido por F5 System
         </div>
       )}
@@ -2591,7 +2581,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           borderRadius: '7px',
           padding: '5px 10px',
           color: '#FFFFFF',
-          fontSize: '0.72rem',
+          fontSize: '0.81rem',
           fontWeight: 700,
           fontFamily: "'Poppins', sans-serif",
           whiteSpace: 'nowrap',

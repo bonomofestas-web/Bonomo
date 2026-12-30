@@ -31,6 +31,7 @@ import { PostSaleAddModal } from './PostSaleAddModal';
 import { AdminFunnelSettingsView } from './AdminFunnelSettingsView';
 import { StageHintStrip } from './funnelSettings/StageHintStrip';
 import { AdminWhatsAppWorkspaceView } from './AdminWhatsAppWorkspaceView';
+import { useViewPrefs } from '../../utils/viewPrefs';
 import { AdminLeadInspector } from './AdminLeadInspector';
 import { AdminCreatePostSaleFunnelModal } from './AdminCreatePostSaleFunnelModal';
 import { renderFunnelOrStageIcon } from '../../utils/funnelIconLibrary';
@@ -387,6 +388,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
   const [openSubFunnels, setOpenSubFunnels] = useState<Set<string>>(() => new Set());
   const toggleSubFunnels = (id: string) => setOpenSubFunnels(prev => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next; });
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [viewPrefs] = useViewPrefs();
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [linkLeadId, setLinkLeadId] = useState<string | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -429,7 +431,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
   // Permissão de Configuração: Master, Admin ou Dev
   const canConfigurePostSale = Boolean(
-    currentUser?.role === 'master' || 
+    isUserDirector(currentUser) || 
     currentUser?.role === 'admin' || 
     currentUser?.isDev
   );
@@ -2061,6 +2063,16 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
         venueId={(currentFunnel?.venueId && currentFunnel.venueId !== 'all') ? currentFunnel.venueId : (activeVenueId !== 'all' ? activeVenueId : undefined)}
         onClose={() => setLinkLeadId(null)}
       />
+      <AdminConfirmModal
+        isOpen={Boolean(pendingCancel)}
+        title="Cancelar em todos os funis ligados"
+        message="O cancelamento vale no funil principal e nos subfunis ligados a ele. Se voltar de Cancelado, cada um retorna à etapa em que estava."
+        confirmText="Sim, cancelar"
+        onClose={() => setPendingCancel(null)}
+        onConfirm={() => { pendingCancel?.ids.forEach(id => moveCard(id, pendingCancel.stage)); setPendingCancel(null); }}
+      />
+      {/* Nas conversas, com a barra superior escondida, filtros e etapas tambem so aparecem com o mouse no topo */}
+      <div className={viewPrefs.hideTopbar && !isMobile && viewMode === 'inbox' ? 'f5-bars-autohide' : undefined} style={{ flexShrink: 0 }}>
       {/* ── 1. TOOLBAR COMPACTA PADRÃO COMERCIAL CRM ── */}
       <div className="f5-crm-toolbar" style={{
         padding: '8px 16px',
@@ -2284,14 +2296,6 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
       {/* Top bar separator */}
 
-      <AdminConfirmModal
-        isOpen={Boolean(pendingCancel)}
-        title="Cancelar em todos os funis ligados"
-        message="O cancelamento vale no funil principal e nos subfunis ligados a ele. Se voltar de Cancelado, cada um retorna à etapa em que estava."
-        confirmText="Sim, cancelar"
-        onClose={() => setPendingCancel(null)}
-        onConfirm={() => { pendingCancel?.ids.forEach(id => moveCard(id, pendingCancel.stage)); setPendingCancel(null); }}
-      />
 
       {/* ── 3. MAIN CONTENT: Kanban, Inbox, or List ── */}
       {/* Topo enxuto no pós-venda: sem a faixa do subfunil e sem o resumo (clientes, fechamentos, faturamento) */}
@@ -2310,6 +2314,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
           }}
           collaborators={collaboratorsOfVenues(collaborators.filter(c => c.active), funnelVenueIds(currentFunnel as any)).map(c => ({ id: c.id, name: c.name }))} />
       )}
+      </div>
       <div style={{ flex: 1, overflow: 'hidden', padding: viewMode === 'inbox' ? 0 : '8px 16px 8px', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {viewMode === 'inbox' ? (
           <AdminWhatsAppWorkspaceView 

@@ -4,7 +4,7 @@ import { getCommitment } from '../../utils/commitmentAccess';
 import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { Select , MonthYearSwitcher, DateField } from '../ui';
-import { canManageCommercial } from '../../utils/accessPermissions';
+import { isUserDirector, canManageCommercial } from '../../utils/accessPermissions';
 import { getAppointmentTheme, themeForType } from '../../utils/appointmentTheme';
 import { ruleForType, standardSlots, STANDARD_TYPE_KEY } from '../../utils/agendaSlots';
 import { STANDARD_FORMATS, standardKeyOf } from '../../utils/standardFormats';
@@ -84,7 +84,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
 
 
   // Modo Lead vs Cliente (Visível para usuários com acesso misto)
-  const isPostSaleUser = currentUser?.role === 'master' || 
+  const isPostSaleUser = isUserDirector(currentUser) || 
     currentUser?.role === 'admin' || 
     (currentUser as any)?.role === 'pos_venda' || 
     (currentUser as any)?.group === 'Pós-Venda';
@@ -302,11 +302,11 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
   const autoSplitCloserId = useMemo(() => {
     if (isCloserFixed) return existingFixedCloserId;
     if (venueConfig?.closerDistributionMode === 'round_robin') {
-      const nextPreview = getNextCloserRoundRobinPreview(targetVenueId, selectedDate);
+      const nextPreview = getNextCloserRoundRobinPreview(targetVenueId, selectedDate, selectedTime || undefined);
       if (nextPreview?.id) return nextPreview.id;
     }
     return null;
-  }, [isCloserFixed, existingFixedCloserId, venueConfig?.closerDistributionMode, targetVenueId, getNextCloserRoundRobinPreview, selectedDate]);
+  }, [isCloserFixed, existingFixedCloserId, venueConfig?.closerDistributionMode, targetVenueId, getNextCloserRoundRobinPreview, selectedDate, selectedTime]);
 
   const [responsibleId, setResponsibleId] = useState<string>(() => {
     if (existingFixedCloserId) return existingFixedCloserId;
@@ -693,7 +693,7 @@ export const AdminScheduleCommitmentModal: React.FC<AdminScheduleCommitmentModal
       // Avança atomicamente o ponteiro da Lista de Ordem se o agendamento seguiu o Split Automático
       let finalCloserId = isStandard ? ownerId : responsibleId;
       if (!isStandard && !isCloserFixed && isAutoSplitConfigured && (!responsibleId || responsibleId === autoSplitCloserId)) {
-        const consumed = await consumeCloserRoundRobinSlot(targetVenueId, selectedDate);
+        const consumed = await consumeCloserRoundRobinSlot(targetVenueId, selectedDate, selectedTime || undefined);
         if (consumed?.id) {
           finalCloserId = consumed.id;
         }

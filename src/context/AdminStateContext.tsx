@@ -83,7 +83,8 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { isDemoMode, isTourSandbox } from '../demo/demoMode';
 import { venueService } from '../services/venueService';
 import { funnelService } from '../services/funnelService';
-import { timeOffService, isOnLeave } from '../services/timeOffService';
+import { timeOffService } from '../services/timeOffService';
+import { workScheduleService, availableNow } from '../services/workScheduleService';
 import { getDefaultPostSaleFunnelId } from '../utils/funnelUtils';
 import { leadService, isPhoneMatch, mergeAndSortActivities, findMatchingLead, isGenericOrFamilyNickname, formatActivityFromDb, formatLeadFromDb, normalizeMessageId, isLiveLeadRow, type ColdLeadQuery, type LeadCountQuery } from '../services/leadService';
 import { sourceService } from '../services/sourceService';
@@ -750,8 +751,8 @@ export interface AdminContextType {
   appointmentTypeLabel: (key: string, venueId?: string | null) => string;
   createAppointmentType: (venueId: string, label: string, opts?: { color?: string; area?: 'comercial' | 'pos_venda'; participantMode?: 'closer' | 'team' }) => Promise<AppointmentTypeDef | null>;
   updateAppointmentType: (id: string, patch: Partial<Pick<AppointmentTypeDef, 'label' | 'color' | 'area' | 'participantMode' | 'isActive' | 'cover' | 'settings'>>) => Promise<boolean>;
-  getNextCloserRoundRobinPreview: (venueId: string, date?: string) => Collaborator | null;
-  consumeCloserRoundRobinSlot: (venueId: string, date?: string) => Promise<Collaborator | null>;
+  getNextCloserRoundRobinPreview: (venueId: string, date?: string, time?: string) => Collaborator | null;
+  consumeCloserRoundRobinSlot: (venueId: string, date?: string, time?: string) => Promise<Collaborator | null>;
   updateCommercialCommitment: (leadId: string, type: string, patch: { time: string; pax: number; responsibleCollaboratorId?: string; responsibleName?: string; notes?: string; date?: string; status?: CommercialCommitment['status'] }) => Promise<boolean>;
   deleteCommercialCommitment: (leadId: string, type: string) => Promise<boolean>;
   scheduleCommercialCommitment: (leadId: string, type: string, commitmentData: {
@@ -3400,10 +3401,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return assigned.length > 0 ? assigned : masterVenues;
   }, [venues, scopedMasterId, effectiveUser, effectiveViewingAsCollaborator]);
 
-  // Folgas: a distribuição na tela pula quem está de folga
+  // Folgas e escala: a distribuição na tela pula quem não está disponível
   useEffect(() => {
     if (!scopedMasterId) return;
-    const load = () => { timeOffService.list(scopedMasterId).catch(() => {}); };
+    const load = () => {
+      timeOffService.list(scopedMasterId).catch(() => {});
+      workScheduleService.refreshCache(scopedMasterId).catch(() => {});
+    };
     load();
     const timer = window.setInterval(load, 5 * 60_000);
     return () => window.clearInterval(timer);
@@ -4464,7 +4468,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (venueCfg?.distributionMode === 'round_robin' && venueCfg.assignedSdrIds?.length) ids = venueCfg.assignedSdrIds;
       else if (venueCfg?.distributionMode === 'manual') ids = [];
       else if (funnel.distributionMode === 'round_robin' && funnel.assignedSdrIds?.length) ids = funnel.assignedSdrIds;
-      const eligible = ids.map(cid => scopedCollaborators.find(c => c.id === cid && c.active !== false && c.id !== id && !isOnLeave(c.id))).filter((c): c is Collaborator => Boolean(c));
+      const eligible = availableNow(ids.map(cid => scopedCollaborators.find(c => c.id === cid && c.active !== false && c.id !== id)).filter((c): c is Collaborator => Boolean(c)));
       if (eligible.length === 0) return null;
       const idx = roulettePointer.has(funnel.id) ? roulettePointer.get(funnel.id)! : (funnel.roundRobinNextIndex || 0);
       roulettePointer.set(funnel.id, (idx + 1) % eligible.length);
@@ -4943,7 +4947,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const venue = venues.find(v => v.id === venueId);
     if (!venue || venue.leadDistributionMode !== 'round_robin') return null;
 
-    const activeSdrIds = (venue.leadDistributionSdrIds || []).filter(id => !isOnLeave(id));
+    const activeSdrIds = availableNow((venue.leadDistributionSdrIds || []).map(id => ({ id }))).map(p => p.id);
     if (activeSdrIds.length === 0) return null;
 
     const currentIndex = venue.roundRobinNextIndex || 0;
@@ -6386,7 +6390,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const deleteDebutanteAccount = async (idOrSlug: string): Promise<void> => {
     // Somente gerentes da casa (admin) e diretoria master têm permissão para excluir aniversariantes
-    const canDelete = currentUser?.role === 'master' || currentUser?.role === 'admin';
+    const canDelete = isUserDirector(currentUser) || currentUser?.role === 'admin';
     if (!canDelete) {
       toast.warning('Apenas gerentes e diretoria master possuem permissão para excluir aniversariantes.');
       return;
@@ -6607,7 +6611,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const deleteMultipleClients = async (clientIds: string[]) => {
     if (!clientIds || clientIds.length === 0) return;
-    const isMasterOrAdmin = currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev || currentUser?.role === 'pos_venda';
+    const isMasterOrAdmin = isUserDirector(currentUser) || currentUser?.role === 'admin' || currentUser?.isDev || currentUser?.role === 'pos_venda';
     if (!isMasterOrAdmin) {
       toast.warning('Permissão negada: apenas responsáveis autorizados podem excluir clientes.');
       return;
@@ -7969,9 +7973,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return null;
     }
 
-    const eligibleSdrs = targetSdrIds
-      .map(id => collaborators.find(c => c.id === id && c.active !== false && !isOnLeave(c.id)))
-      .filter((c): c is Collaborator => Boolean(c));
+    const eligibleSdrs = availableNow(targetSdrIds
+      .map(id => collaborators.find(c => c.id === id && c.active !== false))
+      .filter((c): c is Collaborator => Boolean(c)));
 
     if (eligibleSdrs.length === 0) return null;
 
@@ -9808,7 +9812,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const deleteLead = (leadId: string, reason?: string) => {
     if (!canWriteLead(leadId)) return;
     // 1. Validação de perfil / permissão
-    const isMasterOrAdmin = currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev;
+    const isMasterOrAdmin = isUserDirector(currentUser) || currentUser?.role === 'admin' || currentUser?.isDev;
     if (!isMasterOrAdmin) {
       toast.warning('Permissão negada: apenas gerentes (Admin) e Master podem excluir leads do sistema.');
       return;
@@ -9960,7 +9964,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!leadIds || leadIds.length === 0) return;
 
     // 1. Validação de perfil / permissão
-    const isMasterOrAdmin = currentUser?.role === 'master' || currentUser?.role === 'admin' || currentUser?.isDev;
+    const isMasterOrAdmin = isUserDirector(currentUser) || currentUser?.role === 'admin' || currentUser?.isDev;
     if (!isMasterOrAdmin) {
       toast.warning('Permissão negada: apenas gerentes (Admin) e Master podem excluir leads do sistema.');
       return;
@@ -12357,7 +12361,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   // Resolve a fila ordenada de closers elegíveis do split da unidade
-  const resolveCloserSplitQueue = (venueId: string, date?: string): { config?: VenueAgendaConfig; eligibleQueue: Collaborator[] } => {
+  const resolveCloserSplitQueue = (venueId: string, date?: string, time?: string): { config?: VenueAgendaConfig; eligibleQueue: Collaborator[] } => {
     const config = venueAgendaConfigs.find(c => c.venueId === venueId);
     if (!config || config.closerDistributionMode !== 'round_robin') {
       return { config, eligibleQueue: [] };
@@ -12365,24 +12369,24 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const configuredIds = config.closerIds || [];
     if (configuredIds.length === 0) return { config, eligibleQueue: [] };
 
-    const eligibleQueue = configuredIds
-      .map(id => scopedCollaborators.find(c => c.id === id && c.active !== false && !isOnLeave(c.id, date)))
-      .filter((c): c is Collaborator => Boolean(c));
+    const eligibleQueue = availableNow(configuredIds
+      .map(id => scopedCollaborators.find(c => c.id === id && c.active !== false))
+      .filter((c): c is Collaborator => Boolean(c)), date, time);
 
     return { config, eligibleQueue };
   };
 
   // Prévia sem alterar o ponteiro (exibição do próximo closer da lista ordenada)
-  const getNextCloserRoundRobinPreview = (venueId: string, date?: string): Collaborator | null => {
-    const { config, eligibleQueue } = resolveCloserSplitQueue(venueId, date);
+  const getNextCloserRoundRobinPreview = (venueId: string, date?: string, time?: string): Collaborator | null => {
+    const { config, eligibleQueue } = resolveCloserSplitQueue(venueId, date, time);
     if (!config || eligibleQueue.length === 0) return null;
     const idx = typeof config.closerNextIndex === 'number' ? config.closerNextIndex : 0;
     return eligibleQueue[idx % eligibleQueue.length] || null;
   };
 
   // Consome a vez da lista ordenada e avança o ponteiro atomicamente no banco
-  const consumeCloserRoundRobinSlot = async (venueId: string, date?: string): Promise<Collaborator | null> => {
-    const { config, eligibleQueue } = resolveCloserSplitQueue(venueId, date);
+  const consumeCloserRoundRobinSlot = async (venueId: string, date?: string, time?: string): Promise<Collaborator | null> => {
+    const { config, eligibleQueue } = resolveCloserSplitQueue(venueId, date, time);
     if (!config || eligibleQueue.length === 0) return null;
     const currentIdx = typeof config.closerNextIndex === 'number' ? config.closerNextIndex : 0;
     const assigned = eligibleQueue[currentIdx % eligibleQueue.length] || null;

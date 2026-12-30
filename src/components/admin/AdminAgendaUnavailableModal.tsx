@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertCircle, CalendarRange, X } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
+import { isUserDirector } from '../../utils/accessPermissions';
 
 interface AdminAgendaUnavailableModalProps {
   isOpen: boolean;
@@ -24,7 +25,7 @@ export const AdminAgendaUnavailableModal: React.FC<AdminAgendaUnavailableModalPr
   if (!isOpen) return null;
 
   const isManagerOrAdmin = 
-    currentUser?.role === 'master' || 
+    isUserDirector(currentUser) || 
     currentUser?.role === 'admin' || 
     currentUser?.role === 'gerencia';
 

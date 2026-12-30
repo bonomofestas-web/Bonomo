@@ -9,7 +9,8 @@ import { mediaPublicBase } from './storage.js';
 import { ALERT_TYPES, AlertError, addAlert, alertCatalog, cleanupAlerts, processDigests, processSellerNotices, processFioreEvents, processGoalAlerts, catchUpWeekTastings, type AlertDeps } from './fiore-alerts.js';
 import { DATASETS, DataError, describeData, findPerson, queryData, readRows } from './fiore-data.js';
 import { describeDatabase, responseTime, runSql } from './fiore-sql.js';
-import { BuilderError, describeConfig, handleApprovalReply, listChanges, listHistory, proposeChanges, requestUndo, undoChange, undoWarnings, type BuilderDeps } from './fiore-builder.js';
+import { BuilderError, describeConfig, handleApprovalReply, listChanges, listHistory, proposeChanges, requestUndo, undoChange, undoWarnings, requestPublish, type BuilderDeps } from './fiore-builder.js';
+import { SiteError, checkPage, createPage, editPage, finishPage, getPage, listPages, savePhoto, siteCatalog } from './fiore-sites.js';
 import { VERIFY_DAYS, auditDetail, isSensitive, isVerified, redactReport, type FioreLevel } from './fiore-access.js';
 import { pump as pumpAgent } from './agent-queue.js';
 import { attempt, generateWebhookSecret, loadHooks, validateWebhookUrl, type HookRow } from './agent-webhook.js';
@@ -490,6 +491,7 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
   };
   // conversa direta com um agente: o Fiore fica de fora
   if (await routeDirect(phone, accounts, message, media)) return;
+  await mirrorToBuild(phone, 'user', [m.text, media?.kind === 'image' && media.url ? `[foto] ${media.url}` : ''].filter(Boolean).join('\n'));
   // já está conversando com o Fiore: a mensagem continua a mesma conversa (nunca vira "fila")
   if (await deliverFollowUp(phone, message).catch(() => false)) return;
   // mensagens do mesmo número que ainda esperam se juntam no mesmo item
@@ -517,6 +519,18 @@ export async function handleFioreMessage(inst: { id: string; name: string; token
     const text = (st.queue_notice || '').trim() + ((ahead || 0) > 1 ? ` Há ${ahead} pessoas na sua frente.` : '');
     if (text) await sendText(inst, phone, text).catch(e => console.error('[fiore] aviso de fila', e?.message));
   }
+}
+
+/** Enquanto há uma página sendo construída, o que passa pelo WhatsApp também aparece no painel do construtor. */
+async function mirrorToBuild(phone: string, role: 'user' | 'assistant', text: string) {
+  if (!text) return;
+  try {
+    const acct = await selectedAccount(phone);
+    if (!acct) return;
+    const { data } = await db().from('landing_pages').select('id').eq('master_id', acct.master_id).eq('builder_contact_id', acct.contact_id).not('builder', 'is', null)
+      .gt('builder_seen_at', new Date(Date.now() - 2 * 3600_000).toISOString()).limit(1);
+    if (data?.length) await db().from('fiore_web_messages').insert({ master_id: acct.master_id, contact_id: acct.contact_id, role, text: text.slice(0, 4000) });
+  } catch (e) { console.error('[fiore] espelho da conversa', (e as Error).message); }
 }
 
 /** Memória do processo: limita a resposta genérica por número (a Vercel pode reiniciar; o pior caso é 1 resposta a mais). */
@@ -1081,6 +1095,7 @@ async function replyText(ctx: Ctx, args: any) {
   const inst = await instanceFor(ctx.phone);
   if (!inst) throw new FioreError('Nenhum número do Fiore conectado.');
   const messageId = await sendText(inst, ctx.phone, text);
+  await mirrorToBuild(ctx.phone, 'assistant', text);
   await db().from('fiore_sessions').update({ last_reply_at: new Date().toISOString(), status: 'idle' }).eq('phone', ctx.phone);
   return { sent: true, message_id: messageId || null };
 }
@@ -1300,6 +1315,11 @@ const builderTool = (fn: (c: Ctx, a: any) => Promise<unknown>) => async (ctx: Ct
   catch (e) { throw e instanceof BuilderError ? new FioreError(e.message) : e; }
 };
 
+const siteTool = (fn: (c: Ctx, a: any) => Promise<unknown>) => async (ctx: Ctx, args: any) => {
+  try { return await fn(ctx, args); }
+  catch (e) { throw e instanceof SiteError || e instanceof BuilderError ? new FioreError(e.message) : e; }
+};
+
 export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknown>> = {
   reply_text: replyText,
   reply_media: replyMedia,
@@ -1338,6 +1358,15 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   propose_changes: builderTool((ctx, args) => proposeChanges(ctx, args, builderDeps)),
   list_changes: builderTool((ctx) => listChanges(ctx)),
   request_undo: builderTool((ctx, args) => requestUndo(ctx, args, builderDeps)),
+  site_catalog: siteTool((ctx) => siteCatalog(ctx)),
+  list_pages: siteTool((ctx) => listPages(ctx)),
+  get_page: siteTool(getPage),
+  create_page: siteTool(createPage),
+  edit_page: siteTool(editPage),
+  save_photo: siteTool(savePhoto),
+  check_page: siteTool(checkPage),
+  finish_page: siteTool(finishPage),
+  request_publish: siteTool((ctx, args) => requestPublish(ctx, args, builderDeps)),
 };
 
 
@@ -1416,6 +1445,15 @@ export const FIORE_TOOL_DEFS = [
   def('propose_changes', 'Fiore Construtor: propõe mudanças no sistema. O F5 valida, escreve o resumo, envia no WhatsApp da pessoa e só aplica quando ELA aprovar. Você não aplica nada.', { operations: { type: 'array', description: 'Operações de describe_config (create_funnel, update_funnel, set_stages, set_fields, set_sheet_layout, set_agent, set_distribution, set_dashboard, archive_funnel), cada uma com "op".', items: { type: 'object' } } }, ['operations']),
   def('list_changes', 'Alterações feitas pelo Fiore nos últimos 7 dias nesta conta.'),
   def('request_undo', 'Pede para desfazer uma alteração do Fiore. O F5 mostra o que se perde e só desfaz com a confirmação da pessoa.', { change_id: str('id de list_changes; vazio = a mais recente') }),
+  def('site_catalog', 'Fiore Construtor de páginas: perguntas para entrevistar, negócios, formulários, modelos, seções, elementos e operações. Chame antes de criar ou mexer numa página.'),
+  def('list_pages', 'Páginas do site da conta (rascunhos e publicadas).'),
+  def('get_page', 'Estrutura atual de uma página, com os ids de cada item e as fotos que faltam.', { page_id: str('page_id de list_pages') }, ['page_id']),
+  def('create_page', 'Cria uma página vazia em rascunho e passa a construção para você. A pessoa vê ao vivo em Site e páginas.', { venue: str('Nome ou id do negócio'), name: str('Nome da página'), path: str('Caminho no endereço (opcional)'), model: str('id de um modelo, para herdar cores e fonte (opcional)'), primary: str('Cor principal #RRGGBB (opcional)') }, ['name']),
+  def('edit_page', 'Monta o rascunho da página, um passo por vez (a tela da pessoa mostra o cursor Fiore fazendo cada um). Mande poucas operações por chamada, de cima para baixo.', { page_id: str('page_id'), operations: { type: 'array', description: 'Operações de site_catalog (add_section, add_container, add_element, update, set_background, set_photo, move, remove, set_page), cada uma com "op".', items: { type: 'object' } } }, ['page_id', 'operations']),
+  def('save_photo', 'Guarda em definitivo uma foto que a pessoa mandou, para usar na página.', { media_url: str('url da foto recebida (evento ou list_media)') }, ['media_url']),
+  def('check_page', 'Confere o que ainda falta na página (fotos, formulário, descrição).', { page_id: str('page_id') }, ['page_id']),
+  def('finish_page', 'Conclui a construção e devolve a página à pessoa para revisar (continua rascunho).', { page_id: str('page_id') }, ['page_id']),
+  def('request_publish', 'Pede para publicar. O F5 manda o código de aprovação no WhatsApp da pessoa; você não publica.', { page_id: str('page_id') }, ['page_id']),
   def('list_agents', 'Avatares de IA da conta escolhida com disponibilidade (livre ou conversando).'),
   def('connect_agent', 'Passa a conversa para um agente: a partir daqui a pessoa fala DIRETO com ele neste mesmo WhatsApp (o sistema faz a ponte, você não repassa nada) até ela escrever /sair ou ficar sem responder. Use quando ela pedir para falar com o agente. Depois de connected:true não envie mais nada. Se ele estiver em atendimento de funil, devolve can_interrupt=true: pergunte à pessoa antes e use force=true.', { agent_id: str('agent_id de list_agents'), force: { type: 'boolean', description: 'true só depois de a pessoa confirmar que o agente deve parar o atendimento atual de funil. Nunca funciona se ele estiver com outro membro da equipe.' }, message: str('Opcional: pergunta ou pedido que a pessoa já fez, para o agente receber logo ao entrar') }, ['agent_id']),
   def('ask_agent', 'Pergunta a um Avatar de IA (ex.: o responsável por um funil) por dados que você não tem, por dentro do sistema, sem conectar a pessoa a ele. Escreva a pergunta completa (período com data e hora, funil, o que precisa). Espera até 40 s pela resposta; se não vier, devolve question_id para get_agent_answer. Monte a resposta à pessoa com o que o agente devolveu e cite que veio dele.', { agent_id: str('agent_id (list_agents)'), question: str('Pergunta completa e objetiva') }, ['agent_id', 'question']),
@@ -1762,7 +1800,9 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
       const { data: waiting } = await db().from('fiore_queue').select('id, status').eq('phone', phone).in('status', ['queued', 'active']).limit(1);
       return send(res, 200, { messages: msgs || [], busy: !!waiting?.length });
     }
-    const text = String(body.text || '').trim().slice(0, 2000);
+    const photo = typeof body.photo === 'string' ? body.photo : '';
+    if (photo && !(photo.includes(`/sites/${me.masterId}/`) && /^https:\/\//.test(photo) && !photo.includes('..'))) return send(res, 400, { error: 'Foto inválida.' });
+    const text = [String(body.text || '').trim().slice(0, 2000), photo ? `[foto] ${photo}` : ''].filter(Boolean).join('\n');
     if (!text) return send(res, 400, { error: 'Escreva uma mensagem.' });
     const st = await settings();
     if (!st?.enabled) return send(res, 503, { error: 'O Fiore está desligado no momento.' });
@@ -1771,7 +1811,8 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
     const { data: saved, error: saveErr } = await db().from('fiore_web_messages').insert({ master_id: me.masterId, contact_id: contact.id, role: 'user', text }).select('id, role, text, created_at').single();
     if (saveErr) return send(res, 500, { error: 'Não consegui enviar a mensagem.' });
     await db().from('fiore_sessions').upsert({ phone, master_id: me.masterId, contact_id: contact.id, selected_contact_id: contact.id, selected_at: now, last_message_at: now, status: 'waiting_agent', reply_channel: 'web', web_at: now }, { onConflict: 'phone' });
-    const message = { id: null, text, push_name: null, received_at: now, media_url: null, media_type: null, channel: 'web' };
+    // foto do painel já está na pasta das páginas: o agente usa a url direto, sem save_photo
+    const message = { id: null, text, push_name: null, received_at: now, media_url: photo || null, media_type: photo ? 'image' : null, channel: 'web' };
     if (!(await deliverFollowUp(phone, message).catch(() => false))) {
       const { data: waiting } = await db().from('fiore_queue').select('id, payload').eq('phone', phone).eq('kind', 'message').eq('status', 'queued').maybeSingle();
       if (waiting) {

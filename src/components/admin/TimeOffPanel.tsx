@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { DateRangeField, Select, formatDateBR } from '../ui';
 import { timeOffService, todayBR, type TimeOff } from '../../services/timeOffService';
 import type { Collaborator } from '../../types/admin';
 
-/** Folgas da equipe. Só gerência e diretoria abrem (o banco também exige). */
-export const TimeOffModal: React.FC<{ masterId: string; collaborators: Collaborator[]; onClose: () => void }> = ({ masterId, collaborators, onClose }) => {
+/** Folgas da equipe (aba da Escala). Só gerência e diretoria; o banco também exige. */
+export const TimeOffPanel: React.FC<{ masterId: string; collaborators: Collaborator[] }> = ({ masterId, collaborators }) => {
   const [rows, setRows] = useState<TimeOff[]>([]);
   const [who, setWho] = useState('');
   const [cover, setCover] = useState('');
@@ -30,13 +30,8 @@ export const TimeOffModal: React.FC<{ masterId: string; collaborators: Collabora
   });
 
   return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}>
-      <div onClick={e => e.stopPropagation()} role="dialog" aria-label="Folgas" style={{ width: '100%', maxWidth: '520px', maxHeight: '90vh', overflowY: 'auto', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '16px', padding: '20px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Folgas</h2>
-          <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--adm-text-muted)' }}><X size={18} /></button>
-        </div>
-        <p style={{ margin: '4px 0 16px', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Quem está de folga não recebe lead novo. As tarefas e visitas do período passam para o substituto, que também atende os clientes que chamarem. Depois da folga, o que ainda estiver aberto volta.</p>
+      <div style={{ width: '100%', maxWidth: '560px', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '16px', padding: '20px' }}>
+        <p style={{ margin: '0 0 16px', fontSize: '0.78rem', color: 'var(--adm-text-muted)' }}>Quem está de folga não recebe lead novo. As tarefas e visitas do período passam para o substituto, que também atende os clientes que chamarem. Depois da folga, o que ainda estiver aberto volta.</p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <Select value={who} onChange={e => setWho(e.target.value)} placeholder="Colaborador" aria-label="Colaborador">
@@ -68,6 +63,5 @@ export const TimeOffModal: React.FC<{ masterId: string; collaborators: Collabora
           ))}
         </div>
       </div>
-    </div>
   );
 };

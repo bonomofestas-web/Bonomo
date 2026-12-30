@@ -17,6 +17,11 @@ const rpc = async <T>(fn: string, args?: Record<string, unknown>): Promise<T> =>
   return data as T;
 };
 
+/** Gestão (Central) ou o sistema do espaço: vale para a aba, também depois de recarregar. */
+export const PLATFORM_MODE_KEY = 'f5_platform_mode';
+/** Escolher um workspace pelo nome abre o sistema dele, nunca a Central de Gestão. */
+export const preferSystem = () => { try { sessionStorage.setItem(PLATFORM_MODE_KEY, 'tests'); } catch { /* sem sessionStorage */ } };
+
 export const spaceService = {
   async mySpaces(): Promise<MySpace[]> {
     const rows = await rpc<any[]>('my_spaces');
@@ -42,7 +47,8 @@ export const spaceService = {
   async canCreate(): Promise<boolean> { return Boolean(await rpc<boolean>('space_can_create')); },
 
   /** Troca o espaço ativo: o servidor grava no token, a sessão é renovada e a tela recarrega do zero (sem sobras do espaço anterior). */
-  async switchTo(spaceId: string, purge: () => void): Promise<void> {
+  /** system: a pessoa escolheu o workspace pelo nome (abre o sistema, não a Central). */
+  async switchTo(spaceId: string, purge: () => void, system = false): Promise<void> {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new Error('Sessão expirada. Entre de novo.');
@@ -57,6 +63,7 @@ export const spaceService = {
     if (error) throw new Error('Não foi possível renovar a sessão.');
     void supabase.rpc('space_touch', { p_space: spaceId });
     purge();
+    if (system) preferSystem(); // depois da limpeza, que zera a sessionStorage
     try { sessionStorage.setItem(ACTIVE_FLAG, '1'); } catch { /* sem sessionStorage */ }
     window.location.reload();
   },

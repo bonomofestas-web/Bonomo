@@ -87,3 +87,25 @@ export function resolveFamilyMove(
   if (sub) return { funnelId: sub.id, stageId: sub.id === own.id ? '' : subEntryStage(sub) };
   return { funnelId: funnel.id, stageId };
 }
+
+type OutcomeStage = { id: string; isWon?: boolean; isLoss?: boolean };
+const isWonOutcome = (s: OutcomeStage) => Boolean(s.isWon) || s.id === 'deal_closed' || s.id === 'contract_signed';
+const isLostOutcome = (s: OutcomeStage) => Boolean(s.isLoss) || s.id === 'lost';
+
+/**
+ * Etapas que a ficha oferece. No subfunil de etapa (comercial) entram o ganho e o perdido do funil principal,
+ * quando ele não tem os próprios: escolher um deles leva o lead para o principal (resolveFamilyMove).
+ */
+export const withParentOutcomes = <S extends OutcomeStage>(
+  funnel: (FunnelLike & { stages?: S[] }) | null | undefined,
+  funnels: Array<FunnelLike & { stages?: S[] }>,
+): S[] => {
+  const own = funnel?.stages || [];
+  if (!funnel?.parentFunnelId || !funnel.parentStageId || funnel.isPostSale) return own;
+  const parent = funnels.find(f => f.id === funnel.parentFunnelId)?.stages || [];
+  const extra = [isWonOutcome, isLostOutcome]
+    .filter(is => !own.some(is))
+    .map(is => parent.find(is))
+    .filter((s): s is S => Boolean(s));
+  return [...own, ...extra];
+};

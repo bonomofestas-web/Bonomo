@@ -13,7 +13,7 @@ import { recordLegalAccept } from '../../utils/legalConsent';
 import { lazyNamed } from '../../utils/lazyWithReload';
 import { clearLoginSuccess, markLoginSuccess } from '../auth/LoginSuccess';
 import { isMobileDevice } from '../../utils/pwa';
-import { brandingService, brandSlugFromLocation, textOn, type Branding } from '../../services/brandingService';
+import { brandingService, brandSlugFromLocation, isLoginPreview, loginPreviewDraft, textOn, type Branding } from '../../services/brandingService';
 import { BrandArt, BrandLogos } from '../common/LoginBrand';
 // Leitor de QR (câmera) só é baixado por quem escolhe entrar pelo celular
 const QrLoginPanel = lazyNamed(() => import('../auth/QrLogin'), 'QrLoginPanel');
@@ -45,8 +45,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   const { login, collaborators } = useAdminState();
   const [fromInviteLink] = useState(takeInviteLinkFlag);
   // Marca do cliente (empresa.app.sistemaf5.com.br): undefined enquanto carrega, para a marca F5 não piscar
-  const [brandSlug] = useState(() => brandSlugFromLocation(window.location.host, window.location.search));
-  const [brand, setBrand] = useState<Branding | null | undefined>(brandSlug ? undefined : null);
+  const [brandSlug] = useState(() => (isLoginPreview() ? '' : brandSlugFromLocation(window.location.host, window.location.search)));
+  const [brand, setBrand] = useState<Branding | null | undefined>(() => (isLoginPreview() ? loginPreviewDraft() : brandSlug ? undefined : null));
   useEffect(() => {
     if (!brandSlug) return;
     void brandingService.forLogin(brandSlug).then(found => {
@@ -58,7 +58,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   // Auth Mode: login | first_access_email | first_access_code
   const [authMode, setAuthMode] = useState<AuthMode>(fromInviteLink ? 'first_access_email' : 'login');
   // A verificação da Cloudflare roda enquanto a pessoa digita: o clique em Entrar não espera por ela
-  useEffect(() => { if (authMode === 'login') prefetchCaptcha('login'); }, [authMode]);
+  useEffect(() => { if (authMode === 'login' && !isLoginPreview()) prefetchCaptcha('login'); }, [authMode]);
 
   // Standard Login State
   const [email, setEmail] = useState('');
@@ -563,22 +563,29 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   // ── FORM RENDERER (SHARED BETWEEN DESKTOP AND MOBILE) ───────────────────────
   const renderAuthForm = () => {
   // Abas do topo do login (computador): E-mail e senha ou QR Code
-  const loginTabs = !isMobileDevice() ? (
-    <div role="tablist" aria-label="Forma de entrar" style={{ display: 'flex', gap: 6, padding: 4, borderRadius: 12, background: '#EEF2F7', marginBottom: 20 }}>
-      {([['login', 'E-mail', <Mail size={15} key="m" />], ['qr', 'QR Code', <QrCode size={15} key="q" />]] as const).map(([m, text, icon]) => (
-        <button key={m} type="button" role="tab" aria-selected={authMode === m} onClick={() => { setError(null); setAuthMode(m as AuthMode); }}
-          style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, minHeight: 40, borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: '0.84rem',
-            background: authMode === m ? '#fff' : 'transparent', color: authMode === m ? '#0B1526' : '#5B6B7F', boxShadow: authMode === m ? '0 1px 4px rgba(15,23,42,.12)' : 'none' }}>
-          {icon}{text}
+  // Outras formas de entrar. Apple e Google ficam à mostra, ainda desligados.
+  const otherWays = (
+    <div className="login-alt">
+      <span className="login-alt-line">ou entre com</span>
+      <div className="login-alt-row">
+        <button type="button" disabled aria-label="Entrar com a Apple (em breve)" title="Apple: em breve">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.36 12.78c.02 2.6 2.28 3.47 2.3 3.48-.02.06-.36 1.23-1.19 2.44-.72 1.05-1.46 2.09-2.63 2.11-1.15.02-1.52-.68-2.84-.68-1.31 0-1.73.66-2.82.7-1.13.04-1.99-1.13-2.72-2.18-1.48-2.14-2.61-6.04-1.09-8.68.75-1.31 2.1-2.14 3.56-2.16 1.11-.02 2.16.75 2.84.75.68 0 1.95-.93 3.29-.79.56.02 2.13.23 3.14 1.7-.08.05-1.87 1.09-1.84 3.31ZM14.2 5.12c.6-.73 1.01-1.74.9-2.75-.87.03-1.91.58-2.53 1.3-.56.64-1.04 1.67-.91 2.66.96.07 1.95-.49 2.54-1.21Z"/></svg>
         </button>
-      ))}
+        <button type="button" disabled aria-label="Entrar com o Google (em breve)" title="Google: em breve">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.85 3.19-1.79 4.13-1.15 1.15-2.93 2.4-6.05 2.4-4.83 0-8.6-3.89-8.6-8.72s3.77-8.72 8.6-8.72c2.6 0 4.51 1.03 5.91 2.35l2.31-2.31C18.75 1.44 16.13 0 12.48 0 5.87 0 .31 5.39.31 12s5.56 12 12.17 12c3.57 0 6.27-1.17 8.37-3.36 2.16-2.16 2.84-5.21 2.84-7.67 0-.76-.05-1.47-.17-2.05H12.48Z"/></svg>
+        </button>
+        {!isMobileDevice() && (
+          <button type="button" aria-label="Entrar com QR Code" title="Entrar com QR Code" onClick={() => { setError(null); setAuthMode('qr'); }}>
+            <QrCode size={20} />
+          </button>
+        )}
+      </div>
     </div>
-  ) : null;
+  );
 
     if (authMode === 'login') {
       return (
         <div>
-          {loginTabs}
           {/* Header */}
           <div style={{ textAlign: 'center', marginBottom: '24px' }}>
             <h2 style={{ fontSize: '1.55rem', fontWeight: 800, color: '#0B1526', margin: '0 0 6px 0' }}>
@@ -741,11 +748,17 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
             </button>
 
           </form>
+          {otherWays}
         </div>
       );
     }
 
-    if (authMode === 'qr') return <div>{loginTabs}<React.Suspense fallback={<div className="f5-skeleton" style={{ height: 220, borderRadius: 12 }} />}><QrLoginPanel /></React.Suspense></div>;
+    if (authMode === 'qr') return (
+      <div>
+        <React.Suspense fallback={<div className="f5-skeleton" style={{ height: 220, borderRadius: 12 }} />}><QrLoginPanel /></React.Suspense>
+        <button type="button" className="login-alt-back" onClick={() => { setError(null); setAuthMode('login'); }}><ArrowLeft size={15} /> Entrar com e-mail e senha</button>
+      </div>
+    );
 
     if (authMode === 'first_access_email') {
       return (
@@ -1253,7 +1266,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   const accent = brand?.accentColor || '';
 
   return (
-    <div className={`login-page${authMode === 'first_access_code' ? ' login-setpass' : ''}${brand ? ' login-branded' : ''}`} style={accent ? ({ '--brand': accent, '--brand-text': textOn(accent) } as React.CSSProperties) : undefined}>
+    <div className={`login-page${authMode === 'first_access_code' ? ' login-setpass' : ''}${brand ? ' login-branded' : ''}${brand?.backgroundColor ? ' login-tinted' : ''}${brand?.backgroundColor && textOn(brand.backgroundColor) === '#FFFFFF' ? ' login-dark' : ''}`} style={{ ...(accent ? { '--brand': accent, '--brand-text': textOn(accent) } : {}), ...(brand?.backgroundColor ? { '--login-bg': brand.backgroundColor } : {}) } as React.CSSProperties}>
       <main className="login-side">
         {/* Só no celular: faixa escura de marca no topo, como o painel do computador */}
         <header className="login-top">
@@ -1353,6 +1366,22 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         .login-branded .login-card input:focus { border-color: var(--brand, #14A9D7) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand, #14A9D7) 18%, transparent); }
         .login-branded .login-forgot { color: color-mix(in srgb, var(--brand, #0F7FA5) 70%, #0B1526) !important; }
         @media (max-width: 960px) { .login-brand { display: none; } }
+        .login-dark .login-card h2, .login-dark .login-card h2 + p, .login-dark .login-card label, .login-dark .login-card .login-forgot { color: #FFFFFF !important; }
+        .login-dark .login-footer, .login-dark .login-footer a { color: rgba(255, 255, 255, 0.72); }
+        /* Cor de fundo escolhida: a tela inteira, os campos e as abas acompanham */
+        .login-tinted { background: var(--login-bg); --login-field: color-mix(in srgb, var(--login-bg), #FFFFFF 62%); --login-line: color-mix(in srgb, var(--login-bg), #000000 10%); --login-tab: #FFFFFF; --login-text: #0B1526; }
+        .login-tinted.login-dark { --login-field: color-mix(in srgb, var(--login-bg), #FFFFFF 7%); --login-line: color-mix(in srgb, var(--login-bg), #FFFFFF 16%); --login-tab: color-mix(in srgb, var(--login-bg), #FFFFFF 17%); --login-text: #FFFFFF; color-scheme: dark; }
+        .login-tinted .login-card input { background: var(--login-field) !important; border-color: var(--login-line) !important; color: var(--login-text) !important; }
+        .login-tinted .login-card input:focus { border-color: var(--brand, #14A9D7) !important; }
+        .login-tinted .login-card input:-webkit-autofill { -webkit-box-shadow: 0 0 0 60px var(--login-field) inset !important; -webkit-text-fill-color: var(--login-text) !important; caret-color: var(--login-text); }
+        .login-alt { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 22px; }
+        .login-alt-line { display: flex; align-items: center; gap: 12px; width: 100%; font-size: 0.74rem; color: #94A3B8; }
+        .login-alt-line::before, .login-alt-line::after { content: ''; flex: 1; height: 1px; background: var(--login-line, #E3E8EF); }
+        .login-alt-row { display: flex; gap: 14px; }
+        .login-alt-row button { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 14px; border: 1px solid var(--login-line, #E3E8EF); background: var(--login-field, #F5F7FA); color: var(--login-text, #0B1526); cursor: pointer; transition: border-color .15s ease, transform .15s ease; }
+        .login-alt-row button:hover:not(:disabled) { border-color: var(--brand, #14A9D7); transform: translateY(-1px); }
+        .login-alt-row button:disabled { color: #94A3B8; opacity: 0.45; cursor: not-allowed; }
+        .login-alt-back { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 20px auto 0; border: none; background: transparent; cursor: pointer; font-family: inherit; font-size: 0.82rem; font-weight: 600; color: var(--login-text, #0B1526); }
 
         .login-art { margin: 14px; border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px 40px; color: #FFFFFF;
           background: radial-gradient(70% 50% at 50% 0%, rgba(var(--brand-rgb, 20, 169, 215), 0.24), transparent 70%), radial-gradient(50% 45% at 100% 100%, rgba(139, 92, 246, 0.14), transparent 70%), #080C14; }

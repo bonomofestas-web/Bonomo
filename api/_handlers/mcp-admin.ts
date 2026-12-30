@@ -255,7 +255,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
       case 'list': {
         await db().rpc('f5_ensure_summarizer', { p_master: m }); // conta nova também já tem o resumidor
         const { data: agents } = await db().from('collaborators')
-          .select('id, name, role, active, agent_funnel_id, agent_funnel_ids, agent_config, created_at, updated_at, avatar_url')
+          .select('id, name, role, active, agent_funnel_id, agent_funnel_ids, venue_id, agent_config, created_at, updated_at, avatar_url')
           .eq('master_id', m).eq('is_agent', true).order('created_at', { ascending: true });
         const ids = (agents || []).map((a: any) => a.id);
         const [{ data: keys }, { data: creds }, { data: hooks }] = ids.length ? await Promise.all([

@@ -45,9 +45,9 @@ export const SpaceGate: React.FC<{ userEmail: string }> = ({ userEmail }) => {
     } catch { setSpaces([]); return { sp: [] as MySpace[], inv: [] as SpaceInvite[] }; }
   }, []);
 
-  const switchTo = useCallback(async (spaceId: string) => {
+  const switchTo = useCallback(async (spaceId: string, system = false) => {
     setBusy(spaceId);
-    try { await spaceService.switchTo(spaceId, purgeAllTenantStorage); }
+    try { await spaceService.switchTo(spaceId, purgeAllTenantStorage, system); }
     catch (e: any) { toast.error(e?.message || 'Não foi possível trocar de espaço.'); setBusy(null); }
   }, []);
 
@@ -147,7 +147,7 @@ export const SpaceGate: React.FC<{ userEmail: string }> = ({ userEmail }) => {
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '28px 32px', maxWidth: 900 }}>
             {visible.map(s => (
               <div key={s.spaceId} style={{ width: 120, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, position: 'relative' }}>
-                <button type="button" disabled={busy !== null} onClick={() => (s.isActive ? setOpen(false) : void switchTo(s.spaceId))} aria-label={`Entrar em ${s.name}`}
+                <button type="button" disabled={busy !== null} onClick={() => { if (s.isActive) { window.dispatchEvent(new CustomEvent('f5:platform-mode', { detail: 'tests' })); setOpen(false); } else void switchTo(s.spaceId, true); }} aria-label={`Entrar em ${s.name}`}
                   style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, opacity: busy && busy !== s.spaceId ? 0.5 : 1 }}>
                   {busy === s.spaceId ? <div style={{ width: 92, height: 92, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Loader2 size={28} className="spin" /></div> : <Bubble id={s.spaceId} name={s.name} active={s.isActive} />}
                 </button>

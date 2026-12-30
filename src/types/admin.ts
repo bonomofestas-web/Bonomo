@@ -1831,6 +1831,7 @@ export interface ContractFunnelPlacement {
 export type AdminTabType =
   | 'marketing-ads'
   | 'produtividade'
+  | 'work-schedule'
   | 'tv-mode'
   | 'home'
   | 'agenda'

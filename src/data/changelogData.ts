@@ -31,6 +31,30 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-55-0',
+    version: 'v6.55.0',
+    date: '30 de Dezembro de 2026',
+    title: 'Mais espaço na tela, login com a sua cara e troca de espaço num clique',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'Novo visual das conversas, tela de login personalizável, escala de trabalho, páginas montadas pelo Fiore e várias correções.',
+    features: [
+      { name: 'Mais espaço nas conversas', description: 'A barra superior, o cabeçalho e as abas recolhem e voltam quando o mouse passa. Cada pessoa ajusta nas preferências.', status: 'improved', area: 'Mensagens' },
+      { name: 'Avatar recolhido embaixo', description: 'Fica só a foto e o nome; passe o mouse para ver a situação e pausar.', status: 'improved', area: 'Mensagens' },
+      { name: 'Quem está aberto na caixa de entrada', description: 'O contato selecionado fica destacado e, aberto pelo funil, sobe para o topo.', status: 'improved', area: 'Mensagens' },
+      { name: 'Fichas pequenas no Kanban', description: 'Opção para ver o cartão do lead sem data de criação e sem última mensagem.', status: 'new', area: 'CRM' },
+      { name: 'Tela de login', description: 'Novo desenho, cor de fundo à escolha e prévia em nova aba.', status: 'improved', area: 'Marca' },
+      { name: 'Troca de espaço num clique', description: 'O seletor de negócios leva direto ao sistema ou à Gestão, sem precisar sair.', status: 'improved', area: 'Espaços' },
+      { name: 'Nome do contrato editável', description: 'Dá para renomear o contrato na ficha.', status: 'new', area: 'Contratos' },
+      { name: 'Diretor com mais autonomia', description: 'Nos negócios liberados, o Diretor faz o que o Master faz.', status: 'improved', area: 'Equipe' },
+      { name: 'Escala de trabalho', description: 'Horários por pessoa e folgas na Gerência. Só interfere na distribuição quando for ligada.', status: 'new', area: 'Gerência' },
+      { name: 'Fiore monta páginas', description: 'O Fiore constrói páginas ao vivo no construtor; publicar depende da sua aprovação.', status: 'new', area: 'Site e páginas' },
+      { name: 'Subfunil com ganho e perda', description: 'Mudar de etapa, ganhar e perder dentro do subfunil marca no funil principal.', status: 'improved', area: 'CRM', kind: 'fix' },
+      { name: 'Avatar recém-criado na lista', description: 'Avatar ainda sem funil deixa de sumir da tela de Avatares.', status: 'improved', area: 'Avatares', kind: 'fix' },
+      { name: 'Chave do F5 na Gestão', description: 'A conta de Gestão volta a ver chaves e conexão dos próprios avatares, sem pedido de upgrade.', status: 'improved', area: 'Gestão', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-29-v6-54-1',
     version: 'v6.54.1',
     date: '29 de Dezembro de 2026',

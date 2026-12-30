@@ -1995,7 +1995,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                   const { data: offRows } = await supabase.from('collaborator_time_off').select('collaborator_id')
                     .in('collaborator_id', targetSdrIds).lte('start_date', today).gte('end_date', today);
                   const off = new Set((offRows || []).map((r: any) => r.collaborator_id));
-                  const eligibleSdrs = targetSdrIds.filter(id => !off.has(id)).map(id => activeById.get(id)).filter(Boolean) as any[];
+                  const working = targetSdrIds.filter(id => !off.has(id));
+                  // fora do horário da escala também é pulado; se ninguém estiver no horário, o rodízio segue
+                  const { data: onDuty } = await supabase.rpc('f5_on_duty_ids', { p_ids: working });
+                  const eligibleSdrs = (Array.isArray(onDuty) && onDuty.length ? onDuty as string[] : working).map(id => activeById.get(id)).filter(Boolean) as any[];
                   if (eligibleSdrs.length > 0) {
                     // Posição da roleta avançada no próprio banco (dois leads simultâneos não caem no mesmo SDR)
                     const { data: rrPos } = await supabase.rpc('wa_next_round_robin', { p_funnel: fRow.id, p_count: eligibleSdrs.length });

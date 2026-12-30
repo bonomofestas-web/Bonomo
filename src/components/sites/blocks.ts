@@ -1,5 +1,5 @@
 // Blocos prontos e estilos de página. Cada chamada gera ids novos.
-import { DEFAULT_SETTINGS, node, normalize, toContainer, type Item, type PageContent, type PageNode, type Props, type Style } from './model';
+import { DEFAULT_SETTINGS, node, normalize, toContainer, type Item, type PageContent, type PageNode, type Props, type Style } from './model.js';
 
 /** O que o estilo usa do negócio para a página já nascer com a cara dele. */
 export interface Brand { name: string; logoUrl?: string; address?: string; phone?: string; formSlug?: string }

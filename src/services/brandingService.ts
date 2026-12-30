@@ -4,13 +4,13 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 export interface BrandVenue { name: string; logoUrl?: string; logoBackground?: 'dark' | 'light' | 'auto' }
 export interface Branding {
-  enabled: boolean; slug: string; logoMode: 'custom' | 'venues'; logoUrl: string; accentColor: string; headline: string;
+  enabled: boolean; slug: string; logoMode: 'custom' | 'venues'; logoUrl: string; accentColor: string; headline: string; backgroundColor?: string;
   images: string[]; name: string; venues: BrandVenue[]; allowed?: boolean; canEdit?: boolean;
 }
 
 const fromRow = (r: any): Branding => ({
   enabled: Boolean(r.enabled), slug: r.slug || '', logoMode: r.logo_mode === 'custom' ? 'custom' : 'venues',
-  logoUrl: r.logo_url || '', accentColor: r.accent_color || '', headline: r.headline || '',
+  logoUrl: r.logo_url || '', accentColor: r.accent_color || '', headline: r.headline || '', backgroundColor: r.background_color || '',
   images: Array.isArray(r.images) ? r.images : [], name: r.name || '',
   venues: (r.venues || []).map((v: any) => ({ name: v.name, logoUrl: v.logo_url || undefined, logoBackground: v.logo_background || undefined })),
   allowed: r.allowed, canEdit: r.can_edit,
@@ -19,6 +19,18 @@ const fromRow = (r: any): Branding => ({
 /** Endereço da marca: empresa.app.sistemaf5.com.br, ou ?marca=empresa para conferir antes de o endereço existir. */
 export const brandSlugFromLocation = (host: string, search: string): string =>
   host.match(/^([a-z0-9-]+)\.app\.sistemaf5\.com\.br$/i)?.[1]?.toLowerCase() || new URLSearchParams(search).get('marca')?.toLowerCase() || '';
+
+/** Prévia da tela de login em outra aba: lê o rascunho deste navegador, mesmo antes de salvar. */
+export const BRAND_PREVIEW_PATH = '/previa-login';
+const PREVIEW_KEY = 'f5_brand_preview';
+export const openLoginPreview = (draft: Branding) => {
+  localStorage.setItem(PREVIEW_KEY, JSON.stringify(draft));
+  window.open(BRAND_PREVIEW_PATH, '_blank');
+};
+export const isLoginPreview = () => window.location.pathname.replace(/\/+$/, '') === BRAND_PREVIEW_PATH;
+export const loginPreviewDraft = (): Branding | null => {
+  try { return JSON.parse(localStorage.getItem(PREVIEW_KEY) || 'null'); } catch { return null; }
+};
 
 export const brandingService = {
   async forLogin(slug: string): Promise<Branding | null> {
@@ -33,7 +45,7 @@ export const brandingService = {
   },
   async save(b: Branding): Promise<Branding> {
     const { data, error } = await supabase.rpc('f5_save_branding', {
-      p: { enabled: b.enabled, slug: b.slug, logo_mode: b.logoMode, logo_url: b.logoUrl, accent_color: b.accentColor, headline: b.headline, images: b.images },
+      p: { enabled: b.enabled, slug: b.slug, logo_mode: b.logoMode, logo_url: b.logoUrl, accent_color: b.accentColor, headline: b.headline, images: b.images, background_color: b.backgroundColor || '' },
     });
     if (error) throw new Error(error.message);
     window.dispatchEvent(new Event('f5-branding-changed'));

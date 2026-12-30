@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 import { contractService } from '../../services/contractService';
 import { getExtraContractDocuments } from '../../utils/contractDocuments';
 import { ContractTeamAssignModal } from './ContractTeamAssignModal';
-import { canEditContractTeam, canViewContractDocument, collaboratorsOfVenues, canUndoSale } from '../../utils/accessPermissions';
+import { isUserDirector, canEditContractTeam, canViewContractDocument, collaboratorsOfVenues, canUndoSale } from '../../utils/accessPermissions';
 import { ContractClosingWorkspace } from './contracts/ContractClosingWorkspace';
 import { ContractFormModal } from './contracts/ContractFormModal';
 import { ContractHistory } from './contracts/ContractHistory';
@@ -194,7 +194,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     if (!currentUser) return false;
     const role = (currentUser.role || '').toLowerCase();
     const commRole = ((currentUser as any).commercialRole || '').toLowerCase();
-    return ['master', 'gerente_geral', 'gerente_comercial'].some(r => r === role || r === commRole);
+    return isUserDirector(currentUser) || ['master', 'gerente_geral', 'gerente_comercial'].some(r => r === role || r === commRole);
   }, [currentUser]);
 
   // Permissão para homologar/rejeitar contratos (Gerência Comercial, Geral, Master ou Admin)
@@ -203,6 +203,7 @@ export const AdminContractsView: React.FC<AdminContractsViewProps> = ({
     const role = (currentUser.role || '').toLowerCase();
     const commRole = ((currentUser as any).commercialRole || '').toLowerCase();
     return (
+      isUserDirector(currentUser) ||
       role === 'master' ||
       role === 'admin' ||
       role === 'gerente_comercial' ||

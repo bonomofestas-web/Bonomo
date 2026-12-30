@@ -714,7 +714,7 @@ export const contractService = {
       const titleChanged = ['name', 'payerName', 'birthdayPersonName', 'birthdayPersonAge', 'payerRelationship']
         .some(k => String(snapshot[k] ?? '') !== String((before as any)[k] ?? ''))
         || (patch.eventType !== undefined && eventTypeKey(patch.eventType) !== eventTypeKey(row.event_type));
-      if (titleChanged) {
+      if (titleChanged && !(snapshot as any).manualTitle) {
         const title = buildContractTitle({
           contractors: [snapshot.payerName || snapshot.name],
           protagonists: snapshot.birthdayPersonName ? [snapshot.birthdayPersonName] : [],
@@ -1047,8 +1047,8 @@ export const contractService = {
       if (patch.package_sold !== undefined) cPatch.package_name = patch.package_sold;
       if (patch.contract_title !== undefined) { cPatch.contract_title = patch.contract_title; cPatch.title = patch.contract_title; cPatch.event_title = patch.contract_title; }
       else if (patch.payer_name !== undefined || patch.birthday_person_name !== undefined) {
-        const { data: cr } = await supabase.from('contracts').select('contract_code').eq('id', contractId).maybeSingle();
-        const title = buildContractTitle({
+        const { data: cr } = await supabase.from('contracts').select('contract_code, client_snapshot').eq('id', contractId).maybeSingle();
+        const title = (cr?.client_snapshot as any)?.manualTitle ? '' : buildContractTitle({
           contractors: [base?.payer_name || ''].filter(Boolean),
           protagonists: base?.birthday_person_name ? [base.birthday_person_name] : [],
           eventType: base?.event_type || undefined,
@@ -1099,6 +1099,23 @@ export const contractService = {
     }
   },
 
+  /** Nome escrito pela pessoa. Fica marcado no contrato para o padrão automático não passar por cima. */
+  async renameContract(contractId: string, masterId: string, name: string): Promise<{ success: boolean; message?: string }> {
+    const title = name.replace(/\s+/g, ' ').trim();
+    if (!isSupabaseConfigured || !contractId || !masterId || !title) return { success: false, message: 'Informe o nome do contrato.' };
+    const { data: row } = await supabase.from('contracts').select('client_snapshot').eq('id', contractId).eq('master_id', masterId).maybeSingle();
+    if (!row) return { success: false, message: 'Contrato não encontrado.' };
+    const { error } = await supabase.from('contracts')
+      .update({ contract_title: title, title, event_title: title, client_snapshot: { ...(row.client_snapshot || {}), manualTitle: true }, updated_at: new Date().toISOString() })
+      .eq('id', contractId).eq('master_id', masterId);
+    if (error) return { success: false, message: error.message };
+    const { data: cards } = await supabase.from('clients').update({ contract_title: title }).eq('contract_id', contractId).eq('master_id', masterId).select('id');
+    const ids = (cards || []).map((c: any) => c.id as string);
+    if (ids.length) await supabase.from('venue_events').update({ title }).in('client_id', ids).eq('master_id', masterId);
+    window.dispatchEvent(new Event('f5:contracts-changed'));
+    return { success: true };
+  },
+
   async updateCardField(params: {
     clientId: string;
     masterId: string;
@@ -1125,7 +1142,10 @@ export const contractService = {
       const clientUpdate: Record<string, any> = { [field]: field === 'event_date' && !newValue ? null : newValue, updated_at: new Date().toISOString() };
       const changes: Array<{ field: string; old: string; neu: string }> = [{ field, old: String(oldValue ?? ''), neu: String(newValue) }];
 
-      if (field === 'event_type' && contract) {
+      if (field === 'event_type' && contract && (contract.client_snapshot as any)?.manualTitle) {
+        const { error: ce } = await supabase.from('contracts').update({ event_type: newValue, updated_at: new Date().toISOString() }).eq('id', contract.id).eq('master_id', params.masterId);
+        if (ce) return { success: false, message: ce.message };
+      } else if (field === 'event_type' && contract) {
         const snap: any = contract.client_snapshot || {};
         const title = buildContractTitle({
           contractors: [snap.payerName || snap.name],

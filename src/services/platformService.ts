@@ -29,7 +29,7 @@ export interface PlatformOnline {
   state?: PresenceState;
 }
 
-export interface PlatformAccess { owner: boolean; full: boolean; areas: string[]; actions: string[] }
+export interface PlatformAccess { space?: string; owner: boolean; full: boolean; areas: string[]; actions: string[] }
 export interface PlatformMember { id: string; name: string; email: string; director: boolean; allowed: boolean; areas: string[]; actions: string[] }
 export const hasPlatformArea = (a: PlatformAccess | null, area: string) => Boolean(a && (a.owner || a.full || a.areas.includes(area)));
 
