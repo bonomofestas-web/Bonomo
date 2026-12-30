@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-58-0',
+    version: 'v6.58.0',
+    date: '30 de Dezembro de 2026',
+    title: 'Fiore confirma a identidade por código',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'A pessoa confirma que é ela na própria conversa, com um código enviado por e-mail.',
+    features: [
+      { name: 'Código por e-mail', description: 'O Fiore envia um código ao e-mail cadastrado, e a resposta no WhatsApp confirma por 30 dias. A senha continua como alternativa.', status: 'new', area: 'Fiore', kind: 'security' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-57-0',
     version: 'v6.57.0',
     date: '30 de Dezembro de 2026',

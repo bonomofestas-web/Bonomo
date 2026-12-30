@@ -7,6 +7,11 @@
 
 ---
 
+## Publicado na v6.58.0 (30/12/2026)
+
+### Fiore confirma por código no e-mail
+- A pessoa confirma a identidade na própria conversa; a senha no F5 continua como alternativa. Migração `20270201530000_fiore_codigo_email.sql`.
+
 ## Publicado na v6.57.0 (30/12/2026)
 
 ### Aba Parceiros só com parceiros

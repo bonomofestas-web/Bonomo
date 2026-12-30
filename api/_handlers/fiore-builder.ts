@@ -665,7 +665,7 @@ export async function builderBlock(masterId: string, contactId: string, phone: s
   if ((ent as any)?.modules?.assistente === false || (ent as any)?.modules?.fiore_construtor !== true) return 'O plano desta conta não inclui o Fiore Construtor.';
   if (contact.level !== 'construtor') return 'Esta pessoa não tem o nível Construtor. O Master define isso em Configurações, Fiore.';
   if (locked) return String(locked);
-  return isVerified(contact.verified_until) ? null : 'Antes de alterar o sistema, confirme sua identidade no F5 (aba Fiore).';
+  return isVerified(contact.verified_until) ? null : 'Antes de alterar o sistema, confirme sua identidade (código no e-mail, ou senha no F5, aba Fiore).';
 }
 
 async function sendProposal(deps: BuilderDeps, phone: string, code: string, body: string, typed: boolean) {

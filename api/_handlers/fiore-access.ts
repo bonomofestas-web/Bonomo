@@ -40,13 +40,13 @@ export function redactReport(report: any): any {
     ...(report.waiting_reply ? { waiting_reply: block(report.waiting_reply, 'oldest') } : {}),
     ...(report.parties_today ? { parties_today: hide(report.parties_today, 'title') } : {}),
     ...(report.parties_next_7_days ? { parties_next_7_days: hide(report.parties_next_7_days, 'title') } : {}),
-    names_hidden: 'Nomes ocultos: a pessoa precisa confirmar a identidade no F5.',
+    names_hidden: 'Nomes ocultos: a pessoa precisa confirmar a identidade (send_identity_code).',
   };
 }
 
 /** Parâmetros guardados no registro de uso: sem sessão, textos enviados nem conteúdo de arquivos. */
 export function auditDetail(args: any): Record<string, unknown> | null {
-  const skip = new Set(['session', 'text', 'message', 'caption', 'summary', 'base64', 'url']);
+  const skip = new Set(['session', 'code', 'text', 'message', 'caption', 'summary', 'base64', 'url']);
   const out = Object.fromEntries(Object.entries(args || {}).filter(([k]) => !skip.has(k)));
   if (!Object.keys(out).length) return null;
   if (JSON.stringify(out).length <= 2000) return out;

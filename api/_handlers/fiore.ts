@@ -18,6 +18,7 @@ import { askAgent as chatWithAgent, chatLevel, claimSession } from './followup-a
 import { CampaignError } from './followup-engine.js';
 import { directHelp, directStep, parseDirectCommand, toWhatsApp } from './fiore-direct-rules.js';
 import { activeMasterId } from './require-user.js';
+import { confirmIdentityCode, sendIdentityCode } from './fiore-identity.js';
 
 /**
  * Fiore Assistente: agente de WhatsApp que atende gestores/Masters por número cadastrado.
@@ -1336,6 +1337,8 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   get_agent_answer: getAgentAnswer,
   list_accounts: (ctx) => listAccounts(ctx),
   select_account: selectAccount,
+  send_identity_code: (ctx) => sendIdentityCode(ctx),
+  confirm_identity: (ctx, args) => confirmIdentityCode(ctx, args?.code),
   finish: closeConversation,
   list_records: listRecords,
   list_media: listMedia,
@@ -1399,6 +1402,8 @@ const def = (name: string, description: string, properties: Record<string, unkno
 
 export const FIORE_TOOL_DEFS = [
   def('list_accounts', 'Contas (empresas) a que o telefone tem acesso. Se houver mais de uma e nenhuma estiver selecionada, pergunte à pessoa sobre qual quer falar e chame select_account.'),
+  def('send_identity_code', 'Envia ao e-mail cadastrado da pessoa o código que confirma a identidade dela. Use quando um dado protegido for recusado e a pessoa quiser confirmar.'),
+  def('confirm_identity', 'Confere o código de 6 números que a pessoa respondeu. Nunca invente nem adivinhe o código.', { code: str('os 6 números que a pessoa mandou') }, ['code']),
   def('select_account', 'Escolhe a conta da conversa (vale por 12 h sem mensagem). Só aceita contas de list_accounts.', { contact_id: str('contact_id da conta escolhida') }, ['contact_id']),
   def('reply_text', 'Envia uma mensagem de texto ao telefone que está conversando.', { text: str('Texto da mensagem (até 4096 caracteres)') }, ['text']),
   def('reply_media', 'Envia imagem, vídeo, áudio, nota de voz ou documento ao telefone.', {
@@ -1502,7 +1507,7 @@ async function runTool(session: Session, name: string, args: any): Promise<unkno
   }
   const verified = isVerified(acct?.verified_until);
   if (acct && !verified && isSensitive(name, args, FINANCE_DATASETS)) {
-    await refuse(`Informação protegida: a pessoa precisa confirmar a identidade (vale ${VERIFY_DAYS} dias). Envie este link e peça para entrar com a senha e confirmar na aba Fiore: ${VERIFY_URL}`);
+    await refuse(`Informação protegida: a pessoa precisa confirmar a identidade (vale ${VERIFY_DAYS} dias). Ofereça enviar um código para o e-mail dela (send_identity_code) e confira com confirm_identity. Se preferir a senha, o link é ${VERIFY_URL}`);
   }
 
   const venueIds = acct ? await venueScopeOf(acct.master_id, acct.collaborator_id) : null;

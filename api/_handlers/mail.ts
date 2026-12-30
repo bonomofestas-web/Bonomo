@@ -56,3 +56,12 @@ export const accessInviteMail = (name: string, inviter: string, appUrl: string) 
 <p style="margin:24px 0"><a href="${esc(appUrl.replace(/\/$/, ''))}/primeiro-acesso" style="background:#0ea5e9;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">Fazer meu acesso agora</a></p>
 <p style="font-size:12px;color:#64748b">Se você não esperava este e-mail, pode ignorá-lo.</p></div>`,
 });
+
+export const identityCodeMail = (code: string, name: string) => ({
+  subject: `${code} é o seu código de confirmação do F5`,
+  html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#0f172a">
+<h2 style="margin:0 0 12px">Confirme que é você</h2>
+<p style="line-height:1.5">${esc(name || 'Olá')}, responda ao Fiore no WhatsApp com este código. Ele vale por 10 minutos.</p>
+<p style="margin:24px 0;font-size:32px;font-weight:800;letter-spacing:8px">${esc(code)}</p>
+<p style="font-size:12px;color:#64748b">Se você não pediu, não informe o código a ninguém e avise a gerência.</p></div>`,
+});

@@ -46,7 +46,7 @@ export async function siteBlock(ctx: SiteCtx): Promise<string | null> {
   if (modules?.sites !== true) return 'O plano desta conta não inclui Site e páginas.';
   if (contact.level !== 'construtor') return 'Esta pessoa não tem o nível Construtor. O Master define isso em Configurações, Fiore.';
   if (locked) return String(locked);
-  if (!isVerified(contact.verified_until)) return 'Antes de criar ou alterar páginas, a pessoa precisa confirmar a identidade no F5 (aba Fiore).';
+  if (!isVerified(contact.verified_until)) return 'Antes de criar ou alterar páginas, a pessoa precisa confirmar a identidade (send_identity_code, ou senha no F5, aba Fiore).';
   if (contact.collaborator_id && contact.collaborator_id !== ctx.masterId) {
     const { data: c } = await db().from('collaborators').select('role, active').eq('id', contact.collaborator_id).maybeSingle();
     if (!c || c.active === false || !['master', 'diretor', 'diretoria', 'admin'].includes(String(c.role))) return 'Só o responsável ou um Master/Administrador pode criar e editar páginas.';
