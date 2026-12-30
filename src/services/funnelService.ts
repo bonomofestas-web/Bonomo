@@ -91,8 +91,12 @@ export const funnelService = {
     }
   },
 
+  /** Motivo da última gravação que não entrou inteira (vazio quando salvou tudo). */
+  lastError: '',
+
   async upsert(funnel: Partial<CommercialFunnel> & { id: string }): Promise<boolean> {
     if (!isSupabaseConfigured) return false;
+    this.lastError = '';
     try {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(funnel.id);
 
@@ -239,6 +243,12 @@ export const funnelService = {
         if (!updateErr && updated && updated.length > 0) {
           return true;
         }
+        if (updateErr) this.lastError = updateErr.message;
+        // Funil existe e nenhuma linha mudou: o banco não deixou; tentar inserir de novo só esconderia o motivo
+        else if (existingRow) {
+          this.lastError = 'o banco não permitiu alterar este funil com o seu acesso neste espaço.';
+          return false;
+        }
 
         if (updateErr) {
           console.warn('⚠️ Tentativa de update completo em commercial_funnels falhou, tentando fallback resiliente com campos principais:', updateErr.message);
@@ -275,8 +285,10 @@ export const funnelService = {
             .select('id');
 
           if (!retryErr && retryUpdated && retryUpdated.length > 0) {
-            return true;
+            this.lastError = `só parte das configurações foi salva (${updateErr.message})`;
+            return false;
           }
+          return false;
         }
 
         payload.id = funnel.id;

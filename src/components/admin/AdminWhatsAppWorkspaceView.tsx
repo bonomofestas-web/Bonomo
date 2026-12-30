@@ -197,6 +197,8 @@ export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): s
   return `${day}/${month}/${year}`;
 };
 
+const PARTNER_FUNNEL_NAME = 'Colaboradores e Fornecedores';
+
 interface AdminWhatsAppWorkspaceViewProps {
   initialLeadId?: string;
   /** Qual conversa está aberta (o quadro usa para mantê-la ao trocar de funil). */
@@ -1403,6 +1405,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     (activeFunnelId && activeFunnelId.includes('post_sale')) ||
     (currentUser?.role === 'pos_venda' && (!selectedFunnelId || selectedFunnelId === 'all' || selectedFunnelId === 'all_post_sale' || selectedFunnelId === 'post_sale_default'))
   );
+  // Aba Parceiros: só colaboradores e fornecedores de cada unidade, com filtro pelo número do pós-venda
+  const isPartnerInbox = Boolean(activeFunnelId && funnels.find(f => f.id === activeFunnelId)?.name === PARTNER_FUNNEL_NAME);
+  const [partnerPick, setPartnerPick] = useState('all|all'); // unidade|tipo
+  const [partnerSourceId, setPartnerSourceId] = useState('all');
+  const [partnerVenueId, partnerKind] = partnerPick.split('|');
+  const partnerFunnels = useMemo(() => (isPartnerInbox ? funnels.filter(f => f.name === PARTNER_FUNNEL_NAME) : []), [isPartnerInbox, funnels]);
+  const partnerVenues = venues.filter(v => partnerFunnels.some(f => f.venueId === v.id));
+  const partnerSources = sources.filter(src => {
+    const f = funnels.find(x => x.id === src.funnelId);
+    return src.type === 'whatsapp_api' && f && f.name !== PARTNER_FUNNEL_NAME
+      && (f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda')
+      && partnerVenues.some(v => v.id === src.venueId) && (partnerVenueId === 'all' || src.venueId === partnerVenueId);
+  });
   const inboxSub = useInboxSubfunnel(currentUser?.masterId || currentUser?.id || '', activeFunnel, funnels);
   const effectiveUser = viewingAsCollaborator || currentUser;
   const isReadOnlyForPosVenda = effectiveUser?.role === 'pos_venda' && !isPostSaleFunnel;
@@ -2853,7 +2868,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       const isExtraMsg = isSupplierMsg || isCollaboratorMsg;
 
       // 1. Funnel Matching (Filtro Estrito por Funil & Setor)
-      if (selectedFunnelId === 'all_extras') {
+      if (isPartnerInbox) {
+        const home = partnerFunnels.find(f => f.id === lead.funnelId);
+        if (!home || (partnerVenueId !== 'all' && home.venueId !== partnerVenueId)) return false;
+        const stageName = String(home.stages?.find(st => st.id === lead.stage)?.name || lead.stage || '').toLowerCase();
+        if (partnerKind === 'collab' && !(isCollaboratorMsg || stageName.includes('colaborador'))) return false;
+        if (partnerKind === 'supplier' && !(isSupplierMsg || stageName.includes('fornecedor'))) return false;
+        if (partnerSources.some(src => src.id === partnerSourceId) && lead.sourceId !== partnerSourceId) return false;
+      } else if (selectedFunnelId === 'all_extras') {
         if (!isExtraMsg) return false;
       } else if (selectedFunnelId === 'extras_suppliers') {
         if (!isSupplierMsg) return false;
@@ -3111,7 +3133,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
       return new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime();
     });
-  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, deferredSearchTerm, searchQuery, restrictToLeadIds, hiddenLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits]);
+  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, deferredSearchTerm, searchQuery, restrictToLeadIds, hiddenLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits, isPartnerInbox, partnerFunnels, partnerPick, partnerSourceId, sources]);
 
   // ── Janela da caixa de entrada (como o WhatsApp Web): 25 conversas e +25 a cada rolagem ──────────────
   // As 40 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".
@@ -7428,7 +7450,25 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             </div>
           </div>
 
-          {!isEmbeddedInFunnel && (
+          {isPartnerInbox && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+              <Select value={partnerPick} onChange={e => { setPartnerPick(e.target.value); setPartnerSourceId('all'); }}>
+                <option value="all|all">Colaboradores e fornecedores</option>
+                <option value="all|collab">Colaboradores (todas as unidades)</option>
+                <option value="all|supplier">Fornecedores (todas as unidades)</option>
+                {partnerVenues.map(v => <option key={`${v.id}c`} value={`${v.id}|collab`}>{v.name} · Colaboradores</option>)}
+                {partnerVenues.map(v => <option key={`${v.id}f`} value={`${v.id}|supplier`}>{v.name} · Fornecedores</option>)}
+              </Select>
+              {partnerSources.length > 0 && (
+                <Select value={partnerSourceId} onChange={e => setPartnerSourceId(e.target.value)}>
+                  <option value="all">Todos os números</option>
+                  {partnerSources.map(src => <option key={src.id} value={src.id}>{src.name}</option>)}
+                </Select>
+              )}
+            </div>
+          )}
+
+          {!isEmbeddedInFunnel && !isPartnerInbox && (
             <div ref={funnelSelectRef} className="f5-inbox-funnel" style={{ position: 'relative', width: '100%' }}>
               <button
                 type="button"

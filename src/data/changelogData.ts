@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-57-0',
+    version: 'v6.57.0',
+    date: '30 de Dezembro de 2026',
+    title: 'Parceiros e pós-venda mais diretos',
+    type: 'improvement',
+    badge: 'Melhorias',
+    summary: 'A aba Parceiros mostra só parceiros, e o quadro do pós-venda rola e acompanha os subfunis como deve.',
+    features: [
+      { name: 'Aba Parceiros', description: 'Colaboradores e fornecedores de cada unidade, com filtro pelos números do pós-venda.', status: 'improved', area: 'Parceiros' },
+      { name: 'Subfunil segue as próprias etapas', description: 'A aba do subfunil mostra todas as etapas dele, na ordem configurada, inclusive as recém-criadas.', status: 'improved', area: 'Pós-venda', kind: 'fix' },
+      { name: 'Um scroll só', description: 'No Kanban do pós-venda as etapas rolam juntas, como no comercial.', status: 'improved', area: 'Pós-venda' },
+      { name: 'Aviso de funil não salvo', description: 'Se a gravação do funil for recusada, a tela mostra o motivo.', status: 'improved', area: 'Funil', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-56-0',
     version: 'v6.56.0',
     date: '30 de Dezembro de 2026',

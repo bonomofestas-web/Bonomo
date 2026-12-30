@@ -2362,7 +2362,7 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
               paddingLeft: '4px',
               paddingRight: '24px',
               paddingTop: '0px',
-              paddingBottom: '40px',
+              paddingBottom: '8px',
               boxSizing: 'border-box',
               cursor: isDraggingBoard ? 'grabbing' : 'grab',
               userSelect: isDraggingBoard ? 'none' : 'auto',
@@ -2474,9 +2474,8 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
                     borderRadius: 0,
                     display: 'flex',
                     flexDirection: 'column',
-                    alignSelf: 'stretch',
-                    minHeight: 0,
-                    height: '100%',
+                    alignSelf: 'flex-start',
+                    minHeight: '100%',
                     gap: '6px',
                     boxShadow: 'none',
                     position: 'relative',
@@ -2576,18 +2575,18 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
                   {!isSlim && <StageHintStrip hint={(column as { hints?: string }).hints} />}
 
-                  {/* Cards Container - Com scroll individual ultrafino de 4px */}
+                  {/* Cards Container - sem scroll próprio: o quadro tem um scroll vertical único */}
                   <div 
                     className="kanban-column-scrollbar"
                     onDragOver={handleDragOver}
                     onDrop={(e) => handleDrop(e, column.id)}
                     style={{
-                      padding: '4px 3px 60px 0',
+                      padding: '4px 3px 24px 0',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '6px',
                       flex: 1,
-                      overflowY: 'auto',
+                      overflowY: 'visible',
                       minHeight: 0,
                       opacity: isSlim ? 0 : 1,
                       transform: isSlim ? 'translateY(-10px) scale(0.98)' : 'translateY(0) scale(1)',

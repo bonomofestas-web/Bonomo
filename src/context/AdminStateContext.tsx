@@ -524,7 +524,7 @@ export interface AdminContextType {
 
   // Funnel Management
   addFunnel: (data: Omit<CommercialFunnel, 'id' | 'createdAt'>) => string;
-  updateFunnel: (id: string, data: Partial<CommercialFunnel>) => void;
+  updateFunnel: (id: string, data: Partial<CommercialFunnel>) => Promise<boolean>;
   deleteFunnel: (id: string) => void;
   deleteFunnelWithLeadMigration: (
     funnelId: string,
@@ -5254,7 +5254,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     }
 
-    await funnelService.upsert({ id, ...data });
+    const ok = await funnelService.upsert({ id, ...data });
+    if (!ok && funnelService.lastError) toast.error(`O funil não foi salvo: ${funnelService.lastError}`, { duration: 15000 });
+    return ok || !funnelService.lastError;
   };
 
   const deleteFunnel = (id: string) => {

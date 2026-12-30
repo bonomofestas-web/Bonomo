@@ -58,7 +58,8 @@ export const useFunnelViews = (funnelId: string | undefined | null, userId: stri
 
 /** Aplica a visualização: mantém só as etapas escolhidas, na ordem escolhida. Etapas novas/apagadas são toleradas. */
 export function applyFunnelView<T extends { id: string }>(columns: T[], view: FunnelView | null): T[] {
-  if (!view || !view.stageIds.length) return columns;
+  // Aba de subfunil mostra as etapas do próprio subfunil: nada de lista escolhida à parte
+  if (!view || viewSubFunnelId(view) || !view.stageIds.length) return columns;
   const byId = new Map(columns.map(c => [String(c.id), c]));
   const ordered = view.stageIds.map(id => byId.get(String(id))).filter((c): c is T => Boolean(c));
   return ordered.length ? ordered : columns;

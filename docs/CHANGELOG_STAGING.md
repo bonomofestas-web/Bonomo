@@ -7,6 +7,20 @@
 
 ---
 
+## Publicado na v6.57.0 (30/12/2026)
+
+### Aba Parceiros só com parceiros
+- O seletor mostra colaboradores e fornecedores de cada unidade, sem os funis comerciais, e um filtro pelos números do pós-venda.
+
+### Aba de subfunil segue o subfunil
+- A aba de um subfunil mostra todas as etapas dele, na ordem configurada nele; a tela de visualização não pede mais a escolha de etapas. Antes etapa nova ficava escondida (caso do RLZ FINANCEIRO).
+
+### Aviso quando o funil não é salvo
+- Se o banco recusar a gravação (ou só parte dela entrar), a tela mostra o motivo em vez de indicar que salvou.
+
+### Pós-venda com um scroll só
+- As etapas do Kanban rolam juntas, como no comercial, com o título de cada etapa fixo no topo.
+
 ## Publicado na v6.56.0 (30/12/2026)
 
 ### Produtividade média no Dashboard de equipe

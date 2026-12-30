@@ -164,7 +164,7 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
               </label>
             )}
 
-            <div>
+            {draft.target ? <div style={{ fontSize: '0.76rem', color: 'var(--adm-text-muted)' }}>Mostra todas as etapas do subfunil, na ordem configurada nele.</div> : <div>
               <button type="button" onClick={() => setStagesOpen(o => !o)} aria-expanded={stagesOpen} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 12px', borderRadius: 12, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', cursor: 'pointer' }}>
                 <span style={sectionTitle}>Etapas visíveis e ordem</span>
                 <span style={{ marginLeft: 'auto', fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>{draft.stageIds.length} de {draftStages.length}</span>
@@ -189,7 +189,7 @@ export const FunnelViewTabs: React.FC<{ state: FunnelViewsState; stages: ViewSta
                   );
                 })}
               </div>
-            </div>
+            </div>}
 
 
             {withFilters && <div>

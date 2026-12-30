@@ -647,7 +647,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         lost: lostStage?.name || undefined,
       } : undefined;
 
-      await updateFunnel(activeFunnel.id, {
+      const saved = await updateFunnel(activeFunnel.id, {
         name: funnelName.trim() || activeFunnel.name,
         venueId: effectiveVenueId,
         sharedVenueIds: sharedVenueIds,
@@ -702,6 +702,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
         defaultWhatsAppSourceId,
         priorityWhatsappPerVenue,
       } as any);
+      if (saved === false) return; // o aviso com o motivo já apareceu
 
       // Regras do agente salvas: leads abertos do funil ficam com o agente vinculado em Standby
       // a cada salvar confere quem ficou fora do Standby (assumido na mão, avatar fora do ar) e devolve; só mexe em quem está fora
