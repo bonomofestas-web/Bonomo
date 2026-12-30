@@ -7,6 +7,17 @@
 
 ---
 
+## Publicado na v6.55.1 (30/12/2026)
+
+### Calendário financeiro separado por espaço (correção)
+
+- Quem tem acesso à Gestão via o caixa da F5 dentro das casas de festa. Agora ele só aparece no espaço da F5, com o enquadramento certo. O mesmo vale para os campos do contrato, que voltam a ser os da casa.
+
+### Botão de espaço na Gestão
+
+- A lista de espaços fica fechada num botão, como na conta do cliente.
+
+
 ## Publicado na v6.55.0 (30/12/2026)
 
 ### Avatar sem funil aparece na lista (correção)

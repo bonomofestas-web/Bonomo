@@ -179,6 +179,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     isRefreshing,
     featureFlags,
     isPlatformAdmin,
+    isF5Space,
     platformAccess,
     entitlements,
     loadColdLeads,
@@ -918,6 +919,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     );
   }
 
+  // Caixa da F5 dentro do sistema: a tela nasceu na Central, então aqui ganha a moldura e a rolagem
+  const f5Cashflow = isF5Space && hasPlatformArea(platformAccess, 'finance')
+    ? <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 24px 60px', boxSizing: 'border-box' }}><PlatformCashflowView /></div>
+    : null;
+
   const renderContent = () => {
 
     // Se não há casas de festa cadastradas, a tela mandatória para Master é registrar a 1ª unidade (exceto Dev ou Configurações)
@@ -1376,17 +1382,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       case 'finance-approval':
         return <AdminFinanceView section="aprovacao" />;
       case 'finance-calendar':
-        // Conta da Gestão: o mesmo calendário de entradas e saídas da Central
-        return hasPlatformArea(platformAccess, 'finance') ? <PlatformCashflowView /> : <FinanceCalendarView />;
+        // Só no espaço da F5 é o caixa da Central; numa casa de festas, sempre o calendário dela
+        return f5Cashflow || <FinanceCalendarView />;
       case 'finance-payables':
         return <AdminFinanceView section="soon" soonTitle="Contas a pagar" soonText="Lançamento de contas a pagar, custos fixos e variáveis, recorrências (aluguel, folha) e rateio de custo entre festas." />;
       case 'finance-cashflow':
-        if (hasPlatformArea(platformAccess, 'finance')) return <PlatformCashflowView />;
+        if (f5Cashflow) return f5Cashflow;
         return <AdminFinanceView section="soon" soonTitle="Fluxo de caixa" soonText="Entradas e saídas realizadas e projetadas até 2031, por casa, com a liquidação líquida do cartão." />;
       case 'finance-dre':
         return <AdminFinanceView section="soon" soonTitle="DRE" soonText="Demonstração do resultado por casa e por mês, com análise vertical e horizontal e exportação em PDF e Excel." />;
       case 'finance-settings':
-        return hasPlatformArea(platformAccess, 'finance') ? <PlatformCashflowView /> : <FinanceFixedCostsView />;
+        return f5Cashflow || <FinanceFixedCostsView />;
       case 'venue-goals':
         return <AdminVenueGoalsView />;
       case 'tv-mode':

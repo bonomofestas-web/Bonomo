@@ -88,10 +88,10 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
   targetStageId,
   onConfirmSale,
 }) => {
-  const { currentUser, clients, funnels, scopedMasterId, isPlatformAdmin } = useAdminState();
+  const { currentUser, clients, funnels, scopedMasterId, isF5Space } = useAdminState();
   // Conta da Gestão: o serviço Plus pode ser escolhido entre os avatares do Marketplace
   const [plusItems, setPlusItems] = useState<MarketplaceItem[]>([]);
-  useEffect(() => { if (isPlatformAdmin && isOpen) void marketplaceService.items().then(setPlusItems).catch(() => setPlusItems([])); }, [isPlatformAdmin, isOpen]);
+  useEffect(() => { if (isF5Space && isOpen) void marketplaceService.items().then(setPlusItems).catch(() => setPlusItems([])); else setPlusItems([]); }, [isF5Space, isOpen]);
   const birthdayContact = (lead?.contacts || []).find(c => c.role === 'debutante' || (c.role as any) === 'aniversariante');
   const birthdayName = birthdayContact?.name?.trim() || (lead as any)?.birthdayPersonName?.trim() || (lead?.primaryContactRole === 'debutante' || lead?.primaryContactRole === 'aniversariante' ? lead?.name?.trim() : (lead?.debutanteName && lead.debutanteName !== 'Indicação Externa' ? lead.debutanteName.trim() : lead?.name?.trim())) || 'Aniversariante';
 
@@ -817,7 +817,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
                 }}
               />
             </div>
-            {isPlatformAdmin && plusItems.length > 0 && (
+            {isF5Space && plusItems.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, alignItems: 'center' }}>
                 <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', fontWeight: 700 }}>Serviço Plus (Marketplace):</span>
                 {plusItems.map(it => {

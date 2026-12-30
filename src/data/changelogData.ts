@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-55-1',
+    version: 'v6.55.1',
+    date: '30 de Dezembro de 2026',
+    title: 'Calendário financeiro de cada espaço no lugar certo',
+    type: 'fix',
+    badge: 'Correções',
+    summary: 'As telas da F5 deixam de aparecer dentro das casas de festas.',
+    features: [
+      { name: 'Financeiro por espaço', description: 'Numa casa de festas aparecem sempre o calendário, as saídas fixas e o contrato dela.', status: 'improved', area: 'Financeiro', kind: 'fix' },
+      { name: 'Troca de espaço na Gestão', description: 'A lista de espaços fica num botão, como na conta do cliente.', status: 'improved', area: 'Espaços' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-55-0',
     version: 'v6.55.0',
     date: '30 de Dezembro de 2026',

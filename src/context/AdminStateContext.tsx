@@ -406,6 +406,8 @@ export interface AdminContextType {
   /** Módulos ativados pelo Master por unidade (Diretoria). */
   /** Admin da plataforma (Central de Gestão). Só o banco decide (f5_is_platform_admin). */
   isPlatformAdmin: boolean;
+  /** O espaço aberto é o da própria F5 (acesso à Gestão é da pessoa e vale em qualquer espaço) */
+  isF5Space: boolean;
   /** Áreas e ações liberadas na Gestão. null = sem acesso. */
   platformAccess: PlatformAccess | null;
   collaborators: Collaborator[];
@@ -3430,6 +3432,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Central de Gestão: o banco diz se o usuário logado é admin da plataforma (nada fica no cliente)
   const [platformAccess, setPlatformAccess] = useState<PlatformAccess | null>(null);
   const isPlatformAdmin = platformAccess !== null;
+  // Telas e rótulos da F5 valem só dentro do espaço dela; numa casa, quem tem Gestão vê o mesmo que o cliente
+  const isF5Space = Boolean(platformAccess?.space) && platformAccess?.space === scopedMasterId;
   useEffect(() => {
     if (!currentUser || !isSupabaseConfigured) {
       setPlatformAccess(null);
@@ -3453,14 +3457,14 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     if (!currentUser || !isSupabaseConfigured) return;
     let cancelled = false;
     // A conta da própria F5 (administração da plataforma) não é casa de festas: ficha sem Evento, convidados e data da festa
-    const read = () => void platformService.myEntitlements().then(v => { if (!cancelled && v) { const seg = isPlatformAdmin ? 'servicos' : v.segment; setSegment(seg); setReferralsOn(isModuleEnabled(v, 'aniversariantes')); setEntitlements({ ...v, segment: seg }); } });
+    const read = () => void platformService.myEntitlements().then(v => { if (!cancelled && v) { const seg = isF5Space ? 'servicos' : v.segment; setSegment(seg); setReferralsOn(isModuleEnabled(v, 'aniversariantes')); setEntitlements({ ...v, segment: seg }); } });
     read();
     // formulário de contrato da conta (sem resposta, vale a base do segmento)
     void supabase.rpc('my_contract_form').then(({ data }) => { if (!cancelled && data) setContractForm(data); });
     // baixa, suspensão ou troca de plano valem sem precisar recarregar
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') read(); }, 10 * 60 * 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [currentUser?.id, isPlatformAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, isF5Space]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   // Formato de venda e pós-venda do espaço ativo (padrão: contrato e pós-venda juntos, como sempre foi)
@@ -13432,6 +13436,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       scopedVenueIdsFor,
       refreshVenueSharing,
       isPlatformAdmin,
+      isF5Space,
       platformAccess,
       entitlements,
       postSaleMode,

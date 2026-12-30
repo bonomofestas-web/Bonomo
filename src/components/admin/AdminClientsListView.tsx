@@ -45,7 +45,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
     activeVenueId,
     deleteMultipleClients,
     moveMultipleClientsToLead,
-    isPlatformAdmin,
+    isF5Space,
   } = useAdminState();
 
   // Seleção Múltipla
@@ -788,7 +788,7 @@ export const AdminClientsListView: React.FC<AdminClientsListViewProps> = ({
                       {/* Ações */}
                       <td style={{ padding: '10px 14px', textAlign: 'right' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
-                          {isPlatformAdmin && (
+                          {isF5Space && (
                             <CreateAccountFromClient packageText={String((client as any).packageSold || (client as any).packageName || '')} initial={{ company: client.name, name: (client as any).payerName || client.name, email: String((client as any).payerEmail || (client as any).email || ''), phone: String(client.payerPhone || (client as any).phone || ''), document: String((client as any).payerDocument || (client as any).document || '') }} />
                           )}
                           {/* Abrir WhatsApp */}
