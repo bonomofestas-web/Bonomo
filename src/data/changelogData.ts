@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-56-0',
+    version: 'v6.56.0',
+    date: '30 de Dezembro de 2026',
+    title: 'Produtividade média da equipe e avatar já com funil',
+    type: 'feature',
+    badge: 'Novidades',
+    summary: 'O Dashboard mostra a produtividade média de cada pessoa e o pedido de avatar passa a escolher o funil.',
+    features: [
+      { name: 'Produtividade no período', description: 'Na aba Equipe, cada ficha mostra dias online, tempo produtivo por dia e aproveitamento, com a média do time.', status: 'new', area: 'Dashboard' },
+      { name: 'Avatar pedido com funil', description: 'O pedido escolhe pelo menos um funil, e o avatar já chega vinculado para conectar.', status: 'improved', area: 'Avatares' },
+      { name: 'Configuração do funil', description: 'Diretor sem negócio principal volta a configurar os funis dos negócios liberados.', status: 'improved', area: 'Funil', kind: 'fix' },
+      { name: 'Arquivos da conta', description: 'Proteção reforçada para apagar e enviar arquivos.', status: 'improved', area: 'Segurança', kind: 'security' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-55-2',
     version: 'v6.55.2',
     date: '30 de Dezembro de 2026',

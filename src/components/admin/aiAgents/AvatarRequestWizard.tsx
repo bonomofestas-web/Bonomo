@@ -8,11 +8,12 @@ import { useAdminState } from '../../../context/AdminStateContext';
 import { avatarService, type Attachment } from '../../../services/avatarService';
 import { cloudflareR2Service } from '../../../lib/cloudflareR2';
 import { ImageUploadField } from '../ImageUploadField';
+import { AgentFunnelPicker } from './AgentFunnelPicker';
 
 type Area = 'comercial' | 'pos_venda';
-interface Form { area: Area | ''; venueId: string; name: string; photo: string; brief: string; tasks: string[]; tone: string; schedule: string; info: string; files: Attachment[] }
+interface Form { area: Area | ''; venueId: string; funnelIds: string[]; name: string; photo: string; brief: string; tasks: string[]; tone: string; schedule: string; info: string; files: Attachment[] }
 
-const EMPTY: Form = { area: '', venueId: '', name: '', photo: '', brief: '', tasks: [], tone: 'Próximo', schedule: 'Sempre', info: '', files: [] };
+const EMPTY: Form = { area: '', venueId: '', funnelIds: [], name: '', photo: '', brief: '', tasks: [], tone: 'Próximo', schedule: 'Sempre', info: '', files: [] };
 const TASKS: Record<Area, string[]> = {
   comercial: ['Atender novos contatos', 'Qualificar o cliente', 'Agendar visita e degustação', 'Fazer follow-up', 'Recuperar clientes sumidos', 'Tirar dúvidas de preço e pacote'],
   pos_venda: ['Tirar dúvidas do cliente', 'Lembrar pagamentos', 'Ajudar a organizar a festa', 'Confirmar presença e detalhes', 'Pedir avaliação depois do evento'],
@@ -37,7 +38,7 @@ const primary: React.CSSProperties = { display: 'inline-flex', alignItems: 'cent
 const choice = (on: boolean): React.CSSProperties => ({ textAlign: 'left', padding: 16, borderRadius: 14, cursor: 'pointer', fontFamily: 'inherit', border: `2px solid ${on ? '#7C3AED' : 'var(--adm-border)'}`, background: on ? 'color-mix(in srgb, #7C3AED 8%, var(--adm-bg-card))' : 'var(--adm-bg-card)', color: 'var(--adm-text-title)' });
 
 export const AvatarRequestWizard: React.FC<{ left: number | null; onClose: () => void; onSent: () => void }> = ({ left, onClose, onSent }) => {
-  const { venues: scopedVenues, currentUser } = useAdminState() as any;
+  const { venues: scopedVenues, funnels, currentUser } = useAdminState() as any;
   const draftKey = `f5_avatar_request_${currentUser?.id || 'x'}`;
   const [f, setF] = useState<Form>(() => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(draftKey) || '{}') }; } catch { return EMPTY; } });
   const [step, setStep] = useState(0);
@@ -48,9 +49,13 @@ export const AvatarRequestWizard: React.FC<{ left: number | null; onClose: () =>
   useEffect(() => { if (!f.venueId && venues.length === 1) setF(s => ({ ...s, venueId: venues[0].id })); }, [venues, f.venueId]);
   useEffect(() => { try { localStorage.setItem(draftKey, JSON.stringify(f)); } catch { /* sem memória local */ } }, [f, draftKey]);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF(s => ({ ...s, [k]: v }));
+  // Sem funil o avatar não conecta: só funis do negócio e do setor escolhidos
+  const funnelOptions: Array<{ id: string; name: string }> = f.area && f.venueId
+    ? (funnels || []).filter((x: any) => x.venueId === f.venueId && Boolean(x.isPostSale) === (f.area === 'pos_venda')) : [];
+  const funnelIds = f.funnelIds.filter(id => funnelOptions.some(o => o.id === id));
 
   const okStep = [
-    Boolean(f.area && f.venueId),
+    Boolean(f.area && f.venueId && funnelIds.length),
     f.name.trim().length > 1 && !uploading,
     f.brief.trim().length >= 10,
     Boolean(f.tone && f.schedule),
@@ -72,7 +77,7 @@ export const AvatarRequestWizard: React.FC<{ left: number | null; onClose: () =>
   const send = async () => {
     setBusy(true);
     try {
-      await avatarService.requestCustom(f.name.trim(), f.photo, f.brief.trim(), f.files, { area: f.area, venueId: f.venueId, tasks: f.tasks, tone: f.tone, schedule: f.schedule, info: f.info.trim() });
+      await avatarService.requestCustom(f.name.trim(), f.photo, f.brief.trim(), f.files, { area: f.area, venueId: f.venueId, funnelIds, tasks: f.tasks, tone: f.tone, schedule: f.schedule, info: f.info.trim() });
       try { localStorage.removeItem(draftKey); } catch { /* sem memória local */ }
       setSent(true);
       onSent();
@@ -121,7 +126,14 @@ export const AvatarRequestWizard: React.FC<{ left: number | null; onClose: () =>
                 {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
               </Select>
             </div>
-            <p style={{ ...muted, margin: 0 }}>A equipe do F5 confirma o setor e o negócio ao montar o avatar.</p>
+            {f.area && f.venueId && (
+              <div>
+                <span style={label}>Em qual funil ele vai atender? (pelo menos um)</span>
+                <AgentFunnelPicker options={funnelOptions} value={funnelIds} onChange={ids => set('funnelIds', ids)} />
+                {funnelOptions.length === 0 && <p style={{ ...muted, margin: '6px 0 0' }}>Crie um funil neste negócio antes de pedir o avatar.</p>}
+              </div>
+            )}
+            <p style={{ ...muted, margin: 0 }}>A equipe do F5 confirma o setor, o negócio e o funil ao montar o avatar.</p>
           </>) : step === 1 ? (<>
             <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Quem é o seu avatar?</div>
             <div><span style={label}>Nome</span><input autoFocus style={input} maxLength={80} value={f.name} onChange={e => set('name', e.target.value)} placeholder="Ex.: Sofia" /></div>
@@ -179,7 +191,7 @@ export const AvatarRequestWizard: React.FC<{ left: number | null; onClose: () =>
             <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Confira antes de enviar</div>
             <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
               {f.photo ? <img src={f.photo} alt="" style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover' }} /> : <span style={{ width: 64, height: 64, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'color-mix(in srgb, #7C3AED 14%, transparent)', color: '#7C3AED' }}><Bot size={28} /></span>}
-              <div><div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>{f.name}</div><div style={muted}>{areaName} · {venueName}</div></div>
+              <div><div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>{f.name}</div><div style={muted}>{areaName} · {venueName} · {funnelOptions.filter(o => funnelIds.includes(o.id)).map(o => o.name).join(', ')}</div></div>
             </div>
             {[['O que deve fazer', f.brief], ['Tarefas', f.tasks.join(', ') || 'Nenhuma marcada'], ['Tom de voz', f.tone], ['Quando atua', f.schedule], ['Informações úteis', f.info || 'Nenhuma'], ['Anexos', f.files.map(x => x.name).join(', ') || 'Nenhum']].map(([k, v]) => (
               <div key={k} style={{ borderTop: '1px solid var(--adm-border)', paddingTop: 10 }}>

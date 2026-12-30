@@ -39,7 +39,7 @@ export const avatarService = {
     ? { p_name: name, p_photo: photo, p_brief: brief, p_files: files, p_form: form }
     : { p_name: name, p_photo: photo, p_brief: brief, p_files: files }),
   catalog: () => rpc<AvatarCatalog>('avatar_catalog'),
-  requestTemplate: (template: string) => rpc<string>('avatar_request_template', { p_template: template }),
+  requestTemplate: (template: string, venueId: string, funnelIds: string[]) => rpc<string>('avatar_request_template', { p_template: template, p_venue: venueId, p_funnels: funnelIds }),
   rename: (id: string, name: string) => rpc<void>('avatar_rename', { p_id: id, p_name: name }),
   markContact: (id: string) => rpc<void>('avatar_mark_contact', { p_id: id }),
   release: (id: string) => rpc<void>('avatar_release', { p_id: id }),

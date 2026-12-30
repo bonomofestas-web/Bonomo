@@ -17,6 +17,8 @@ async function main() {
   const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
   const { default: mcpAdmin } = await import('../api/_handlers/mcp-admin.js');
   const tag = Date.now();
+  const { default: removeFile } = await import('../api/r2-delete.js');
+  const { isSafeUploadPath } = await import('../api/_handlers/require-user.js');
   const email = `zz-espaco-${tag}@example.com`;
   const password = `Zz!${randomUUID()}`;
   const [a, b, guest] = [randomUUID(), randomUUID(), randomUUID()];
@@ -45,6 +47,18 @@ async function main() {
       await mcpAdmin({ method: 'POST', headers: { authorization: `Bearer ${signed.data.session!.access_token}` }, body: { op: 'account_structure' } } as any, res);
       const names = (JSON.parse(out || '{}').venues || []).map((v: any) => v.name).join(', ');
       check(names === expected, `espaço ${expected.slice(-1)} aberto: o servidor responde com "${names || out.slice(0, 120)}"`);
+      // apagar arquivo: só a foto de contato da conta aberta (os arquivos citados não existem)
+      const del = async (key: string) => {
+        res.statusCode = 0;
+        await removeFile({ method: 'POST', headers: { authorization: `Bearer ${signed.data.session!.access_token}` }, body: { key } } as any, res);
+        return res.statusCode;
+      };
+      const other = space === a ? b : a;
+      check(await del(`avatars/${space}/picture_ZZ-TESTE.jpg`) === 200, 'apaga a foto de contato da própria conta');
+      check(await del(`avatars/${other}/picture_ZZ-TESTE.jpg`) === 403, 'não apaga a de outra conta');
+      check(await del('contracts/zz-teste.pdf') === 403 && await del(`avatars/${space}/../x.jpg`) !== 200, 'não apaga outros arquivos');
+      check(!isSafeUploadPath(`avatars/${other}`, 'picture_X.jpg', space) && isSafeUploadPath('avatars', '5500900000000.jpg', space), 'não grava por cima da foto de outra conta');
+      check(!isSafeUploadPath('contracts', 'abc.pdf', space) && isSafeUploadPath('contracts', undefined, space), 'não escolhe o nome de um contrato já enviado');
     }
   } finally {
     if (authId) await db.auth.admin.deleteUser(authId);

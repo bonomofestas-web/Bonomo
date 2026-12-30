@@ -12,6 +12,7 @@ import { useAdminState } from '../../../context/AdminStateContext';
 import { agentService } from '../../../services/agentService';
 import { AgentChatPane } from '../teamChat/AgentChatPane';
 import { AgentFunnelPicker } from './AgentFunnelPicker';
+import { Select } from '../../ui';
 
 const FIRST_MESSAGE = 'Oi, tudo bem? Me encaminha um oi para a gente começar a minha ativação.';
 
@@ -100,9 +101,17 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
     setChooser(false);
     try { setCatalog(await avatarService.catalog()); } catch (e: any) { toast.error(e.message || 'Não foi possível abrir o catálogo.'); }
   };
+  // Onde o avatar do catálogo vai atender (sem funil ele não conecta)
+  const { venues, funnels } = useAdminState() as any;
+  const [venueChoice, setVenueChoice] = useState('');
+  const [funnelChoice, setFunnelChoice] = useState<string[]>([]);
+  const pickVenue: string = venueChoice || ((venues || []).length === 1 ? venues[0].id : '');
+  const funnelOptions: Array<{ id: string; name: string }> = openItem && pickVenue
+    ? (funnels || []).filter((x: any) => x.venueId === pickVenue && Boolean(x.isPostSale) === (openItem.area === 'pos_venda')) : [];
+  const pickFunnelIds = funnelChoice.filter(id => funnelOptions.some(o => o.id === id));
   const implement = async (item: CatalogItem) => {
     setBusy(true);
-    try { await avatarService.requestTemplate(item.id); toast.success(`Pedido enviado: a equipe vai implementar ${item.name} na sua conta.`); setOpenItem(null); setCatalog(null); await load(); }
+    try { await avatarService.requestTemplate(item.id, pickVenue, pickFunnelIds); toast.success(`Pedido enviado: a equipe vai implementar ${item.name} na sua conta.`); setOpenItem(null); setCatalog(null); await load(); }
     catch (e: any) { toast.error(e.message || 'Não foi possível pedir.'); } finally { setBusy(false); }
   };
 
@@ -138,7 +147,17 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
                   {openItem.requested
                     ? <div style={muted}>Este avatar já foi solicitado na sua conta.</div>
                     : room
-                      ? <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none', alignSelf: 'flex-start', height: 38 }} disabled={busy} onClick={() => void implement(openItem)}>{busy ? <Loader2 size={13} className="spin" /> : <Rocket size={14} />} Implementar na minha conta</button>
+                      ? <>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <span style={{ ...muted, fontWeight: 800 }}>Em qual negócio e funil ele vai atender?</span>
+                            <Select value={pickVenue} style={{ ...input, maxWidth: 360 }} onChange={e => setVenueChoice(e.target.value)}>
+                              <option value="">Escolha o negócio</option>
+                              {(venues || []).map((v: any) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                            </Select>
+                            {pickVenue && <AgentFunnelPicker options={funnelOptions} value={pickFunnelIds} onChange={setFunnelChoice} />}
+                          </div>
+                          <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none', alignSelf: 'flex-start', height: 38 }} disabled={busy || !pickFunnelIds.length} onClick={() => void implement(openItem)}>{busy ? <Loader2 size={13} className="spin" /> : <Rocket size={14} />} Implementar na minha conta</button>
+                        </>
                       : <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                           <span style={muted}>Você usou as implementações de avatar do seu plano.</span>
                           <button type="button" className="adm-btn-primary" style={{ ...btn, border: 'none' }} onClick={() => void contactSupport('Olá! Quero contratar mais avatares ou fazer um upgrade.')}>Entre em contato com a equipe</button>

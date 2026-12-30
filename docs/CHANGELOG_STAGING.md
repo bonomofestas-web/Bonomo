@@ -7,6 +7,24 @@
 
 ---
 
+## Publicado na v6.56.0 (30/12/2026)
+
+### Produtividade média no Dashboard de equipe
+- Cada ficha mostra dias online no período, tempo produtivo por dia e aproveitamento (produtivo / online), com a média do time.
+
+### Diretor conseguindo configurar o funil
+- Quem tinha negócios liberados sem negócio principal perdia a lista ao restaurar a sessão e caía em "Acesso Restrito" nas configurações do funil.
+
+### Pedido de avatar pede o funil
+- Pedido personalizado e do catálogo exigem pelo menos um funil do negócio e do setor escolhidos; o avatar já nasce vinculado quando a Gestão monta (sem funil a chave não conecta).
+- Migração `20270201520000_avatar_pedido_com_funil.sql` (aplicada no staging). Publicar junto com o código: a função antiga do catálogo é removida.
+
+### Arquivos protegidos por conta (segurança)
+
+- Apagar arquivo pelo app só vale para a foto de contato da própria conta. Antes qualquer pessoa logada apagava qualquer arquivo.
+- Não dá mais para gravar por cima de arquivos da pasta de outra conta, nem de contratos e propostas.
+
+
 ## Publicado na v6.55.2 (30/12/2026)
 
 ### Cada troca começa do começo (correção)

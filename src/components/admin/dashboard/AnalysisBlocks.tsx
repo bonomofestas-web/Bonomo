@@ -221,8 +221,9 @@ const dmy = (iso: string) => iso.split('-').reverse().slice(0, 2).join('/');
 
 /** Números de cada pessoa do comercial, com a média do time ao lado. Metas ficam na tela de Metas. */
 const CALL_FIGS = ['Ligações feitas', 'Ligações atendidas', 'Tempo médio de ligação'];
-const SDR_FIGS = ['1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Agendamentos feitos', 'Compareceram', 'Não compareceram', 'Taxa de comparecimento', 'Faltas remarcadas', 'Taxa de remarcação', 'Leads assumidos pelo avatar', ...CALL_FIGS];
-const CLOSER_FIGS = ['1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Atendidos que compareceram', 'Desses, compraram', 'Conversão', 'Vendas no período', 'Faturamento', 'Ticket médio', ...CALL_FIGS];
+const USE_FIGS = ['Dias online', 'Produtivo por dia', 'Aproveitamento'];
+const SDR_FIGS = [...USE_FIGS, '1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Agendamentos feitos', 'Compareceram', 'Não compareceram', 'Taxa de comparecimento', 'Faltas remarcadas', 'Taxa de remarcação', 'Leads assumidos pelo avatar', ...CALL_FIGS];
+const CLOSER_FIGS = [...USE_FIGS, '1ª resposta', 'Tempo de resposta', 'Mensagens enviadas', 'Leads atendidos', 'Atendidos que compareceram', 'Desses, compraram', 'Conversão', 'Vendas no período', 'Faturamento', 'Ticket médio', ...CALL_FIGS];
 const figOptions = (list: string[]) => list.map(l => ({ key: `team:${l}`, label: l }));
 
 const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWindow']; calls: TodayData['callStats']['byPerson'] }> = ({ people, usage, calls }) => {
@@ -274,7 +275,16 @@ const Team: React.FC<{ people: Person[]; usage: CommercialDashboardData['usageWi
     </Cfg>
     );
   };
-  const service = (c: Person, list: Person[]) => [[
+  // Produtividade do período pela média dos dias em que a pessoa esteve online
+  const useRow = (c: Person, list: Person[]) => {
+    const share = avg(list, x => x.productiveShare);
+    return [
+      figure('Dias online', c.activeDays ? c.activeDays.toLocaleString('pt-BR') : '—', mean(list.filter(x => x.activeDays), x => x.activeDays)),
+      figure('Produtivo por dia', c.productivePerDay === null ? '—' : formatMinutes(Math.round(c.productivePerDay)), minutes(list, x => x.productivePerDay)),
+      figure('Aproveitamento', c.productiveShare === null ? '—' : `${Math.round(c.productiveShare)}%`, share === null ? '—' : `${Math.round(share)}%`),
+    ];
+  };
+  const service = (c: Person, list: Person[]) => [useRow(c, list), [
     figure('1ª resposta', formatMinutes(c.avgResponseMinutes), minutes(list, x => x.avgResponseMinutes)),
     figure('Tempo de resposta', formatMinutes(c.avgReplyMinutes), minutes(list, x => x.avgReplyMinutes)),
   ], [

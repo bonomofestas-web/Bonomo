@@ -41,7 +41,20 @@ export async function requireUser(req: VercelRequest): Promise<SessionUser | nul
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Pastas separadas por conta: o primeiro UUID do caminho é o Master dono. */
-const PER_MASTER = ['team-chat', 'agent-chat', 'whatsapp-stickers', 'agenda-covers'];
+const PER_MASTER = ['team-chat', 'agent-chat', 'whatsapp-stickers', 'agenda-covers', 'avatars', 'leads', 'sites', 'branding'];
+
+/** Documentos: o nome é sempre sorteado pelo servidor. Escolher o nome permitiria gravar por cima de um já enviado. */
+const RANDOM_NAME_ONLY = ['contracts', 'contracts_pending', 'contratos', 'propostas', 'proposals', 'client_documents'];
+
+/**
+ * O único arquivo que o navegador apaga é a foto de um contato excluído, na pasta da própria conta.
+ * Qualquer outra chave é recusada (a limpeza de mídias antigas e do Fiore roda no servidor, sem passar por aqui).
+ */
+export function canDeleteFile(key: unknown, masterId: string): boolean {
+  if (typeof key !== 'string' || !UUID.test(masterId)) return false;
+  const m = /^(?:local_dev\/)?avatars\/([0-9a-f-]{36})\/picture_[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.exec(key);
+  return Boolean(m && m[1].toLowerCase() === masterId.toLowerCase());
+}
 
 /** Recusa caminhos que saem da pasta ou que apontam para a pasta de outra conta. */
 export function isSafeUploadPath(folder: unknown, customKey: unknown, masterId: string): boolean {
@@ -49,6 +62,7 @@ export function isSafeUploadPath(folder: unknown, customKey: unknown, masterId: 
   const path = customKey ? `${folder}/${customKey}` : folder;
   const parts = path.split('/');
   if (parts.some(p => !p || p === '.' || p === '..') || /[\\?#%\x00-\x1f]/.test(path)) return false;
+  if (customKey && RANDOM_NAME_ONLY.includes(parts[0])) return false;
   if (PER_MASTER.includes(parts[0]) && UUID.test(parts[1] || '') && parts[1].toLowerCase() !== masterId.toLowerCase()) return false;
   return true;
 }

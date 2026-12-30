@@ -2095,7 +2095,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           role: local.role as any,
           avatarUrl: local.avatarUrl,
           phone: local.phone,
-          venueIds: local.venueId === 'all' ? [] : (local.venueIds || [local.venueId]),
+          // Sem negócio principal o registro chega como 'all': vale a lista de negócios liberados
+          venueIds: local.venueIds?.length ? local.venueIds : (local.venueId === 'all' ? [] : [local.venueId]),
           // Setores e cargos decidem o menu (sem eles a pessoa caía no Comercial)
           sectors: local.sectors,
           department: local.department,

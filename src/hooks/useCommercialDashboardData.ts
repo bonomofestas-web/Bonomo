@@ -152,6 +152,9 @@ export interface CollaboratorRow {
   activeMinutes: number | null;  // soma (ultima - primeira atividade) por dia
   activeDays: number;
   productiveMinutes: number | null;
+  /** Médias do período: tempo produtivo por dia medido e % do online que foi produtivo (só dias com as duas medidas). */
+  productivePerDay: number | null;
+  productiveShare: number | null;
   messages: number;      // mensagens enviadas na janela
   conversations: number; // conversas distintas atendidas na janela
   deliveriesPrev: number;
@@ -1511,6 +1514,12 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
         activeMinutes: usage.byId[c.id]?.onDays ? usage.byId[c.id].seconds / 60 : null,
         activeDays: usage.byId[c.id]?.onDays ?? 0,
         productiveMinutes: usage.byId[c.id]?.prDays ? usage.byId[c.id].productive / 60 : null,
+        productivePerDay: usage.byId[c.id]?.prDays ? usage.byId[c.id].productive / 60 / usage.byId[c.id].prDays : null,
+        productiveShare: (() => {
+          const both = (usage.byId[c.id]?.days || []).filter(d => d.online !== null && d.productive !== null);
+          const online = both.reduce((a, d) => a + (d.online || 0), 0);
+          return online ? Math.min(100, (both.reduce((a, d) => a + (d.productive || 0), 0) / online) * 100) : null;
+        })(),
         messages: presence[c.id]?.messages ?? 0,
         conversations: presence[c.id]?.conversations ?? 0,
         deliveriesPrev,
