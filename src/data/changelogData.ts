@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-30-v6-58-1',
+    version: 'v6.58.1',
+    date: '30 de Dezembro de 2026',
+    title: 'Clientes dos subfunis voltam a aparecer',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Clientes sem contrato cadastrados direto num subfunil do pós-venda aparecem no quadro.',
+    features: [
+      { name: 'Quadro dos subfunis', description: 'Cada cliente aparece na etapa em que está, mesmo sem contrato, e pode ser vinculado a um contrato pela ficha.', status: 'improved', area: 'Pós-venda', kind: 'fix' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-58-0',
     version: 'v6.58.0',
     date: '30 de Dezembro de 2026',

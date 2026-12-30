@@ -7,6 +7,17 @@
 
 ---
 
+## Próxima versão (ainda não publicada)
+
+### Pós-venda não mistura a conversa dos subfunis
+- No funil principal, o card do cliente deixa de mostrar mensagens dos números que são só de um subfunil (ex.: Financeiro no RLZ POS).
+
+## Publicado na v6.58.1 (30/12/2026)
+
+### Pós-venda: clientes que não apareciam nos subfunis
+
+- Clientes cadastrados direto num subfunil, sem contrato (importados), não apareciam no quadro. Agora aparecem na etapa em que estão. Em produção eram 47 no RLZ ADM e 19 no RLZ FINANCEIRO, incluindo a Monique (CLI-YV6CMR).
+
 ## Publicado na v6.58.0 (30/12/2026)
 
 ### Fiore confirma por código no e-mail

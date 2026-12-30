@@ -584,10 +584,11 @@ export const AdminPostSaleKanbanView: React.FC<AdminPostSaleKanbanViewProps> = (
 
   const subFunnelCards = (funnelId: string): Client[] => {
     const placed = subPlacements.get(funnelId);
-    if (!placed) return [];
     return baseClientsMemo.flatMap(c => {
-      const p = placed.get(c.id);
-      return p ? [{ ...c, funnelId, stage: p.stageId as ClientStage, isRemovedFromFunnel: false }] : [];
+      const p = placed?.get(c.id);
+      if (p) return [{ ...c, funnelId, stage: p.stageId as ClientStage, isRemovedFromFunnel: false }];
+      // Cliente cadastrado direto no subfunil (importado, sem contrato): vale a etapa da ficha
+      return c.funnelId === funnelId ? [c] : [];
     });
   };
 
