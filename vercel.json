@@ -96,6 +96,10 @@
       ]
     }
   ],
+  "redirects": [
+    { "source": "/bio", "has": [{ "type": "host", "value": "(?:www\\.)?sistemaf5\\.com\\.br" }], "destination": "https://bio.sistemaf5.com.br/", "permanent": false },
+    { "source": "/bio/:slug([a-z0-9-]+)", "has": [{ "type": "host", "value": "(?:www\\.)?sistemaf5\\.com\\.br" }], "destination": "https://bio.sistemaf5.com.br/:slug", "permanent": false }
+  ],
   "rewrites": [
     {
       "source": "/api/qr-login",

@@ -21,7 +21,7 @@ const Actions: React.FC<{ url: string }> = ({ url }) => (
 const address = (url: string) => url.replace(/^https:\/\//, '').replace(/\/$/, '');
 
 const PageCard: React.FC<{ page: SitePageInfo }> = ({ page }) => {
-  const url = `${SITE_ORIGIN}${page.path}`;
+  const url = page.url || `${SITE_ORIGIN}${page.path}`;
   return (
     <div style={{ ...card, padding: 0, overflow: 'hidden', width: WIDTH }}>
       <a href={url} target="_blank" rel="noreferrer" aria-label={`Abrir ${page.title}`} style={{ display: 'block', width: WIDTH, height: HEIGHT, overflow: 'hidden', borderBottom: '1px solid var(--adm-border)', background: '#fff' }}>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, BarChart3, Bot, Check, GraduationCap, MessagesSquare, RefreshCw, Users, Workflow, X } from 'lucide-react';
 import { ConversationForm } from '../public/ConversationForm';
+import { RedPartnership } from './RedPartnership';
 import { SitePage, Title } from './SitePage';
 
 // Conteúdo da apresentação comercial F5 RED. Condições de remuneração NÃO aparecem no site.
@@ -40,12 +41,12 @@ const SELECTION: [string, string][] = [
   ['Aprovação e entrada', 'A operação é implementada após o alinhamento, conforme a disponibilidade de vagas.'],
 ];
 
-// /red: parceria por performance, só para empresas selecionadas
+// /red: parceria por performance, com seleção; o tom é de convite
 export default function RedPage() {
   const [step, setStep] = useState<'' | 'termo' | 'form'>('');
   const [agreed, setAgreed] = useState(false);
   const apply = () => setStep('termo');
-  const cta = <button type="button" className="lp-btn rd-cta" onClick={apply}>Quero ser avaliado <ArrowRight size={19} /></button>;
+  const cta = <button type="button" className="lp-btn rd-cta" onClick={apply}>Candidatar minha empresa <ArrowRight size={19} /></button>;
 
   useEffect(() => {
     if (step !== 'termo') return;
@@ -60,24 +61,19 @@ export default function RedPage() {
     <SitePage title="F5 RED, parceria por seleção" path="/red" description="Parceria comercial para empresas selecionadas: a F5 investe em tecnologia, implementação e gestão, e a remuneração vem das vendas. Candidate-se." className="pg-red" cta="Candidatar" onCta={apply}>
       <section className="lp-section lp-dark rd-fold">
         <div className="lp-wrap">
-          <div>
-            <span className="rd-tag">F5 RED · Acesso restrito</span>
-            <h1>Nem toda empresa <span>entra aqui.</span></h1>
-            <p>No F5 RED, a F5 coloca o próprio investimento dentro do seu comercial: tecnologia, implementação e gestão. A nossa remuneração vem das vendas. Por isso, escolhemos a dedo com quem trabalhar.</p>
+          <div className="pg-pitch">
+            <h1><b>Vamos trabalhar juntos.</b> <b>A gente só ganha</b> <span>quando você vende.</span></h1>
+            <p>O F5 RED é uma parceria com cara de sociedade: a gente investe junto, trabalha dentro do seu comercial e recebe uma comissão sobre o resultado.</p>
             {cta}
-            <small>Candidatura sujeita à aprovação.</small>
+            <small>São oito perguntas. A entrada passa por avaliação da nossa equipe.</small>
           </div>
-          <div className="rd-card" aria-hidden="true">
-            <img src="/f5_mark.webp" alt="" />
-            <strong>RED</strong>
-            <span>Somente por seleção</span>
-          </div>
+          <RedPartnership />
         </div>
       </section>
 
       <section className="lp-section lp-dark">
         <div className="lp-wrap">
-          <Title eyebrow="O privilégio" title="Seu crescimento." accent="Nosso investimento." text="Quem é selecionado não paga para começar. O que você não paga à F5:" />
+          <Title eyebrow="A parceria" title="Seu crescimento." accent="Nosso investimento." text="Quem entra no RED não paga para começar. O que você não paga à F5:" />
           <ul className="rd-free">{FREE.map(t => <li key={t}><s>{t}</s><b>Zero</b></li>)}</ul>
           <p className="pg-note">Tráfego pago e demais custos da sua empresa continuam sob sua responsabilidade. Leads sem resposta, follow-ups esquecidos e falta de dados comprometem vendas que já estão ao seu alcance: é nelas que entramos.</p>
         </div>
@@ -109,7 +105,7 @@ export default function RedPage() {
 
       <section className="lp-section lp-dark">
         <div className="lp-wrap">
-          <Title eyebrow="Processo de seleção" title="Não basta" accent="querer contratar." />
+          <Title eyebrow="Como entrar" title="Cinco passos" accent="até começarmos juntos." />
           <ol className="pg-steps">{SELECTION.map(([t, d]) => <li key={t}><b>{t}</b><span>{d}</span></li>)}</ol>
           <p className="pg-note">Enviar não garante aprovação. A fila de espera não representa posição garantida, prazo de resposta ou aprovação automática.</p>
         </div>
@@ -117,7 +113,7 @@ export default function RedPage() {
 
       <section className="lp-section lp-dark rd-end">
         <div className="lp-wrap">
-          <h2>Poucas empresas vão passar daqui. <span>A sua é uma delas?</span></h2>
+          <h2>Sua empresa pode ser a próxima. <span>Vamos conversar?</span></h2>
           {cta}
         </div>
       </section>
@@ -127,7 +123,7 @@ export default function RedPage() {
           <button type="button" className="rd-x" onClick={() => setStep('')} aria-label="Fechar"><X size={20} /></button>
           <div className="pg-term">
             <span className="rd-tag">F5 RED · Candidatura</span>
-            <h2>Grandes parcerias começam com <span>transparência.</span></h2>
+            <h2>Toda boa parceria começa com <span>transparência.</span></h2>
             <p>Seus dados serão tratados com confidencialidade e usados para avaliar sua candidatura ao F5 RED. Em troca, pedimos que todas as informações sejam verdadeiras.</p>
             <label>
               <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />

@@ -4,6 +4,7 @@ import React from 'react';
 import { BIO_PEOPLE } from '../components/bio/people';
 
 export const SITE_ORIGIN = 'https://sistemaf5.com.br';
+export const BIO_ORIGIN = 'https://bio.sistemaf5.com.br';
 
 const LandingPage = React.lazy(() => import('../components/landing/LandingPage'));
 const PlansPage = React.lazy(() => import('../components/landing/PlansPage'));
@@ -18,6 +19,8 @@ export interface SitePageInfo {
   component?: React.ComponentType;
   /** Endereço usado na prévia quando difere do endereço público */
   preview?: string;
+  /** Endereço público quando não é o do site (subdomínio próprio) */
+  url?: string;
 }
 
 export const SITE_PAGES: SitePageInfo[] = [
@@ -29,5 +32,5 @@ export const SITE_PAGES: SitePageInfo[] = [
 ];
 
 export const BIO_PAGES: SitePageInfo[] = Object.entries(BIO_PEOPLE).map(([slug, person]) => (
-  { path: `/bio/${slug}`, title: `Bio do ${person.firstName}`, description: `Link da bio de ${person.name}.` }
+  { path: `/bio/${slug}`, url: `${BIO_ORIGIN}/${slug}`, title: `Bio do ${person.firstName}`, description: `Link da bio de ${person.name}.` }
 ));
