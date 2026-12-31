@@ -13,7 +13,7 @@ import {
   ChevronDown, Lock
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
-import { uazapiService } from '../../services/uazapiService';
+import { uazapiService, PAUSED_SESSION_MSG } from '../../services/uazapiService';
 import { AdminAddSubSourceModal } from './AdminAddSubSourceModal';
 import { AdminWhatsAppConnectModal } from './AdminWhatsAppConnectModal';
 import { isFinanceSource } from '../../utils/financeSource';
@@ -486,7 +486,13 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
     }
   };
 
+  const isPaused = !!currentSourceId && (sources.find(s => s.id === currentSourceId)?.configuration as any)?.sessionPaused === true;
+
   const handleDisconnect = async () => {
+    if (await uazapiService.isSessionPaused(whatsappInstanceId, isPaused)) {
+      toast.error(PAUSED_SESSION_MSG);
+      return;
+    }
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     if (whatsappInstanceId) {
       await uazapiService.disconnectInstance(whatsappInstanceId).catch(() => {});
@@ -2236,7 +2242,7 @@ export const AdminSourceEditorView: React.FC<AdminSourceEditorViewProps> = ({
       }}>
         {/* Excluir Origem (Seguro, apenas na edição e não-referral) */}
         <div>
-          {currentSourceId && sourceToEdit?.type !== 'referral' && !isFinanceSource(sourceToEdit) && (
+          {currentSourceId && !isPaused && sourceToEdit?.type !== 'referral' && !isFinanceSource(sourceToEdit) && (
             <button
               type="button"
               onClick={handleDeleteSource}

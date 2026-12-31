@@ -83,6 +83,10 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
   const waiting = Boolean(ov?.items.some(i => i.status === 'configurado' && !i.released_at));
   useEffect(() => { if (!waiting) return; const t = window.setInterval(() => void load(), 15000); return () => window.clearInterval(t); }, [waiting, load]);
   useEffect(() => { const h = () => setChooser(true); window.addEventListener('f5:new-avatar', h); return () => window.removeEventListener('f5:new-avatar', h); }, []);
+  // hooks sempre antes da saída antecipada: depois dela a tela quebra quando os dados chegam
+  const { venues, funnels } = useAdminState() as any;
+  const [venueChoice, setVenueChoice] = useState('');
+  const [funnelChoice, setFunnelChoice] = useState<string[]>([]);
   if (!ov) return null;
 
   const left = ov.custom_limit == null ? null : Math.max(0, ov.custom_limit - ov.custom_used);
@@ -102,9 +106,6 @@ export const AvatarRequests: React.FC<{ canManage: boolean }> = ({ canManage }) 
     try { setCatalog(await avatarService.catalog()); } catch (e: any) { toast.error(e.message || 'Não foi possível abrir o catálogo.'); }
   };
   // Onde o avatar do catálogo vai atender (sem funil ele não conecta)
-  const { venues, funnels } = useAdminState() as any;
-  const [venueChoice, setVenueChoice] = useState('');
-  const [funnelChoice, setFunnelChoice] = useState<string[]>([]);
   const pickVenue: string = venueChoice || ((venues || []).length === 1 ? venues[0].id : '');
   const funnelOptions: Array<{ id: string; name: string }> = openItem && pickVenue
     ? (funnels || []).filter((x: any) => x.venueId === pickVenue && Boolean(x.isPostSale) === (openItem.area === 'pos_venda')) : [];

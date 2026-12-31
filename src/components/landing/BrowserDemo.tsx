@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BarChart3, Bot, CalendarDays, Home, Lock, MessageSquare, Users, Workflow } from 'lucide-react';
-import { AgendaScreen, AI_PERSONA, AvatarDashScreen, ConversasScreen, DashScreen, EquipeScreen, FunnelScreen, InicioScreen, NavCtx } from './demos';
+import { AgendaScreen, AvatarDashScreen, ConversasScreen, DashScreen, EquipeScreen, FunnelScreen, InicioScreen, NavCtx } from './demos';
 import { useInView } from './hooks';
 
 const TABS = [
@@ -9,7 +9,7 @@ const TABS = [
   { id: 'equipe', label: 'Equipe', icon: Users, url: 'app.f5system.com.br/equipe', Screen: EquipeScreen, ms: 9500 },
   { id: 'conversas', label: 'Conversas', icon: MessageSquare, url: 'app.f5system.com.br/mensagens', Screen: ConversasScreen, ms: 17000 },
   { id: 'funil', label: 'Funil', icon: Workflow, url: 'app.f5system.com.br/funil', Screen: FunnelScreen, ms: 5600 },
-  { id: 'avatar', label: AI_PERSONA, icon: Bot, url: 'app.f5system.com.br/avatar', Screen: AvatarDashScreen, ms: 3200 },
+  { id: 'avatar', label: 'Luana', icon: Bot, url: 'app.f5system.com.br/avatar', Screen: AvatarDashScreen, ms: 3200 },
   { id: 'dashboard', label: 'Dashboard', icon: BarChart3, url: 'app.f5system.com.br/dashboard', Screen: DashScreen },
 ];
 

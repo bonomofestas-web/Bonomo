@@ -168,7 +168,8 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
   const { state, agent, position, allowed, rid, clientId } = useLeadAgent(leadId, funnelId);
   const { busy, run } = useAgentAction();
   const canPause = useCanPauseAgent(funnelId);
-  const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, rid);
+  const canIntervene = useCanInterveneAgent(funnelId, rid);
+  const readOnly = readOnlyProp || !canIntervene;
   const canManage = useCanManageAgent();
   if (!state || !agent || !allowed) return null;
   const visual = agentVisualOf(state, lastAgentAt);
@@ -354,7 +355,8 @@ export const AgentResponsibleField: React.FC<{ leadId: string; funnelId?: string
     const allowed = clientId && funnelId ? true : leadAllowed;
     const clientMode = Boolean(clientId && funnelId);
     const participation = useAgentParticipation(leadId, !allowed);
-    const readOnly = readOnlyProp || !useCanInterveneAgent(funnelId, leadId);
+    const canIntervene = useCanInterveneAgent(funnelId, leadId);
+    const readOnly = readOnlyProp || !canIntervene;
     const { busy, run } = useAgentAction();
     const canPause = useCanPauseAgent(funnelId);
     const [pendingAgent, setPendingAgent] = useState('');

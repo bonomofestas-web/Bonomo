@@ -1,3 +1,5 @@
+import { contactService, getContactBaseIds } from '../../services/contactService';
+import { findMatchingLead } from '../../services/leadService';
 import { DateField } from '../ui';
 import { formatPhone } from '../../utils/phoneFormatter';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
@@ -13,6 +15,7 @@ import {
   applySyncPlan,
   recoverQueuedMedia,
   deepenFromPhone,
+  type FoundChat,
   SYNC_LIMITS,
   type ChatCoverage,
   type SyncPlan,
@@ -103,6 +106,8 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
 
   // Dados das fases
   const [plan, setPlan] = useState<SyncPlan | null>(null);
+  const [contactsOnly, setContactsOnly] = useState<FoundChat[]>([]);
+  const [contactsSaved, setContactsSaved] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showCount, setShowCount] = useState({ create: REVIEW_PAGE, update: REVIEW_PAGE });
   const [applyResult, setApplyResult] = useState<SyncApplyResult | null>(null);
@@ -162,6 +167,8 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
     setLogs([]);
     setErrorMsg('');
     setPlan(null);
+    setContactsOnly([]);
+    setContactsSaved(0);
     setSelected(new Set());
     setApplyResult(null);
     setMediaResult(null);
@@ -196,6 +203,8 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
     setErrorMsg('');
     setCancelled(false);
     setPlan(null);
+    setContactsOnly([]);
+    setContactsSaved(0);
     setApplyResult(null);
     setMediaResult(null);
     setPhoneNote('');
@@ -219,7 +228,10 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
       planPeriodStartRef.current = new Date(start).toISOString();
       patchStep('fetch', { status: 'active', detail: 'Listando conversas...' });
       addLog('Buscando conversas do chip...');
+      const found = new Map<string, FoundChat>();
+      let hidden = 0;
       let recovered = await uazapiService.recoverMessagesInInterval(instanceToken, {
+        onChat: (c) => { if (c.phone) found.set(c.phone, c); else hidden += 1; },
         startTimestamp: start,
         endTimestamp: end,
         limitPerChat: 800,
@@ -232,16 +244,20 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
       }) as unknown as RecoveredMessage[];
       if (controller.signal.aborted) throw new Error('__cancelled__');
       patchStep('fetch', { status: 'done', detail: `${recovered.length} mensagens lidas`, done: 1, total: 1 });
-      addLog(`${recovered.length} mensagem(ns) lida(s) da UAZAPI no período.`);
+      addLog(`${found.size} conversa(s) encontrada(s), ${recovered.length} mensagem(ns) disponível(is) no servidor.`);
+      if (hidden) addLog(`${hidden} conversa(s) sem número de telefone visível (o WhatsApp esconde): não dá para identificar.`);
+      const withMessages = new Set(recovered.map(m => m.senderPhone));
+      const emptyChats = Array.from(found.values()).filter(c => !withMessages.has(c.phone));
 
       // 3. Buscar no celular: períodos acima da janela da UAZAPI (7 dias) SEMPRE pedem o histórico ao aparelho
       let coverage: Map<string, ChatCoverage> | undefined;
-      if (Date.now() - start > SYNC_LIMITS.apiWindowDays * 86400000 && recovered.length > 0) {
+      if (Date.now() - start > SYNC_LIMITS.apiWindowDays * 86400000 && (recovered.length > 0 || emptyChats.length > 0)) {
         patchStep('phone', { status: 'active', detail: 'Pedindo ao celular as mensagens mais antigas...' });
         addLog('Período maior que 7 dias: pedindo o histórico ao celular, conversa por conversa...');
         const deep = await deepenFromPhone({
           token: instanceToken,
           recovered,
+          emptyChats,
           startTimestamp: start,
           endTimestamp: end,
           signal: controller.signal,
@@ -280,6 +296,15 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
         onProgress: (p) => patchStep('compare', { done: p.done, total: p.total, detail: p.detail || `Conversa ${p.done} de ${p.total}` }),
       });
       if (controller.signal.aborted) throw new Error('__cancelled__');
+      // Conversa sem mensagem nenhuma não se perde: o que não é card nem contato vai para a Central de Contatos
+      const delivered = new Set(recovered.map(m => m.senderPhone));
+      const silent = Array.from(found.values()).filter(c => !delivered.has(c.phone)
+        && !findMatchingLead(syncLeads, { phone: c.phone, jid: c.jid }).matchedLead);
+      const known = silent.length
+        ? await contactService.findByPhones(scopedMasterId, silent.map(c => c.phone), await getContactBaseIds([targetVenueId]))
+        : new Map();
+      const onlyContacts = silent.filter(c => !known.has(c.phone));
+      setContactsOnly(onlyContacts);
       patchStep('compare', {
         status: 'done',
         detail: `${built.chats.length} com novidades, ${built.upToDate} já em dia`,
@@ -289,10 +314,10 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
       addLog(`${built.chats.length} conversa(s) precisam de ação; ${built.upToDate} já estão em dia.`);
 
       setPlan(built);
-      setSelected(new Set(built.chats.map(c => c.key)));
+      setSelected(new Set([...built.chats.map(c => c.key), ...onlyContacts.map(c => c.phone)]));
       setShowCount({ create: REVIEW_PAGE, update: REVIEW_PAGE });
 
-      if (built.chats.length === 0) {
+      if (built.chats.length === 0 && onlyContacts.length === 0) {
         patchStep('review', { status: 'skipped', detail: 'Nada a revisar' });
         patchStep('apply', { status: 'skipped', detail: 'Nada a gravar' });
         patchStep('media', { status: 'skipped', detail: 'Nada a recuperar' });
@@ -324,7 +349,8 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
     if (!plan) return;
     if (sourceIsForeign || !targetVenueId) { setErrorMsg('Esta origem não pertence a um negócio da conta aberta. A sincronização foi bloqueada por segurança.'); setPhase('error'); return; }
     const chosen = plan.chats.filter(c => selected.has(c.key));
-    if (chosen.length === 0) return;
+    const chosenContacts = contactsOnly.filter(c => selected.has(c.phone));
+    if (chosen.length === 0 && chosenContacts.length === 0) return;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -352,6 +378,25 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
           detail: `${p.created} criado(s), ${p.updated} atualizado(s), ${p.messages} mensagem(ns)${p.name ? ` - ${p.name}` : ''}`,
         }),
       });
+      let savedContacts = 0;
+      for (const c of chosenContacts) {
+        if (controller.signal.aborted) break;
+        try {
+          const { contact } = await contactService.findOrCreateContact({
+            masterId: scopedMasterId,
+            name: c.name || `Contato ${c.phone.slice(-4)}`,
+            primaryPhone: c.phone,
+            whatsappPhone: c.phone,
+            venueId: targetVenueId,
+          });
+          if (contact) savedContacts += 1;
+          else result.failed.push({ name: c.name, phone: c.phone, error: 'Contato não salvo' });
+        } catch (err: any) {
+          result.failed.push({ name: c.name, phone: c.phone, error: err?.message || 'Contato não salvo' });
+        }
+      }
+      setContactsSaved(savedContacts);
+      if (savedContacts) addLog(`${savedContacts} contato(s) salvo(s) na Central de Contatos.`);
       setApplyResult(result);
       patchStep('apply', {
         status: result.failed.length > 0 ? 'error' : 'done',
@@ -408,6 +453,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
   const toCreate = plan?.chats.filter(c => c.action === 'create') || [];
   const toUpdate = plan?.chats.filter(c => c.action === 'update') || [];
   const selectedCount = plan ? plan.chats.filter(c => selected.has(c.key)).length : 0;
+  const selectedContacts = contactsOnly.filter(c => selected.has(c.phone)).length;
   const selectedMessages = plan ? plan.chats.filter(c => selected.has(c.key)).reduce((s, c) => s + c.newMessages.length, 0) : 0;
   const selectedMedia = plan ? plan.chats.filter(c => selected.has(c.key)).reduce((s, c) => s + c.mediaCount, 0) : 0;
 
@@ -669,17 +715,39 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
       )}
       {renderReviewGroup('Leads a criar', <UserPlus size={16} />, toCreate, 'create')}
       {renderReviewGroup('Leads a atualizar com mensagens novas', <RefreshCw size={16} />, toUpdate, 'update')}
+      {contactsOnly.length > 0 && (
+        <div style={{ ...card, overflow: 'hidden' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', cursor: 'pointer', borderBottom: '1px solid var(--adm-border, rgba(255,255,255,0.08))' }}>
+            <input type="checkbox" checked={contactsOnly.every(c => selected.has(c.phone))} onChange={e => setSelected(prev => {
+              const next = new Set(prev);
+              contactsOnly.forEach(c => { if (e.target.checked) next.add(c.phone); else next.delete(c.phone); });
+              return next;
+            })} />
+            <span style={{ fontSize: '0.84rem', fontWeight: 700, ...title }}>Contatos sem mensagens: vão para a Central de Contatos, sem criar card</span>
+            <span style={{ marginLeft: 'auto', fontSize: '0.74rem', ...muted }}>{contactsOnly.length}</span>
+          </label>
+          <div style={{ maxHeight: '230px', overflowY: 'auto' }}>
+            {contactsOnly.map(c => (
+              <label key={c.phone} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '7px 14px', cursor: 'pointer', fontSize: '0.78rem', ...title }}>
+                <input type="checkbox" checked={selected.has(c.phone)} onChange={() => toggleOne(c.phone)} />
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name || 'Sem nome'}</span>
+                <span style={{ fontSize: '0.72rem', ...muted }}>{formatPhone(c.phone)}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
         <button type="button" onClick={() => { resetAll(); }} style={ghostBtn}>Voltar</button>
-        <button type="button" onClick={handleApply} disabled={selectedCount === 0} style={{ ...primaryBtn, opacity: selectedCount === 0 ? 0.5 : 1, cursor: selectedCount === 0 ? 'not-allowed' : 'pointer' }}>
-          <DatabaseZap size={16} /> Gravar {selectedCount} conversa(s)
+        <button type="button" onClick={handleApply} disabled={selectedCount + selectedContacts === 0} style={{ ...primaryBtn, opacity: selectedCount + selectedContacts === 0 ? 0.5 : 1, cursor: selectedCount + selectedContacts === 0 ? 'not-allowed' : 'pointer' }}>
+          <DatabaseZap size={16} /> Gravar {selectedCount} conversa(s){selectedContacts ? ` e ${selectedContacts} contato(s)` : ''}
         </button>
       </div>
     </div>
   );
 
   const renderDone = () => {
-    const nothing = (plan?.chats.length || 0) === 0 && !cancelled;
+    const nothing = (plan?.chats.length || 0) === 0 && contactsOnly.length === 0 && !cancelled;
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <div style={{ ...card, padding: '18px', textAlign: 'center' }}>
@@ -701,6 +769,7 @@ export const AdminWhatsAppSyncModal: React.FC<WhatsAppSyncModalProps> = ({ isOpe
               ['Leads criados', applyResult.created],
               ['Leads atualizados', applyResult.updated],
               ['Mensagens gravadas', applyResult.messagesSaved],
+              ['Contatos salvos', contactsSaved],
               ['Mídias salvas', mediaResult?.stored ?? 0],
               ['Mídias pendentes', mediaResult?.pending.length ?? 0],
               ['Falhas', applyResult.failed.length],

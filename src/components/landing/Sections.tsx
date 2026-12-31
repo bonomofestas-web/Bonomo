@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bell, Check, CheckCheck, FileText, Mic, MoreVertical, Paperclip, ShieldCheck, Smile, Video, Globe, Link2, Megaphone, MessageSquare, Phone, Sparkles, Users, CalendarDays, Moon, MousePointerClick } from 'lucide-react';
-import { AI_NAME, AI_PERSONA } from './demos';
+import { AI_NAME } from './demos';
 import { MiniChart, type ChartData } from './LiveChat';
 import { scrollLock, useIdleHint } from './hooks';
 
@@ -29,7 +29,7 @@ const QUESTIONS: { q: string; a: React.ReactNode; action?: string; meta: string;
   { q: 'Fiore, onde está o gargalo da minha operação?', a: <>O seu gargalo está entre o <b>orçamento e o fechamento</b>: 31 orçamentos enviados, só 12 viraram contrato (39%). Os orçamentos ficam em média <b>4 dias</b> sem resposta.</>, action: 'Concentrar a equipe nas 19 propostas abertas, começando pelas de maior valor.', meta: 'Mês atual, jornada comercial', chart: GARGALO_CHART },
   { q: 'Vale investir mais em anúncio agora?', a: <>Hoje, <b>não</b>. Chegaram 107 contatos novos no mês, mas 13 conversas estão sem resposta. A demanda não é o problema: o aproveitamento é.</>, action: 'Zerar as conversas sem resposta antes de aumentar o investimento.', meta: 'Mês atual, origem e atendimento' },
   { q: 'Quem da equipe precisa de ajuda?', a: <>O <b>Carlos</b> está com a meta de comparecimento em 40%, contra 50% prevista, e o tempo de resposta dele dobrou na última semana.</>, action: 'Revisar com ele as últimas visitas marcadas e acompanhar os próximos agendamentos.', meta: 'Semana atual, equipe' },
-  { q: 'Como foi a noite?', a: <>Chegaram <b>6 clientes novos</b>. O {AI_PERSONA} respondeu todos e marcou <b>2 visitas</b> para hoje.</>, meta: 'Ontem 20h a hoje 8h, atendimento' },
+  { q: 'Como foi a noite?', a: <>Chegaram <b>6 clientes novos</b>. A {AI_NAME} respondeu todos e marcou <b>2 visitas</b> para hoje.</>, meta: 'Ontem 20h a hoje 8h, atendimento' },
   { q: 'Quantos contratos fechamos no mês?', a: <>No mês, <b>5 contratos aprovados</b>, somando <b>R$ 104.800</b>. O mês anterior fechou 2.</>, meta: 'Mês atual, contratos', chart: MONTH_CHART },
   { q: 'Que horas a Ana entrou e saiu?', a: <>A Ana entrou às <b>08:02</b> e saiu às <b>18:11</b>.</>, meta: 'Hoje, registro de acesso' },
 ];
@@ -114,8 +114,8 @@ export const FioreSection: React.FC = () => {
         <li><Check size={16} /> Aponta os gargalos e diz onde vale gastar energia.</li>
         <li><Check size={16} /> Responde o que aconteceu na operação, com gráficos.</li>
         <li><Check size={16} /> Avisos de novo orçamento ou agendamento, ligados ou desligados por você.</li>
-        <li><Check size={16} /> Indica se foi feito por uma pessoa ou pelo {AI_PERSONA}.</li>
-        <li><Check size={16} /> Recebe suas correções por mensagem para treinar o {AI_PERSONA}.</li>
+        <li><Check size={16} /> Indica se foi feito por uma pessoa ou pela {AI_NAME}.</li>
+        <li><Check size={16} /> Recebe suas correções por mensagem para treinar a {AI_NAME}.</li>
       </ul>
       <p className="lp-note">Exemplos com dados fictícios.</p>
     </div>

@@ -107,7 +107,7 @@ import { mqlService } from '../services/mqlService';
 import { supportService } from '../services/supportService';
 import { clientService } from '../services/clientService';
 import { contractService } from '../services/contractService';
-import { uazapiService } from '../services/uazapiService';
+import { uazapiService, PAUSED_SESSION_MSG } from '../services/uazapiService';
 import { whatsappMediaService, MediaPendingError } from '../services/whatsappMediaService';
 import { mediaStorageService } from '../services/mediaStorageService';
 import { uazapiSseService, isLidIdentifier } from '../services/uazapiSseService';
@@ -6378,6 +6378,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const config = (targetSource.configuration as any) || {};
       const instanceToken = targetSource.whatsappInstanceId || config.instanceToken || config.token || config.instanceKey;
       if (instanceToken && (targetSource.type === 'whatsapp_api' || (targetSource as any).type === 'whatsapp')) {
+        if (await uazapiService.isSessionPaused(instanceToken, config.sessionPaused)) throw new Error(PAUSED_SESSION_MSG);
         try {
           await uazapiService.deleteInstance(instanceToken);
           console.log(`[deleteSource] Instância do WhatsApp removida com sucesso na UAZAPI: ${instanceToken}`);
@@ -9293,7 +9294,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               ...(targetSrc.configuration || {}),
               isConnected: false,
               connectionStatus: 'disconnected',
-            }
+              sessionPaused: status === 'hibernated',
+            } as any
           });
         }
       } else if (status === 'connected') {
@@ -9307,7 +9309,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               ...(targetSrc.configuration || {}),
               isConnected: true,
               connectionStatus: 'connected',
-            }
+              sessionPaused: false,
+            } as any
           });
         }
         // Conexão restabelecida: apenas limpa o registro de desconexão (não importa contatos automaticamente)

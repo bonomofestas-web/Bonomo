@@ -331,6 +331,7 @@ import { OfflineScreen } from './components/common/OfflineScreen';
 import { installLockedNotice } from './lib/lockedNotice';
 import { clearOldSystemLeftovers, decideRoot, isSiteHost, publishSession } from './utils/siteHost';
 import { siteSlugFromHost } from './components/sites/address';
+import { bioSlugFromLocation } from './components/bio/people';
 
 // Conta em teste vencido: mostra a mensagem amigável quando o banco recusa uma gravação
 installLockedNotice();
@@ -676,6 +677,12 @@ const TvPublicPage = React.lazy(() => import('./components/admin/tv/TvPublicPage
 
 // Página de apresentação (/conheca): pública, sem login, sem estado do admin e sem acesso ao banco
 const LandingPage = React.lazy(() => import('./components/landing/LandingPage'));
+// Planos e comparativo completo (/planos): público, como a LP
+const PlansPage = React.lazy(() => import('./components/landing/PlansPage'));
+const PainPage = React.lazy(() => import('./components/landing/PainPage'));
+const RedPage = React.lazy(() => import('./components/landing/RedPage'));
+// Link da bio dos sócios (bio.sistemaf5.com.br/nome ou /bio/nome): público, sem estado do admin
+const BioPage = React.lazy(() => import('./components/bio/BioPage'));
 const PublicSiteView = React.lazy(() => import('./components/sites/PublicSiteView').then(m => ({ default: m.PublicSiteView })));
 
 // Primeiro acesso sobre o sistema real (?demo=onboarding ou ?demo=colaborador): camada por cima do portal logado, sem gravar nada
@@ -713,6 +720,19 @@ export default function App() {
   }
   if (/^\/qr\/?$/.test(window.location.pathname)) {
     return <React.Suspense fallback={null}><QrApprovePage /></React.Suspense>;
+  }
+  const bioSlug = bioSlugFromLocation(window.location.host, window.location.pathname);
+  if (bioSlug) {
+    return <React.Suspense fallback={null}><BioPage slug={bioSlug} /></React.Suspense>;
+  }
+  if (/^\/planos\/?$/.test(window.location.pathname)) {
+    return <React.Suspense fallback={null}><PlansPage /></React.Suspense>;
+  }
+  if (/^\/atendimento\/?$/.test(window.location.pathname)) {
+    return <React.Suspense fallback={null}><PainPage /></React.Suspense>;
+  }
+  if (/^\/red\/?$/.test(window.location.pathname)) {
+    return <React.Suspense fallback={null}><RedPage /></React.Suspense>;
   }
   if (/^\/conheca\/?$/.test(window.location.pathname)) {
     return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;

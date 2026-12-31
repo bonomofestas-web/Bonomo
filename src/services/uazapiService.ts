@@ -78,7 +78,20 @@ const SEND_ERRORS: Array<[RegExp, string]> = [
 
 export const friendlySendError = (message: string): string => SEND_ERRORS.find(([pattern]) => pattern.test(message))?.[1] ?? message;
 
+/** Número "hibernado" no provedor: sessão guardada. Desconectar ou apagar joga a sessão fora. */
+export const PAUSED_SESSION_MSG = 'Este número está pausado pelo serviço de WhatsApp e a sessão dele está guardada. Não dá para desconectar nem excluir agora: não é preciso criar outro, ele volta a ser reconectado quando o serviço for regularizado.';
+
 export const uazapiService = {
+  /** Pergunta ao provedor na hora; se a consulta falhar, vale a marca gravada na origem. */
+  async isSessionPaused(instanceToken?: string, savedFlag?: boolean): Promise<boolean> {
+    if (!instanceToken) return false;
+    try {
+      return String((await this.getInstanceStatus(instanceToken)).status) === 'hibernated';
+    } catch {
+      return savedFlag === true;
+    }
+  },
+
   /**
    * Resolve o número de telefone real, nome e foto de perfil de um contato a partir de seu LID ou identificador.
    * Garante que contatos novos criados a partir do WhatsApp venham com o número de telefone real e não o @lid.
@@ -1133,7 +1146,7 @@ export const uazapiService = {
    * Paginamos com pagination.nextOffset até cobrir o `limit` solicitado e
    * reordenamos cronologicamente antes de retornar.
    */
-  async fetchChatMessages(instanceToken: string, phoneOrChatId: string, limit = 50): Promise<any[]> {
+  async fetchChatMessages(instanceToken: string, phoneOrChatId: string, limit = 50, chatJid?: string): Promise<any[]> {
     if (isMessagingPaused()) return []; // pausa geral: nao puxa mensagens
     const baseUrl = this.getServerUrl();
     if (!baseUrl || !instanceToken) return [];
@@ -1141,6 +1154,8 @@ export const uazapiService = {
     if (!cleanPhone || cleanPhone.length < 8) return [];
 
     const possibleChatIds = [
+      // Endereço real da conversa primeiro (há conversas guardadas só pelo @lid)
+      ...(chatJid && chatJid.includes('@') ? [chatJid] : []),
       cleanPhone.length >= 14 || cleanPhone.startsWith('15') ? `${cleanPhone}@lid` : `${cleanPhone}@s.whatsapp.net`,
       `${cleanPhone}@s.whatsapp.net`,
       cleanPhone,
@@ -1155,18 +1170,24 @@ export const uazapiService = {
         let hasMore = true;
 
         while (hasMore && allMessages.length < limit) {
-          const res = await fetch(`${baseUrl}/message/find`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'token': instanceToken,
-            },
-            body: JSON.stringify({
-              chatid: chatId,
-              limit: pageSize,
-              offset,
-            }),
-          });
+          let res: Response;
+          for (let attempt = 0; ; attempt++) {
+            res = await fetch(`${baseUrl}/message/find`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'token': instanceToken,
+              },
+              body: JSON.stringify({
+                chatid: chatId,
+                limit: pageSize,
+                offset,
+              }),
+            });
+            // Limite de chamadas: espera e repete, senão a conversa sumia do resultado sem aviso
+            if (res.status !== 429 || attempt >= 3) break;
+            await new Promise(r => setTimeout(r, 1200 * 2 ** attempt));
+          }
 
           if (!res.ok) break;
 
@@ -1244,6 +1265,8 @@ export const uazapiService = {
     maxChats?: number;
     /** Restringe a recuperação a estas conversas (não lista o chip): usado para reler UMA conversa após pedir histórico ao celular */
     onlyChats?: Array<{ wa_chatid: string; phone: string; wa_name?: string; image?: string }>;
+    /** Toda conversa individual do período, mesmo sem nenhuma mensagem no provedor. Sem telefone real: phone vazio. */
+    onChat?: (chat: { phone: string; name: string; avatarUrl?: string; jid: string }) => void;
     signal?: AbortSignal;
     /** Progresso real: fase 'chats' (listando) e 'messages' (conversa a conversa) */
     onProgress?: (p: { phase: 'chats' | 'messages'; done: number; total: number; name?: string }) => void;
@@ -1299,8 +1322,11 @@ export const uazapiService = {
       const chatName = chat.wa_name || chat.name || chat.wa_contactName || '';
       const chatImage = chat.image || chat.imagePreview || chat.profilePictureUrl || undefined;
 
+      const hiddenPhone = !chat.phone && (rawJid.includes('@lid') || phone.length >= 14);
+      options.onChat?.({ phone: hiddenPhone ? '' : phone, name: chatName, avatarUrl: chatImage, jid: rawJid });
+
       // 1. Tenta buscar mensagens detalhadas do chat via findMessages
-      const messages = await this.fetchChatMessages(instanceToken, phone, limitPerChat);
+      const messages = await this.fetchChatMessages(instanceToken, phone, limitPerChat, rawJid);
 
       if (messages.length > 0) {
         for (const msg of messages) {

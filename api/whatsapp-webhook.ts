@@ -831,6 +831,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               ...currentConfig,
               connectionStatus: isConnected ? 'connected' : (isDisconnected ? 'disconnected' : currentConfig.connectionStatus),
               isConnected: isConnected ? true : (isDisconnected ? false : currentConfig.isConnected),
+              ...(isConnected || isDisconnected ? { sessionPaused: statusNormalized === 'hibernated' } : {}),
               ...(phone ? { connectedPhone: String(phone).replace(/\D/g, '') } : {}),
               ...(profileName ? { connectedProfileName: profileName } : {}),
               ...(avatar ? { connectedAvatar: avatar } : {}),

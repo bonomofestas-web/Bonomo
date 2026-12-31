@@ -534,8 +534,8 @@ const versionFilePlugin = () => ({
 // https://vite.dev/config/
 // Página pública /conheca: mesma aplicação, mas com título e prévia de link próprios (o index.html fala do sistema).
 function landingHtmlPlugin() {
-  const title = 'F5 System | Inteligência e potencialização empresarial';
-  const description = 'Um assistente empresarial no seu bolso: SDRs de inteligência artificial atendendo 24 horas, equipe unificada e decisões com dados reais.';
+  const title = 'F5 System | CRM com Avatar de IA para WhatsApp';
+  const description = 'F5 System (Sistema F5): CRM com Avatar de IA que atende, qualifica e agenda pelo WhatsApp 24 horas. Funis, equipe e indicadores em um só lugar.';
   return {
     name: 'landing-html',
     apply: 'build' as const,
@@ -550,7 +550,7 @@ function landingHtmlPlugin() {
         .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
         .replace(/<meta name="description"[^>]*>/, [
           `<meta name="description" content="${description}" />`,
-          '<meta name="robots" content="noindex" />',
+          '<link rel="canonical" href="https://sistemaf5.com.br/" />',
           '<meta property="og:type" content="website" />',
           `<meta property="og:title" content="${title}" />`,
           `<meta property="og:description" content="${description}" />`,

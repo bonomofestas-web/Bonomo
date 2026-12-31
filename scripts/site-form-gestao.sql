@@ -34,7 +34,7 @@ BEGIN
         jsonb_build_object('id','time_comercial','label','Pessoas no atendimento e vendas','type','select','order',2,'options',v_opts_time),
         jsonb_build_object('id','numeros_whatsapp','label','Números de WhatsApp','type','select','order',3,'options',v_opts_num),
         jsonb_build_object('id','leads_mes','label','Leads novos por mês','type','select','order',4,'options',v_opts_leads),
-        jsonb_build_object('id','quer_avatar','label','Quer Avatar de IA 24h','type','select','order',5,'options',v_opts_avatar),
+        jsonb_build_object('id','quer_avatar','label','Quer a Luana 24h','type','select','order',5,'options',v_opts_avatar),
         jsonb_build_object('id','gargalos','label','Maiores gargalos do comercial','type','multi_select','order',6,'options',v_opts_gargalo),
         jsonb_build_object('id','urgencia','label','Urgência','type','select','order',7,'options',v_opts_urg),
         jsonb_build_object('id','consentimento','label','Consentimento (política de privacidade)','type','text','order',8),
@@ -60,7 +60,7 @@ BEGIN
         jsonb_build_object('id','cf_time_comercial','label','Quantas pessoas atendem ou vendem hoje, sem contar você?','type','select','required',true,'step',2,'options',v_opts_time),
         jsonb_build_object('id','cf_numeros_whatsapp','label','Quantos números de WhatsApp a empresa utiliza?','type','select','required',true,'step',2,'options',v_opts_num),
         jsonb_build_object('id','cf_leads_mes','label','Quantos leads novos chegam por mês?','type','select','required',true,'step',2,'options',v_opts_leads),
-        jsonb_build_object('id','cf_quer_avatar','label','Você gostaria de um Avatar de IA que atenda e qualifique 24 horas por dia?','type','select','required',true,'step',2,'options',v_opts_avatar),
+        jsonb_build_object('id','cf_quer_avatar','label','Você gostaria de ter a Luana, nosso Avatar de IA, atendendo e qualificando 24 horas por dia?','type','select','required',true,'step',2,'options',v_opts_avatar),
         jsonb_build_object('id','cf_gargalos','label','Qual é o maior gargalo do seu comercial hoje? Marque quantos quiser.','type','multi_select','required',true,'step',2,'options',v_opts_gargalo),
         jsonb_build_object('id','cf_urgencia','label','Para quando você precisa resolver isso?','type','select','required',true,'step',2,'options',v_opts_urg))));
   END IF;

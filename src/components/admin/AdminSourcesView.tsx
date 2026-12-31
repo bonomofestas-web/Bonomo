@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { isReferralsOn } from '../../utils/segment';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { SourcesHealthPanel } from './SourcesHealthPanel';
@@ -16,7 +17,7 @@ import { isCallsOnlySource } from '../../utils/callSharing';
 import { CallNumbers } from './calls/CallSettingsPanel';
 import { AdminWhatsAppSyncModal } from './AdminWhatsAppSyncModal';
 import { formatPhone } from '../../utils/phoneFormatter';
-import { uazapiService } from '../../services/uazapiService';
+import { uazapiService, PAUSED_SESSION_MSG } from '../../services/uazapiService';
 import { callApi } from '../../services/callService';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { ChannelAvatar } from './ChannelBadge';
@@ -53,6 +54,11 @@ export const AdminSourcesView: React.FC = () => {
     }
     const token = source.whatsappInstanceId || (source.configuration as any)?.token || (source.configuration as any)?.instanceToken;
     setDisconnectingId(source.id);
+    if (await uazapiService.isSessionPaused(token, (source.configuration as any)?.sessionPaused)) {
+      setDisconnectingId(null);
+      toast.error(PAUSED_SESSION_MSG);
+      return;
+    }
     try {
       if (token) {
         await uazapiService.disconnectInstance(token).catch(() => { });
@@ -112,11 +118,13 @@ export const AdminSourcesView: React.FC = () => {
           const res = await uazapiService.getInstanceStatus(token);
           const isConnected = res.connected === true || res.status === 'connected' || res.loggedIn === true;
           const newStatus: 'connected' | 'disconnected' = isConnected ? 'connected' : 'disconnected';
+          const paused = !isConnected && String(res.status) === 'hibernated';
 
           setLiveStatuses(prev => ({
             ...prev,
             [src.id]: {
               status: newStatus,
+              paused,
               phone: res.phone || config.connectedPhone,
               profileName: res.profileName || config.connectedProfileName,
               avatar: res.profilePictureUrl || config.connectedAvatar,
@@ -125,12 +133,13 @@ export const AdminSourcesView: React.FC = () => {
           }));
 
           // Se o status retornado diferir do persistido no banco, atualiza no Supabase
-          if (config.connectionStatus !== newStatus || config.isConnected !== isConnected) {
+          if (config.connectionStatus !== newStatus || config.isConnected !== isConnected || Boolean(config.sessionPaused) !== paused) {
             updateSource(src.id, {
               configuration: {
                 ...config,
                 connectionStatus: newStatus,
                 isConnected,
+                sessionPaused: paused,
                 connectedPhone: res.phone || config.connectedPhone,
                 connectedProfileName: res.profileName || config.connectedProfileName,
                 connectedAvatar: res.profilePictureUrl || config.connectedAvatar,
@@ -254,7 +263,9 @@ export const AdminSourcesView: React.FC = () => {
   );
 
   // ── Editor ───────────────────────────────────────────────────────────────
-  if (view === 'edit') {
+  // Número pausado no provedor não se edita: cai no detalhe, que não tem ações
+  const editingPaused = !!sourceToEdit && (sources.find(s => s.id === sourceToEdit.id)?.configuration as any)?.sessionPaused === true;
+  if (view === 'edit' && !editingPaused) {
     const backTo = () => {
       const keep = sourceToEdit;
       setSourceToEdit(null);
@@ -264,7 +275,7 @@ export const AdminSourcesView: React.FC = () => {
   }
 
   // ── Detalhe (somente leitura) ────────────────────────────────────────────
-  if (view === 'detail' && selectedSource) {
+  if ((view === 'detail' || editingPaused) && selectedSource) {
     return (
       <>
         <AdminSourceDetailView
@@ -296,6 +307,7 @@ export const AdminSourcesView: React.FC = () => {
     if (source.type === 'whatsapp_api') {
       if (conn.isChecking) { text = 'Verificando'; color = '#F59E0B'; }
       else if (conn.isConnected) { text = 'Conectado'; color = '#10B981'; }
+      else if (conn.isPaused) { text = 'Pausado'; color = '#F59E0B'; }
       else { text = conn.hasNeverConnected ? 'Sem número' : 'Desconectado'; color = '#EF4444'; }
     }
     return (

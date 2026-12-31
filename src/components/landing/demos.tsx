@@ -317,7 +317,7 @@ export const InicioScreen: React.FC = () => (
     <div className="ap-home">
       <div className="ap-greet d-in"><b>Bom dia, Marina</b><span>Domingo, 20 de dezembro · veja o que pede a sua atenção</span></div>
       <div className="ap-kpis is-four">
-        {[['Leads novos hoje', '12'], ['Conversas aguardando', '0'], ['Visitas hoje', '3'], ['Tarefas criadas pelo Avatar', '4']].map(([l, v], i) => (
+        {[['Leads novos hoje', '12'], ['Conversas aguardando', '0'], ['Visitas hoje', '3'], ['Tarefas criadas pela Luana', '4']].map(([l, v], i) => (
           <div key={l} className={`ap-kpi d-in${i === 3 ? ' is-ai' : ''}`} style={d(0.15 + i * 0.08)}><span>{l}</span><strong>{v}</strong></div>
         ))}
       </div>
@@ -551,11 +551,11 @@ export const Step247: React.FC = () => (
             return <i key={h}><u className={`d-rise ${team ? 'team' : 'ai'}`} style={{ height: `${v * 3}%`, ...d(0.1 + h * 0.05) }} /><small>{h % 3 === 0 ? `${h}h` : ''}</small></i>;
           })}
         </div>
-        <div className="legend"><span><u className="team" /> Equipe e {AI_PERSONA}</span><span><u className="ai" /> Só o {AI_PERSONA}</span></div>
+        <div className="legend"><span><u className="team" /> Equipe e {AI_NAME}</span><span><u className="ai" /> Só a {AI_NAME}</span></div>
       </div>
       <div className="side">
         <div className="ap-card d-in" style={d(0.6)}><span>Atendidos fora do expediente</span><strong>38</strong><small>entre 20h e 8h</small></div>
-        <div className="ap-card d-in" style={d(0.9)}><span>Primeira resposta</span><strong>4 s</strong><small>com o {AI_PERSONA}</small></div>
+        <div className="ap-card d-in" style={d(0.9)}><span>Primeira resposta</span><strong>4 s</strong><small>com a {AI_NAME}</small></div>
         <div className="ap-card d-in" style={d(1.2)}><span>Visitas marcadas de madrugada</span><strong>5</strong><small>enquanto a equipe dormia</small></div>
       </div>
     </div>

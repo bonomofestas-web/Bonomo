@@ -8,16 +8,19 @@ import {
 import { BrowserDemo } from './BrowserDemo';
 import { AvatarStory } from './AvatarStory';
 import { LeadChat } from './LeadChat';
+import { PricingSection } from './Pricing';
 import { smoothJump } from './hooks';
 import { FioreSection, Marquee, PhoneDemo } from './Sections';
-import { AI_PERSONA } from './demos';
+import { AI_NAME, AI_PERSONA } from './demos';
 import './landing.css';
+import './pages.css';
 
 import { APP_ORIGIN, appSessionName, isSiteHost, storedSessionName } from '../../utils/siteHost';
+import { applySeo, HOME_DATA, HOME_DESCRIPTION, HOME_TITLE } from '../../utils/seo';
 
 const NAV = [
-  ['#avatar', AI_PERSONA], ['#fiore', 'Fiore'],
-  ['#fundador', 'Fundador'], ['#duvidas', 'Dúvidas'],
+  ['#avatar', AI_NAME], ['#fiore', 'Fiore'],
+  ['#fundador', 'Fundador'], ['#planos', 'Planos'], ['#duvidas', 'Dúvidas'],
 ];
 
 const CONS = [
@@ -39,15 +42,15 @@ const PAINS = [
 
 const IMPLEMENTATION = [
   ['Você conta seu negócio', 'Explica por áudio, do seu jeito, ao seu ChatGPT e reúne tudo em um documento: produtos, objeções, regras e exemplos de atendimento.'],
-  ['A F5 estrutura', 'Analisamos o material, fazemos as perguntas que faltam e desenhamos a esteira e a narrativa do Avatar de IA.'],
-  ['Treinamento do Avatar de IA', 'Treinamento inicial do Avatar de IA principal previsto para sete dias, conforme as condições do projeto.'],
+  ['A F5 estrutura', 'Analisamos o material, fazemos as perguntas que faltam e desenhamos a esteira e a narrativa da Luana.'],
+  ['Treinamento da Luana', 'Treinamento inicial da Luana previsto para sete dias, conforme as condições do projeto.'],
   ['Sua equipe aprende', 'Implantação com vídeos e treinamento online, de acordo com o tamanho da equipe e o pacote.'],
   ['Entrega e evolução', 'Acompanhamento humano e correções contínuas, que você mesmo pede pelo WhatsApp.'],
 ];
 
 const FAQ = [
   ['Qual será o meu retorno?', 'A F5 System busca melhorar o aproveitamento comercial e reduzir ineficiências. O resultado depende da sua demanda, da conversão, da capacidade de entrega e da execução, por isso não prometemos um número. No diagnóstico, trabalhamos com os dados reais da sua operação.'],
-  ['A inteligência artificial vai entender o meu negócio?', 'O Avatar de IA é estruturado a partir do seu material, de perguntas complementares e de um treinamento inicial. Depois disso você continua corrigindo e ensinando pelo WhatsApp.'],
+  ['A inteligência artificial vai entender o meu negócio?', 'A Luana, nosso Avatar de IA, é estruturada a partir do seu material, de perguntas complementares e de um treinamento inicial. Depois disso você continua corrigindo e ensinando pelo WhatsApp.'],
   ['Quanto controle eu ganho?', 'Indicadores consolidados de atividades, horários, mensagens, agendamentos, reuniões, propostas, contratos e conversões. O Fiore permite consultar e receber avisos conforme a configuração.'],
   ['Preciso mudar a empresa inteira?', 'Não de uma vez. A implantação é progressiva, com a operação em andamento.'],
   ['Preciso demitir minha equipe?', 'Não. A proposta combina Avatares de IA e pessoas. Recomendamos apoio humano, principalmente no começo e nas situações que a inteligência artificial não resolve.'],
@@ -56,7 +59,7 @@ const FAQ = [
   ['A F5 cuida do meu marketing?', 'Não. O tráfego continua com a sua agência ou gestor. A F5 atua na operação comercial e no aproveitamento da demanda que chega.'],
   ['Existe pós-venda?', 'Sim, a esteira de pós-venda pode ser estruturada. Avatares de IA dedicados a essa etapa estão disponíveis em determinados planos.'],
   ['Consigo prever o faturamento?', 'Os dados melhoram a base do planejamento, mas não garantem resultados futuros.'],
-  ['Quanto custa?', 'Há uma taxa de implementação e pacotes diferentes. O diagnóstico indica o mais adequado para o tamanho da sua operação.'],
+  ['Quanto custa?', 'São três planos, a partir de R$ 197 por mês nos três primeiros meses. O Silver não tem taxa de implementação; no Gold e no Black ela é grátis no plano anual. Os valores estão na seção Planos.'],
 ];
 // `accent` é a segunda metade do título, sempre em linha própria, para a quebra nunca cair no meio da frase
 const Head: React.FC<{ eyebrow: string; title: string; accent?: string; text?: string }> = ({ eyebrow, title, accent, text }) => (
@@ -95,6 +98,7 @@ export default function LandingPage() {
   const [menu, setMenu] = useState(false);
   const [chat, setChat] = useState(false);
   const [chatMode, setChatMode] = useState<'diagnostico' | 'teste'>('diagnostico');
+  const [plan, setPlan] = useState<string>();
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 900px)').matches);
   useEffect(() => {
     const q = window.matchMedia('(max-width: 900px)');
@@ -121,9 +125,7 @@ export default function LandingPage() {
   }, []);
 
   useEffect(() => {
-    document.title = 'F5 System | Inteligência e potencialização empresarial';
-    const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
-    meta('description')?.setAttribute('content', 'Dados, processos e agentes de inteligência artificial para uma operação comercial mais eficiente e menos dependente do dono.');
+    applySeo({ title: HOME_TITLE, description: HOME_DESCRIPTION, path: '/', data: HOME_DATA });
     // O app trava o zoom; numa página de leitura ele precisa funcionar.
     const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     viewport?.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover');
@@ -131,7 +133,7 @@ export default function LandingPage() {
   }, []);
 
   return (
-    <ChatCtx.Provider value={() => { setChatMode('diagnostico'); setChat(true); }}>
+    <ChatCtx.Provider value={() => { setPlan(undefined); setChatMode('diagnostico'); setChat(true); }}>
     <div className="lp">
       <nav className="lp-nav">
         <div className="lp-wrap">
@@ -152,10 +154,10 @@ export default function LandingPage() {
           <div className="lp-wrap">
             <span className="lp-eyebrow"><span className="lp-d">F5 System: o </span><span className="lp-m">O </span>reset que o seu comercial precisava</span>
             <h1>Atende, analisa e vende como uma pessoa, <span>24 horas por dia.</span></h1>
-            <p>Sem fluxo para desenhar e sem programação. O F5 System reúne funil, conversas, agenda e números, com {AI_PERSONA} trabalhando ao lado da sua equipe e o Fiore, seu assessor empresarial, no seu WhatsApp.</p>
+            <p>Sem fluxo para desenhar e sem programação. O F5 System é o CRM que reúne funil de vendas, conversas do WhatsApp, agenda e números, com a {AI_NAME} trabalhando ao lado da sua equipe e o Fiore, seu assessor empresarial, no seu WhatsApp.</p>
             <div className="lp-actions">
               <Cta />
-              <a className="lp-btn is-ghost" href="#avatar">Ver o Avatar trabalhando</a>
+              <a className="lp-btn is-ghost" href="#avatar">Ver a Luana trabalhando</a>
             </div>
           </div>
           <div className="lp-wrap lp-hero-demo" id="sistema"><BrowserDemo compact={narrow} /></div>
@@ -179,18 +181,18 @@ export default function LandingPage() {
 
         <section id="avatar" className="lp-section lp-dark lp-story-sec">
           <div className="lp-wrap">
-            <Head eyebrow={AI_PERSONA} title="Ele não segue fluxo." accent="Ele pensa o atendimento como uma pessoa." text="Automação tradicional exige que alguém desenhe cada caminho. O Avatar de IA já nasce com o conhecimento de um SDR de atendimento e decide, lead a lead, o que fazer. Veja o que ele faz dentro do sistema." />
+            <Head eyebrow={AI_PERSONA} title="A Luana não segue fluxo." accent="Ela pensa o atendimento como uma pessoa." text="Automação tradicional exige que alguém desenhe cada caminho. A Luana já nasce com o conhecimento de um SDR de atendimento e decide, lead a lead, o que fazer. Veja o que ela faz dentro do sistema." />
             <div className="lp-versus">
               <div>
                 <b>Automação comum</b>
                 <ul>{CONS.map(x => <li key={x}><XCircle size={16} /> {x}</li>)}</ul>
               </div>
               <div className="is-ai">
-                <b>{AI_PERSONA}</b>
+                <b>{AI_NAME}</b>
                 <ul>{PROS.map(x => <li key={x}><CheckCircle2 size={16} /> {x}</li>)}</ul>
               </div>
             </div>
-            <div className="lp-center"><a className="lp-btn" href="#avatar-passos">Ver como um Avatar de IA trabalha <ArrowRight size={16} /></a></div>
+            <div className="lp-center"><a className="lp-btn" href="#avatar-passos">Ver como a Luana trabalha <ArrowRight size={16} /></a></div>
           </div>
           <div className="lp-wrap lp-wide" id="avatar-passos"><AvatarStory onCta={() => setChat(true)} /></div>
         </section>
@@ -242,11 +244,15 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="fundador" className="lp-section">
+        <section id="fundador" className="lp-section lp-dark lp-founder-sec">
           <div className="lp-wrap">
             <Head eyebrow="O fundador" title="Criada por quem vive" accent="os desafios de ser empresário." />
             <div className="lp-founder">
-              <img src="/landing/fundador.jpg" alt="Yuri Bonomo, fundador da F5 System" width={900} height={876} loading="lazy" />
+              <ul className="lp-collage">
+                {[['paris', 'Paris'], ['barcelona', 'Barcelona'], ['orlando', 'Orlando'], ['noite', 'Nova York']].map(([file, place]) => (
+                  <li key={file}><img src={`/landing/yuri-${file}.webp`} alt={`Yuri Bonomo, fundador da F5 System, em ${place}`} width={600} height={800} loading="lazy" /><span>{place}</span></li>
+                ))}
+              </ul>
               <div className="lp-story">
             <p>Tudo começou quando minhas empresas começaram a crescer. Quando faturávamos menos, eu conseguia acompanhar a operação de um jeito simples. Ao passar da marca de R$ 1 milhão em faturamento, percebi que precisava profissionalizar o comercial: criei o pré-vendas, transformei minhas vendedoras em especialistas de fechamento e estruturei o pós-vendas. Com mais gente veio a primeira grande dor: controlar tudo isso.</p>
             <p>Começamos a desenvolver um sistema para reunir vários telefones em um só ambiente. O atendimento, que era espalhado, passou a ter padrão. Então veio outra dor: eu treinava, explicava a abordagem, e nem sempre aquilo era aplicado. Foi quando começamos a criar atendentes de inteligência artificial.</p>
@@ -256,6 +262,10 @@ export default function LandingPage() {
             <div className="lp-sign"><strong>Yuri Bonomo</strong><span>Empresário e fundador da F5 System</span></div>
             <p className="lp-note">Relato pessoal sobre a própria operação. Cada empresa tem um contexto e não há garantia de resultado igual.</p>
               </div>
+            </div>
+            <div className="lp-trips">
+              <p>Processo implantado é isso: a empresa continua vendendo enquanto o dono está longe.</p>
+              <div className="pg-center" style={{ marginTop: 28 }}><Cta /></div>
             </div>
           </div>
         </section>
@@ -269,6 +279,8 @@ export default function LandingPage() {
             <div className="lp-center"><Cta>Quero conversar sobre minha operação</Cta></div>
           </div>
         </section>
+
+        <PricingSection onPick={p => { setPlan(`Interesse no plano ${p.name}`); setChatMode('diagnostico'); setChat(true); }} />
 
         <section id="duvidas" className="lp-section">
           <div className="lp-wrap lp-narrow">
@@ -294,16 +306,16 @@ export default function LandingPage() {
           <span><TrendingUp size={14} /> F5 System: o reset que o seu comercial precisava.</span>
           <small><Layers size={12} /> As telas exibem dados fictícios. Recursos variam conforme o plano.</small>
           <small><a href="/termos" style={{ color: 'inherit' }}>Termos de Uso</a><a href="/privacidade" style={{ color: 'inherit' }}>Política de Privacidade</a></small>
-          <CompanyFooter />
+          <CompanyFooter className="lp-company" style={{ fontSize: '0.64rem', color: '#566074' }} />
         </div>
       </footer>
 
       {!chat && (
-        <button type="button" className="lp-fab" onClick={() => { setChatMode('teste'); setChat(true); }} aria-label="Colocar um Avatar de IA na sua operação comercial: fale com a nossa equipe">
-          <span className="lp-fab-tip"><b>Coloque um Avatar de IA na sua operação</b><small>Fale com a nossa equipe e teste de graça</small></span><span className="lp-fab-go"><ArrowRight size={18} /></span><MessageCircle size={26} />
+        <button type="button" className="lp-fab" onClick={() => { setChatMode('teste'); setChat(true); }} aria-label="Colocar a Luana na sua operação comercial: fale com a nossa equipe">
+          <span className="lp-fab-tip"><b>Coloque a Luana na sua operação</b><small>Fale com a nossa equipe e teste de graça</small></span><span className="lp-fab-go"><ArrowRight size={18} /></span><MessageCircle size={26} />
         </button>
       )}
-      <LeadChat open={chat} mode={chatMode} onClose={() => setChat(false)} />
+      <LeadChat open={chat} mode={chatMode} intent={plan} onClose={() => { setChat(false); setPlan(undefined); }} />
     </div>
     </ChatCtx.Provider>
   );

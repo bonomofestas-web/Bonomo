@@ -113,6 +113,7 @@ export const AdminSourceDetailView: React.FC<Props> = ({
   const statusPill = (() => {
     if (!isWhatsApp) return source.status === 'active' ? { text: 'Ativa', color: '#10B981' } : { text: 'Pausada', color: '#64748B' };
     if (conn.isChecking) return { text: 'Verificando...', color: '#F59E0B' };
+    if (conn.isPaused) return { text: 'Pausado', color: '#F59E0B' };
     return conn.isConnected ? { text: 'Conectado', color: '#10B981' } : { text: 'Desconectado', color: '#EF4444' };
   })();
 
@@ -203,9 +204,11 @@ export const AdminSourceDetailView: React.FC<Props> = ({
             </div>
           </div>
         </div>
-        <button type="button" onClick={onEdit} className="adm-btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800 }}>
-          <Pencil size={15} /> Editar origem
-        </button>
+        {!conn.isPaused && (
+          <button type="button" onClick={onEdit} className="adm-btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800 }}>
+            <Pencil size={15} /> Editar origem
+          </button>
+        )}
       </div>
 
       {/* Cartoes */}
@@ -316,6 +319,11 @@ export const AdminSourceDetailView: React.FC<Props> = ({
       {/* Acoes */}
       <div style={card}>
         {sectionTitle('Ações')}
+        {conn.isPaused ? (
+          <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)', lineHeight: 1.5 }}>
+            Número pausado pelo serviço de WhatsApp, com a sessão guardada. Nenhuma alteração é permitida até o serviço voltar: não crie outra origem para este número.
+          </div>
+        ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
           {isWhatsApp && conn.hasNeverConnected && actionBtn('Conectar WhatsApp', <QrCode size={14} />, onConnect, 'primary')}
           {isWhatsApp && !conn.hasNeverConnected && conn.isDisconnected && actionBtn('Reconectar WhatsApp', <AlertTriangle size={14} />, onConnect, 'danger')}
@@ -325,6 +333,7 @@ export const AdminSourceDetailView: React.FC<Props> = ({
           {source.type === 'form' && actionBtn('Código para incorporar', <Code size={14} />, onEmbed)}
           {actionBtn(source.status === 'active' ? 'Pausar origem' : 'Ativar origem', <Power size={14} />, () => onToggleStatus(source.status !== 'active'))}
         </div>
+        )}
       </div>
     </div>
   );

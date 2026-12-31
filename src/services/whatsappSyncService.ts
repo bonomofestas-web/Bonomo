@@ -48,6 +48,8 @@ export const SYNC_LIMITS = {
   chatTimeBudgetMs: 4 * 60 * 1000,
   /** Conversas seguidas sem resposta do celular antes de desistir da etapa */
   maxConsecutivePhoneFailures: 2,
+  /** Tempo total pedindo ao celular conversas sem nenhuma mensagem; o resto entra só como contato */
+  emptyChatsBudgetMs: 15 * 60 * 1000,
 } as const;
 
 export type CoverageStatus = 'complete' | 'partial' | 'api_only';
@@ -57,6 +59,14 @@ export interface ChatCoverage {
   reason?: string;
   /** true = chegamos até o início do período ou ao começo da conversa */
   reachedStart: boolean;
+}
+
+/** Conversa que existe no número, com ou sem mensagens disponíveis. */
+export interface FoundChat {
+  phone: string;
+  name: string;
+  avatarUrl?: string;
+  jid: string;
 }
 
 export interface SyncChatPlan {
@@ -185,6 +195,8 @@ export async function deepenFromPhone(params: {
   startTimestamp: number;
   endTimestamp: number;
   signal?: AbortSignal;
+  /** Conversas sem nenhuma mensagem no provedor: também são pedidas ao celular */
+  emptyChats?: FoundChat[];
   onProgress?: (p: { done: number; total: number; name?: string; detail?: string }) => void;
   onLog?: (line: string) => void;
 }): Promise<{ messages: RecoveredMessage[]; coverage: Map<string, ChatCoverage>; phoneUnreachable: boolean; requests: number }> {
@@ -210,7 +222,13 @@ export async function deepenFromPhone(params: {
     }
   });
 
+  for (const c of params.emptyChats || []) {
+    if (!c.phone || groups.has(c.phone)) continue;
+    candidates.push({ phone: c.phone, g: { phone: c.phone, name: c.name || `Contato ${c.phone.slice(-4)}`, avatarUrl: c.avatarUrl, rawJid: c.jid, rawLid: '', messages: [] } as any });
+  }
+
   let requests = 0;
+  let emptySpent = 0;
   let consecutiveFailures = 0;
   let phoneUnreachable = false;
 
@@ -229,6 +247,8 @@ export async function deepenFromPhone(params: {
       ? String(g.rawJid).replace(/:\d+@/, '@')
       : `${phone}@s.whatsapp.net`;
     const chatStartedAt = Date.now();
+    const startedEmpty = current.length === 0;
+    if (startedEmpty && emptySpent > SYNC_LIMITS.emptyChatsBudgetMs) { coverage.set(phone, { status: 'partial', reason: 'Tempo da etapa esgotado', reachedStart: false }); continue; }
     let status: ChatCoverage = { status: 'partial', reason: 'Limite de rodadas atingido', reachedStart: false };
     let noProgress = 0;
     let firstRequest = true;
@@ -236,7 +256,7 @@ export async function deepenFromPhone(params: {
     for (let round = 1; round <= SYNC_LIMITS.maxRoundsPerChat; round++) {
       if (signal?.aborted) { status = { status: 'partial', reason: 'Cancelado', reachedStart: false }; break; }
       const oldest = current[0];
-      if (tsOf(oldest) <= startTimestamp + 60_000) { status = { status: 'complete', reachedStart: true }; break; }
+      if (oldest && tsOf(oldest) <= startTimestamp + 60_000) { status = { status: 'complete', reachedStart: true }; break; }
       if (current.length >= SYNC_LIMITS.maxMessagesPerChat) { status = { status: 'partial', reason: `Limite de ${SYNC_LIMITS.maxMessagesPerChat} mensagens por conversa`, reachedStart: false }; break; }
       if (Date.now() - chatStartedAt > SYNC_LIMITS.chatTimeBudgetMs) { status = { status: 'partial', reason: 'Tempo máximo por conversa atingido', reachedStart: false }; break; }
 
@@ -248,9 +268,7 @@ export async function deepenFromPhone(params: {
       requests += 1;
       const r = await uazapiService.requestHistorySync(token, {
         number: jid,
-        messageid: shortIdOf(oldest),
-        timestamp: tsOf(oldest),
-        fromMe: !!oldest.fromMe,
+        ...(oldest ? { messageid: shortIdOf(oldest), timestamp: tsOf(oldest), fromMe: !!oldest.fromMe } : {}),
         count: SYNC_LIMITS.requestCount,
       });
 
@@ -273,6 +291,8 @@ export async function deepenFromPhone(params: {
         signal,
       }) as unknown as RecoveredMessage[];
 
+      if (startedEmpty && reread.length === 0) { status = { status: 'partial', reason: 'O celular não devolveu mensagens', reachedStart: false }; break; }
+
       if (reread.length > current.length) {
         current = [...reread].sort((a, b) => tsOf(a) - tsOf(b));
         noProgress = 0;
@@ -285,6 +305,7 @@ export async function deepenFromPhone(params: {
       }
     }
 
+    if (startedEmpty) emptySpent += Date.now() - chatStartedAt;
     coverage.set(phone, status);
     output.push(...current);
     onLog?.(`${g.name}: ${current.length} mensagem(ns) no período - ${status.status === 'complete' ? 'histórico completo' : `parcial (${status.reason})`}.`);

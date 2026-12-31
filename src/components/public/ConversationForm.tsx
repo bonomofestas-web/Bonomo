@@ -1,21 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Loader2, Send, SkipForward, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, Loader2, SkipForward, X } from 'lucide-react';
 import './ConversationForm.css';
 
 /**
  * Formulário em duas etapas, lido da origem no banco (GET /api/public-form?slug=).
- * Etapa 1: conversa (nome, WhatsApp, e-mail...). Ao concluir, o lead já existe no CRM, travado como "preenchendo".
- * Etapa 2: uma pergunta por vez (estilo Typeform). Ao concluir, o lead é liberado para o time.
+ * Tudo em tela cheia, uma pergunta por vez (estilo Typeform).
+ * Etapa 1: contato (nome, WhatsApp, e-mail...). Ao concluir, o lead já existe no CRM, travado como "preenchendo".
+ * Etapa 2: perguntas sobre a operação. Ao concluir, o lead é liberado para o time.
  * Nada é fixo no código: perguntas, opções, passos, consentimento e cor vêm da configuração da origem.
  */
 
 interface CfgField { id: string; label: string; type: string; required: boolean; step: number; options?: string[]; placeholder?: string }
 interface Cfg {
-  name?: string; title: string; themeColor: string; successMessage: string;
+  name?: string; title: string; themeColor: string; successMessage: string; doneTitle?: string;
   consent: { text: string; linkLabel: string; linkUrl: string; required: boolean } | null;
   fields: CfgField[];
 }
-type Msg = { from: 'bot' | 'me'; text: string };
 
 const API = '/api/public-form';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -31,6 +31,7 @@ const maskPhone = (raw: string): string => {
 const problemOf = (f: CfgField, v: string): string | null => {
   if (f.type === 'phone') { const n = v.replace(/\D/g, '').length; return n === 10 || n === 11 ? null : 'Informe o DDD e o número, por favor.'; }
   if (f.type === 'email') return EMAIL_RE.test(v.trim()) ? null : 'Informe um e-mail válido, como nome@empresa.com.br.';
+  if (f.id === 'cf_cnpj') return v.replace(/\D/g, '').length === 14 ? null : 'Informe o CNPJ com os 14 números.';
   if (f.id === 'name') return v.trim().length >= 2 ? null : 'Informe o seu nome.';
   return null;
 };
@@ -57,26 +58,23 @@ async function call(payload: Record<string, unknown>): Promise<{ ok: boolean; er
 
 export interface FormBrand { title: string; subtitle?: string; logo?: string }
 
-/** `overlay` abre como painel lateral (site); `brand` põe o cabeçalho da marca no painel. */
-export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; intent?: string; onClose?: () => void; brand?: FormBrand }> = ({ slug, overlay, intent, onClose, brand }) => {
+/** `overlay` abre em tela cheia por cima da página; `brand` põe a marca no topo; `dark` usa o fundo preto. */
+export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; dark?: boolean; intent?: string; onClose?: () => void; brand?: FormBrand; accent?: string; consented?: boolean }> = ({ slug, overlay, dark, intent, onClose, brand, accent, consented }) => {
   const [cfg, setCfg] = useState<Cfg | null>(null);
   const [loadError, setLoadError] = useState('');
   const [phase, setPhase] = useState<'chat' | 'consent' | 'quiz' | 'done'>('chat');
   const [ci, setCi] = useState(0);
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [typing, setTyping] = useState(false);
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<Record<string, string>>({});
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(Boolean(consented)); // termo já aceito na página, antes dos dados
   const [token, setToken] = useState('');
   const [qi, setQi] = useState(0);
   const [picked, setPicked] = useState<string[]>([]);
   const [other, setOther] = useState('');
   const [hp, setHp] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const chatFields = useMemo(() => (cfg?.fields || []).filter(f => f.step !== 2), [cfg]);
@@ -96,22 +94,11 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
     return () => { alive = false; };
   }, [slug]);
 
-  const ask = useCallback((i: number, fields: CfgField[]) => {
-    setTyping(true);
-    window.setTimeout(() => {
-      setTyping(false);
-      if (fields[i]) setMsgs(m => [...m, { from: 'bot', text: fields[i].label }]);
-    }, 550);
-  }, []);
-
-  // primeira pergunta
-  useEffect(() => { if (cfg && chatFields.length) ask(0, chatFields); }, [cfg]); // eslint-disable-line react-hooks/exhaustive-deps
+  // o campo é o mesmo entre as perguntas, então o teclado do celular continua aberto
   useEffect(() => {
-    body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' });
-    // preventScroll: o teclado não empurra a página; na confirmação o teclado fecha sozinho
-    if (phase === 'consent') (document.activeElement as HTMLElement | null)?.blur?.();
-    else if (!typing) input.current?.focus({ preventScroll: true });
-  }, [msgs, typing, phase]);
+    if (phase === 'chat') input.current?.focus({ preventScroll: true });
+    else (document.activeElement as HTMLElement | null)?.blur?.();
+  }, [cfg, ci, phase]);
   // Teclado do celular por cima: a barra de digitação sobe só o tamanho do teclado (visualViewport), sem zoom nem salto da página
   useEffect(() => {
     const vv = window.visualViewport;
@@ -136,7 +123,7 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
   const current = chatFields[ci];
 
   const submitChat = (skip = false) => {
-    if (!current || typing) return;
+    if (!current) return;
     const text = skip ? '' : value.trim();
     if (!text && current.required) return;
     const p = text ? problemOf(current, text) : null;
@@ -144,17 +131,25 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
     setError('');
     const next = { ...data, [current.id]: text };
     setData(next);
-    setMsgs(m => [...m, { from: 'me', text: text || 'Prefiro pular' }]);
-    setValue('');
-    if (ci + 1 < chatFields.length) { setCi(ci + 1); ask(ci + 1, chatFields); }
-    else { setCi(ci + 1); setPhase('consent'); }
+    setValue(next[chatFields[ci + 1]?.id] || '');
+    setCi(ci + 1);
+    if (ci + 1 >= chatFields.length) { if (consented) void start(next); else setPhase('consent'); }
+  };
+  /** Volta uma pergunta da etapa 1 (enquanto o contato ainda não foi enviado). */
+  const backContact = () => {
+    const prev = chatFields[ci - 1];
+    if (!prev) return;
+    setValue(data[prev.id] || '');
+    setCi(ci - 1);
+    setPhase('chat');
+    setError('');
   };
 
-  const start = async () => {
+  const start = async (answers: Record<string, string> = data) => {
     if (!cfg) return;
     if (cfg.consent?.required && !agreed) { setError('Marque a caixa para continuar.'); return; }
     setBusy(true); setError('');
-    const j = await call({ slug, phase: 'start', formData: { ...data, consent: agreed ? 'true' : '', intent: intent || '', _hp: hp } });
+    const j = await call({ slug, phase: 'start', formData: { ...answers, consent: agreed ? 'true' : '', intent: intent || '', _hp: hp } });
     setBusy(false);
     if (!j.ok) { setError(j.error || 'Não foi possível continuar.'); return; }
     setToken(j.token);
@@ -209,16 +204,13 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
   };
 
   const shell = (children: React.ReactNode) => overlay ? (
-    <div className="lc-wrap" style={{ zIndex: 100000 }}>
-      <div className="lc-backdrop" onClick={onClose} />
-      <aside className="lc cf-drawer" role="dialog" aria-modal="true" aria-label={brand?.title || 'Formulário'}>
-        <header>
-          {brand?.logo && <span className="lc-ava"><img src={brand.logo} alt="" /></span>}
-          <div><b>{brand?.title || cfg?.title || 'Formulário'}</b>{brand?.subtitle && <small>{brand.subtitle}</small>}</div>
-          {onClose && <button type="button" onClick={onClose} aria-label="Fechar"><X size={18} /></button>}
-        </header>
-        <div className="cf cf-in" ref={rootRef} style={{ ['--cf-accent' as string]: color }}>{children}</div>
-      </aside>
+    <div className={`cf-full ${dark ? 'cf-dark' : ''}`} style={accent ? { ['--cf-accent' as string]: accent } : undefined} role="dialog" aria-modal="true" aria-label={brand?.title || 'Formulário'}>
+      <header className="cf-brand">
+        {brand?.logo && <img src={brand.logo} alt="" />}
+        <div><b>{brand?.title || cfg?.title || 'Formulário'}</b>{brand?.subtitle && <small>{brand.subtitle}</small>}</div>
+        {onClose && <button type="button" onClick={onClose} aria-label="Fechar"><X size={20} /></button>}
+      </header>
+      <div className="cf cf-in" ref={rootRef} style={accent ? { ['--cf-accent' as string]: accent } : undefined}>{children}</div>
     </div>
   ) : (
     <div className="cf" ref={rootRef} style={{ ['--cf-accent' as string]: color }}>
@@ -242,7 +234,7 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
   );
 
   if (phase === 'done') {
-    return shell(<>{header}<div className="cf-center"><span className="cf-ok"><Check size={26} /></span><h2>Tudo certo!</h2><p>{cfg.successMessage || 'Recebemos suas respostas. Em breve entraremos em contato.'}</p>{onClose && <button type="button" className="cf-btn" onClick={onClose}>Voltar para a página</button>}</div></>);
+    return shell(<>{header}<div className="cf-center"><span className="cf-ok"><Check size={26} /></span><h2>{cfg.doneTitle || 'Tudo certo!'}</h2><p>{cfg.successMessage || 'Recebemos suas respostas. Em breve entraremos em contato.'}</p>{onClose && <button type="button" className="cf-btn" onClick={onClose}>Voltar para a página</button>}</div></>);
   }
 
   if (phase === 'quiz') {
@@ -282,41 +274,49 @@ export const ConversationForm: React.FC<{ slug: string; overlay?: boolean; inten
     </>);
   }
 
-  // etapa 1: conversa
-  return shell(<>
-    {header}
-    <div className="cf-chat" ref={body} aria-live="polite">
-      {msgs.map((m, i) => <p key={i} className={`cf-msg ${m.from}`}>{m.text}</p>)}
-      {typing && <p className="cf-msg bot cf-typing" aria-hidden="true"><i /><i /><i /></p>}
-    </div>
-    <div className="cf-compose">
-      {error && <small className="cf-error" role="alert">{error}</small>}
-      {phase === 'consent' ? (
-        <>
+  // etapa 1: contato, uma pergunta por tela
+  const backBtn = ci > 0 ? <button type="button" onClick={backContact}><ArrowLeft size={14} /> Voltar</button> : null;
+  if (phase === 'consent' || !current) {
+    return shell(<>
+      {header}
+      <main className="cf-quiz">
+        <div className="cf-back">{backBtn}</div>
+        <div className="cf-step">
+          <h2>Só mais um passo</h2>
           <label className="cf-consent">
             <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
             <span>{cfg.consent?.text || 'Concordo em receber contato.'} {cfg.consent?.linkUrl && <a href={cfg.consent.linkUrl} target="_blank" rel="noopener noreferrer">{cfg.consent.linkLabel || 'Ler política'}</a>}</span>
           </label>
           <input className="cf-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={hp} onChange={e => setHp(e.target.value)} />
+          {error && <small className="cf-error" role="alert">{error}</small>}
           <button type="button" className="cf-btn" onClick={() => void start()} disabled={busy}>{busy ? <Loader2 className="cf-spin" size={16} /> : 'Continuar'}</button>
-        </>
-      ) : current ? (
-        <form onSubmit={e => { e.preventDefault(); submitChat(); }}>
-          <input
-            ref={input} value={value} disabled={typing}
-            onChange={e => setValue(current.type === 'phone' ? maskPhone(e.target.value) : e.target.value)}
-            placeholder={current.placeholder || 'Digite aqui'}
-            inputMode={current.type === 'phone' ? 'tel' : current.type === 'email' ? 'email' : 'text'} enterKeyHint="send"
-            type={current.type === 'email' ? 'email' : 'text'}
-            autoComplete={current.type === 'phone' ? 'tel' : current.type === 'email' ? 'email' : current.id === 'name' ? 'name' : 'off'}
-            maxLength={current.type === 'phone' ? 16 : 200}
-            aria-label={current.label}
-          />
-          {!current.required && <button type="button" className="cf-skip" onClick={() => submitChat(true)} disabled={typing}><SkipForward size={14} /> Pular</button>}
-          <button type="submit" className="cf-send" aria-label="Enviar" disabled={typing}><Send size={16} /></button>
-        </form>
-      ) : null}
-    </div>
+        </div>
+      </main>
+    </>);
+  }
+  return shell(<>
+    {header}
+    <main className="cf-quiz">
+      <div className="cf-back">{backBtn}</div>
+      <form className="cf-step" noValidate onSubmit={e => { e.preventDefault(); submitChat(); }}>
+        <h2 key={current.id}>{current.label}</h2>
+        <input
+          ref={input} className="cf-field" value={value}
+          onChange={e => { setValue(current.type === 'phone' ? maskPhone(e.target.value) : e.target.value); setError(''); }}
+          placeholder={current.placeholder || 'Digite aqui'}
+          inputMode={current.type === 'phone' ? 'tel' : current.type === 'email' ? 'email' : 'text'} enterKeyHint="next"
+          type={current.type === 'email' ? 'email' : 'text'}
+          autoComplete={current.type === 'phone' ? 'tel' : current.type === 'email' ? 'email' : current.id === 'name' ? 'name' : 'off'}
+          maxLength={current.type === 'phone' ? 16 : 200}
+          aria-label={current.label}
+        />
+        {error && <small className="cf-error" role="alert">{error}</small>}
+        <div className="cf-actions">
+          <button type="submit" className="cf-btn" disabled={current.required && !value.trim()}>OK <ArrowRight size={16} /></button>
+          {!current.required && <button type="button" className="cf-skip" onClick={() => submitChat(true)}><SkipForward size={14} /> Pular</button>}
+        </div>
+      </form>
+    </main>
   </>);
 };
 

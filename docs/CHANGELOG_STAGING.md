@@ -7,6 +7,40 @@
 
 ---
 
+## Publicado na v6.60.0 (31/12/2026)
+
+- Corrigido o erro 310 ao abrir a tela de avatares (hooks depois de saída antecipada) e o mesmo risco no selo do avatar.
+
+### SEO do site
+- robots.txt e sitemap.xml, endereço oficial (canonical), títulos e descrições por página, dados da empresa para o Google.
+- /conheca deixa de ser noindex e aponta para a página inicial; o sistema (app.) fica fora do Google.
+
+### Site: página das dores, F5 RED, fundador e Luana
+- Nova página /atendimento, landing independente voltada ao empresário: dores de montar time de atendimento, escala 5x2 e a Luana como solução.
+- Nova página /red: programa por comissão, com termo, candidatura em tela cheia e fila de espera (funil F5 RED na conta de gestão).
+- História do fundador em destaque na página principal, com fotos de viagem.
+- O avatar passa a se chamar Luana nas páginas públicas.
+- Banco (rodar em produção na publicação): scripts/site-form-red.sql e scripts/site-form-luana.sql.
+
+### Número pausado pelo provedor de WhatsApp
+- Instância hibernada aparece como "Pausado" (não "Desconectado") e não aceita editar, desconectar, excluir nem pausar a origem.
+- Aviso próprio quando o provedor recusa conexão por limite do plano.
+
+### Restauração do WhatsApp
+- Conversa sem mensagem no servidor não é mais descartada: é pedida ao celular e, se não vier nada, entra na Central de Contatos.
+- Busca as mensagens pelo endereço real da conversa e repete quando o servidor limita as chamadas.
+
+### Site: planos, comparativo e fim da tremedeira
+- Os 8 passos do Avatar usam a mesma mecânica da seção do Fiore: só a rolagem da pessoa troca o passo; a página não rola mais sozinha (causa da tremedeira).
+- Rodapé: dados da empresa em uma linha.
+- Nova seção de Planos (Silver, Gold e Black; mensal e anual) e página `/planos` com o comparativo completo e os itens "Em breve".
+
+### Link da bio dos sócios
+- Nova página em /bio/yuri (depois bio.sistemaf5.com.br/yuri), focada no Avatar de IA, com formulário em fundo preto. Falta: subdomínio na Vercel, prévia do link, Instagram e WhatsApp.
+
+### Formulário de diagnóstico
+- Uma pergunta por tela, em tela cheia, desde o nome (sem o chat). Vale no site e nos formulários em modo conversa.
+
 ## Publicado na v6.59.1 (30/12/2026)
 
 ### Vínculo leva a conversa e abre o contrato

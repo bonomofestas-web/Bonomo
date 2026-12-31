@@ -150,6 +150,7 @@ async function publicConfig(req: VercelRequest, res: VercelResponse) {
     description: cfg.description || '',
     themeColor: cfg.themeColor || '',
     successMessage: cfg.successMessage || '',
+    doneTitle: clip(cfg.doneTitle, 120),
     consent: cfg.consent && typeof cfg.consent === 'object' ? {
       text: clip(cfg.consent.text, 400), linkLabel: clip(cfg.consent.linkLabel, 80), linkUrl: clip(cfg.consent.linkUrl, 300), required: cfg.consent.required !== false,
     } : null,

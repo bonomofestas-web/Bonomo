@@ -107,6 +107,7 @@ export function cardsByFunnel(sourceLeads: Lead[]): Record<string, number> {
 
 export interface LiveSourceStatus {
   status: 'connected' | 'disconnected' | 'checking';
+  paused?: boolean;
   phone?: string;
   profileName?: string;
   avatar?: string;
@@ -120,6 +121,8 @@ export interface SourceConnection {
   isConnected: boolean;
   isDisconnected: boolean;
   hasNeverConnected: boolean;
+  /** Sessão guardada no provedor (hibernada): não desconectar nem excluir */
+  isPaused: boolean;
   /** Ativa e (se WhatsApp) conectada */
   isFullyActive: boolean;
 }
@@ -138,6 +141,7 @@ export function getSourceConnection(source: Source, live?: LiveSourceStatus): So
     isChecking,
     isConnected,
     isDisconnected: effectiveStatus === 'disconnected' || !isConnected,
+    isPaused: !isConnected && (live && !isChecking ? live.paused === true : config.sessionPaused === true),
     hasNeverConnected: !config.connectedPhone && !source.whatsappInstanceId && !isConnected,
     isFullyActive: source.status === 'active' && (source.type !== 'whatsapp_api' || isConnected),
   };

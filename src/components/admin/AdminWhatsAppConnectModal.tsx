@@ -4,7 +4,7 @@ import {
   Copy, Check, Building2, AlertTriangle, ShieldCheck, History 
 } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
-import { uazapiService } from '../../services/uazapiService';
+import { uazapiService, PAUSED_SESSION_MSG } from '../../services/uazapiService';
 import { formatPhone } from '../../utils/phoneFormatter';
 import type { Source } from '../../types/sources';
 import { callApi } from '../../services/callService';
@@ -97,7 +97,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
         setConnectedPhone(existingPhone);
         setConnectedAvatar(existingAvatar);
         setConnectedProfileName(existingName);
-        setConnectionStatus(existingPhone ? 'connected' : 'disconnected');
+        setConnectionStatus(existingPhone && !config.sessionPaused ? 'connected' : 'disconnected');
       } else {
         setConnectionStatus('disconnected');
         setConnectedPhone('');
@@ -206,6 +206,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
             connectedAvatar: profilePic,
             isConnected: true,
             connectionStatus: 'connected',
+            sessionPaused: false,
           },
         });
         void callApi('call-refresh', { sourceId: src.id }).catch(() => {});
@@ -303,6 +304,7 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
                 connectedAvatar: profilePic,
                 isConnected: true,
                 connectionStatus: 'connected',
+                sessionPaused: false,
               },
             });
             void callApi('call-refresh', { sourceId: src.id }).catch(() => {});
@@ -321,7 +323,9 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
 
     } catch (err: any) {
       console.warn('Conexão UAZAPI:', err);
-      setErrorMsg(err.message || 'Falha ao conectar com o WhatsApp. Verifique sua conexão.');
+      setErrorMsg(/maximum number of instances|limite de (inst|conex)/i.test(String(err.message))
+        ? 'O serviço de WhatsApp recusou a conexão por limite do plano. Os números cadastrados não foram perdidos: avise o suporte e não exclua origens.'
+        : err.message || 'Falha ao conectar com o WhatsApp. Verifique sua conexão.');
     } finally {
       setIsConnecting(false);
     }
@@ -335,6 +339,10 @@ export const AdminWhatsAppConnectModal: React.FC<AdminWhatsAppConnectModalProps>
 
   const handleDisconnect = async () => {
     if (!source) return;
+    if (await uazapiService.isSessionPaused(source.whatsappInstanceId, (source.configuration as any)?.sessionPaused)) {
+      setErrorMsg(PAUSED_SESSION_MSG);
+      return;
+    }
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
 
     if (source.whatsappInstanceId) {

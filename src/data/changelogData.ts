@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-31-v6-60-0',
+    version: 'v6.60.0',
+    date: '31 de Dezembro de 2026',
+    title: 'Novo site, número pausado protegido e restauração melhor',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'Páginas novas no site, proteção dos números pausados pelo provedor, restauração de conversas mais completa e correção da tela de avatares.',
+    features: [
+      { name: 'Número pausado protegido', description: 'Número pausado pelo provedor de WhatsApp aparece como Pausado e não pode ser editado, desconectado nem excluído.', status: 'improved', area: 'WhatsApp' },
+      { name: 'Restauração mais completa', description: 'Conversas sem mensagem no servidor são buscadas no celular e, se não vierem, o contato entra na Central de Contatos.', status: 'improved', area: 'WhatsApp' },
+      { name: 'Tela de avatares', description: 'Corrigido o erro que aparecia ao abrir a tela de avatares.', status: 'improved', area: 'Avatares' },
+      { name: 'Páginas do site', description: 'Planos com comparativo, página para o empresário, F5 RED e link da bio.', status: 'new', area: 'Site' },
+      { name: 'Busca no Google', description: 'Títulos, descrições, mapa do site e dados da empresa para os buscadores.', status: 'improved', area: 'Site' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-30-v6-59-1',
     version: 'v6.59.1',
     date: '30 de Dezembro de 2026',
