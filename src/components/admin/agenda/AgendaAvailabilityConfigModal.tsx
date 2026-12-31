@@ -147,12 +147,12 @@ export const AgendaAvailabilityConfigModal: React.FC<Props> = ({ onClose }) => {
             <SafeAvatar name={person?.name || ''} src={person?.avatarUrl} size={60} border="3px solid var(--adm-bg-card)" />
             <div style={{ flex: 1, minWidth: 220 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <span style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--adm-text-muted)' }}>{roleName}</span>
+                <span style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--adm-text-muted)' }}>{isManager ? 'Configurar a agenda de' : roleName}</span>
                 {userId === me?.id && <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 9px', borderRadius: 999, background: 'color-mix(in srgb, var(--adm-accent, var(--brand, #3B82F6)) 14%, transparent)', color: ACCENT }}>Você</span>}
               </div>
               {isManager ? (
-                <div style={{ maxWidth: 320 }}>
-                  <Select value={userId} onChange={e => setUserId(e.target.value)}>{people.map((c: any) => <option key={c.id} value={c.id}>{c.name}{c.id === me?.id ? ' (você)' : ''}</option>)}</Select>
+                <div style={{ maxWidth: 340 }}>
+                  <Select aria-label="Configurar a agenda de" style={{ minHeight: 44, fontSize: '0.98rem', fontWeight: 800, border: `2px solid ${ACCENT}` }} value={userId} onChange={e => setUserId(e.target.value)}>{people.map((c: any) => <option key={c.id} value={c.id}>{c.name}{c.id === me?.id ? ' (você)' : ''}</option>)}</Select>
                 </div>
               ) : (
                 <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>{person?.name || 'Você'}</div>

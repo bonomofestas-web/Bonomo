@@ -31,6 +31,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-31-v6-61-0',
+    version: 'v6.61.0',
+    date: '31 de Dezembro de 2026',
+    title: 'Disponibilidade da equipe e janela do avatar',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Ficou mais fácil configurar a agenda de outra pessoa, inclusive no celular, e a janela de configuração do avatar voltou a rolar.',
+    features: [
+      { name: 'Agenda de quem você quiser', description: 'Na janela Disponibilidade, o campo Configurar a agenda de ficou em destaque para master, diretor e gerente.', status: 'improved', area: 'Agenda' },
+      { name: 'Disponibilidade no celular', description: 'O botão Disponibilidade aparece no menu da agenda pelo celular.', status: 'improved', area: 'Agenda' },
+      { name: 'Janela do avatar', description: 'Na Gestão, a configuração do avatar de um cliente rola até o fim.', status: 'improved', area: 'Gestão' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-31-v6-60-0',
     version: 'v6.60.0',
     date: '31 de Dezembro de 2026',

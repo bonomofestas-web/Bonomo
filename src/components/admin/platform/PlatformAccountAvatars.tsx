@@ -81,12 +81,13 @@ export const PlatformAccountAvatars: React.FC<{ accountId: string }> = ({ accoun
       </div>
       {configId && (
         <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(8,6,16,.55)', display: 'grid', placeItems: 'center', padding: 16 }}>
-          <div style={{ width: 'min(980px, 100%)', maxHeight: '92vh', overflow: 'auto', background: 'var(--adm-bg-app, var(--adm-bg-card))', borderRadius: 18, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ width: 'min(980px, 100%)', maxHeight: '92vh', overflow: 'auto', overscrollBehavior: 'contain', background: 'var(--adm-bg-app, var(--adm-bg-card))', borderRadius: 18, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center' }}>
               <b style={{ flex: 1, color: 'var(--adm-text-title)' }}>Configurar avatar na conta do cliente</b>
               <button type="button" aria-label="Fechar" style={secondary} onClick={() => { setConfigId(null); void load(); }}><X size={14} /></button>
             </div>
-            <AccountAvatarConfig masterId={accountId} agentId={configId} />
+            {/* flexShrink 0: o cartão tem overflow hidden e, sem isso, encolhe em vez de a janela rolar */}
+            <div style={{ flexShrink: 0 }}><AccountAvatarConfig masterId={accountId} agentId={configId} /></div>
           </div>
         </div>
       )}
