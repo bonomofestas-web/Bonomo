@@ -1,6 +1,7 @@
 import { isCollaboratorAssignedToLead } from '../../utils/funnelResponsibility';
 import { useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField } from '../ui';
+import { AgreedCheck } from './tasks/AgreedCheck';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Send, MessageSquare, Sparkles, 
@@ -75,6 +76,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
   const [completingTask, setCompletingTask] = useState<AdminTask | null>(null);
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
   const [quickTaskDueDate, setQuickTaskDueDate] = useState('');
+  const [quickTaskAgreed, setQuickTaskAgreed] = useState(false);
 
   useEffect(() => {
     if (initialLeadId) {
@@ -202,6 +204,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
       debutanteName: currentLead.debutanteName || undefined,
       venueId: currentLead.venueId,
       customProperties: {
+        agreedWithLead: quickTaskAgreed,
         leadId: currentLead.id,
         leadName: currentLead.name,
         venueId: currentLead.venueId,
@@ -210,6 +213,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
       },
     });
 
+    setQuickTaskAgreed(false);
     setQuickTaskTitle('');
     setQuickTaskDueDate('');
   };
@@ -1088,6 +1092,7 @@ export const AdminCrmWorkspaceView: React.FC<AdminCrmWorkspaceViewProps> = ({
                       width: '130px',
                     }}
                   />
+                  <AgreedCheck checked={quickTaskAgreed} onChange={setQuickTaskAgreed} style={{ whiteSpace: 'nowrap' }} />
                   <button
                     type="submit"
                     disabled={!quickTaskTitle.trim()}

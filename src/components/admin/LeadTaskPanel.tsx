@@ -2,6 +2,7 @@ import React, { createContext, useContext } from 'react';
 import { Check, CheckCircle2, CalendarDays, User, Flag, PenLine } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { DateField } from '../ui';
+import { AgreedCheck } from './tasks/AgreedCheck';
 import { TaskAuthor } from './TaskAuthor';
 import { useAvatars } from '../../hooks/useAvatars';
 import { getTaskPriorityConfig, isTaskOverdue } from '../../utils/taskColors';
@@ -89,6 +90,10 @@ export const LeadTaskPanel: React.FC = () => {
             {task.dueTime && <span>às {task.dueTime}</span>}
           </div>
         </Row>
+        {(task.type === 'followup' || task.type === 'call' || task.isFollowUp || typeof task.customProperties?.agreedWithLead === 'boolean') && (
+          <AgreedCheck checked={task.customProperties?.agreedWithLead === true} disabled={done} style={{ minHeight: 34 }}
+            onChange={v => updateTask(task.id, { customProperties: { ...(task.customProperties || {}), agreedWithLead: v } })} />
+        )}
         <Row icon={<User size={14} />} name="Responsável">{assignees || 'Sem responsável'}</Row>
         <Row icon={<PenLine size={14} />} name="Criada por">{task.createdByName && task.createdByName !== 'Sistema' ? <TaskAuthor task={task} style={{ fontSize: '0.8rem', color: 'var(--adm-text-title)' }} /> : 'Sistema'}</Row>
         {task.completedAt && done && <Row icon={<Flag size={14} />} name="Concluída">{new Date(task.completedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</Row>}

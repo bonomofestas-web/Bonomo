@@ -422,7 +422,7 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
     .limit(15);
   const { data: tasks } = await db()
     .from('admin_tasks')
-    .select('id, title, description, status, due_date, due_time, type, created_by_id, assigned_to_ids')
+    .select('id, title, description, status, due_date, due_time, type, created_by_id, assigned_to_ids, agreed_with_lead:custom_properties->agreedWithLead')
     .eq('master_id', ctx.masterId)
     .eq('lead_id', lead.id)
     .neq('status', 'completed')
@@ -881,7 +881,7 @@ async function resolveFunnelPerson(ctx: AgentCtx, funnelId: string, id: unknown,
   return { id: person.id as string, name: String(person.name || '') };
 }
 
-export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: string; description?: string; dueDate?: string; dueTime?: string; type?: string; priority?: string; assignToId?: string; assignToIds?: string[]; assignSdr?: boolean; assignCloser?: boolean; wakeMe?: boolean; cancelOn?: string[] }) {
+export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: string; description?: string; dueDate?: string; dueTime?: string; type?: string; priority?: string; assignToId?: string; assignToIds?: string[]; assignSdr?: boolean; assignCloser?: boolean; wakeMe?: boolean; cancelOn?: string[] ; agreedWithLead?: boolean}) {
   const lead = await loadLead(ctx, leadRef, 'id, venue_id, sdr_id, closer_id');
   await assertOwnership(ctx, lead.id, false, true);
   const title = String(t.title || '').trim().slice(0, 200);
@@ -934,7 +934,10 @@ export async function createTask(ctx: AgentCtx, leadRef: string, t: { title: str
     created_by_name: ctx.agentName,
     assigned_to_ids: assignees,
     // pós-venda: a tarefa aparece dentro do card que o avatar recebeu
-    custom_properties: { masterId: ctx.masterId, createdVia: 'ai_agent', ...(cardId ? { clientId: cardId, leadId: cardId } : {}) },
+    custom_properties: {
+      masterId: ctx.masterId, createdVia: 'ai_agent', ...(cardId ? { clientId: cardId, leadId: cardId } : {}),
+      ...(t.type === 'followup' || t.agreedWithLead !== undefined ? { agreedWithLead: t.agreedWithLead === true } : {}),
+    },
   });
   if (error) throw new AgentError('Falha ao criar a tarefa.');
   await insertActivity(ctx, lead.id, { type: 'task_created', title: 'Tarefa criada', text: title, metadata: { taskId: id } });
@@ -979,6 +982,7 @@ export async function listTasks(ctx: AgentCtx, leadRef: string, status?: string)
     lead_id: lead.id,
     tasks: (data || []).map(({ custom_properties, mandatory_feedback, ...t }: any) => ({
       ...t, resolution: custom_properties?.resolution || mandatory_feedback || null, can_edit: isOwnTask(ctx, t),
+      agreed_with_lead: custom_properties?.agreedWithLead ?? null,
     })),
   };
 }
@@ -1005,7 +1009,7 @@ export async function cancelTask(ctx: AgentCtx, taskId: string, reason: unknown)
   return { task_id: task.id, cancelled: true };
 }
 
-export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: string; description?: string | null; dueDate?: string; dueTime?: string; resolution?: string }) {
+export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: string; description?: string | null; dueDate?: string; dueTime?: string; resolution?: string; agreedWithLead?: boolean }) {
   const task = await ownTask(ctx, taskId);
   const patch: Record<string, unknown> = {};
   if (t.title !== undefined) {
@@ -1027,7 +1031,8 @@ export async function updateTask(ctx: AgentCtx, taskId: string, t: { title?: str
     patch.mandatory_feedback = why || null;
     patch.custom_properties = { ...(task.custom_properties || {}), resolution: why || null };
   }
-  if (Object.keys(patch).length === 0) throw new AgentError('Informe title, description, due_date, due_time ou resolution.');
+  if (t.agreedWithLead !== undefined) patch.custom_properties = { ...((patch.custom_properties as object) || task.custom_properties || {}), agreedWithLead: t.agreedWithLead === true };
+  if (Object.keys(patch).length === 0) throw new AgentError('Informe title, description, due_date, due_time, resolution ou agreed_with_lead.');
   // tarefa em aberto remarcada volta a avisar no novo horário; concluída só tem o registro corrigido
   if ((patch.due_date || patch.due_time) && task.agent_wake && ['todo', 'in_progress'].includes(task.status)) patch.agent_notified_at = null;
   const { error } = await db().from('admin_tasks').update(patch).eq('id', task.id).eq('master_id', ctx.masterId);
@@ -1544,7 +1549,7 @@ export async function completeTurn(ctx: AgentCtx, leadRef: string, p: {
   if (p.moveToStage) await steady('etapa', 'leads:write', () => moveLeadStage(ctx, lead.id, p.moveToStage!, p.lossReason));
   if (p.nextTask && typeof p.nextTask === 'object') {
     const t = p.nextTask;
-    await steady('proxima_tarefa', 'tasks:write', () => createTask(ctx, lead.id, { title: t.title, description: t.description, dueDate: t.due_date, dueTime: t.due_time, type: t.type, priority: t.priority, wakeMe: t.wake_me, cancelOn: t.cancel_on }));
+    await steady('proxima_tarefa', 'tasks:write', () => createTask(ctx, lead.id, { title: t.title, description: t.description, dueDate: t.due_date, dueTime: t.due_time, type: t.type, priority: t.priority, wakeMe: t.wake_me, cancelOn: t.cancel_on, agreedWithLead: t.agreed_with_lead }));
   }
   if (!result.stopped_at) {
     if (p.close) await steady('encerrar_conversa', 'activities:write', () => closeConversation(ctx, lead.id));

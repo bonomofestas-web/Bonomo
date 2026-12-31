@@ -28,6 +28,7 @@ import { toast } from 'sonner';
 import { writeUrl, useHistoryNav } from '../../utils/appHistory';
 import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { formatMonthYear } from '../ui';
+import { AgreedCheck, AgreedChip } from './tasks/AgreedCheck';
 import React, { useDeferredValue, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useSwipeNav } from '../../hooks/useSwipeNav';
@@ -2066,6 +2067,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [, setQuickTypeTouched] = useState(false);
   const [, setQuickDateTouched] = useState(false);
   const [quickAssigneeId, setQuickAssigneeId] = useState<string>('');
+  const [quickAgreed, setQuickAgreed] = useState(false);
   const avatars = useAvatars();
   const [isQuickAssigneeOpen, setIsQuickAssigneeOpen] = useState(false);
 
@@ -3258,6 +3260,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const selectedLead = useMemo(() => {
     return sourceLeads.find(l => l.id === selectedLeadId) || null;
   }, [sourceLeads, selectedLeadId]);
+  useEffect(() => { setQuickAgreed(false); }, [selectedLead?.id]);
 
   // Abas escondidas da unidade do card aberto
   const tabVenue = venues.find(v => v.id === (selectedLead as any)?.venueId);
@@ -4422,11 +4425,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           observations: quickFollowupNote.trim() || undefined,
           customType: typeLabel,
           status: isFuture ? 'scheduled' : 'todo',
+          agreedWithLead: quickAgreed,
         }
       });
     }
 
     setQuickFollowupNote('');
+    setQuickAgreed(false);
     setQuickTypeTouched(false);
     setQuickDateTouched(false);
     setIsQuickAssigneeOpen(false);
@@ -12896,6 +12901,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         <span>{displayTaskType}</span>
                                       </span>
                                     )}
+                                    <AgreedChip value={(task as AdminTask).customProperties?.agreedWithLead} />
                                   </div>
                                 </div>
 
@@ -15088,7 +15094,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             </div>
                           )}
                         </div>
-                                              {/* Responsavel (no lugar do microfone): SDR humano so cria para si; gestao escolhe a equipe */}
+                                              <AgreedCheck checked={quickAgreed} onChange={setQuickAgreed} style={{ flexShrink: 0, whiteSpace: 'nowrap' }} />
+                        {/* Responsavel (no lugar do microfone): SDR humano so cria para si; gestao escolhe a equipe */}
                         {(() => {
                           const meId = currentUser?.id || '';
                           const selId = quickAssigneeId || meId;

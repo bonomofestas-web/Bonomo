@@ -332,6 +332,7 @@ import { installLockedNotice } from './lib/lockedNotice';
 import { clearOldSystemLeftovers, decideRoot, isSiteHost, publishSession } from './utils/siteHost';
 import { siteSlugFromHost } from './components/sites/address';
 import { bioSlugFromLocation } from './components/bio/people';
+import { SITE_PAGES } from './utils/sitePages';
 
 // Conta em teste vencido: mostra a mensagem amigável quando o banco recusa uma gravação
 installLockedNotice();
@@ -677,10 +678,6 @@ const TvPublicPage = React.lazy(() => import('./components/admin/tv/TvPublicPage
 
 // Página de apresentação (/conheca): pública, sem login, sem estado do admin e sem acesso ao banco
 const LandingPage = React.lazy(() => import('./components/landing/LandingPage'));
-// Planos e comparativo completo (/planos): público, como a LP
-const PlansPage = React.lazy(() => import('./components/landing/PlansPage'));
-const PainPage = React.lazy(() => import('./components/landing/PainPage'));
-const RedPage = React.lazy(() => import('./components/landing/RedPage'));
 // Link da bio dos sócios (bio.sistemaf5.com.br/nome ou /bio/nome): público, sem estado do admin
 const BioPage = React.lazy(() => import('./components/bio/BioPage'));
 const PublicSiteView = React.lazy(() => import('./components/sites/PublicSiteView').then(m => ({ default: m.PublicSiteView })));
@@ -725,17 +722,11 @@ export default function App() {
   if (bioSlug) {
     return <React.Suspense fallback={null}><BioPage slug={bioSlug} /></React.Suspense>;
   }
-  if (/^\/planos\/?$/.test(window.location.pathname)) {
-    return <React.Suspense fallback={null}><PlansPage /></React.Suspense>;
-  }
-  if (/^\/atendimento\/?$/.test(window.location.pathname)) {
-    return <React.Suspense fallback={null}><PainPage /></React.Suspense>;
-  }
-  if (/^\/red\/?$/.test(window.location.pathname)) {
-    return <React.Suspense fallback={null}><RedPage /></React.Suspense>;
-  }
-  if (/^\/conheca\/?$/.test(window.location.pathname)) {
-    return <React.Suspense fallback={null}><LandingPage /></React.Suspense>;
+  // Páginas do site: a lista fica em utils/sitePages (a Gestão mostra a mesma)
+  const sitePath = window.location.pathname.replace(/\/+$/, '');
+  const SitePage = SITE_PAGES.find(p => p.path === sitePath)?.component;
+  if (SitePage) {
+    return <React.Suspense fallback={null}><SitePage /></React.Suspense>;
   }
   // Página publicada de um cliente (/s/empresa ou /s/empresa/caminho): fora do portal, sem estado do admin
   const site = window.location.pathname.match(/^\/s\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?\/?$/i);

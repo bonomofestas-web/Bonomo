@@ -1,4 +1,5 @@
 import { DateField, Select } from '../ui';
+import { AgreedCheck } from './tasks/AgreedCheck';
 import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { usePresenceContext } from '../../hooks/usePresence';
@@ -805,6 +806,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
       venueId: currentUser?.venueIds?.[0] || lead?.venueId || client?.venueId || undefined,
       customProperties: {
         ...(customProperties || {}),
+        ...(isFollowupTask ? { agreedWithLead: customProperties.agreedWithLead === true } : {}),
         // Setor da tarefa: quem pertence a um unico setor cria tarefa daquele setor (gerencia cria sem setor)
         ...(!(customProperties || {}).sector && getUserTaskSectors(currentUser).length === 1 ? { sector: getUserTaskSectors(currentUser)[0] } : {}),
         observations: effectiveObservations || undefined,
@@ -2288,6 +2290,14 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                   )}
                 </div>
               </div>
+
+              {isFollowupTask && (
+                <AgreedCheck checked={customProperties.agreedWithLead === true} style={{ minHeight: 34 }}
+                  onChange={v => {
+                    setCustomProperties(prev => ({ ...prev, agreedWithLead: v }));
+                    if (task) updateTask(task.id, { customProperties: { ...(task.customProperties || {}), agreedWithLead: v } });
+                  }} />
+              )}
 
               {/* 3. VÍNCULO COM LEAD OU CLIENTE (OBRIGATÓRIO NO TOPO PARA FOLLOW-UP, VISITAS/DEGUSTAÇÃO E COMPROMISSOS) */}
               {contextInfo.key !== 'general' && (

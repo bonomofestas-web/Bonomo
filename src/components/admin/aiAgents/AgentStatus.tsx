@@ -335,6 +335,11 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
         <span style={{ fontSize: '0.76rem', fontWeight: 800, color }}>{agent.name}<span className="f5-agent-more">{title.slice(agent.name.length)}</span></span>
         <span className="f5-agent-more f5-agent-sub" style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--adm-text-muted)' }}> · {sub}</span>
       </span>
+      {/* Em Standby ele não está atendendo de fato: a gestão ativa na hora, sem precisar pausar antes */}
+      {!readOnly && !clientId && canManage && state?.state === 'standby' && state.reason !== 'agente_ocioso' && <span className="f5-agent-more f5-agent-action">
+        <button type="button" disabled={busy} style={{ ...smallBtn(BOT_COLOR), background: BOT_COLOR, color: '#fff', minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }}
+          onClick={async () => { if (await confirmSwitch(agent.name, true, 'lead')) await run(() => reactivateAgent(rid), activationDone('now', agent.name)); }}><Play size={12} /> Ativar</button>
+      </span>}
       {!readOnly && (active || canManage || canPause) && <span className="f5-agent-more f5-agent-action">{(clientId && funnelId
         ? <button type="button" disabled={busy} style={{ ...smallBtn(active ? color : BOT_COLOR), minHeight: 26, padding: '2px 10px', fontSize: '0.72rem' }}
             onClick={async () => { if (await confirmSwitch(agent.name, !active, 'cliente')) await run(() => setClientAgent(rid, clientId, funnelId, !active), active ? `${agent.name} saiu do atendimento deste cliente.` : `${agent.name} passou a atender este cliente.`); }}>

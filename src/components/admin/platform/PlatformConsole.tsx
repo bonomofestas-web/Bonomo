@@ -1,7 +1,7 @@
 // Central de Gestão da plataforma: só para admin da plataforma (o banco decide; ninguém mais vê esta tela).
 // Mostra NÚMEROS de todas as contas e a identificação dos usuários (nome, e-mail, foto, estado), nunca o conteúdo delas.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronsUpDown,
+import { Globe, ChevronsUpDown,
   Activity, AlertTriangle, Package, ArrowLeft, Bot, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
   ArrowRight, LogOut, Wallet, Megaphone, MessageCircle, RefreshCw, Search, Server, Sliders, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
 } from 'lucide-react';
@@ -26,6 +26,7 @@ import { PlatformSupportInbox } from './PlatformSupportInbox';
 import { PlatformProfile } from './PlatformProfile';
 import { PlatformClients } from './PlatformClients';
 import { PlatformPlans } from './PlatformPlans';
+import { PlatformSite } from './PlatformSite';
 import { PlatformTeamAccess } from './PlatformTeamAccess';
 import { hasPlatformArea } from '../../../services/platformService';
 import { PlatformPrivacy } from './PlatformPrivacy';
@@ -35,7 +36,7 @@ import { FinanceSummary } from './PlatformFinance';
 import { PlatformCashflow } from './PlatformCashflow';
 import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
 
-type Section = 'team' | 'overview' | 'finance' | 'cashflow' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'marketplace' | 'comingsoon' | 'requests' | 'tests' | 'privacy' | 'profile';
+type Section = 'team' | 'overview' | 'finance' | 'cashflow' | 'clients' | 'plans' | 'accounts' | 'users' | 'online' | 'infra' | 'support' | 'announcements' | 'flags' | 'fiore' | 'marketplace' | 'comingsoon' | 'requests' | 'tests' | 'privacy' | 'profile' | 'site';
 
 const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: string }> = [
   { id: 'overview', label: 'Visão geral', icon: <LayoutDashboard size={16} />, group: 'Plataforma' },
@@ -53,6 +54,7 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
   { id: 'fiore', label: 'Fiore Assistente', icon: <Bot size={16} /> },
   { id: 'marketplace', label: 'Marketplace', icon: <Package size={16} /> },
   { id: 'comingsoon', label: 'Em breve', icon: <Megaphone size={16} /> },
+  { id: 'site', label: 'Site', icon: <Globe size={16} /> },
   { id: 'privacy', label: 'Privacidade', icon: <ShieldCheck size={16} /> },
   { id: 'team', label: 'Acesso à Gestão', icon: <ShieldCheck size={16} />, group: 'Conta' },
   { id: 'profile', label: 'Minha conta', icon: <UserCog size={16} /> },
@@ -60,7 +62,7 @@ const NAV: Array<{ id: Section; label: string; icon: React.ReactNode; group?: st
 
 const SECTION_AREA: Partial<Record<Section, string>> = {
   overview: 'infra', infra: 'infra', cashflow: 'finance', finance: 'finance', clients: 'clients', plans: 'plans', accounts: 'accounts', users: 'accounts', online: 'accounts',
-  support: 'support', requests: 'product', announcements: 'product', flags: 'product', fiore: 'product', marketplace: 'product', comingsoon: 'product', privacy: 'privacy',
+  support: 'support', requests: 'product', announcements: 'product', flags: 'product', fiore: 'product', marketplace: 'product', comingsoon: 'product', site: 'product', privacy: 'privacy',
 };
 
 interface Alert { tone: 'red' | 'amber'; text: string; fix?: 'presence'; action?: { label: string; go: Section } }
@@ -420,6 +422,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
         {section === 'cashflow' && <PlatformCashflow />}
         {section === 'clients' && <PlatformClients />}
         {section === 'plans' && <PlatformPlans />}
+        {section === 'site' && <PlatformSite />}
         {section === 'privacy' && <PlatformPrivacy />}
         {section === 'team' && <PlatformTeamAccess />}
 

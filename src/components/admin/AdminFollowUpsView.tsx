@@ -2,6 +2,7 @@ import { useUnitScope } from '../../hooks/useUnitScope';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { normalizeWhatsAppNumber } from '../../utils/phoneFormatter';
 import { DateField, Select } from '../ui';
+import { AgreedChip } from './tasks/AgreedCheck';
 import React, { useState, useMemo } from 'react';
 import { HeaderActions } from './HeaderActions';
 import { 
@@ -514,6 +515,7 @@ export const AdminFollowUpsView: React.FC<AdminFollowUpsViewProps> = ({ onOpenLe
                             <div style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', marginTop: '2px', lineHeight: 1.3 }}>
                               {task.title}
                             </div>
+                            <AgreedChip value={task.customProperties?.agreedWithLead} />
                           </div>
 
                           {/* Collaborator info */}

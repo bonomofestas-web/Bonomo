@@ -31,6 +31,20 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-31-v6-62-0',
+    version: 'v6.62.0',
+    date: '31 de Dezembro de 2026',
+    title: 'Follow-up combinado, Ativar no Standby e seção Site',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'A gerência ativa o avatar em Standby direto na conversa, e a Gestão ganhou uma seção com as páginas do site.',
+    features: [
+      { name: 'Follow-up combinado com o lead', description: 'Ao agendar, marque se o próximo contato foi combinado com o lead. O avatar também marca nas tarefas que cria.', status: 'new', area: 'Tarefas' },
+      { name: 'Botão Ativar no Standby', description: 'Acima da caixa de mensagem, Ativar aparece ao lado de Pausar para a gerência do comercial.', status: 'improved', area: 'Avatares' },
+      { name: 'Seção Site', description: 'Na Gestão, as páginas do site e os links da bio com prévia, abrir e copiar.', status: 'new', area: 'Gestão' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-31-v6-61-0',
     version: 'v6.61.0',
     date: '31 de Dezembro de 2026',
