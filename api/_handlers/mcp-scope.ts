@@ -244,7 +244,7 @@ export async function assertOwnership(ctx: AgentCtx, leadId: string, allowTeamFo
   // quem uma pessoa tirou do agente (state human) fica de fora em qualquer horário
   if (allowSweep && state?.state !== 'human' && await sweepOpen(ctx, leadId)) return;
   if (!state) throw new AgentError('Este lead não está vinculado a você. Fora do expediente ele pode ser organizado, e passa a ser seu quando o cliente escrever.');
-  // Standby: a equipe conduz a conversa, mas o agente pode organizar a ficha (campos, contatos, notas, tarefas) e agendar a pedido. Nunca envia mensagem ao cliente.
+  // Standby: a equipe conduz a conversa, mas, a pedido, o agente pode agir no lead (ficha, contatos, notas, tarefas, etapa, agendamento, encerrar, passar à equipe). Nunca envia mensagem ao cliente.
   if (allowStandby && state.state === 'standby') return;
   // follow-up da equipe: o F5 abriu uma janela para o agente ENVIAR a mensagem; o lead continua com a SDR
   if (allowTeamFollowup && state.state === 'standby') {
@@ -737,7 +737,7 @@ export async function stageGate(ctx: { masterId: string }, leadId: string, funne
 
 export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: string, lossReason?: string) {
   const lead = await loadLead(ctx, leadRef, 'id, stage');
-  await assertOwnership(ctx, lead.id, false, false, true);
+  await assertOwnership(ctx, lead.id, false, true);
   const own = funnelOf(ctx, lead);
   // num subfunil, as etapas do principal também valem: o banco leva o lead para lá
   const target = own.stages.find(s => s.id === stageId) || own.parentStages.find(s => s.id === stageId);
@@ -790,7 +790,7 @@ export async function moveLeadStage(ctx: AgentCtx, leadRef: string, stageId: str
 /** Mesmo registro do botão "Encerrar conversa" do Workspace: marca como respondida sem enviar nada. */
 export async function closeConversation(ctx: AgentCtx, leadRef: string) {
   const lead = await loadLead(ctx, leadRef, 'id, phone');
-  await assertOwnership(ctx, lead.id);
+  await assertOwnership(ctx, lead.id, false, true);
   await insertActivity(ctx, lead.id, {
     type: 'contact',
     title: 'Conversa Encerrada',
@@ -1583,7 +1583,7 @@ export async function takeOver(ctx: AgentCtx, leadRef: string, reason?: string) 
 /** Passa para a equipe: cria tarefa e para de agir no lead. O cliente não é avisado. */
 export async function handoffToHuman(ctx: AgentCtx, leadRef: string, p: { kind?: string; summary?: string; dueDate?: string; target?: string }) {
   const lead = await loadLead(ctx, leadRef);
-  await assertOwnership(ctx, lead.id);
+  await assertOwnership(ctx, lead.id, false, true);
   if (!String(p.summary || '').trim()) throw new AgentError('Informe um resumo do que a equipe precisa fazer.');
   if (p.target) {
     const allowed = (await leadRules(ctx.masterId, lead)).handoff_targets || [];

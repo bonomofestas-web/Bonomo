@@ -31,6 +31,18 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2026-12-31-v6-63-0',
+    version: 'v6.63.0',
+    date: '31 de Dezembro de 2026',
+    title: 'Avatar em Standby age no lead quando pedido',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Em Standby, o avatar pode agir no lead a pedido, menos enviar mensagem.',
+    features: [
+      { name: 'Ações em Standby', description: 'Mover de etapa, preencher a ficha, criar tarefas, agendar, encerrar a conversa e passar para a equipe. Mensagem ao cliente continua bloqueada.', status: 'improved', area: 'Avatares' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-31-v6-62-0',
     version: 'v6.62.0',
     date: '31 de Dezembro de 2026',
