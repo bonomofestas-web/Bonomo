@@ -160,12 +160,13 @@ const Result: React.FC<{ data: CommercialDashboardData; masterId: string; venueI
 const Appointments: React.FC<{ data: CommercialDashboardData }> = ({ data }) => {
   const [kind, setKind] = useState<ApptKind>('all');
   const a = data.appts[kind];
+  const s = a.split;
   const cards = [
-    ['Marcados no período', 'booked', a.booked, false, 'O que o time marcou agora, para qualquer data'],
+    ['Marcados no período', 'booked', a.booked, false, `${s.bookedHere} para este período · ${s.bookedLater} para depois`],
     ['Agendados para o período', 'scheduled', a.scheduled, false, 'O que está na agenda deste período'],
-    ['Realizados', 'done', a.done, false, ''],
-    ['Faltas', 'noshow', a.noShow, true, a.noShowRate.current === null ? '' : `${num(a.noShowRate.current)}% (${a.noShow.current} de ${a.done.current + a.noShow.current} finalizados)`],
-    ['Remarcados', 'resched', a.resched, true, ''],
+    ['Comparecimentos', 'done', a.done, false, `${a.done.current - s.doneAfterResched} na primeira data · ${s.doneAfterResched} após remarcação`],
+    ['Não compareceram', 'noshow', a.noShow, true, `${a.noShow.current - s.noShowAfterResched} na primeira data · ${s.noShowAfterResched} após remarcação${a.noShowRate.current === null ? '' : ` · ${num(a.noShowRate.current)}% dos finalizados`}`],
+    ['Remarcados', 'resched', a.resched, true, `${s.movedHere} para este período · ${s.movedLater} para depois${s.movedNoDate ? ` · ${s.movedNoDate} sem nova data` : ''} · ${s.movedAttended} já compareceram`],
     ['Cancelados', 'canceled', a.canceled, true, ''],
   ] as const;
   return (

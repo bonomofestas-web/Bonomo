@@ -31,6 +31,8 @@ export interface GetContactsParams {
 }
 
 /** Fornecedor/colaborador só aparece se a unidade de origem estiver liberada; contato comum passa sempre. */
+const PLAIN_OR_PROMOTED = 'and(is_supplier.not.is.true,is_collaborator.not.is.true),custom_fields->>promotedLead.eq.true';
+
 function supplierVisibilityFilter(supplierVenueIds: string[]): string {
   const ids = supplierVenueIds.filter(isUuid);
   const plain = 'and(is_supplier.not.is.true,is_collaborator.not.is.true)';
@@ -144,7 +146,8 @@ export const contactService = {
       if (filter === 'collaborator') query = query.eq('is_collaborator', true);
       if (filter === 'extras') query = query.or('is_supplier.eq.true,is_collaborator.eq.true');
       // Quem virou fornecedor ou colaborador deixa de ser contato comum: só aparece nas visões de Fornecedores e Colaboradores
-      if (filter !== 'supplier' && filter !== 'collaborator' && filter !== 'extras') query = query.or('is_supplier.is.null,is_supplier.eq.false').or('is_collaborator.is.null,is_collaborator.eq.false');
+      // parceiro transformado em lead a mao volta a ser um contato comum
+      if (filter !== 'supplier' && filter !== 'collaborator' && filter !== 'extras' && filter !== 'any') query = query.or(PLAIN_OR_PROMOTED);
       if (filter === 'active_contract') query = query.in('contracts.approval_status', ['approved']);
 
       // Busca no banco (nome, e-mail, código, telefones e CPF com ou sem máscara)
@@ -263,7 +266,8 @@ export const contactService = {
       if (filter === 'collaborator') query = query.eq('is_collaborator', true);
       if (filter === 'extras') query = query.or('is_supplier.eq.true,is_collaborator.eq.true');
       // Quem virou fornecedor ou colaborador deixa de ser contato comum: só aparece nas visões de Fornecedores e Colaboradores
-      if (filter !== 'supplier' && filter !== 'collaborator' && filter !== 'extras') query = query.or('is_supplier.is.null,is_supplier.eq.false').or('is_collaborator.is.null,is_collaborator.eq.false');
+      // parceiro transformado em lead a mao volta a ser um contato comum
+      if (filter !== 'supplier' && filter !== 'collaborator' && filter !== 'extras' && filter !== 'any') query = query.or(PLAIN_OR_PROMOTED);
       if (filter === 'active_contract') query = query.in('contracts.approval_status', ['approved']);
 
       const searchFilter = buildContactSearchFilter(search);
@@ -405,6 +409,16 @@ export const contactService = {
     if (!c) return null;
     const v = (c.customFields || {}).hasCreditCard;
     return { contactId: c.id, value: typeof v === 'boolean' ? v : null };
+  },
+
+  /** Parceiro transformado em lead: volta a aparecer nos Contatos do comercial. Marca os contatos de parceiro com o telefone. */
+  async markPromotedLead(masterId: string, phone: string): Promise<void> {
+    const digits = (phone || '').replace(/\D/g, '');
+    if (!isSupabaseConfigured || !masterId || digits.length < 8) return;
+    const found = await this.findByPhones(masterId, [digits], []);
+    const c = found.get(digits);
+    if (!c) return;
+    await supabase.from('contacts').update({ custom_fields: { ...(c.customFields || {}), promotedLead: 'true' } }).eq('id', c.id).eq('master_id', masterId);
   },
 
   /** value null = "nao informado" (remove a marca do contato). */

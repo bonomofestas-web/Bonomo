@@ -1,4 +1,6 @@
 import { LeadHandoffs } from './LeadHandoffs';
+import { ContactSheetActions, usePartnerRoles } from './ContactSheetActions';
+import { canAccessPartners } from '../../utils/accessPermissions';
 import { LeadSummaryTab } from './LeadSummaryTab';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { bySegment, isServices, isReferralsOn } from '../../utils/segment';
@@ -1015,6 +1017,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
   const [isCreditCardDropdownOpen, setIsCreditCardDropdownOpen] = useState(false);
   const isMobileInspector = useIsMobile();
   const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
+  const canPartners = canAccessPartners(currentUser as any);
+  const partnerRoles = usePartnerRoles(lead, isQuickMenuOpen);
   const [isConvertToSupplierOpen, setIsConvertToSupplierOpen] = useState(false);
   const [isConvertingSupplier, setIsConvertingSupplier] = useState(false);
   // Cartao de credito acompanha o CONTATO (vale em todos os contratos e leads da pessoa); se o contato tem resposta, ela prevalece
@@ -2764,7 +2768,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                     <div style={{ padding: '6px 8px 4px', fontSize: '0.66rem', fontWeight: 800, color: 'var(--adm-text-muted, #94A3B8)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                       Ações Rápidas
                     </div>
-                    {(() => {
+                    <ContactSheetActions lead={lead} partnerRoles={partnerRoles} canPartners={canPartners} onPick={() => setIsQuickMenuOpen(false)} />
+                    {canPartners && (() => {
                       const blocked = lead.stage === 'contract_signed' || Boolean(lead.isClient) || !extraRoleEligibility.eligible;
                       const blockReason = !extraRoleEligibility.eligible
                         ? (extraRoleEligibility.reason || 'Possui contrato ou proposta ativa')
@@ -2787,6 +2792,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                       };
                       return (
                         <>
+                          {!partnerRoles.supplier && (
                           <button
                             type="button"
                             disabled={blocked}
@@ -2807,6 +2813,8 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               </span>
                             </div>
                           </button>
+                          )}
+                          {!partnerRoles.collaborator && (
                           <button
                             type="button"
                             disabled={blocked}
@@ -2827,6 +2835,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                               </span>
                             </div>
                           </button>
+                          )}
                         </>
                       );
                     })()}

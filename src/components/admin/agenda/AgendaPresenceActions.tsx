@@ -20,7 +20,7 @@ const btn = (tone: 'ok' | 'warn' | 'bad' | 'neutral'): React.CSSProperties => {
 const input: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', color: 'var(--adm-text-title)', fontSize: '0.82rem' };
 
 export const AgendaPresenceActions: React.FC<Props> = ({ item, onDone, onOpenLead }) => {
-  const { currentUser, leads, updateAppointment, updateCommercialCommitment } = useAdminState() as any;
+  const { currentUser, leads, updateAppointment, scheduleCommercialCommitment } = useAdminState() as any;
   const [mode, setMode] = useState<'' | 'cancel' | 'resched'>('');
   const [reason, setReason] = useState('');
   const [date, setDate] = useState(item.date);
@@ -50,7 +50,12 @@ export const AgendaPresenceActions: React.FC<Props> = ({ item, onDone, onOpenLea
     let ok = false;
     if (lead) {
       const c = item.kind === 'tasting' ? lead.tastingCommitment : lead.visitCommitment;
-      ok = await updateCommercialCommitment(lead.id, item.kind, { time, pax: c?.pax || 2, date, status: 'scheduled', notes: c?.notes });
+      // remarcação guarda o horário antigo (é o que o dashboard usa para contar remarcadas)
+      ok = await scheduleCommercialCommitment(lead.id, item.kind, {
+        date, time, pax: c?.pax || 2, durationMinutes: c?.durationMinutes, notes: c?.notes,
+        responsibleCollaboratorId: c?.responsibleCollaboratorId, responsibleName: c?.responsibleName,
+        venueId: lead.venueId, isReschedule: true, previousDate: item.date, previousTime: item.startTime,
+      });
     } else ok = await updateAppointment(item.apptId!, { date, time } as any);
     setBusy(false);
     if (!ok) { toast.error('Não foi possível remarcar'); return; }

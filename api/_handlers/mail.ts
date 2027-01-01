@@ -17,8 +17,10 @@ export async function sendMail(to: string, subject: string, html: string): Promi
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from, to: [to], subject, html: html + COMPANY_SIGNATURE }),
     });
+    // sem isto a recusa do provedor não aparece em lugar nenhum (o endereço não vai para o registro)
+    if (!resp.ok) console.error('[mail] recusado', resp.status, (await resp.text().catch(() => '')).replace(/[^\s"<>]+@[^\s"<>]+/g, '***').slice(0, 300));
     return resp.ok;
-  } catch { return false; }
+  } catch (e: any) { console.error('[mail] falha no envio', e?.message); return false; }
 }
 
 export const spaceInviteMail = (spaceName: string, inviter: string, appUrl: string) => ({

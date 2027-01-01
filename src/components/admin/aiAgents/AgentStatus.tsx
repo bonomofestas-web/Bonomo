@@ -129,9 +129,12 @@ function useLeadAgent(leadId?: string, funnelId?: string) {
   const rid = (clientId && postSaleLeadOf(states, clientId, funnelId)) || leadId;
   const allowed = clientId ? true : agentStageAllowed((funnels || []).find((f: any) => f.id === (funnelId || lead?.funnelId)), lead?.stage);
   const state = rid ? states.get(rid) : undefined;
+  // funil "só leads novos": responder por cima pausa o avatar; com "Standby em todos" ele volta ao Standby
+  const rules = (funnels || []).find((f: any) => f.id === (funnelId || lead?.funnelId))?.agentRules;
+  const onReply = rules?.monitor_existing === false && !rules?.standby_lock ? 'o avatar é pausado' : 'o avatar fica em Standby';
   const funnelAgents = agents.filter(a => a.active && a.funnelIds.includes(funnelId || ''));
   const agent: AgentInfo | undefined = state ? agents.find(a => a.id === state.agent_id) : funnelAgents[0];
-  return { state, agent, funnelAgents, allowed, position: queuePosition(states, state), rid: rid as string, clientId };
+  return { state, agent, funnelAgents, allowed, position: queuePosition(states, state), rid: rid as string, clientId, onReply };
 }
 
 /** Ativar ou desativar em um lead ou cliente: pergunta antes. */
@@ -187,7 +190,7 @@ export const AgentCardBanner: React.FC<{ leadId: string; funnelId?: string; read
       <AgentFace agent={agent} size={13} color={color} />
       <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
         <div style={{ fontSize: '0.68rem', fontWeight: 800, color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {acting ? `${agentStepLabel(state)} · ${agent.name}` : state?.followup_since ? `Em follow-up · ${agent.name}` : owned ? `Aguardando cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Aguardando atendimento humano · ${agent.name}` : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? `Aguardando cliente · ${agent.name}` : `Standby · ${agent.name}`) : `Avatar desativado · ${agent.name}`}
+          {acting ? `${agentStepLabel(state)} · ${agent.name}` : state?.followup_since ? `Em follow-up · ${agent.name}` : owned ? `Aguardando cliente · ${agent.name}${state.reason === 'esteira' ? ' · prioridade' : ''}` : needs ? `Aguardando atendimento humano · ${agent.name}` : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? `Aguardando cliente · ${agent.name}` : state.reason === 'tarefa_agendada' ? `Standby com tarefa · ${agent.name}` : `Standby · ${agent.name}`) : `Avatar ${state.reason === 'mensagem' ? 'pausado' : 'desativado'} · ${agent.name}`}
         </div>
         {acting && <div style={{ fontSize: '0.62rem', fontWeight: 600, color: 'rgba(255,255,255,0.85)' }}>{agentStateLabel(state, position)}</div>}
       </div>
@@ -306,7 +309,7 @@ export const AgentInboxFaces: React.FC<{ leadId: string; funnelId?: string; sdr?
 
 /** Faixa logo acima da caixa de mensagem: foto do agente, estado (Ativo / Atuando / Precisa de humano) e parar ou reativar. */
 export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; readOnly?: boolean; lastAgentAt?: string | null }> = ({ leadId, funnelId, readOnly: readOnlyProp, lastAgentAt }) => {
-  const { state, agent, position, allowed, rid, clientId } = useLeadAgent(leadId, funnelId);
+  const { state, agent, position, allowed, rid, clientId, onReply } = useLeadAgent(leadId, funnelId);
   const { busy, run } = useAgentAction();
   const canPause = useCanPauseAgent(funnelId);
   const canIntervene = useCanInterveneAgent(funnelId, rid);
@@ -316,12 +319,12 @@ export const AgentComposerStrip: React.FC<{ leadId: string; funnelId?: string; r
   const visual = agentVisualOf(state, lastAgentAt);
   const active = state?.owner === 'bot';
   const color = visual === 'acting' ? BOT_COLOR : visual === 'waiting' ? BOT_COLOR : visual === 'needs' ? NEEDS_COLOR : MUTED;
-  const title = visual === 'acting' ? `${agent.name} · ${agentStepLabel(state)}` : state?.followup_since ? `${agent.name} · em follow-up` : visual === 'waiting' ? `${agent.name} · aguardando o cliente (responsável pelo lead)` : visual === 'needs' ? `${agent.name} · aguardando atendimento humano (pediu o SDR)` : state?.state === 'standby' ? `${agent.name} está em Standby` : `${agent.name} desativado`;
+  const title = visual === 'acting' ? `${agent.name} · ${agentStepLabel(state)}` : state?.followup_since ? `${agent.name} · em follow-up` : visual === 'waiting' ? `${agent.name} · aguardando o cliente (responsável pelo lead)` : visual === 'needs' ? `${agent.name} · aguardando atendimento humano (pediu o SDR)` : state?.state === 'standby' ? `${agent.name} está em Standby` : `${agent.name} ${state?.reason === 'mensagem' ? 'pausado' : 'desativado'}`;
   const sub = !canIntervene && state ? 'Atendimento do Avatar de IA: somente visualização'
-    : visual === 'acting' ? agentStateLabel(state, position) + ' · se você responder, o avatar fica em Standby'
-    : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O avatar é a prioridade de atendimento neste lead · assuma se precisar' : 'Fica de prontidão · se você responder, o avatar fica em Standby')
+    : visual === 'acting' ? `${agentStateLabel(state, position)} · se você responder, ${onReply}`
+    : visual === 'waiting' ? (state?.reason === 'esteira' ? 'O avatar é a prioridade de atendimento neste lead · assuma se precisar' : `Fica de prontidão · se você responder, ${onReply}`)
       : visual === 'needs' ? 'Este cliente precisa de atendimento humano'
-        : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? 'Avatar parado: responde na hora quando o cliente escrever' : state.reason === 'standby_aguardando' ? 'Os prazos voltam a contar na próxima ação da equipe no lead' : 'Se as regras do funil não forem cumpridas, assume o lead')
+        : state?.state === 'standby' ? (state.reason === 'agente_ocioso' ? 'Avatar parado: responde na hora quando o cliente escrever' : state.reason === 'standby_aguardando' ? 'Os prazos voltam a contar na próxima ação da equipe no lead' : state.reason === 'tarefa_agendada' ? 'Há uma tarefa agendada para o avatar; só sai do Standby cancelando a tarefa' : 'Se as regras do funil não forem cumpridas, assume o lead')
           : state ? 'Não responde esta conversa' : 'Não está nesta conversa';
   return (
     <div className="f5-agent-strip" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 8px', borderRadius: 10, border: visual === 'acting' ? `1px solid ${color}` : `1px dashed ${color}`, background: visual === 'acting' ? BOT_TINT : visual === 'needs' ? 'rgba(217,119,6,0.08)' : 'transparent' }}>
@@ -552,7 +555,7 @@ export const AgentBulkActions: React.FC<{ leadIds: string[]; funnelId?: string; 
           <Eye size={12} />{!compact && ' Standby'}
         </button>
       )}
-      {canPause && <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar avatar" aria-label="Desativar avatar" onClick={async () => { if (await confirmAgent(`Desativar o avatar em ${leadIds.length} lead(s)?`, 'O avatar deixa de atender esses leads.', 'Desativar')) await apply(stopAgent, 'desativado'); }}><Pause size={12} />{!compact && ' Desativar avatar'}</button>}
+      {canPause && <button type="button" disabled={busy || !leadIds.length} style={style(MUTED)} title="Desativar avatar" aria-label="Desativar avatar" onClick={async () => { if (await confirmAgent(`Desativar o avatar em ${leadIds.length} lead(s)?`, 'O avatar deixa de atender esses leads. Tarefas dele agendadas nesses leads serão canceladas.', 'Desativar')) await apply(id => stopAgent(id, true), 'desativado'); }}><Pause size={12} />{!compact && ' Desativar avatar'}</button>}
     </>
   );
 };

@@ -189,7 +189,7 @@ export const PlatformPlans: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <PageHeader sub="Mudar um plano vale só para quem assinar depois. O Fundador é a exceção: vale na hora para todos os fundadores.">
+      <PageHeader sub="Mudar um plano vale só para quem assinar depois. O RED é a exceção: vale na hora para todas as contas RED.">
         <button type="button" style={primary} onClick={() => setEdit(toDraft())}><Plus size={14} /> Novo plano</button>
       </PageHeader>
 

@@ -15,7 +15,12 @@ export interface CommitmentLike {
 export interface LeadCommitments { id: string; sdrId?: string; visit?: CommitmentLike | null; tasting?: CommitmentLike | null }
 
 export interface CommercialEvent extends EventRow {
-  booked: boolean;   // conta como marcado (não cancelado nem remarcado)
+  chain: string;     // remarcações do mesmo compromisso têm a mesma cadeia
+  moved: boolean;    // este horário foi trocado por outro (a linha seguinte da cadeia)
+  movedTo?: string;  // a data nova, quando foi trocado
+  afterResched: boolean; // é a nova data de um compromisso já marcado antes
+  bookedFor: string; // data para a qual foi marcado da primeira vez
+  booked: boolean;   // conta como marcado: uma vez por cadeia, na data em que foi marcado pela primeira vez
   done: boolean;     // realizado
   finished: boolean; // realizado, falta ou cancelado
 }
@@ -29,12 +34,47 @@ export function commitmentType(category?: string | null, type?: string | null): 
 
 const finish = (r: EventRow): CommercialEvent => ({
   ...r,
+  chain: `${r.leadId}:${r.type}`,
+  moved: false,
+  afterResched: false,
+  bookedFor: r.date,
   // ninguém marca depois da visita: registro lançado depois (importação) vale pela data da visita
   createdAt: r.date && (!r.createdAt || r.createdAt.slice(0, 10) > r.date.slice(0, 10)) ? r.date : r.createdAt,
   booked: !/cancel|resched|not_scheduled/i.test(r.status),
   done: r.status === 'completed',
   finished: r.status === 'completed' || r.status === 'no_show' || r.status === 'cancelled',
 });
+
+// Depois destes status, o próximo registro do mesmo tipo é o mesmo compromisso em nova data.
+// Depois de um realizado, é um agendamento novo.
+const REPLACEABLE = /resched|no_show|cancel/i;
+
+/** Liga as datas de um mesmo compromisso: marcado uma vez; cada troca conta como remarcação e cada presença como comparecimento. */
+function linkChains(events: CommercialEvent[]): CommercialEvent[] {
+  const groups = new Map<string, CommercialEvent[]>();
+  events.forEach(e => { const k = `${e.leadId}:${e.type}`; groups.set(k, [...(groups.get(k) || []), e]); });
+  groups.forEach((list, key) => {
+    list.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.date).localeCompare(String(b.date)));
+    let start = 0;
+    list.forEach((e, i) => {
+      e.chain = `${key}:${start}`;
+      e.afterResched = i > start;
+      if (i < list.length - 1 && REPLACEABLE.test(e.status)) {
+        const next = list[i + 1];
+        e.moved = true;
+        e.movedTo = next.date;
+        e.booked = false;
+        // remarcação simples: o agendamento continua de quem marcou
+        if (/resched/i.test(e.status)) { next.sdrId = e.sdrId || next.sdrId; next.bookedById = e.bookedById || next.bookedById; }
+        return;
+      }
+      e.createdAt = list[start].createdAt;
+      e.bookedFor = list[start].date;
+      start = i + 1;
+    });
+  });
+  return events;
+}
 
 /**
  * Cada linha da agenda conta uma vez, com o SDR registrado nela. O compromisso que só existe na ficha do lead
@@ -61,5 +101,5 @@ export function buildCommercialEvents(rows: EventRow[], leads: LeadCommitments[]
       }));
     });
   });
-  return out;
+  return linkChains(out);
 }

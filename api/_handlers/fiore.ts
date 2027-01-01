@@ -9,7 +9,7 @@ import { mediaPublicBase } from './storage.js';
 import { ALERT_TYPES, AlertError, addAlert, alertCatalog, cleanupAlerts, processDigests, processSellerNotices, processFioreEvents, processGoalAlerts, catchUpWeekTastings, type AlertDeps } from './fiore-alerts.js';
 import { DATASETS, DataError, describeData, findPerson, queryData, readRows } from './fiore-data.js';
 import { describeDatabase, responseTime, runSql } from './fiore-sql.js';
-import { BuilderError, describeConfig, handleApprovalReply, listChanges, listHistory, proposeChanges, requestUndo, undoChange, undoWarnings, requestPublish, type BuilderDeps } from './fiore-builder.js';
+import { BuilderError, describeConfig, handleApprovalReply, listChanges, listHistory, proposeActions, proposeChanges, requestUndo, undoChange, undoWarnings, requestPublish, type BuilderDeps } from './fiore-builder.js';
 import { SiteError, checkPage, createPage, editPage, finishPage, getPage, listPages, savePhoto, siteCatalog } from './fiore-sites.js';
 import { VERIFY_DAYS, auditDetail, isSensitive, isVerified, redactReport, type FioreLevel } from './fiore-access.js';
 import { pump as pumpAgent } from './agent-queue.js';
@@ -1361,6 +1361,7 @@ export const FIORE_TOOLS: Record<string, (ctx: Ctx, args: any) => Promise<unknow
   describe_config: builderTool(describeConfig),
   propose_changes: builderTool((ctx, args) => proposeChanges(ctx, args, builderDeps)),
   list_changes: builderTool((ctx) => listChanges(ctx)),
+  propose_actions: builderTool((ctx, args) => proposeActions(ctx, args, builderDeps)),
   request_undo: builderTool((ctx, args) => requestUndo(ctx, args, builderDeps)),
   site_catalog: siteTool((ctx) => siteCatalog(ctx)),
   list_pages: siteTool((ctx) => listPages(ctx)),
@@ -1449,6 +1450,7 @@ export const FIORE_TOOL_DEFS = [
   def('response_time', 'Tempo de primeira resposta e de resposta do comercial, com a mesma regra do dashboard (mediana; pessoas das 8h às 20h). Use sempre esta ferramenta para esse número: não calcule por SQL.', { from: str('AAAA-MM-DD (padrão: 7 dias atrás)'), to: str('AAAA-MM-DD (padrão: hoje)'), unit: str('Nome da unidade (opcional)') }),
   def('describe_config', 'Fiore Construtor: o que dá para configurar, as opções e as perguntas a fazer antes de propor. Chame antes de propor qualquer mudança.', { area: str('funil, etapas, campos, agente, distribuicao ou dashboard'), funnel: str('Nome ou id do funil, para ver a configuração atual') }),
   def('propose_changes', 'Fiore Construtor: propõe mudanças no sistema. O F5 valida, escreve o resumo, envia no WhatsApp da pessoa e só aplica quando ELA aprovar. Você não aplica nada.', { operations: { type: 'array', description: 'Operações de describe_config (create_funnel, update_funnel, set_stages, set_fields, set_sheet_layout, set_agent, set_distribution, set_dashboard, archive_funnel), cada uma com "op".', items: { type: 'object' } } }, ['operations']),
+  def('propose_actions', 'Fiore Construtor: executa pedidos do dia a dia. O F5 resolve quem será afetado, envia o resumo no WhatsApp e só executa quando a pessoa aprovar. Ações: {"action":"create_lead","name","phone","funnel","avatar"?,"instructions"?,"in_minutes"?} | {"action":"activate_avatar","leads","avatar"?} | {"action":"avatar_task","leads","instructions","avatar"?,"in_minutes"? ou "date"+"time"} | {"action":"reassign_appointments","date":"AAAA-MM-DD","to","from"?,"unit"?} | {"action":"update_leads","leads","stage"?,"sdr"?,"closer"?} | {"action":"cancel_avatar_tasks","leads"}. "leads" é {"refs":["nome, telefone ou código"]} ou um filtro {"funnel"?,"unit"?,"stage"?,"created_last_days"?}. Para mandar mensagem a muitos leads use avatar_task com filtro (máximo 200, o F5 espaça os envios).', { actions: { type: 'array', items: { type: 'object' }, description: 'Até 10 ações' } }, ['actions']),
   def('list_changes', 'Alterações feitas pelo Fiore nos últimos 7 dias nesta conta.'),
   def('request_undo', 'Pede para desfazer uma alteração do Fiore. O F5 mostra o que se perde e só desfaz com a confirmação da pessoa.', { change_id: str('id de list_changes; vazio = a mais recente') }),
   def('site_catalog', 'Fiore Construtor de páginas: perguntas para entrevistar, negócios, formulários, modelos, seções, elementos e operações. Chame antes de criar ou mexer numa página.'),
@@ -1466,7 +1468,7 @@ export const FIORE_TOOL_DEFS = [
   def('get_agent_answer', 'Busca a resposta de uma pergunta feita com ask_agent que ainda estava pendente.', { question_id: str('question_id devolvido por ask_agent') }, ['question_id']),
   def('end_connection', 'Encerra a conversa direta ou libera o agente: ele retoma os atendimentos que estavam na fila.'),
   def('list_tasks', 'Tarefas agendadas deste telefone na conta escolhida.'),
-  def('create_task', 'Cria uma tarefa agendada para este telefone (única escrita permitida ao Fiore).', {
+  def('create_task', 'Cria uma rotina SUA para este telefone (ex.: relatório todo dia). Tarefa para um avatar de IA ou qualquer mudança no sistema é por propose_actions ou propose_changes.', {
     title: str('Nome da tarefa'), instructions: str('Descrição exata do que entregar'), time: str('Horário HH:MM (Brasília)'),
     weekdays: { type: 'array', items: { type: 'number' }, description: 'Dias da semana 0-6 (domingo=0); vazio = todos' }, once: { type: 'boolean', description: 'Só uma vez' },
   }, ['title', 'instructions', 'time']),
@@ -1529,6 +1531,7 @@ async function userClient(token: string) {
 
 /** Cargos que podem ser vinculados a um número do Fiore (acesso de direção/gerência). */
 const LINKABLE_ROLES = ['master', 'diretor', 'diretoria', 'gerencia'];
+const realEmail = (v: unknown) => { const e = String(v || '').trim().toLowerCase(); return e.includes('@') && !e.endsWith('.local'); };
 const isLinkable = (r: any) => LINKABLE_ROLES.includes(String(r?.role)) || (Array.isArray(r?.permissions) && r.permissions.some((p: unknown) => String(p).startsWith('jobrole:diretoria:')));
 
 /**
@@ -1843,19 +1846,20 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
   }
   if (op === 'team_list') {
     const denied = masterOnly(); if (denied) return denied;
-    const { data: team } = await db().from('collaborators').select('id, name, role, phone, permissions, is_agent, active').eq('master_id', me.masterId).eq('active', true).limit(500);
+    const { data: team } = await db().from('collaborators').select('id, name, role, phone, email, permissions, is_agent, active').eq('master_id', me.masterId).eq('active', true).limit(500);
     const { data: self } = await db().from('collaborators').select('id, name, role, phone').eq('id', me.masterId).maybeSingle();
-    const others = (team || []).filter((c: any) => !c.is_agent && isLinkable(c) && c.id !== me.masterId).map((c: any) => ({ id: c.id, name: c.name, role: c.role, phone: c.phone || null, self: false }));
+    // sem e-mail de verdade não há como confirmar a identidade, então não pode ser vinculado
+    const others = (team || []).filter((c: any) => !c.is_agent && isLinkable(c) && c.id !== me.masterId && realEmail(c.email)).map((c: any) => ({ id: c.id, name: c.name, role: c.role, phone: c.phone || null, self: false }));
     // o próprio Master pode se vincular a qualquer número (inclusive um diferente do que está no cadastro dele)
     return send(res, 200, { team: [...(self ? [{ id: self.id, name: self.name, role: self.role, phone: self.phone || null, self: true }] : []), ...others] });
   }
-  // vínculo opcional: só diretor/gerente (ou master) da própria conta
-  const checkLink = async (id: unknown): Promise<string | null | 'invalid'> => {
-    if (!id) return null;
+  // vínculo obrigatório: só diretor/gerente com e-mail (ou o Master) da própria conta
+  const LINK_ERROR = 'Escolha um usuário da sua conta (Master, diretor ou gerente) com e-mail cadastrado.';
+  const checkLink = async (id: unknown): Promise<string | 'invalid'> => {
     if (!isUuid(id)) return 'invalid';
     if (id === me.masterId) return me.masterId; // o próprio Master
-    const { data: c } = await db().from('collaborators').select('id, role, permissions, is_agent, active').eq('id', id).eq('master_id', me.masterId).maybeSingle();
-    return c && !c.is_agent && c.active !== false && isLinkable(c) ? c.id : 'invalid';
+    const { data: c } = await db().from('collaborators').select('id, role, email, permissions, is_agent, active').eq('id', id).eq('master_id', me.masterId).maybeSingle();
+    return c && !c.is_agent && c.active !== false && isLinkable(c) && realEmail(c.email) ? c.id : 'invalid';
   };
   if (op === 'contact_add') {
     const denied = masterOnly(); if (denied) return denied;
@@ -1863,8 +1867,8 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
     const name = String(body.name || '').trim().slice(0, 120);
     if (!name || phone.length < 10) return send(res, 400, { error: 'Informe nome e telefone com DDD.' });
     const link = await checkLink(body.collaborator_id);
-    if (link === 'invalid') return send(res, 400, { error: 'Só diretor ou gerente da sua conta pode ser vinculado.' });
-    const { data: linkedUser } = link ? await db().from('collaborators').select('tour_seen_at').eq('id', link).maybeSingle() : { data: null };
+    if (link === 'invalid') return send(res, 400, { error: LINK_ERROR });
+    const { data: linkedUser } = await db().from('collaborators').select('tour_seen_at').eq('id', link).maybeSingle();
     const waitsOnboarding = !!linkedUser && !linkedUser.tour_seen_at;
     const { data: row, error } = await db().from('fiore_contacts').insert({ master_id: me.masterId, phone, name, created_by: me.id, collaborator_id: link, welcomed_at: waitsOnboarding ? null : new Date().toISOString() }).select('id').single();
     if (error) return send(res, error.code === '23505' ? 409 : 500, { error: error.code === '23505' ? 'Este telefone já está cadastrado.' : 'Não consegui salvar.' });
@@ -1891,7 +1895,7 @@ async function adminOp(req: VercelRequest, res: VercelResponse, token: string) {
     }
     if ('collaborator_id' in body) {
       const link = await checkLink(body.collaborator_id);
-      if (link === 'invalid') return send(res, 400, { error: 'Só diretor ou gerente da sua conta pode ser vinculado.' });
+      if (link === 'invalid') return send(res, 400, { error: LINK_ERROR });
       patch.collaborator_id = link;
     }
     // desativar ou trocar o usuário derruba a confirmação

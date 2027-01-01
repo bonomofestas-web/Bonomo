@@ -73,14 +73,14 @@ export const AdminUpgradeView: React.FC<{ reason?: string }> = ({ reason }) => {
       <div aria-hidden="true" style={{ position: 'absolute', right: 90, bottom: -90, width: 200, height: 200, borderRadius: '50%', background: 'rgba(255,255,255,.06)' }} />
       <div style={{ position: 'relative', maxWidth: 640 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', fontWeight: 800, letterSpacing: '.04em', textTransform: 'uppercase', background: 'rgba(255,255,255,.16)', padding: '5px 12px', borderRadius: 999 }}>
-          {founder ? <Crown size={13} /> : <Rocket size={13} />} {founder ? 'Plano Fundador' : currentPlan ? `Seu plano: ${currentPlan.name}` : 'Upgrade'}
+          {founder ? <Crown size={13} /> : <Rocket size={13} />} {founder ? 'Plano RED' : currentPlan ? `Seu plano: ${currentPlan.name}` : 'Upgrade'}
         </span>
         <h1 style={{ margin: '14px 0 8px', fontSize: '1.9rem', lineHeight: 1.15, fontWeight: 800 }}>
           {founder ? 'Tudo liberado, sem limites' : 'Atenda mais, venda mais e deixe o F5 trabalhar por você'}
         </h1>
         <p style={{ margin: 0, fontSize: '0.98rem', lineHeight: 1.55, color: 'rgba(255,255,255,.88)' }}>
           {founder
-            ? 'Você é Fundador: todos os recursos estão incluídos e nada tem limite de uso. Obrigado por construir o F5 com a gente.'
+            ? 'Seu plano é o RED: todos os recursos estão incluídos e nada tem limite de uso. Obrigado por construir o F5 com a gente.'
             : 'Mais leads, mais números de WhatsApp, mais equipe e avatares de IA atendendo por você. Ampliar leva poucos minutos e a nossa equipe cuida da ativação.'}
         </p>
         <div style={{ display: 'flex', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>

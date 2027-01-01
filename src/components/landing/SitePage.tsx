@@ -6,7 +6,7 @@ import './landing.css';
 import './pages.css';
 
 /** Moldura das páginas públicas avulsas do site (sem login e sem acesso ao banco). */
-export const SitePage: React.FC<{ title: string; description: string; path: string; className?: string; cta: string; onCta: () => void; children: React.ReactNode }> = ({ title, description, path, className, cta, onCta, children }) => {
+export const SitePage: React.FC<{ title: string; description: string; path: string; className?: string; cta: string; onCta: () => void; logo?: React.ReactNode; children: React.ReactNode }> = ({ title, description, path, className, cta, onCta, logo = <img src="/f5_logo.webp" alt="F5 System" />, children }) => {
   useEffect(() => {
     applySeo({ title: `${title} | F5 System`, description, path });
     document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover');
@@ -15,14 +15,14 @@ export const SitePage: React.FC<{ title: string; description: string; path: stri
     <div className={`lp ${className || ''}`}>
       <nav className="lp-nav">
         <div className="lp-wrap">
-          <img src="/f5_logo.webp" alt="F5 System" />
+          {logo}
           <button type="button" className="lp-btn is-small" onClick={onCta}>{cta} <ArrowRight size={15} /></button>
         </div>
       </nav>
       <main>{children}</main>
       <footer className="lp-footer">
         <div className="lp-wrap">
-          <img src="/f5_logo.webp" alt="F5 System" />
+          {logo}
           <small><a href="/termos" style={{ color: 'inherit' }}>Termos de Uso</a><a href="/privacidade" style={{ color: 'inherit' }}>Política de Privacidade</a></small>
           <CompanyFooter className="lp-company" style={{ fontSize: '0.64rem', color: '#566074' }} />
         </div>

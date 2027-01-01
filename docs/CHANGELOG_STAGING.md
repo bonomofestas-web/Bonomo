@@ -7,6 +7,36 @@
 
 ---
 
+## Publicado na v6.64.0 (01/01/2027)
+
+Tudo o que está nas seções abaixo, até a v6.60.0, mais proposta simples, Fiore que executa ações, plano RED e telas de senha.
+
+## 01/01/2027: Parceiros, mensagens, busca e tela de workspace (local e staging, sem publicar)
+
+- Correção (pode subir sozinha, v6.63.1): a aba Parceiros ficava vazia.
+- Parceiros: botões Todos/Colaboradores/Fornecedores, fila sem responsável, bolinha enquanto aguarda resposta, assinatura com o nome de quem respondeu e cartões com cor por tipo.
+- Mensagens: seletor de funis com marcação múltipla (Comercial, Pós-venda, Parceiros) conforme o acesso.
+- Cliente e parceiro no pós-venda: lista só com números do pós; aviso antes de responder por número comercial (só quando ele está conectado).
+- Ações rápidas nas fichas: ver ficha do contato e transformar parceiro em lead.
+- Busca (Ctrl+K) abre a conversa ou a ficha certa; quem não tem pós-venda não vê fornecedores nem colaboradores.
+- Tela de workspace com logo, saudação e dono de cada espaço. Migration 20270201580000 (aplicar em produção antes do código).
+- Testar no preview da Vercel: envio real pelo número escolhido e mensagem de parceiro transformado em lead (webhook).
+
+## 01/01/2027: aba QR Code no celular (local e staging)
+
+- Configurações ganha a aba QR Code só no celular, com histórico de conexões; saiu de Segurança e não aparece no computador. Migration 20270201540000.
+
+## 01/01/2027: números do Fiore ligados a usuário (local, sem publicar)
+
+- Todo número novo do Fiore exige um usuário com e-mail; o código de identidade vai só para o e-mail dele.
+- A recusa de envio de e-mail passa a aparecer no registro do servidor.
+
+## 01/01/2027: remarcações no dashboard (local, sem publicar)
+
+- Remarcação conta como um agendamento só (dashboard, Modo TV e metas); remarcado para outro mês aparece como remarcada no período.
+- O botão Remarcar da Agenda agora guarda o horário anterior.
+- Cartões do dashboard separam para este período x para depois, e comparecimentos na primeira data x após remarcação.
+
 ## Publicado na v6.60.0 (31/12/2026)
 
 - Corrigido o erro 310 ao abrir a tela de avatares (hooks depois de saída antecipada) e o mesmo risco no selo do avatar.
@@ -1240,3 +1270,18 @@ Publicado em produção como v6.39.0 em 27/12/2026 (tudo acima, a partir da corr
 ### Empresa responsável nos documentos (28/12/2026)
 - Realizar festas e eventos LTDA (CNPJ 29.802.828/0001-45) nos termos, políticas, rodapés e e-mails (migração 20270201350000).
 - Documentos com vigência 28/12/2026: cada usuário aceita de novo no próximo acesso.
+
+## Senha, documentos e exportação (01/01/2027, só local)
+- Alterar senha abre tela própria (/alterar-senha): senha atual, nova senha e código por e-mail.
+- Recuperar senha sai do sistema e abre /esqueci-senha, com a marca da empresa no endereço dela.
+- Privacidade e dados lista os 8 termos e políticas, um a um.
+- Baixar meus dados fica desligado (tela e servidor) até existir a dupla verificação.
+- Correção de segurança: o arquivo exportado levava o token dos números de WhatsApp e códigos de redefinição de senha.
+- Onde o código foi enviado aparece só em parte: 3 primeiras letras do e-mail (telas e Fiore). Recuperar senha não preenche mais o e-mail.
+- Login abre o workspace principal (definido em Configurações > Workspaces). A Gestão só abre sozinha se o espaço da F5 for o principal ou o único.
+- Seletor de negócios: divisão "F5" com o sistema e a Gestão; outros workspaces aparecem com a logo no lugar da seta. Gestão com a marca em versão clara.
+- Migração 20270201550000 (logos dos meus espaços) aplicada no staging; em produção precisa ir antes do código.
+- Troca de workspace em tela cheia (estilo Netflix), pelo botão "Trocar de workspace" no seletor de negócios e na Gestão. Traz Novo workspace, divisão F5 com a Gestão, principal (estrela) e "sempre perguntar ao entrar". Substitui a lista de workspaces dentro do seletor.
+- Migração 20270201560000 (preferência "sempre perguntar") aplicada no staging; em produção vai antes do código.
+- Escolha de workspace em cartões: logos sobrepostas (3 + "+N"), nome e quantos negócios a pessoa acessa. Migração 20270201570000 (staging; produção antes do código).
+- Cartões de workspace redesenhados (tela sempre escura). F5 System e Gestão viraram um cartão só, que abre a Gestão.

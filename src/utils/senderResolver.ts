@@ -67,17 +67,20 @@ export function subfunnelMessageFilter(
   funnels: Array<{ id: string; parentFunnelId?: string | null; parentStageId?: string | null }> = [],
 ): ((a: any) => boolean) | null {
   if (!funnel) return null;
+  // o que a equipe enviou desta tela continua nela, mesmo saindo por outro numero do pos-venda
+  const sentHere = (a: any) => a?.metadata?.fromFunnelId === funnel.id;
   if (!funnel.parentFunnelId) {
     // Funil principal: não mostra a conversa dos números que são só de um subfunil (ex.: Financeiro no Pós)
     const subs = funnels.filter(f => f.parentFunnelId === funnel.id && !f.parentStageId);
     const theirs = new Set((sources || []).filter(s => s.type === 'whatsapp_api' && !sourceServesFunnel(s, funnel.id) && subs.some(f => sourceServesFunnel(s, f.id))).map(s => s.id));
     if (!theirs.size) return null;
-    return (a: any) => (a?.type !== 'contact' && a?.type !== 'whatsapp') || !theirs.has(messageSourceId(a, sources) || '');
+    return (a: any) => (a?.type !== 'contact' && a?.type !== 'whatsapp') || sentHere(a) || !theirs.has(messageSourceId(a, sources) || '');
   }
   if (funnel.parentStageId) return null;
   const mine = new Set((sources || []).filter(s => s.type === 'whatsapp_api' && sourceServesFunnel(s, funnel.id)).map(s => s.id));
   return (a: any) => {
     if (a?.type !== 'contact' && a?.type !== 'whatsapp') return true;
+    if (sentHere(a)) return true;
     if (mine.size === 0) return false;
     const id = messageSourceId(a, sources);
     return !id || mine.has(id);
@@ -172,4 +175,48 @@ export const readManualSender = (leadId: string): string | undefined => {
 
 export const saveManualSender = (leadId: string, sourceId: string) => {
   try { localStorage.setItem(manualKey(leadId), sourceId); } catch { /* sem armazenamento */ }
+};
+
+// ── Cliente e parceiro (pos-venda): responde por qualquer numero do pos-venda do negocio. ──
+// O numero comercial so entra quando foi por ele que a pessoa falou por ultimo, e so depois de confirmar.
+
+export const PARTNER_FUNNEL = 'Colaboradores e Fornecedores';
+
+const isPostSaleFunnelRow = (f?: any): boolean => Boolean(f && (f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda'));
+
+/** Card de pos-venda (cliente ou parceiro)? */
+export const isPostSaleCard = (lead: { isClient?: boolean; funnelId?: string } | null | undefined, funnels: any[]): boolean => {
+  if (!lead) return false;
+  const home = funnels.find(f => f.id === lead.funnelId);
+  return home ? isPostSaleFunnelRow(home) : Boolean(lead.isClient);
+};
+
+/** Numeros dos funis de pos-venda das casas informadas, com envio ligado no funil deles. */
+export function postSaleSenders<T extends SenderLike & { venueId?: string }>(sources: T[], funnels: any[], venueIds: string[], usable: (s: T) => boolean): T[] {
+  return sources.filter(s => {
+    if (s.type !== 'whatsapp_api' || !venueIds.includes(s.venueId || '') || !usable(s)) return false;
+    const f = funnels.find(x => x.id === s.funnelId);
+    return isPostSaleFunnelRow(f) && f.name !== PARTNER_FUNNEL && !getSendDisabledIds(f).includes(s.id);
+  });
+}
+
+/** O numero informado, se for de um funil comercial de uma das casas. */
+export function commercialSenderOf<T extends SenderLike & { venueId?: string }>(sourceId: string | undefined, sources: T[], funnels: any[], venueIds: string[], usable: (s: T) => boolean): T | null {
+  const s = sources.find(x => x.id === sourceId);
+  if (!s || s.type !== 'whatsapp_api' || !venueIds.includes(s.venueId || '') || !usable(s)) return null;
+  const f = funnels.find(x => x.id === s.funnelId);
+  return f && !isPostSaleFunnelRow(f) && !getSendDisabledIds(f).includes(s.id) ? s : null;
+}
+
+/** Casas do card: a do lead ou, sem ela, a do funil. */
+export const cardVenueIds = (lead: { venueId?: string; funnelId?: string } | null | undefined, funnels: any[]): string[] => {
+  const v = lead?.venueId && lead.venueId !== 'all' && lead.venueId !== 'multi' ? lead.venueId : funnels.find(f => f.id === lead?.funnelId)?.venueId;
+  return v ? [v] : [];
+};
+
+/** Assinatura nas conversas com parceiro: varias pessoas usam o mesmo numero. */
+export const signForPartner = (text: string, lead: { funnelId?: string } | null | undefined, funnels: any[], senderName?: string): string => {
+  const partner = funnels.find(f => f.id === lead?.funnelId)?.name === PARTNER_FUNNEL;
+  const name = (senderName || '').trim();
+  return partner && name && text.trim() && !text.startsWith(`*${name}:*`) ? `*${name}:*\n${text}` : text;
 };

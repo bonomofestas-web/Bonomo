@@ -228,8 +228,8 @@ async function delegatedNow(ctx: AgentCtx, leadId: string): Promise<boolean> {
     .eq('master_id', ctx.masterId).eq('agent_id', ctx.agentId).eq('lead_id', leadId).eq('kind', 'task_due').in('status', ['active', 'done'])
     .order('started_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
   if (!data?.task_id || (data.status === 'done' && Date.now() - Date.parse(data.finished_at || '') > 10 * 60_000)) return false;
-  const { data: task } = await db().from('admin_tasks').select('delegated_by, cancel_reason').eq('id', data.task_id).eq('master_id', ctx.masterId).maybeSingle();
-  return Boolean(task?.delegated_by && !task.cancel_reason);
+  const { data: task } = await db().from('admin_tasks').select('delegated_by, agent_wake, cancel_reason').eq('id', data.task_id).eq('master_id', ctx.masterId).maybeSingle();
+  return Boolean((task?.delegated_by || task?.agent_wake) && !task.cancel_reason);
 }
 
 export async function assertOwnership(ctx: AgentCtx, leadId: string, allowTeamFollowup = false, allowStandby = false, allowSweep = allowStandby, claimFollowup = false) {

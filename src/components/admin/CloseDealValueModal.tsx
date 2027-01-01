@@ -304,6 +304,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     if (p.eventDate) { setEventDate(p.eventDate.slice(0, 10)); setEventYear(p.eventDate.slice(0, 4)); }
     if (p.eventType) setEventType(p.eventType);
     if (p.paymentSummary) setPaymentTerms(p.paymentSummary);
+    if (p.paymentPlan?.items.length) setPlan(p.paymentPlan);
     setCloserNotes(proposalNotes(p));
   }
 

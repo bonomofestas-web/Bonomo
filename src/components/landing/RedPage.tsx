@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, BarChart3, Bot, Check, GraduationCap, MessagesSquare, RefreshCw, Users, Workflow, X } from 'lucide-react';
 import { ConversationForm } from '../public/ConversationForm';
+import { RedFree } from './RedFree';
 import { RedPartnership } from './RedPartnership';
 import { SitePage, Title } from './SitePage';
 
@@ -15,8 +16,6 @@ const INCLUDED = [
   { icon: GraduationCap, title: 'Treinamento contínuo', text: 'Ajustes da Luana e dos demais Avatares conforme o conhecimento e as diretrizes do negócio.' },
   { icon: Check, title: 'Gestão diária', text: 'A equipe F5 acompanha os dados, o atendimento e a performance.' },
 ];
-
-const FREE = ['Investimento inicial', 'Mensalidade obrigatória', 'Taxa de implementação', 'Carência'];
 
 const HOW: [string, string][] = [
   ['Diagnóstico', 'Entendemos seu negócio, produtos, atendimento, equipe, funis e objetivos.'],
@@ -58,7 +57,7 @@ export default function RedPage() {
   }, [step]);
 
   return (
-    <SitePage title="F5 RED, parceria por seleção" path="/red" description="Parceria comercial para empresas selecionadas: a F5 investe em tecnologia, implementação e gestão, e a remuneração vem das vendas. Candidate-se." className="pg-red" cta="Candidatar" onCta={apply}>
+    <SitePage title="F5 RED, parceria por seleção" path="/red" description="Parceria comercial para empresas selecionadas: a F5 investe em tecnologia, implementação e gestão, e a remuneração vem das vendas. Candidate-se." className="pg-red" cta="Candidatar" onCta={apply} logo={<span className="rd-logo" role="img" aria-label="F5 RED"><i />RED</span>}>
       <section className="lp-section lp-dark rd-fold">
         <div className="lp-wrap">
           <div className="pg-pitch">
@@ -74,8 +73,8 @@ export default function RedPage() {
       <section className="lp-section lp-dark">
         <div className="lp-wrap">
           <Title eyebrow="A parceria" title="Seu crescimento." accent="Nosso investimento." text="Quem entra no RED não paga para começar. O que você não paga à F5:" />
-          <ul className="rd-free">{FREE.map(t => <li key={t}><s>{t}</s><b>Zero</b></li>)}</ul>
-          <p className="pg-note">Tráfego pago e demais custos da sua empresa continuam sob sua responsabilidade. Leads sem resposta, follow-ups esquecidos e falta de dados comprometem vendas que já estão ao seu alcance: é nelas que entramos.</p>
+          <RedFree />
+          <p className="pg-note">Tráfego pago e demais custos da sua empresa continuam sob sua responsabilidade. Leads sem resposta, follow-ups esquecidos e falta de dados comprometem vendas que já estão ao seu alcance: é nelas que entramos. Valores riscados: plano Black, tabela 2027.</p>
         </div>
       </section>
 

@@ -79,7 +79,7 @@ export default function PainPage() {
   const talk = () => setOpen(true);
   const cta = (label = 'Quero a Luana na minha empresa') => <button type="button" className="lp-btn pg-big" onClick={talk}>{label} <ArrowRight size={19} /></button>;
   return (
-    <SitePage title="Inteligência Artificial no seu negócio" path="/atendimento" description="Implemente Inteligência Artificial na sua empresa de forma profissional: Avatares de IA que atendem, qualificam e agendam pelo WhatsApp, ligados ao seu processo de venda." cta="Quero a Luana" onCta={talk}>
+    <SitePage title="Inteligência Artificial no seu negócio" path="/atendimento" description="Implemente Inteligência Artificial na sua empresa de forma profissional: Avatares de IA que atendem, qualificam e agendam pelo WhatsApp, ligados ao seu processo de venda." cta="Quero a Luana" onCta={talk} className="pg-pain">
       <section className="lp-section lp-dark pg-fold">
         <div className="lp-wrap">
           <div className="pg-pitch">

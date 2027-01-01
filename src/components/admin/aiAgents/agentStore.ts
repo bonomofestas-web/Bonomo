@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { supabase, isSupabaseConfigured } from '../../../lib/supabase';
 import { fetchAllRows } from '../../../utils/fetchAllRows';
 import { isDemoAccount } from '../../../demo/demoMode';
+import { confirmAgent } from './agentPause';
 
 /**
  * Estado dos bots por lead (quem atende: bot ou humano), compartilhado por cards, chat e ficha.
@@ -222,8 +223,25 @@ export async function signalCommitmentRecovery(leadId: string) {
 }
 /** Assumir: a pessoa conduz e o agente fica em Standby (acompanha e assume se a equipe não responder no prazo do funil). */
 export const assumeAgent = (leadId: string) => rpc('f5_agent_take', { p_lead: leadId });
+/** Tarefa do avatar segura o lead em Standby: para tirá-lo é preciso cancelar a tarefa, e a pessoa confirma antes. */
+async function releaseAgentTasks(leadId: string, confirmed: boolean) {
+  if (isDemoAccount) return;
+  const { data } = await supabase.rpc('f5_agent_pending_tasks', { p_lead: leadId });
+  const tasks = (data || []) as { title: string; due_date: string; due_time: string | null }[];
+  if (!tasks.length) return;
+  const names = tasks.map(t => `"${t.title}" (${t.due_date.slice(8, 10)}/${t.due_date.slice(5, 7)}${t.due_time ? ` às ${t.due_time.slice(0, 5)}` : ''})`).join(', ');
+  const one = tasks.length === 1;
+  if (!confirmed && !await confirmAgent(one ? 'Cancelar a tarefa do avatar?' : 'Cancelar as tarefas do avatar?', `Ao tirar o avatar do Standby, ${one ? 'a tarefa' : 'as tarefas'} ${names} ${one ? 'será cancelada' : 'serão canceladas'}.`, 'Cancelar e tirar')) {
+    throw new Error('Nada mudou: a tarefa continua agendada e o avatar segue em Standby.');
+  }
+  const { error } = await supabase.rpc('f5_agent_cancel_tasks', { p_lead: leadId });
+  if (error) throw new Error(error.message);
+}
 /** Desativar: tira o agente do lead de vez. */
-export const stopAgent = (leadId: string) => rpc('f5_agent_stop', { p_lead: leadId });
+export async function stopAgent(leadId: string, tasksConfirmed = false) {
+  await releaseAgentTasks(leadId, tasksConfirmed);
+  await rpc('f5_agent_stop', { p_lead: leadId });
+}
 /** Standby (Master/Gerência): o agente fica vinculado e acompanha, sem webhook nem fila. */
 export const standbyAgent = (leadId: string, agentId?: string) => rpc('f5_agent_standby', { p_lead: leadId, p_agent: agentId || null });
 /** Standby que só começa a valer na próxima ação da equipe no lead. */
@@ -232,6 +250,7 @@ export const reactivateAgent = (leadId: string, agentId?: string) => rpc('f5_age
 /** Pós-venda: ativa (ou tira) o avatar do cliente por este funil; daí em diante valem as regras do funil do pós-venda. */
 export async function setClientAgent(leadId: string, clientId: string, funnelId: string, on: boolean, agentId?: string) {
   if (isDemoAccount) { demoRpc(on ? 'f5_agent_release' : 'f5_agent_stop', { p_lead: leadId, p_agent: agentId || null }); return; }
+  if (!on) await releaseAgentTasks(leadId, false);
   const { data, error } = await supabase.rpc('f5_postsale_manual', { p_client: clientId, p_funnel: funnelId, p_agent: agentId || null, p_on: on });
   if (error) throw new Error(error.message);
   const row = (Array.isArray(data) ? data[0] : data) as AgentLeadState | null;

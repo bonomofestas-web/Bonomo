@@ -1,6 +1,6 @@
-import { ScanQrButton } from '../auth/QrLogin';
+import { QrLoginSettings } from './QrLoginSettings';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { usePhotoCrop } from '../ui/PhotoCropModal';
-import { getCaptchaToken } from '../../utils/turnstile';
 import React, { useEffect, useRef, useState } from 'react';
 import { useInboxMode } from '../../utils/inboxMode';
 import { useViewPrefs, type ViewPrefs } from '../../utils/viewPrefs';
@@ -12,6 +12,7 @@ import {
   Pencil, Phone, Building2, KeyRound, Send, Volume2, Clock, Camera, Users, Contact as ContactIcon, Target, FileCheck2, Heart,
   PanelLeft, PanelLeftDashed, CreditCard,
   MessageCircle, MessagesSquare, PhoneIncoming, PhoneOutgoing, PhoneOff, Layers,
+  QrCode
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PostSaleModePicker } from './PostSaleModePicker';
@@ -31,7 +32,6 @@ import { NOTIFICATION_META } from './notifications/notificationUi';
 import { Switch } from '../ui';
 import { createMonogramAvatar } from '../../utils/avatarUtils';
 import { formatPhone } from '../../utils/phoneFormatter';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { cloudflareR2Service } from '../../lib/cloudflareR2';
 import { leadService } from '../../services/leadService';
 import { contactService } from '../../services/contactService';
@@ -87,6 +87,13 @@ const WorkspacesPanel: React.FC = () => {
     catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível renomear.'); }
     finally { setBusy(false); }
   };
+  const makeMain = async () => {
+    if (!selected) return;
+    setBusy(true);
+    try { await spaceService.setPriority(selected.spaceId, true); await load(); toast.success(`${selected.name} agora é o workspace principal.`); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'Não foi possível definir o principal.'); }
+    finally { setBusy(false); }
+  };
   const changeMode = async (mode: PostSaleMode) => {
     if (!selected) return;
     if (!window.confirm('Trocar o formato de venda? Vale só para as vendas novas, em todos os negócios deste workspace. As vendas e contratos que já existem não mudam.')) return;
@@ -124,7 +131,7 @@ const WorkspacesPanel: React.FC = () => {
                 <Building2 size={18} style={{ color: 'var(--adm-accent)', flexShrink: 0 }} />
                 <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                   <span style={{ fontWeight: 800, color: 'var(--adm-text-title)', fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sp.name}</span>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{ROLE_LABELS[sp.role] || sp.role}{sp.isActive ? ' · em uso' : ''}</span>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>{ROLE_LABELS[sp.role] || sp.role}{sp.isPriority ? ' · principal' : ''}{sp.isActive ? ' · em uso' : ''}</span>
                 </span>
               </button>
             );
@@ -132,6 +139,12 @@ const WorkspacesPanel: React.FC = () => {
         </div>
         {selected && (
           <div style={{ flex: '3 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div>
+              <span style={label}>Ao entrar no sistema</span>
+              {selected.isPriority
+                ? <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--adm-text-muted)' }}>Este é o workspace principal: o login abre direto nele.</p>
+                : <button type="button" className="adm-btn-secondary" disabled={busy} onClick={() => void makeMain()} style={{ height: 38, padding: '0 16px', borderRadius: 10, fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer' }}>Definir como principal</button>}
+            </div>
             <div>
               <label style={label} htmlFor="ws-name">Nome do workspace</label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -240,7 +253,7 @@ const VolumeControl: React.FC = () => {
   );
 };
 
-type SettingsSection = 'profile' | 'workspaces' | 'security' | 'appearance' | 'notifications' | 'integration' | 'billing' | 'privacy' | 'support';
+type SettingsSection = 'profile' | 'workspaces' | 'security' | 'qr' | 'appearance' | 'notifications' | 'integration' | 'billing' | 'privacy' | 'support';
 
 const ROLE_LABELS: Record<string, string> = {
   master: 'Master', admin: 'Gerência', gerencia: 'Gerência', crm: 'Comercial', sdr: 'SDR', closer: 'Closer',
@@ -264,10 +277,11 @@ const COMMUNICATION_SOUNDS = [
  * e (só Master) integração entre unidades.
  */
 export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ onBack, notifPrefs, onUpdateNotifPrefs, sidebarMode, onChangeSidebarMode }) => {
-  const { currentUser, updateCurrentUserProfile, isPlatformAdmin, theme, setTheme, venues, collaborators, scopedMasterId } = useAdminState();
+  const { currentUser, updateCurrentUserProfile, isPlatformAdmin, theme, setTheme, venues, collaborators, scopedMasterId, logout } = useAdminState();
   const isMaster = Boolean(currentUser?.isDev || currentUser?.role === 'master');
 
   const [section, setSection] = useState<SettingsSection>('profile');
+  const isMobile = useIsMobile();
   const [inboxMode, setInboxMode] = useInboxMode();
   const [viewPrefs, setViewPrefs] = useViewPrefs();
 
@@ -279,11 +293,6 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Segurança
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [savingPassword, setSavingPassword] = useState(false);
-  const [sendingReset, setSendingReset] = useState(false);
 
   // Notificações (permissão real do navegador)
   const push = usePushState();
@@ -386,54 +395,10 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
     }
   };
 
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newPassword.length < 8) {
-      toast.error('A nova senha precisa ter pelo menos 8 caracteres.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error('As senhas digitadas não coincidem.');
-      return;
-    }
-    if (!isSupabaseConfigured) return;
-    setSavingPassword(true);
-    try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      if (error) throw error;
-      if (currentUser?.email) {
-        // Mantém a ficha do colaborador em sincronia (o banco guarda só o hash)
-        await supabase.from('collaborators').update({ password: newPassword }).eq('email', currentUser.email.toLowerCase());
-      }
-      setNewPassword('');
-      setConfirmPassword('');
-      setIsChangingPassword(false);
-      toast.success('Senha alterada.');
-    } catch (err: any) {
-      toast.error(err?.message || 'Não foi possível alterar a senha. Saia e entre de novo e tente outra vez.');
-    } finally {
-      setSavingPassword(false);
-    }
-  };
-
-  const handleSendReset = async () => {
-    const email = currentUser?.email?.trim().toLowerCase();
-    if (!email || !isSupabaseConfigured) return;
-    setSendingReset(true);
-    try {
-      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.f5system.com.br';
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${origin}/?admin=true&type=recovery&email=${encodeURIComponent(email)}`,
-        captchaToken: await getCaptchaToken('password_reset'),
-      });
-      if (error) throw error;
-      toast.success(`Link de recuperação enviado para ${email}.`);
-    } catch (err: any) {
-      toast.error(err?.message || 'Não foi possível enviar o link. Tente novamente em alguns minutos.');
-    } finally {
-      setSendingReset(false);
-    }
-  };
+  // Senha se resolve em tela própria. Alterar mantém a sessão para conferir a senha atual; recuperar sai do sistema.
+  const openChangePassword = () => window.location.assign('/alterar-senha' + window.location.search);
+  // O e-mail não vai na URL nem preenchido: a pessoa digita o dela
+  const openForgotPassword = () => logout('/esqueci-senha' + window.location.search);
 
   const toggleNotifType = (type: NotificationType, enabled: boolean) => {
     if (!notifPrefs || !onUpdateNotifPrefs) return;
@@ -446,6 +411,8 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
     { id: 'profile', label: 'Perfil', icon: <User size={16} /> },
     { id: 'workspaces', label: 'Workspaces', icon: <Building2 size={16} />, hidden: isPlatformAdmin },
     { id: 'security', label: 'Segurança', icon: <Lock size={16} /> },
+    // a câmera lê o código da tela do computador: só faz sentido no celular
+    { id: 'qr', label: 'QR Code', icon: <QrCode size={16} />, hidden: !isMobile },
     { id: 'appearance', label: 'Aparência', icon: theme === 'dark' ? <Moon size={16} /> : <Sun size={16} /> },
     { id: 'notifications', label: 'Notificações', icon: <Bell size={16} /> },
     { id: 'integration', label: 'Integração entre negócios', icon: <ArrowLeftRight size={16} />, hidden: !isMaster },
@@ -732,60 +699,28 @@ export const AdminUserSettingsView: React.FC<AdminUserSettingsViewProps> = ({ on
             </form>
           )}
 
+          {section === 'qr' && isMobile && <QrLoginSettings card={card} />}
+
           {section === 'security' && (
             <>
               <div style={card}>
-                {sectionHeader('QR Code', 'No login do computador, escolha a aba "QR Code" e escaneie por aqui. Você confirma um número e o computador entra na sua conta.', <ScanQrButton label="Escanear QR Code" style={{ width: 'auto', minHeight: 40, padding: '0 16px', fontSize: '0.84rem' }} />)}
-              </div>
-              <div style={card}>
                 {sectionHeader(
                   'Alterar senha',
-                  'Defina uma nova senha para entrar no sistema. Use pelo menos 8 caracteres.',
-                  !isChangingPassword ? (
-                    <button type="button" className="adm-btn-secondary" onClick={() => setIsChangingPassword(true)} style={secondaryBtn}>
-                      <KeyRound size={14} />
-                      <span>Criar nova senha</span>
-                    </button>
-                  ) : undefined
-                )}
-                {isChangingPassword && (
-                  <form onSubmit={handleChangePassword}>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
-                      <div>
-                        <label style={fieldLabel}>Nova senha</label>
-                        <input className="adm-input" style={input} type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
-                      </div>
-                      <div>
-                        <label style={fieldLabel}>Confirmar nova senha</label>
-                        <input className="adm-input" style={input} type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '20px' }}>
-                      <button
-                        type="button"
-                        className="adm-btn-secondary"
-                        onClick={() => { setIsChangingPassword(false); setNewPassword(''); setConfirmPassword(''); }}
-                        disabled={savingPassword}
-                        style={secondaryBtn}
-                      >
-                        <span>Cancelar</span>
-                      </button>
-                      <button type="submit" className="adm-btn-primary" disabled={savingPassword || !newPassword} style={primaryBtn(savingPassword || !newPassword)}>
-                        {savingPassword ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
-                        <span>Salvar nova senha</span>
-                      </button>
-                    </div>
-                  </form>
+                  'Abre uma tela própria: senha atual, nova senha e o código enviado ao seu e-mail.',
+                  <button type="button" className="adm-btn-secondary" onClick={openChangePassword} style={secondaryBtn}>
+                    <KeyRound size={14} />
+                    <span>Alterar senha</span>
+                  </button>
                 )}
               </div>
 
               <div style={card}>
                 {sectionHeader(
-                  'Recuperar senha',
-                  `Enviamos um link para ${currentUser?.email || 'seu e-mail'} para você redefinir a senha com segurança.`,
-                  <button type="button" className="adm-btn-secondary" onClick={() => void handleSendReset()} disabled={sendingReset || !currentUser?.email} style={{ ...secondaryBtn, opacity: sendingReset ? 0.7 : 1 }}>
-                    {sendingReset ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                    <span>Enviar link</span>
+                  'Esqueci a senha',
+                  'Você sai do sistema e recupera o acesso com um código enviado ao seu e-mail.',
+                  <button type="button" className="adm-btn-secondary" onClick={openForgotPassword} style={secondaryBtn}>
+                    <Send size={14} />
+                    <span>Recuperar senha</span>
                   </button>
                 )}
               </div>

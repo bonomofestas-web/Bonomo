@@ -3,6 +3,7 @@ import { X, FileText, ExternalLink, Pencil, FileSignature, Ban, Loader2 } from '
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { proposalService } from '../../../services/proposalService';
+import { describePlan } from '../../../utils/paymentPlan';
 import type { Proposal } from '../../../types/admin';
 import { formatEventType } from '../../../utils/roleLabels';
 
@@ -64,7 +65,9 @@ export const ProposalDetailModal: React.FC<Props> = ({ proposal, masterId, canEd
           <Row label="Contratante" value={snap.payerName || snap.name} />
           <Row label="Telefone" value={snap.phone} />
           <Row label="Tipo de evento" value={formatEventType(proposal.eventType)} />
-          <Row label="Data da festa" value={fmtDate(proposal.eventDate)} />
+          <Row label="Data prometida" value={proposal.eventDate ? `${fmtDate(proposal.eventDate)}${proposal.eventTime ? ` às ${proposal.eventTime}` : ''}` : undefined} />
+          <Row label="Válida até" value={proposal.validUntil ? fmtDate(proposal.validUntil) : undefined} />
+          {proposal.paymentPlan?.items.length ? <Row label="Plano de pagamento" value={describePlan(proposal.paymentPlan, proposal.totalAmount)} /> : null}
           <Row label="Convidados" value={proposal.guestCount || undefined} />
           <Row label="Pacote" value={proposal.packageName} />
           <Row label="Especialista" value={proposal.closerName} />
@@ -72,11 +75,11 @@ export const ProposalDetailModal: React.FC<Props> = ({ proposal, masterId, canEd
           <Row label="Valor da proposta" value={<strong>{money(proposal.totalAmount)}</strong>} />
           {proposal.paymentSummary && <Row label="Pagamento" value={<span style={{ whiteSpace: 'pre-line' }}>{proposal.paymentSummary}</span>} />}
           {proposal.notes && <Row label="Observações" value={<span style={{ whiteSpace: 'pre-line' }}>{proposal.notes}</span>} />}
-          {proposal.fileUrl && (
-            <a href={proposal.fileUrl} target="_blank" rel="noreferrer" style={{ marginTop: 12, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: 'var(--brand, #0284C7)', textDecoration: 'none' }}>
-              <ExternalLink size={14} /> Abrir o arquivo da proposta
+          {(proposal.attachments.length ? proposal.attachments : proposal.fileUrl ? [{ name: 'Arquivo da proposta', url: proposal.fileUrl }] : []).map(a => (
+            <a key={a.url} href={a.url} target="_blank" rel="noreferrer" style={{ marginTop: 12, marginRight: 14, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, color: 'var(--brand, #0284C7)', textDecoration: 'none' }}>
+              <ExternalLink size={14} /> {a.name}
             </a>
-          )}
+          ))}
           <p style={{ margin: '14px 0 0', fontSize: '0.72rem', color: 'var(--adm-text-muted)', lineHeight: 1.45 }}>
             Proposta não conta como contrato fechado. Ao virar contrato ela é encerrada e o contrato nasce na etapa inicial do fechamento.
           </p>

@@ -285,6 +285,14 @@ export const canActOnAnyLead = (user: Partial<Collaborator> | null | undefined, 
   return jobs.some(j => jobSector(j) === 'gerencia') || jobs.includes(`${sector}:gerente`);
 };
 
+/** Fornecedores e colaboradores (Contatos, busca, Parceiros): Master, Diretoria, Gerência geral e quem tem o Pós-venda. */
+export const canAccessPartners = (user?: Partial<Collaborator> | null): boolean => {
+  if (!user) return false;
+  if ((user as { isDev?: boolean }).isDev || isUserMaster(user)) return true;
+  if ((user.sectors || []).some(s => s === 'gerencia' || s === 'diretoria')) return true;
+  return sectorAccess(user, 'pos_venda') !== 'none';
+};
+
 export const SECTOR_LABELS: Record<AccessSector, string> = {
   comercial: 'Comercial', pos_venda: 'Pós-venda', financeiro: 'Financeiro', marketing: 'Marketing', gerencia: 'Gerência',
 };

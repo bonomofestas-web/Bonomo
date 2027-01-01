@@ -4,6 +4,7 @@ import { LEAD_FIELD_CATALOG, SHEET_SECTION_BUSINESS, resolveSheetLayout, isLocke
 import { setSegment } from '../../src/utils/segment.js';
 import { isVerified } from './fiore-access.js';
 import { applyPublish, publishRequest, type PublishPlan, type SiteCtx } from './fiore-sites.js';
+import { ActionError, applyActions, planActions, type Action } from './fiore-actions.js';
 
 /**
  * Fiore Construtor: o agente só PROPÕE. O F5 valida, escreve o resumo, manda no WhatsApp e só aplica quando a própria pessoa
@@ -682,7 +683,7 @@ async function sendProposal(deps: BuilderDeps, phone: string, code: string, body
   await deps.menu(phone, ask, choices).catch(() => deps.send(phone, `${ask}\nPara recusar: RECUSAR ${code}`));
 }
 
-async function storeProposal(ctx: BuilderCtx, plan: { changes?: Change[]; undo?: string[]; publish?: PublishPlan['publish'] }, operations: unknown, summary: string, typed: boolean) {
+async function storeProposal(ctx: BuilderCtx, plan: { changes?: Change[]; undo?: string[]; publish?: PublishPlan['publish']; actions?: Action[] }, operations: unknown, summary: string, typed: boolean) {
   // só uma proposta aberta por pessoa: a nova substitui a anterior
   await db().from('fiore_proposals').update({ status: 'expired' }).eq('contact_id', ctx.contactId).eq('status', 'pending');
   const code = String(randomInt(1000, 10000));
@@ -713,6 +714,17 @@ export async function requestPublish(ctx: SiteCtx, args: any, deps: BuilderDeps)
   const code = await storeProposal(ctx, plan, null, summary, false);
   await sendProposal(deps, ctx.phone, code, summary, false);
   return { sent: true, note: 'O F5 pediu a confirmação no WhatsApp da pessoa. Só ela confirma; não diga que foi publicada.' };
+}
+
+/** Ações do dia a dia (leads, agenda, avatares): mesma aprovação por código. */
+export async function proposeActions(ctx: BuilderCtx, args: any, deps: BuilderDeps) {
+  const blocked = await builderBlock(ctx.masterId, ctx.contactId, ctx.phone);
+  if (blocked) fail(blocked);
+  const { actions, summary } = await planActions(ctx, arr(args.actions)).catch(e => { throw e instanceof ActionError ? new BuilderError(e.message) : e; });
+  const text = `*Proposta do Fiore*\n\n${summary}`;
+  const code = await storeProposal(ctx, { actions }, args.actions, text, false);
+  await sendProposal(deps, ctx.phone, code, text, false);
+  return { sent: true, note: 'O F5 já enviou o resumo e o pedido de aprovação no WhatsApp da pessoa. NÃO repita o resumo e não diga que foi feito: só a pessoa aprova, respondendo ao F5.' };
 }
 
 /* ───────────── aplicar e desfazer ───────────── */
@@ -888,6 +900,8 @@ export async function handleApprovalReply(phone: string, text: string, deps: Bui
     if (p.plan?.publish) {
       await applyPublish(p.master_id, p.plan.publish);
       await say(`Pronto, a página "${p.plan.publish.name}" está no ar.`);
+    } else if (p.plan?.actions) {
+      await say(`Feito: ${await applyActions(p.master_id, p.contact_id, p.plan.actions)}.`);
     } else if (p.plan?.undo) {
       for (const id of p.plan.undo) await undoChange(p.master_id, id, actor);
       await say('Pronto, voltei como estava antes.');

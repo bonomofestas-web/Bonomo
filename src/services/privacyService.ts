@@ -37,6 +37,10 @@ async function api<T>(action: string, query: Record<string, string | number> = {
   return json as T;
 }
 
+/** Exportar exige dupla verificação; enquanto ela não existir, os botões ficam desligados (o servidor também recusa). */
+export const EXPORT_ENABLED: boolean = false;
+export const EXPORT_LOCKED_NOTE = 'Disponível apenas com a dupla verificação ativa.';
+
 export const privacyService = {
   legalPublic: async (): Promise<LegalInfo | null> => {
     if (!isSupabaseConfigured) return null;

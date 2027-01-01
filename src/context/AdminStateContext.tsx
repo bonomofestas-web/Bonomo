@@ -455,7 +455,7 @@ export interface AdminContextType {
 
   // Auth & Roles
   login: (email: string, pass: string, optUser?: Partial<AdminUser>) => Promise<boolean> | boolean;
-  logout: () => void;
+  logout: (next?: unknown) => void;
   switchUserRoleDemo: (role: AdminRole) => void;
   switchCollaborator: (collab: Collaborator) => void;
   impersonatingMaster: AdminUser | null;
@@ -3074,7 +3074,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return true;
   };
 
-  const logout = () => {
+  const logout = (next?: unknown) => {
     try { sessionStorage.removeItem('f5_space_checked'); sessionStorage.removeItem(PLATFORM_MODE_KEY); } catch { /* sem sessionStorage */ }
     // Cobre a tela na hora: a pessoa vê "Saindo..." em vez da tela de login piscando antes de a página recarregar
     try {
@@ -3114,7 +3114,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k));
         } catch { /* sem armazenamento */ }
       }
-      window.location.replace(window.location.origin + '/');
+      window.location.replace(window.location.origin + (typeof next === 'string' ? next : '/'));
     });
   };
 

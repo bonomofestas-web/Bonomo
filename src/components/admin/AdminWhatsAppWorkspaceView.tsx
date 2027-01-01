@@ -10,7 +10,7 @@ import { CallButton, LiveCallBadge, CallTimelineCard } from './calls/CallUI';
 import { LeadCallsPanel } from './calls/LeadCallsPanel';
 import { InstanceDateBadge } from './whatsapp/InstanceDateBadge';
 import { COMPOSER_CHIP, COMPOSER_ROW, composerButton, composerPill, composerText } from './whatsapp/composerStyles';
-import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial } from '../../utils/accessPermissions';
+import { isUserDirector, canActOnAnyLead, canInterveneAgent, collaboratorsOfVenues, canManageCommercial, accessSectorsOf, canAccessPartners } from '../../utils/accessPermissions';
 import { sameFunnelFamily, scopeFunnelIds, sourceServesFunnel, withParentOutcomes } from '../../utils/funnelFamily';
 import { LeadTaskPanel, useTaskPanel } from './LeadTaskPanel';
 import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
@@ -18,7 +18,7 @@ import { useViewPrefs } from '../../utils/viewPrefs';
 import { leadSearchScore } from '../../utils/leadSearch';
 import { useMessageSearch } from '../../hooks/useMessageSearch';
 import { useAgentSnapshot } from './aiAgents/agentStore';
-import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, DropdownMenu } from '../ui';
+import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, DropdownMenu, Checkbox } from '../ui';
 import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, FormFillingLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
 import { usePresenceContext } from '../../hooks/usePresence';
@@ -28,6 +28,7 @@ import { toast } from 'sonner';
 import { writeUrl, useHistoryNav } from '../../utils/appHistory';
 import { expandSharedVenueIds } from '../../services/venueSharingService';
 import { formatMonthYear } from '../ui';
+import type { Source } from '../../types/sources';
 import { AgreedCheck, AgreedChip } from './tasks/AgreedCheck';
 import React, { useDeferredValue, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -47,8 +48,7 @@ import {
   Bot,
   CalendarCheck,
   Trophy,
-  LayoutList,
-} from 'lucide-react';
+  LayoutList, Truck } from 'lucide-react';
 import { setListPresence, getListPresence, subscribeListPresence, clearListPresence } from '../../utils/waListPresenceStore';
 import { WA_LABEL, documentLabel, labelKind, isAudioLabel, isStickerLabel, isDefaultMediaCaption, stripLabelEmoji } from '../../utils/whatsappMediaLabels';
 import { stickerService, type WhatsappSticker } from '../../services/stickerService';
@@ -118,7 +118,7 @@ import { AdminLinkContractorModal } from './AdminLinkContractorModal';
 import { AdminLeadReadOnlyModal } from './AdminLeadReadOnlyModal';
 import { ChannelAvatar } from './ChannelBadge';
 import { channelOfLead } from '../../utils/channels';
-import { funnelSenders, leadCarriedSourceIds, lastIncomingSourceId, lastSystemSentSourceId, lastInteractionSourceId, recommendSender, readManualSender, saveManualSender, messageSourceId, subfunnelMessageFilter } from '../../utils/senderResolver';
+import { funnelSenders, leadCarriedSourceIds, lastIncomingSourceId, lastSystemSentSourceId, lastInteractionSourceId, recommendSender, readManualSender, saveManualSender, isPostSaleCard, postSaleSenders, commercialSenderOf, cardVenueIds, signForPartner, PARTNER_FUNNEL, messageSourceId, subfunnelMessageFilter } from '../../utils/senderResolver';
 import { useAttendantSourceId } from '../../services/attendanceService';
 import { groupByNumber } from './whatsapp/WaNumberBlocks';
 import { AdminNewLeadModal } from './AdminNewLeadModal';
@@ -198,7 +198,15 @@ export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): s
   return `${day}/${month}/${year}`;
 };
 
-const PARTNER_FUNNEL_NAME = 'Colaboradores e Fornecedores';
+type InboxGroup = 'commercial' | 'post_sale' | 'partners';
+type InboxGroups = Record<InboxGroup, string | null>;
+const PARTNER_FUNNEL_NAME = PARTNER_FUNNEL;
+const ROW_KINDS = {
+  lead: { label: 'Lead', rgb: '59, 130, 246', Icon: Target },
+  client: { label: 'Cliente', rgb: '22, 163, 74', Icon: UserCheck },
+  supplier: { label: 'Fornecedor', rgb: '217, 119, 6', Icon: Truck },
+  collab: { label: 'Colaborador', rgb: '124, 58, 237', Icon: Users },
+};
 
 interface AdminWhatsAppWorkspaceViewProps {
   initialLeadId?: string;
@@ -573,6 +581,8 @@ interface WhatsAppMessageInputBoxProps {
   disabled?: boolean;
   onSendMessageText: (text: string, isNote?: boolean) => void;
   onTriggerComposing: () => void;
+  /** false = nao envia e mantem o texto no campo */
+  canSend?: () => boolean;
   onStartAudioRecording: () => void;
   isSpectator?: boolean;
   /** Mensagem no lugar da caixa de texto quando o plano barra o envio (ex.: limite de conversas). */
@@ -590,6 +600,7 @@ const WhatsAppMessageInputBox: React.FC<WhatsAppMessageInputBoxProps> = React.me
   disabled,
   onSendMessageText,
   onTriggerComposing,
+  canSend,
   onStartAudioRecording,
   isSpectator,
   lockedText,
@@ -927,6 +938,7 @@ ${d.text}` : d.text);
       const note = isNote ? trimmed.slice(2).trim() : '';
       if (isNote && (hasPendingAttachment || hasStagedMedia)) { toast.warning('Nota não leva anexo. Remova o anexo ou saia do modo nota.'); return; }
       if (isNote && !note) { toast.info('Escreva a anotação depois de //.'); return; }
+      if (!isNote && canSend && !canSend()) return;
       editorRef.current.innerHTML = '';
       setHasText(false);
       setStartsAsNote(false);
@@ -1323,41 +1335,59 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     );
   }, [funnels]);
 
-  const [selectedFunnelId, setSelectedFunnelId] = useState<string>(() => {
-    if (activeFunnelId) return activeFunnelId;
-    if (isPostSale) return 'all_post_sale';
-    const isUserPosVenda = currentUser?.role === 'pos_venda' ||
-      (currentUser as any)?.primarySector === 'pos_venda' ||
-      (currentUser as any)?.department === 'pos_venda';
-    if (isUserPosVenda) return 'all_post_sale';
-
-    try {
-      const savedKey = `f5_wa_funnel_${currentUser?.id || 'default'}`;
-      const saved = localStorage.getItem(savedKey);
-      if (saved) return saved;
-    } catch { }
-
-    return 'all';
+  // Caixa de entrada: grupos marcados (Comercial, Pos-venda, Parceiros); cada um guarda "todos" ou um funil/negocio
+  const inboxUser = (viewingAsCollaborator || currentUser) as any;
+  const inboxSectors = accessSectorsOf(inboxUser);
+  const isInboxMaster = Boolean(inboxUser?.isDev || inboxUser?.role === 'master' || isUserDirector(inboxUser));
+  const allowedGroups: Record<InboxGroup, boolean> = {
+    commercial: isInboxMaster || inboxSectors.includes('comercial') || inboxSectors.includes('gerencia') || !inboxSectors.includes('pos_venda'),
+    post_sale: isInboxMaster || inboxSectors.includes('pos_venda') || inboxSectors.includes('gerencia'),
+    partners: canAccessPartners(inboxUser),
+  };
+  const groupsKey = `f5_wa_groups_${currentUser?.id || 'default'}`;
+  const [savedGroups, setSavedGroups] = useState<Partial<InboxGroups> | null>(() => {
+    try { return JSON.parse(localStorage.getItem(groupsKey) || 'null'); } catch { return null; }
   });
-
-  useEffect(() => {
-    if (activeFunnelId) {
-      setSelectedFunnelId(activeFunnelId);
-    } else if (isPostSale) {
-      setSelectedFunnelId('all_post_sale');
-    } else if (selectedFunnelId && !selectedFunnelId.startsWith('venue:') && !['all', 'all_commercial', 'all_post_sale', 'post_sale_default', 'all_extras', 'extras_suppliers', 'extras_collaborators'].includes(selectedFunnelId) && funnels.length > 0) {
-      const exists = funnels.some(f => f.id === selectedFunnelId);
-      if (!exists) {
-        setSelectedFunnelId('all');
-      }
-    }
-  }, [activeFunnelId, isPostSale, funnels, selectedFunnelId]);
+  // Padrao ao entrar: comercial ve Comercial; pos-venda ve Pos-venda e Parceiros; quem tem os dois ve tudo
+  const groups: InboxGroups = {
+    commercial: allowedGroups.commercial ? (savedGroups ? savedGroups.commercial ?? null : 'all_commercial') : null,
+    post_sale: allowedGroups.post_sale ? (savedGroups ? savedGroups.post_sale ?? null : 'all_post_sale') : null,
+    partners: allowedGroups.partners ? (savedGroups ? savedGroups.partners ?? null : 'all_extras') : null,
+  };
+  if (!groups.commercial && !groups.post_sale && !groups.partners) {
+    if (allowedGroups.commercial) groups.commercial = 'all_commercial'; else groups.post_sale = 'all_post_sale';
+  }
+  // funil apagado volta para "todos" do grupo
+  (['commercial', 'post_sale'] as const).forEach(g => {
+    const v = groups[g];
+    if (v && !v.startsWith('all') && !v.startsWith('venue:') && v !== 'post_sale_default' && funnels.length > 0 && !funnels.some(f => f.id === v)) groups[g] = `all_${g}`;
+  });
+  const inboxChoices = [groups.commercial, groups.post_sale, groups.partners].filter(Boolean) as string[];
+  const selectedFunnelId: string = activeFunnelId || (isPostSale ? 'all_post_sale' : (inboxChoices.length === 1 ? inboxChoices[0] : 'multi'));
+  const saveGroups = (next: InboxGroups) => {
+    setSavedGroups(next);
+    try { localStorage.setItem(groupsKey, JSON.stringify(next)); } catch { }
+  };
+  const groupOfChoice = (id: string): InboxGroup => {
+    if (id.startsWith('extras_') || id === 'all_extras') return 'partners';
+    if (id === 'all' || id === 'all_commercial') return 'commercial';
+    if (id === 'all_post_sale' || id === 'post_sale_default') return 'post_sale';
+    if (id.startsWith('venue:')) return id.split(':')[2] === 'post_sale' ? 'post_sale' : 'commercial';
+    const f = funnels.find(x => x.id === id);
+    return f && (f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda') ? 'post_sale' : 'commercial';
+  };
+  const toggleGroup = (g: InboxGroup) => {
+    const next = { ...groups, [g]: groups[g] ? null : (g === 'partners' ? 'all_extras' : `all_${g}`) };
+    if (next.commercial || next.post_sale || next.partners) saveGroups(next);
+  };
+  // Conversa de cliente aberta com varios grupos marcados: a tela se comporta como pos-venda para ela
+  const [openedIsPost, setOpenedIsPost] = useState(false);
 
   // Cabeçalho de unidade nas listas de funis (deixa claro de qual casa é cada funil)
   // Clicar no nome da unidade filtra todos os funis daquela unidade (no grupo comercial ou pós-venda).
   const renderFunnelVenueHeader = (name: string, venueId: string, group: 'commercial' | 'post_sale') => {
     const filterId = `venue:${venueId}:${group}`;
-    const isSel = selectedFunnelId === filterId;
+    const isSel = inboxChoices.includes(filterId);
     const accent = group === 'post_sale' ? '#06B6D4' : 'var(--adm-accent)';
     return (
       <button
@@ -1378,11 +1408,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   };
 
   const handleSelectFunnel = (id: string, keepOpen = false) => {
-    setSelectedFunnelId(id);
+    const g = groupOfChoice(id);
+    saveGroups({ ...groups, [g]: id === 'all' ? 'all_commercial' : id });
     if (!keepOpen) setIsFunnelSelectOpen(false);
-    try {
-      localStorage.setItem(`f5_wa_funnel_${currentUser?.id || 'default'}`, id);
-    } catch { }
   };
 
   const venueFilter = selectedFunnelId?.startsWith('venue:')
@@ -1395,6 +1423,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const isPostSaleFunnel = Boolean(
     isPostSale ||
     selectedFunnelId === 'all_post_sale' ||
+    (selectedFunnelId === 'multi' && openedIsPost) ||
     venueFilter?.group === 'post_sale' ||
     selectedFunnelId === 'post_sale' ||
     selectedFunnelId === 'post_sale_default' ||
@@ -1408,16 +1437,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   );
   // Aba Parceiros: só colaboradores e fornecedores de cada unidade, com filtro pelo número do pós-venda
   const isPartnerInbox = Boolean(activeFunnelId && funnels.find(f => f.id === activeFunnelId)?.name === PARTNER_FUNNEL_NAME);
-  const [partnerPick, setPartnerPick] = useState('all|all'); // unidade|tipo
+  const [partnerKind, setPartnerKind] = useState<'all' | 'collab' | 'supplier'>('all');
   const [partnerSourceId, setPartnerSourceId] = useState('all');
-  const [partnerVenueId, partnerKind] = partnerPick.split('|');
+  // a casa vem do seletor de negocios do topo
+  const partnerVenueId = activeVenueId && activeVenueId !== 'all' && activeVenueId !== 'multi' ? activeVenueId : 'all';
   const partnerFunnels = useMemo(() => (isPartnerInbox ? funnels.filter(f => f.name === PARTNER_FUNNEL_NAME) : []), [isPartnerInbox, funnels]);
-  const partnerVenues = venues.filter(v => partnerFunnels.some(f => f.venueId === v.id));
   const partnerSources = sources.filter(src => {
     const f = funnels.find(x => x.id === src.funnelId);
     return src.type === 'whatsapp_api' && f && f.name !== PARTNER_FUNNEL_NAME
       && (f.isPostSale || f.category === 'Pós-Venda' || f.category === 'pos_venda')
-      && partnerVenues.some(v => v.id === src.venueId) && (partnerVenueId === 'all' || src.venueId === partnerVenueId);
+      && partnerFunnels.some(p => p.venueId === src.venueId) && (partnerVenueId === 'all' || src.venueId === partnerVenueId);
   });
   const inboxSub = useInboxSubfunnel(currentUser?.masterId || currentUser?.id || '', activeFunnel, funnels);
   const effectiveUser = viewingAsCollaborator || currentUser;
@@ -1644,7 +1673,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const funnelFilter = isEmbeddedInFunnel && leadOwnershipFilter ? (leadOwnershipFilter === 'mine' ? 'my' : leadOwnershipFilter) : null;
   // A escolha feita durante a sessao continua valendo ate sair da tela
   const [ownQuickFilter, setQuickFilter] = useState<'open' | 'my' | 'all'>(defaultQuickFilter);
-  const quickFilter = funnelFilter ?? ownQuickFilter;
+  // Parceiros nao tem responsavel: so "Em aberto" (aguardando resposta) e "Todos"
+  const quickFilter = isPartnerInbox ? (ownQuickFilter === 'open' ? 'open' : 'all') : (funnelFilter ?? ownQuickFilter);
 
   const isExtrasSelection = selectedFunnelId === 'all_extras' || selectedFunnelId === 'extras_suppliers' || selectedFunnelId === 'extras_collaborators';
   // Trocar de funil em Mensagens volta ao padrao do cargo (embutido no Kanban segue o filtro do funil)
@@ -2482,7 +2512,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
   // Client adapter for Post-Sale funnels
   const clientsAsLeads = useMemo<Lead[]>(() => {
-    if (!isPostSaleFunnel) return [];
+    if (!isPostSaleFunnel && !(selectedFunnelId === 'multi' && groups.post_sale)) return [];
     const rawLeadsList = leads || [];
 
     // Mapeia telefones de leads por funil para unificação instantânea de mensagens de familiares
@@ -2662,13 +2692,17 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         isClient: true,
       };
     });
-  }, [isPostSaleFunnel, clients, leads, activeFunnelId, inboxSub.placed, inboxSub.openSubId, funnels, sources]);
+  }, [isPostSaleFunnel, selectedFunnelId, groups.post_sale, clients, leads, activeFunnelId, inboxSub.placed, inboxSub.openSubId, funnels, sources]);
 
   const sourceLeads = useMemo(() => {
     const rawLeads = leads; // Usa estritamente leads (scopedLeads isolado por tenant)
-    const combined = isPostSaleFunnel
-      ? [...clientsAsLeads, ...filterExtraPostSaleLeads(rawLeads || [], clients || [], { forKanbanOnly: false })]
-      : (rawLeads || []);
+    // Parceiros fica dentro do pos-venda mas nao e cliente: nao passa pelo filtro de clientes
+    // Varios grupos marcados: junta todos os cards; quem separa e o filtro de selecao
+    const combined = selectedFunnelId === 'multi' && !isPartnerInbox
+      ? [...clientsAsLeads, ...(rawLeads || []).filter(l => !clientsAsLeads.some(c => c.id === l.id))]
+      : isPostSaleFunnel && !isPartnerInbox
+        ? [...clientsAsLeads, ...filterExtraPostSaleLeads(rawLeads || [], clients || [], { forKanbanOnly: false })]
+        : (rawLeads || []);
 
     // REGRA DE OURO DA INBOX:
     // Mesmo número em funis diferentes = cards legítimos e independentes (respeitando a esteira de cada funil)!
@@ -2681,7 +2715,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       if (lead.linkedParentId) continue; // lead unido: a conversa vive dentro do lead principal
       // O lead aberto (ou pedido pelo Kanban) nunca é escondido por repetir o telefone de outro
       if (lead.id === selectedLeadId || lead.id === initialLeadId) { deduped.push(lead); continue; }
-      const linkedTo = isPostSaleFunnel ? linkedClientIdOf(lead) : '';
+      const linkedTo = isPostSaleFunnel && !isPartnerInbox ? linkedClientIdOf(lead) : '';
       if (linkedTo && (clients || []).some(c => c.id === linkedTo)) continue; // vive dentro do card do contrato
       const phoneDigits = (lead.phone || '').replace(/\D/g, '').slice(-8);
       const contractKey = (lead.isClient || lead.group === 'Pós-Venda')
@@ -2709,7 +2743,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     }
 
     return deduped;
-  }, [isPostSaleFunnel, clientsAsLeads, leads, clients, activeFunnel, selectedLeadId, initialLeadId]);
+  }, [isPostSaleFunnel, isPartnerInbox, selectedFunnelId, clientsAsLeads, leads, clients, activeFunnel, selectedLeadId, initialLeadId]);
 
   // Filtered Leads List
   // Celular: segurar a mensagem abre a folha de reacoes e acoes (no lugar dos botoes laterais)
@@ -2869,9 +2903,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       // Helper para identificar Fornecedor / Colaborador
       const leadPhones = [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))];
       const leadTagsLow = Array.isArray(lead.tags) ? lead.tags.map(t => String(t).toLowerCase()) : [];
+      const homeFunnel = lead.funnelId ? funnels.find(f => f.id === lead.funnelId) : undefined;
+      const isPartnerCard = homeFunnel?.name === PARTNER_FUNNEL_NAME;
+      // parceiro transformado em lead a mao: o card dele e comercial como outro qualquer
+      const isPromoted = Boolean((lead.customFieldValues as any)?.partnerPromoted);
+      if (isPartnerCard && !allowedGroups.partners) return false;
       const isSupplierMsg = lead.group === 'Fornecedor' || leadTagsLow.includes('fornecedor') || leadPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph)));
       const isCollaboratorMsg = lead.group === 'Colaborador' || leadTagsLow.includes('colaborador') || leadPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph)));
-      const isExtraMsg = isSupplierMsg || isCollaboratorMsg;
+      const isExtraMsg = !isPromoted && (isPartnerCard || isSupplierMsg || isCollaboratorMsg);
 
       // 1. Funnel Matching (Filtro Estrito por Funil & Setor)
       if (isPartnerInbox) {
@@ -2881,23 +2920,27 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         if (partnerKind === 'collab' && !(isCollaboratorMsg || stageName.includes('colaborador'))) return false;
         if (partnerKind === 'supplier' && !(isSupplierMsg || stageName.includes('fornecedor'))) return false;
         if (partnerSources.some(src => src.id === partnerSourceId) && lead.sourceId !== partnerSourceId) return false;
-      } else if (selectedFunnelId === 'all_extras') {
+      }
+      const matchesSelection = (sel: string): boolean => {
+        const vf = sel.startsWith('venue:') ? { venueId: sel.split(':')[1], group: sel.split(':')[2] as 'commercial' | 'post_sale' } : null;
+        const cf = sel === selectedFunnelId ? currentFunnel : funnels.find(f => f.id === sel);
+      if (sel === 'all_extras') {
         if (!isExtraMsg) return false;
-      } else if (selectedFunnelId === 'extras_suppliers') {
+      } else if (sel === 'extras_suppliers') {
         if (!isSupplierMsg) return false;
-      } else if (selectedFunnelId === 'extras_collaborators') {
+      } else if (sel === 'extras_collaborators') {
         if (!isCollaboratorMsg) return false;
-      } else if (venueFilter) {
+      } else if (vf) {
         // Todos os funis de uma unidade (grupo comercial ou pós-venda)
         if (isExtraMsg) return false;
-        if (venueFilter.group === 'post_sale' ? !canAccessPostSale : !canAccessCommercial) return false;
+        if (vf.group === 'post_sale' ? !canAccessPostSale : !canAccessCommercial) return false;
         const lFunnel = lead.funnelId ? funnels.find(f => f.id === lead.funnelId) : null;
         if (!lFunnel) return false;
         const isFunnelPostSale = Boolean(lFunnel.isPostSale || lFunnel.category === 'Pós-Venda' || lFunnel.category === 'pos_venda');
-        if ((venueFilter.group === 'post_sale') !== isFunnelPostSale) return false;
+        if ((vf.group === 'post_sale') !== isFunnelPostSale) return false;
         const funnelVenue = lFunnel.venueId && lFunnel.venueId !== 'all' ? lFunnel.venueId : 'all';
-        if (funnelVenue !== venueFilter.venueId) return false;
-      } else if (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') {
+        if (funnelVenue !== vf.venueId) return false;
+      } else if (sel === 'all' || sel === 'all_commercial') {
         if (!canAccessCommercial) return false;
         if (isExtraMsg) return false;
         const lFunnel = lead.funnelId ? funnels.find(f => f.id === lead.funnelId) : null;
@@ -2906,7 +2949,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         if (isLeadPostSale) {
           return false;
         }
-      } else if (selectedFunnelId === 'all_post_sale') {
+      } else if (sel === 'all_post_sale') {
         if (!canAccessPostSale) return false;
         if (isExtraMsg) return false;
         const lFunnel = lead.funnelId ? funnels.find(f => f.id === lead.funnelId) : null;
@@ -2915,24 +2958,29 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         if (!isLeadPostSale) {
           return false;
         }
-      } else if (currentFunnel) {
+      } else if (cf) {
         // Dentro de um funil específico (inclusive Caixa de Entrada): Fornecedores e Colaboradores que mandaram mensagem para a origem deste funil aparecem aqui!
         const leadFunnelMatches =
-          lead.funnelId === currentFunnel.id ||
+          lead.funnelId === cf.id ||
           // caixa do funil principal inclui os leads dos subfunis
-          Boolean(lead.funnelId && scopeFunnelIds(funnels, currentFunnel.id).includes(lead.funnelId)) ||
-          lead.funnelId?.toLowerCase().trim() === currentFunnel.name.toLowerCase().trim() ||
-          (!lead.funnelId && currentFunnel.isPrimary && !currentFunnel.isPostSale && currentFunnel.category !== 'Pós-Venda') ||
-          ((!lead.funnelId || lead.funnelId === 'post_sale_default') && isPostSaleFunnel && (currentFunnel.id === 'post_sale_default' || currentFunnel.id === getDefaultPostSaleFunnelId(postSaleFunnels)));
+          Boolean(lead.funnelId && scopeFunnelIds(funnels, cf.id).includes(lead.funnelId)) ||
+          lead.funnelId?.toLowerCase().trim() === cf.name.toLowerCase().trim() ||
+          (!lead.funnelId && cf.isPrimary && !cf.isPostSale && cf.category !== 'Pós-Venda') ||
+          ((!lead.funnelId || lead.funnelId === 'post_sale_default') && isPostSaleFunnel && (cf.id === 'post_sale_default' || cf.id === getDefaultPostSaleFunnelId(postSaleFunnels)));
         if (!leadFunnelMatches) {
           return false;
         }
-      } else if (selectedFunnelId === 'post_sale_default') {
+      } else if (sel === 'post_sale_default') {
         if (!canAccessPostSale) return false;
         const isDefault = lead.funnelId === 'post_sale_default' || !lead.funnelId || lead.isClient || lead.group === 'Pós-Venda';
         if (!isDefault) {
           return false;
         }
+      }
+        return true;
+      };
+      if (!isPartnerInbox) {
+        if (!(selectedFunnelId === 'multi' ? inboxChoices.some(matchesSelection) : matchesSelection(selectedFunnelId))) return false;
       }
 
       // Se o usuário filtrou explicitamente por uma casa específica no dropdown de filtro:
@@ -2956,7 +3004,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
       // 2. Ownership / Quick Filter Tabs
       const effectiveOwnership = quickFilter;
-      if (effectiveOwnership === 'open') {
+      const isPostCard = isPartnerCard || (selectedFunnelId === 'multi'
+        ? Boolean(lead.isClient || homeFunnel?.isPostSale || homeFunnel?.category === 'Pós-Venda' || homeFunnel?.category === 'pos_venda')
+        : isPostSaleFunnel);
+      if (isPartnerInbox || isPartnerCard) {
+        if (effectiveOwnership === 'open' && !(getLeadPendingWaitingTime(lead, collabIds) > 0)
+          && lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
+      } else if (effectiveOwnership === 'open') {
         // Estritamente leads SEM RESPONSÁVEL comercial atribuído
         const hasAssignee = Boolean(
           lead.assignedTo || 
@@ -2970,7 +3024,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         }
 
         const s = lead.stage as string;
-        if (isPostSaleFunnel) {
+        if (isPostCard) {
           if (s === 'completed' || s === 'festa_realizada' || s === 'lost' || s === 'cancelado' || s === 'archived') {
             if (lead.id !== selectedLeadId && lead.id !== initialLeadId) {
               return false;
@@ -3062,7 +3116,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
 
       // 6. Temperature filter (only for commercial leads)
-      if (!isPostSaleFunnel && filterTemperature !== 'all' && lead.temperature !== filterTemperature) {
+      if (!isPostCard && filterTemperature !== 'all' && lead.temperature !== filterTemperature) {
         if (lead.id !== selectedLeadId && lead.id !== initialLeadId) return false;
       }
 
@@ -3139,7 +3193,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       }
       return new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime();
     });
-  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, deferredSearchTerm, searchQuery, restrictToLeadIds, hiddenLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits, isPartnerInbox, partnerFunnels, partnerPick, partnerSourceId, sources]);
+  }, [canSeeAllConversations, canAccessCommercial, canAccessPostSale, sourceLeads, activeFunnel, selectedFunnelId, postSaleFunnels, funnels, activeVenueId, isPostSaleFunnel, quickFilter, sortBy, localSortBy, filterVenueId, filterStage, filterStageMulti, filterCollaboratorId, filterTemperature, deferredSearchTerm, searchQuery, restrictToLeadIds, hiddenLeadIds, currentUser, effectiveUser, viewingAsCollaborator, selectedLeadId, initialLeadId, isEmbeddedInFunnel, collabIds, supplierPhoneKeys, collaboratorPhoneKeys, classifyLeadStage, messageHits, isPartnerInbox, partnerFunnels, partnerKind, partnerVenueId, partnerSourceId, sources, inboxChoices.join('|'), allowedGroups.partners]);
 
   // ── Janela da caixa de entrada (como o WhatsApp Web): 25 conversas e +25 a cada rolagem ──────────────
   // As 40 ultimas mensagens de cada conversa visivel (e das proximas 10) sao pre-carregadas em lote para abrir sem "carregando".
@@ -3260,6 +3314,21 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const selectedLead = useMemo(() => {
     return sourceLeads.find(l => l.id === selectedLeadId) || null;
   }, [sourceLeads, selectedLeadId]);
+  // Conversa aberta de fora (busca, ficha, aviso) de um grupo desmarcado: marca o grupo para ela aparecer
+  useEffect(() => {
+    if (activeFunnelId || isPostSale || !selectedLeadId || sourceLeads.some(l => l.id === selectedLeadId)) return;
+    const raw = (leads || []).find(l => l.id === selectedLeadId);
+    const isClientRow = (clients || []).some(c => c.id === selectedLeadId);
+    if (!raw && !isClientRow) return;
+    const f = funnels.find(x => x.id === raw?.funnelId);
+    const g: InboxGroup = isClientRow || raw?.isClient || f?.isPostSale || f?.category === 'Pós-Venda' || f?.category === 'pos_venda' ? 'post_sale' : 'commercial';
+    if (allowedGroups[g] && !groups[g]) saveGroups({ ...groups, [g]: `all_${g}` });
+  }, [selectedLeadId, sourceLeads, leads, clients]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const f = funnels.find(x => x.id === selectedLead?.funnelId);
+    setOpenedIsPost(Boolean(selectedLead && f?.name !== PARTNER_FUNNEL_NAME
+      && (selectedLead.isClient || f?.isPostSale || f?.category === 'Pós-Venda' || f?.category === 'pos_venda')));
+  }, [selectedLead?.id, selectedLead?.funnelId, selectedLead?.isClient, funnels]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setQuickAgreed(false); }, [selectedLead?.id]);
 
   // Abas escondidas da unidade do card aberto
@@ -4443,7 +4512,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const senderFunnelId = selectedLead?.funnelId || (selectedLead?.isClient ? (activeFunnelId || undefined) : undefined);
   // Numero prioritario do atendente neste funil (usuario logado se for responsavel, senao SDR, senao Closer)
   const attendantSourceId = useAttendantSourceId(selectedLead, currentUser?.id);
+  // Cliente e parceiro no pos-venda: numeros do pos do negocio; comercial so confirmando no aviso
+  const postCard = isPostSaleCard(selectedLead, funnels);
+  const cardVenues = useMemo(() => expandSharedVenueIds(venueShareMembership, cardVenueIds(selectedLead, funnels), 'connections'), [selectedLead?.id, selectedLead?.venueId, selectedLead?.funnelId, funnels, venueShareMembership]);
+  const usableSender = useCallback((s: any) => !isFinanceSource(s) && !isCallsOnlySource(s) && Boolean(getSourceInstanceToken(s) || s.configuration?.connectedPhone), [getSourceInstanceToken]);
+  const postCardSenders = useMemo(() => (postCard ? postSaleSenders((sources || []) as any[], funnels, cardVenues, usableSender) : []), [postCard, sources, funnels, cardVenues, usableSender]);
   const venueSenderSources = useMemo(() => {
+    if (postCardSenders.length) return postCardSenders as Source[];
     const allWhatsappSources = (sources || []).filter(
       s => s.type === 'whatsapp_api' && !isFinanceSource(s) && !isCallsOnlySource(s) &&
         Boolean(getSourceInstanceToken(s) || (s.configuration as any)?.connectedPhone)
@@ -4464,7 +4539,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     // Lead sem funil (funil e opcional): vale a regra por casa
     if (!senderFunnelId) return byVenue;
     return funnelSenders(byVenue, funnels.find(f => f.id === senderFunnelId) || { id: senderFunnelId }, () => true, carried);
-  }, [attendantSourceId, sources, funnels, selectedLead, selectedLead?.venueId, senderFunnelId, activeVenueId, getSourceInstanceToken, venueShareMembership]);
+  }, [postCardSenders, attendantSourceId, sources, funnels, selectedLead, selectedLead?.venueId, senderFunnelId, activeVenueId, getSourceInstanceToken, venueShareMembership]);
 
   const [selectedSenderSourceId, setSelectedSenderSourceId] = useState<string>('');
   const manuallySelectedSenderLeadIdRef = useRef<string | null>(null);
@@ -4488,6 +4563,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const manualId = (manuallySelectedSenderLeadIdRef.current === selectedLead.id && selectedSenderSourceId)
       ? selectedSenderSourceId
       : readManualSender(selectedLead.id);
+    // No pos-venda a sugestao e sempre o numero em que a pessoa falou por ultimo (so uma troca feita agora vale mais)
+    if (postCard && !(manuallySelectedSenderLeadIdRef.current === selectedLead.id) && venueSenderSources.some(s => s.id === lastIncomingRef.current)) {
+      setSelectedSenderSourceId(lastIncomingRef.current as string);
+      return;
+    }
     const rec = recommendSender(venueSenderSources.map(s => s.id), {
       manualId,
       attendantId: attendantSourceId,
@@ -4497,7 +4577,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       originId: selectedLead.sourceId,
     });
     setSelectedSenderSourceId(rec?.id || '');
-  }, [selectedLead?.id, selectedLead?.sourceId, lastInteractionSourceIdValue, lastSentSourceId, Boolean(lastIncomingSourceIdValue), venueSenderSources, attendantSourceId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedLead?.id, selectedLead?.sourceId, lastInteractionSourceIdValue, lastSentSourceId, Boolean(lastIncomingSourceIdValue), postCard && lastIncomingSourceIdValue, venueSenderSources, attendantSourceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Responder uma mensagem usa o numero dela (o WhatsApp so cita mensagem da mesma conversa)
   useEffect(() => {
@@ -4515,11 +4595,34 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     }
   }, [replyingToMessage?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Ultima mensagem veio de um numero comercial: pergunta antes de responder por ele
+  const commercialSource = useMemo(() => (postCard
+    ? commercialSenderOf(lastIncomingSourceIdValue, (sources || []) as any[], funnels, cardVenues, usableSender) as Source | null
+    : null), [postCard, lastIncomingSourceIdValue, sources, funnels, cardVenues, usableSender]);
+  const commercialKey = commercialSource ? `${selectedLead?.id}|${commercialSource.id}` : '';
+  const [commercialAnswer, setCommercialAnswer] = useState<{ key: string; yes: boolean } | null>(null);
+  const [isCommercialAskOpen, setIsCommercialAskOpen] = useState(false);
+  useEffect(() => { setCommercialAnswer(null); setIsCommercialAskOpen(false); }, [selectedLead?.id]);
+  const useCommercial = Boolean(commercialKey && commercialAnswer?.key === commercialKey && commercialAnswer.yes);
+  // comercial desconectado nao envia: nesse caso nem pergunta, fica o numero do pos-venda
+  const commercialPending = Boolean(commercialKey && commercialAnswer?.key !== commercialKey && isSourceOnline(commercialSource));
+  const answerCommercial = (yes: boolean) => {
+    setCommercialAnswer({ key: commercialKey, yes });
+    setIsCommercialAskOpen(false);
+  };
+  // Abre o aviso assim que a pessoa comeca a escrever, anexar ou gravar
+  const isComposing = Boolean(messageText.trim() || stagedMedia || pendingAttachment || isRecording);
+  useEffect(() => {
+    if (commercialPending && isComposing && !channelExclusiveSource) setIsCommercialAskOpen(true);
+  }, [commercialPending, isComposing]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const baseSenderSource = useMemo(() => {
     return venueSenderSources.find(s => s.id === selectedSenderSourceId) || venueSenderSources[0] || null;
   }, [venueSenderSources, selectedSenderSourceId]);
 
   const activeSenderSource = useMemo(() => {
+    // ate a pessoa responder o aviso, fica sugerido o numero em que o cliente falou (nada sai antes da resposta)
+    if ((useCommercial || (commercialPending && !channelExclusiveSource)) && commercialSource) return commercialSource;
     // Escolha manual do usuário no seletor de instâncias tem prioridade absoluta
     if (selectedSenderSourceId) {
       const manual = venueSenderSources.find(s => s.id === selectedSenderSourceId);
@@ -4529,7 +4632,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       return channelExclusiveSource;
     }
     return baseSenderSource;
-  }, [selectedSenderSourceId, channelExclusiveSource, baseSenderSource, venueSenderSources]);
+  }, [useCommercial, commercialPending, commercialSource, selectedSenderSourceId, channelExclusiveSource, baseSenderSource, venueSenderSources]);
 
   const isSenderDisconnected = useMemo(() => {
     if (!activeSenderSource) return true;
@@ -4553,6 +4656,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       toast.error(MESSAGING_PAUSED_TEXT);
       return false;
     }
+    if (commercialPending && !channelExclusiveSource) {
+      setIsCommercialAskOpen(true);
+      return false;
+    }
     if (!activeSenderSource || !activeSenderToken) {
       toast.warning('Nenhum WhatsApp habilitado para envio neste funil. Habilite um número nas configurações do funil.');
       return false;
@@ -4562,7 +4669,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       return false;
     }
     return true;
-  }, [activeSenderSource, activeSenderToken, isSenderDisconnected]);
+  }, [commercialPending, channelExclusiveSource, activeSenderSource, activeSenderToken, isSenderDisconnected]);
 
   // Sincronização de foto de perfil do WhatsApp via UAZAPI:
   // - Trigger: quando a conversa é aberta E avatar_refreshed_at > 7 dias ou null
@@ -4741,6 +4848,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [selectedLead?.id, selectedLead?.phone, (selectedLead as any)?.whatsappLid, (selectedLead as any)?.whatsappJid, selectedRecipientPhone]);
 
   const triggerComposingPresence = () => {
+    // aviso do numero comercial abre ao comecar a escrever; nada sai por ele antes da resposta
+    if (commercialPending && !channelExclusiveSource) { setIsCommercialAskOpen(true); return; }
     const targetPhone = selectedRecipientPhone || selectedLead?.phone;
     if (!targetPhone || !activeSenderToken) return;
 
@@ -4795,6 +4904,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     return {
       sentFromApp: true,
+      fromFunnelId: activeFunnel?.id,
       instanceId: effectiveSender?.id,
       recipientPhone: selectedRecipientPhone || selectedLead?.phone,
       senderSourceId: effectiveSender?.id,
@@ -4805,7 +4915,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       channelId: (activePostSaleChannelId !== 'geral') ? activePostSaleChannelId : undefined,
       channelName: isChannelActive ? activePostSaleChannel?.name : undefined,
     };
-  }, [activeSenderSource, selectedRecipientPhone, selectedLead?.phone, getSourceCleanLabel, getSourceAvatar, activePostSaleChannel, activePostSaleChannelId]);
+  }, [activeSenderSource, activeFunnel?.id, selectedRecipientPhone, selectedLead?.phone, getSourceCleanLabel, getSourceAvatar, activePostSaleChannel, activePostSaleChannelId]);
 
   // Envio do anexo pendente no chat (ex: comprovante de agendamento compartilhado)
   const handleSendPendingAttachment = async (customCaption?: string) => {
@@ -4814,7 +4924,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const attachmentToSend = pendingAttachment;
     setPendingAttachment(null);
 
-    const caption = customCaption !== undefined ? customCaption : (messageText.trim() || attachmentToSend.caption || '');
+    const caption = signForPartner(customCaption !== undefined ? customCaption : (messageText.trim() || attachmentToSend.caption || ''), selectedLead, funnels, currentUser?.name);
     setMessageText('');
 
     const targetPhone = selectedRecipientPhone || selectedLead.phone;
@@ -5002,7 +5112,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     if (!selectedLead || !textToUse.trim() || isLeadSpectator) return;
 
     if (presenceTimerRef.current) clearTimeout(presenceTimerRef.current);
-    const textToSend = textToUse.trim();
+    // conversa com parceiro sai assinada com o nome de quem respondeu (nota interna nao)
+    const textToSend = composerTab === 'notes' ? textToUse.trim() : signForPartner(textToUse.trim(), selectedLead, funnels, currentUser?.name);
     const author = currentUser?.name || (isPostSaleFunnel || selectedLead.isClient ? 'Gestor de Sucesso' : 'Equipe Comercial');
     setMessageText('');
 
@@ -5754,7 +5865,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const mediaItem = stagedMedia;
     setStagedMedia(null);
 
-    const caption = customCaption !== undefined ? customCaption : messageText.trim();
+    const caption = signForPartner(customCaption !== undefined ? customCaption : messageText.trim(), selectedLead, funnels, currentUser?.name);
     setMessageText('');
 
     const targetPhone = selectedRecipientPhone || selectedLead.phone;
@@ -7424,7 +7535,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <div style={{ fontSize: isMobile ? '0.8rem' : '0.74rem', color: isPostSaleFunnel ? '#06B6D4' : 'var(--adm-text-muted)', fontWeight: 800, whiteSpace: 'nowrap', ...(isMobile ? { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: '999px', padding: '5px 12px' } : {}) }}>
-                    {filteredLeads.length}{canLoadOlder ? '+' : ''} {isPostSaleFunnel ? (filteredLeads.length === 1 ? 'cliente' : 'clientes') : (filteredLeads.length === 1 ? 'lead' : 'leads')}
+                    {filteredLeads.length}{canLoadOlder ? '+' : ''} {isPartnerInbox ? (filteredLeads.length === 1 ? 'parceiro' : 'parceiros') : isPostSaleFunnel ? (filteredLeads.length === 1 ? 'cliente' : 'clientes') : (filteredLeads.length === 1 ? 'lead' : 'leads')}
                   </div>
                   {/* Botão de Recolher Conversas (só no desktop; no celular a lista é uma tela inteira) */}
                   {!isMobile && <button
@@ -7461,14 +7572,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
           {isPartnerInbox && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
-              <Select value={partnerPick} onChange={e => { setPartnerPick(e.target.value); setPartnerSourceId('all'); }}>
-                <option value="all|all">Colaboradores e fornecedores</option>
-                <option value="all|collab">Colaboradores (todas as unidades)</option>
-                <option value="all|supplier">Fornecedores (todas as unidades)</option>
-                {partnerVenues.map(v => <option key={`${v.id}c`} value={`${v.id}|collab`}>{v.name} · Colaboradores</option>)}
-                {partnerVenues.map(v => <option key={`${v.id}f`} value={`${v.id}|supplier`}>{v.name} · Fornecedores</option>)}
-              </Select>
-              {partnerSources.length > 0 && (
+              <div className="f5-quick-tabs" style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 10, background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)' }}>
+                {([['all', 'Todos'], ['collab', 'Colaboradores'], ['supplier', 'Fornecedores']] as const).map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => setPartnerKind(k)}
+                    style={{ flex: 1, padding: '6px 4px', borderRadius: 7, cursor: 'pointer', fontSize: '0.72rem', fontWeight: partnerKind === k ? 800 : 600, background: partnerKind === k ? 'var(--adm-accent-bg)' : 'transparent', border: `1px solid ${partnerKind === k ? 'var(--adm-accent)' : 'transparent'}`, color: partnerKind === k ? 'var(--adm-accent)' : 'var(--adm-text-muted)' }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {partnerSources.length > 1 && (
                 <Select value={partnerSourceId} onChange={e => setPartnerSourceId(e.target.value)}>
                   <option value="all">Todos os números</option>
                   {partnerSources.map(src => <option key={src.id} value={src.id}>{src.name}</option>)}
@@ -7481,15 +7593,23 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             <div ref={funnelSelectRef} className="f5-inbox-funnel" style={{ position: 'relative', width: '100%' }}>
               <button
                 type="button"
-                onClick={() => setIsFunnelSelectOpen(!isFunnelSelectOpen)}
+                onClick={() => {
+                  // abre recolhido; so vem aberto o grupo que tem um lugar especifico escolhido
+                  if (!isFunnelSelectOpen) {
+                    const g = (['commercial', 'post_sale', 'partners'] as const).find(k => groups[k] && !groups[k]!.startsWith('all'));
+                    setExpandedFunnelGroup(g === 'partners' ? 'extras' : g ?? null);
+                  }
+                  setIsFunnelSelectOpen(!isFunnelSelectOpen);
+                }}
                 className="f5-funnel-trigger"
                 style={{
                   width: '100%',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '6px 10px',
-                  borderRadius: '8px',
+                  height: '36px',
+                  padding: '0 10px',
+                  borderRadius: '10px',
                   background: isExtrasSelection
                     ? 'rgba(245, 158, 11, 0.12)'
                     : isPostSaleFunnel
@@ -7530,12 +7650,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     )}
                   </div>
                   <span>
-                    {selectedFunnelId === 'all_extras'
-                      ? 'Mensagens Extras (Todas)'
+                    {selectedFunnelId === 'multi'
+                      ? ([groups.commercial && 'Comercial', groups.post_sale && 'Pós-venda', groups.partners && 'Parceiros'].filter(Boolean).join(' + '))
+                      : selectedFunnelId === 'all_extras'
+                      ? 'Parceiros'
                       : selectedFunnelId === 'extras_suppliers'
-                        ? 'Extras: Fornecedores'
+                        ? 'Parceiros: Fornecedores'
                         : selectedFunnelId === 'extras_collaborators'
-                          ? 'Extras: Colaboradores'
+                          ? 'Parceiros: Colaboradores'
                           : selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial'
                             ? 'Todos os Funis Comerciais'
                             : selectedFunnelId === 'all_post_sale'
@@ -7596,12 +7718,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           borderRadius: '7px',
-                          background: (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') ? 'var(--adm-accent-bg)' : (expandedFunnelGroup === 'commercial' ? 'var(--adm-bg-hover)' : 'transparent'),
+                          background: (groups.commercial === 'all_commercial') ? 'var(--adm-accent-bg)' : (expandedFunnelGroup === 'commercial' ? 'var(--adm-bg-hover)' : 'transparent'),
                         }}
                       >
+                        <Checkbox checked={Boolean(groups.commercial)} onChange={() => toggleGroup('commercial')} aria-label="Mostrar Funis Comerciais" style={{ marginLeft: 10 }} />
                         <button
                           type="button"
-                          onClick={() => { handleSelectFunnel('all_commercial', true); setExpandedFunnelGroup('commercial'); }}
+                          onClick={() => setExpandedFunnelGroup(prev => prev === 'commercial' ? null : 'commercial')}
                           style={{
                             flex: 1,
                             display: 'flex',
@@ -7610,7 +7733,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             padding: '7px 10px',
                             background: 'transparent',
                             border: 'none',
-                            color: (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') ? 'var(--adm-accent)' : 'var(--adm-text-title)',
+                            color: (groups.commercial === 'all_commercial') ? 'var(--adm-accent)' : 'var(--adm-text-title)',
                             fontSize: '0.72rem',
                             fontWeight: 800,
                             textTransform: 'uppercase',
@@ -7640,11 +7763,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             style={{
                               padding: '6px 10px',
                               borderRadius: '6px',
-                              background: (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') ? 'var(--adm-accent-bg)' : 'transparent',
+                              background: (groups.commercial === 'all_commercial') ? 'var(--adm-accent-bg)' : 'transparent',
                               border: 'none',
-                              color: (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') ? 'var(--adm-accent)' : 'var(--adm-text-title)',
+                              color: (groups.commercial === 'all_commercial') ? 'var(--adm-accent)' : 'var(--adm-text-title)',
                               fontSize: '0.74rem',
-                              fontWeight: (selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') ? 800 : 600,
+                              fontWeight: groups.commercial === 'all_commercial' ? 800 : 600,
                               textAlign: 'left',
                               cursor: 'pointer',
                               display: 'flex',
@@ -7656,14 +7779,14 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               <Target size={13} color="var(--adm-accent)" />
                               <span>Todos os Funis Comerciais</span>
                             </div>
-                            {(selectedFunnelId === 'all' || selectedFunnelId === 'all_commercial') && <Check size={12} />}
+                            {groups.commercial === 'all_commercial' && <Check size={12} />}
                           </button>
 
                           {groupFunnelsByVenue(commercialFunnels, venues || []).map(grp => (
                           <React.Fragment key={grp.venueId}>
                             {renderFunnelVenueHeader(grp.venueName, grp.venueId, 'commercial')}
                           {grp.funnels.map(f => {
-                            const isSelected = selectedFunnelId === f.id;
+                            const isSelected = inboxChoices.includes(f.id);
                             const funnelColor = (f as any).color || f.badgeColor || f.stages?.[0]?.color || 'var(--adm-accent)';
                             return (
                               <button
@@ -7723,12 +7846,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           borderRadius: '7px',
-                          background: selectedFunnelId === 'all_post_sale' ? 'rgba(6, 182, 212, 0.14)' : (expandedFunnelGroup === 'post_sale' ? 'rgba(6, 182, 212, 0.08)' : 'transparent'),
+                          background: inboxChoices.includes('all_post_sale') ? 'rgba(6, 182, 212, 0.14)' : (expandedFunnelGroup === 'post_sale' ? 'rgba(6, 182, 212, 0.08)' : 'transparent'),
                         }}
                       >
+                        <Checkbox checked={Boolean(groups.post_sale)} onChange={() => toggleGroup('post_sale')} aria-label="Mostrar Pós-venda" style={{ marginLeft: 10 }} />
                         <button
                           type="button"
-                          onClick={() => { handleSelectFunnel('all_post_sale', true); setExpandedFunnelGroup('post_sale'); }}
+                          onClick={() => setExpandedFunnelGroup(prev => prev === 'post_sale' ? null : 'post_sale')}
                           style={{
                             flex: 1,
                             display: 'flex',
@@ -7767,11 +7891,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             style={{
                               padding: '6px 10px',
                               borderRadius: '6px',
-                              background: selectedFunnelId === 'all_post_sale' ? 'rgba(6, 182, 212, 0.15)' : 'transparent',
-                              border: selectedFunnelId === 'all_post_sale' ? '1px solid rgba(6, 182, 212, 0.35)' : '1px solid transparent',
-                              color: selectedFunnelId === 'all_post_sale' ? '#06B6D4' : 'var(--adm-text-title)',
+                              background: inboxChoices.includes('all_post_sale') ? 'rgba(6, 182, 212, 0.15)' : 'transparent',
+                              border: inboxChoices.includes('all_post_sale') ? '1px solid rgba(6, 182, 212, 0.35)' : '1px solid transparent',
+                              color: inboxChoices.includes('all_post_sale') ? '#06B6D4' : 'var(--adm-text-title)',
                               fontSize: '0.74rem',
-                              fontWeight: selectedFunnelId === 'all_post_sale' ? 800 : 600,
+                              fontWeight: inboxChoices.includes('all_post_sale') ? 800 : 600,
                               textAlign: 'left',
                               cursor: 'pointer',
                               display: 'flex',
@@ -7783,7 +7907,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               <Users size={13} color="#06B6D4" />
                               <span>Todos os Funis de Pós-Venda</span>
                             </div>
-                            {selectedFunnelId === 'all_post_sale' && <Check size={12} color="#06B6D4" />}
+                            {inboxChoices.includes('all_post_sale') && <Check size={12} color="#06B6D4" />}
                           </button>
 
                           {postSaleFunnels.length > 0 ? (
@@ -7791,7 +7915,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             <React.Fragment key={grp.venueId}>
                               {renderFunnelVenueHeader(grp.venueName, grp.venueId, 'post_sale')}
                             {grp.funnels.map(f => {
-                              const isSelected = selectedFunnelId === f.id;
+                              const isSelected = inboxChoices.includes(f.id);
                               const funnelColor = (f as any).color || f.badgeColor || '#06B6D4';
                               return (
                                 <button
@@ -7843,11 +7967,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                               style={{
                                 padding: '5px 10px',
                                 borderRadius: '6px',
-                                background: selectedFunnelId === 'post_sale_default' ? 'rgba(6, 182, 212, 0.15)' : 'transparent',
-                                border: selectedFunnelId === 'post_sale_default' ? '1px solid rgba(6, 182, 212, 0.35)' : '1px solid transparent',
-                                color: selectedFunnelId === 'post_sale_default' ? '#06B6D4' : 'var(--adm-text-title)',
+                                background: inboxChoices.includes('post_sale_default') ? 'rgba(6, 182, 212, 0.15)' : 'transparent',
+                                border: inboxChoices.includes('post_sale_default') ? '1px solid rgba(6, 182, 212, 0.35)' : '1px solid transparent',
+                                color: inboxChoices.includes('post_sale_default') ? '#06B6D4' : 'var(--adm-text-title)',
                                 fontSize: '0.74rem',
-                                fontWeight: selectedFunnelId === 'post_sale_default' ? 800 : 500,
+                                fontWeight: inboxChoices.includes('post_sale_default') ? 800 : 500,
                                 textAlign: 'left',
                                 cursor: 'pointer',
                                 display: 'flex',
@@ -7859,7 +7983,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 <Users size={12} color="#06B6D4" />
                                 <span>Sucesso do Cliente</span>
                               </div>
-                              {selectedFunnelId === 'post_sale_default' && <Check size={12} color="#06B6D4" />}
+                              {inboxChoices.includes('post_sale_default') && <Check size={12} color="#06B6D4" />}
                             </button>
                           )}
                         </div>
@@ -7867,7 +7991,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     </div>
                   )}
 
-                  {/* ── ACCORDION 3: MENSAGENS EXTRAS ── */}
+                  {/* ── ACCORDION 3: PARCEIROS ── */}
+                  {allowedGroups.partners && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', borderTop: '1px solid var(--adm-border)', paddingTop: '4px' }}>
                     <div
                       style={{
@@ -7876,12 +8001,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         borderRadius: '7px',
-                        background: selectedFunnelId === 'all_extras' ? 'rgba(245, 158, 11, 0.14)' : (expandedFunnelGroup === 'extras' ? 'rgba(245, 158, 11, 0.08)' : 'transparent'),
+                        background: inboxChoices.includes('all_extras') ? 'rgba(245, 158, 11, 0.14)' : (expandedFunnelGroup === 'extras' ? 'rgba(245, 158, 11, 0.08)' : 'transparent'),
                       }}
                     >
-                      <button
+                      <Checkbox checked={Boolean(groups.partners)} onChange={() => toggleGroup('partners')} aria-label="Mostrar Parceiros" style={{ marginLeft: 10 }} />
+                        <button
                         type="button"
-                        onClick={() => { handleSelectFunnel('all_extras', true); setExpandedFunnelGroup('extras'); }}
+                        onClick={() => setExpandedFunnelGroup(prev => prev === 'extras' ? null : 'extras')}
                         style={{
                           flex: 1,
                           display: 'flex',
@@ -7900,12 +8026,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         }}
                       >
                         <Users size={13} color="#F59E0B" />
-                        <span>Mensagens Extras</span>
+                        <span>Parceiros</span>
                       </button>
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setExpandedFunnelGroup(prev => prev === 'extras' ? null : 'extras'); }}
-                        title="Expandir mensagens extras"
+                        title="Expandir parceiros"
                         style={{ padding: '7px 10px', background: 'transparent', border: 'none', color: '#F59E0B', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
                       >
                         <ChevronRight size={13} style={{ transform: expandedFunnelGroup === 'extras' ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease' }} />
@@ -7915,11 +8041,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     {expandedFunnelGroup === 'extras' && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingLeft: '8px' }}>
                         {[
-                          { id: 'all_extras', label: 'Todas as Extras' },
+                          { id: 'all_extras', label: 'Todos os parceiros' },
                           { id: 'extras_suppliers', label: 'Fornecedores' },
                           { id: 'extras_collaborators', label: 'Colaboradores' },
                         ].map(item => {
-                          const isSelected = selectedFunnelId === item.id;
+                          const isSelected = inboxChoices.includes(item.id);
                           return (
                             <button
                               key={item.id}
@@ -7948,6 +8074,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
               )}
             </div>
@@ -7957,7 +8084,9 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               {!funnelFilter && (
               <div className="f5-quick-tabs" style={{
                 display: 'flex',
-                alignItems: 'center',
+                height: '36px',
+                boxSizing: 'border-box',
+                alignItems: 'stretch',
                 gap: '4px',
                 background: 'var(--adm-bg-card)',
                 padding: '3px',
@@ -7982,6 +8111,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 >
                   Em aberto
                 </button>
+                {!isPartnerInbox && (
                 <button
                   type="button"
                   onClick={() => handleUpdateQuickFilter('my')}
@@ -8000,6 +8130,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 >
                   Meus
                 </button>
+                )}
                 {canSeeAllConversations && (
                 <button
                   type="button"
@@ -8476,21 +8607,35 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const contractMark = isPostSaleFunnel && contractClientIds && contractClientIds.size > 0
                 ? (linkedContract && contractClientIds.has(linkedContract.id) ? 'contract' : (linkedContract as any)?.noContract ? null : 'loose')
                 : null;
+              // Tipo da pessoa: o card muda de cor e ganha ícone, além da etiqueta
+              const rowMarks = [lead.group, ...(Array.isArray(lead.tags) ? lead.tags : [])].map(t => String(t || '').toLowerCase());
+              const rowPhones = [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))];
+              const rowFunnel = funnels.find(f => f.id === lead.funnelId);
+              const seesPartners = allowedGroups.partners && !(lead.customFieldValues as any)?.partnerPromoted;
+              const isSupRow = seesPartners && (rowMarks.includes('fornecedor') || rowPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph))));
+              const isColRow = seesPartners && (rowMarks.includes('colaborador') || rowPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph))));
+              const isPartnerRow = isSupRow || isColRow;
+              const rowKind = isColRow ? ROW_KINDS.collab : isSupRow ? ROW_KINDS.supplier
+                : (lead.isClient || rowMarks.includes('pós-venda') || rowFunnel?.isPostSale || rowFunnel?.category === 'Pós-Venda') ? ROW_KINDS.client : ROW_KINDS.lead;
               const itemBg = (isMultiSelectMode && isLeadSelectedInMulti)
                 ? 'rgba(99, 102, 241, 0.12)'
+                : isPartnerRow
+                  ? `rgba(${rowKind.rgb}, ${isSelected ? 0.18 : 0.09})`
                 : cardAgentLead && !hasSlaAlert
                   ? (isSelected ? 'rgba(139, 92, 246, 0.17)' : 'rgba(139, 92, 246, 0.08)')
                   : hasSlaAlert
                   ? (isSelected ? (sla.level === 'red' ? 'rgba(239, 68, 68, 0.12)' : sla.level === 'orange' ? 'rgba(249, 115, 22, 0.10)' : 'rgba(234, 179, 8, 0.08)') : sla.cardBg)
-                  : (isSelected ? 'var(--adm-accent-bg)' : contractMark === 'contract' ? 'rgba(212, 175, 55, 0.09)' : 'transparent');
+                  : (isSelected ? 'var(--adm-accent-bg)' : contractMark === 'contract' ? 'rgba(212, 175, 55, 0.09)' : rowKind === ROW_KINDS.client ? `rgba(${rowKind.rgb}, 0.06)` : 'transparent');
 
               const itemBorderLeft = (isMultiSelectMode && isLeadSelectedInMulti)
                 ? '3px solid var(--adm-accent, #6366F1)'
+                : isPartnerRow
+                  ? `4px solid rgb(${rowKind.rgb})`
                 : cardAgentLead && !hasSlaAlert
                   ? `3px solid ${AGENT_BOT_COLOR}`
                   : hasSlaAlert
                   ? (isSelected ? `4px solid ${sla.color}` : `3px solid ${sla.color}`)
-                  : (isSelected ? '3px solid var(--adm-accent)' : contractMark === 'contract' ? '4px solid #D4AF37' : contractMark === 'loose' ? '3px dashed #94A3B8' : '3px solid transparent');
+                  : (isSelected ? '3px solid var(--adm-accent)' : contractMark === 'contract' ? '4px solid #D4AF37' : contractMark === 'loose' ? '3px dashed #94A3B8' : `3px solid rgba(${rowKind.rgb}, 0.75)`);
 
               const isOpenRow = isSelected && !isMultiSelectMode;
               const swipeOpen = isMobile && swipeOpenLeadId === lead.rowKey;
@@ -8637,6 +8782,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                   )}
 
                   {/* Lead Avatar com o selo do canal (WhatsApp hoje; Instagram, Facebook... quando conectados) */}
+                  <span style={{ position: 'relative', display: 'inline-flex', alignSelf: 'flex-start', flexShrink: 0 }}>
                   <ChannelAvatar size={isMobile ? 44 : 38} channel={channelOfLead(lead, sources || [])}>
                     <SafeAvatar
                       src={lead.avatarUrl}
@@ -8644,6 +8790,10 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       size={isMobile ? 44 : 38}
                     />
                   </ChannelAvatar>
+                    <span title={rowKind.label} style={{ position: 'absolute', top: -3, left: -3, width: 16, height: 16, borderRadius: '50%', background: `rgb(${rowKind.rgb})`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1.5px solid var(--adm-bg-card)', zIndex: 2 }}>
+                      <rowKind.Icon size={9} strokeWidth={2.6} />
+                    </span>
+                  </span>
 
                   {/* Info Column */}
                   <div className="f5-lead-info" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: isMobile ? '3px' : '5px' }}>
@@ -9074,7 +9224,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         {/* 1º Badge: Funil (com Logo ou Ícone na Frente) */}
                         {(() => {
                           const leadFunnel = funnels.find(f => f.id === lead.funnelId) || activeFunnel;
-                          if (!leadFunnel?.name) return null;
+                          if (!leadFunnel?.name || isPartnerRow) return null;
                           const hasCustomImg = Boolean(leadFunnel.customImageUrl || (leadFunnel.icon && (leadFunnel.icon.startsWith('http') || leadFunnel.icon.startsWith('/') || leadFunnel.icon.startsWith('data:'))));
                           const funnelColor = leadFunnel.badgeColor || '#6366F1';
 
@@ -9119,44 +9269,13 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           );
                         })()}
 
-                        {/* 2º Badge: Se Fornecedor/Colaborador -> Tag de Tipo + Origem; senão -> Negócio */}
+                        {/* 2º Badge: tipo de parceiro (cada um uma vez) e o negócio */}
+                        {[isColRow && ROW_KINDS.collab, isSupRow && ROW_KINDS.supplier].map(kind => kind ? (
+                          <span key={kind.label} style={{ height: '20px', boxSizing: 'border-box', fontSize: '0.60rem', fontWeight: 800, padding: '0 6px', borderRadius: '4px', background: `rgba(${kind.rgb}, 0.14)`, color: `rgb(${kind.rgb})`, border: `1px solid rgba(${kind.rgb}, 0.35)`, display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            {kind.label}
+                          </span>
+                        ) : null)}
                         {(() => {
-                          const lPhones = [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))];
-                          const lTagsLow = Array.isArray(lead.tags) ? lead.tags.map(t => String(t).toLowerCase()) : [];
-                          const isSup = lead.group === 'Fornecedor' || lTagsLow.includes('fornecedor') || lPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph)));
-                          const isCol = lead.group === 'Colaborador' || lTagsLow.includes('colaborador') || lPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph)));
-                          if (isSup || isCol) {
-                            const originSrc = (lead.sourceId ? (sources || []).find(x => x.id === lead.sourceId) : null);
-                            const originLabel = originSrc ? getSourceCleanLabel(originSrc).cleanName : (lead.sourceName || 'WhatsApp');
-                            return (
-                              <>
-                                <span
-                                  style={{
-                                    height: '20px', boxSizing: 'border-box', fontSize: '0.60rem', fontWeight: 800,
-                                    padding: '0 6px', borderRadius: '4px',
-                                    background: isCol ? 'rgba(139, 92, 246, 0.14)' : 'rgba(245, 158, 11, 0.14)',
-                                    color: isCol ? '#7C3AED' : '#D97706',
-                                    border: `1px solid ${isCol ? 'rgba(139, 92, 246, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
-                                    display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap', flexShrink: 0,
-                                  }}
-                                >
-                                  {isCol ? 'Colaborador' : 'Fornecedor'}
-                                </span>
-                                <span
-                                  title={`Origem: ${originLabel}`}
-                                  style={{
-                                    height: '20px', boxSizing: 'border-box', fontSize: '0.60rem', fontWeight: 700,
-                                    padding: '0 6px', borderRadius: '4px',
-                                    background: 'rgba(16, 185, 129, 0.10)', color: '#059669',
-                                    border: '1px solid rgba(16, 185, 129, 0.28)',
-                                    display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap', flexShrink: 0,
-                                  }}
-                                >
-                                  <span style={{ maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{originLabel}</span>
-                                </span>
-                              </>
-                            );
-                          }
                           if (!venue) return null;
                           const venueColor = venueAccentMap.get(venue.id)?.color || '#3B82F6';
                           return (
@@ -9695,7 +9814,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <ChevronDown size={22} style={{ transform: isHeaderPanelOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
                   </button>
                 )}
-                {(isPostSaleFunnel || isPostSale) && !isLeadSpectator && !linkedContractDocs.length && !(currentClient as any)?.hasContract && !(currentClient as any)?.contractId && (
+                {(isPostSaleFunnel || isPostSale) && funnels.find(f => f.id === selectedLead?.funnelId)?.name !== PARTNER_FUNNEL_NAME && !isLeadSpectator && !linkedContractDocs.length && !(currentClient as any)?.hasContract && !(currentClient as any)?.contractId && (
                   <button
                     type="button"
                     onClick={() => setIsLinkContractorModalOpen(true)}
@@ -9729,6 +9848,44 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       <CallButton target={{ leadId: selectedLead.id, phone: selectedLead.phone, name: selectedLead.name, avatarUrl: selectedLead.avatarUrl, preferredSourceId: activeSenderSource?.id }} size={15} style={{ width: 30, height: 30, borderRadius: 8 }} />
                     </span>
                   </>
+                )}
+                {!isMobile && !isLeadSpectator && (
+                  <button
+                    className="f5-chat-end"
+                    type="button"
+                    disabled={isConversationClosed}
+                    onClick={() => !isConversationClosed && handleEndConversation()}
+                    title={isConversationClosed ? "Conversa já encerrada. Aguardando nova mensagem para reabrir." : "Encerrar conversa (marca como respondida sem enviar mensagem ao cliente)"}
+                    aria-label={isConversationClosed ? 'Conversa encerrada' : 'Encerrar conversa'}
+                    style={{
+                      width: '30px',
+                      height: '30px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 0,
+                      borderRadius: '8px',
+                      background: isConversationClosed
+                        ? (isDarkMode ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)')
+                        : 'rgba(16, 185, 129, 0.12)',
+                      border: isConversationClosed
+                        ? (isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.1)')
+                        : '1px solid rgba(16, 185, 129, 0.35)',
+                      color: isConversationClosed ? 'var(--adm-text-muted)' : '#10B981',
+                      cursor: isConversationClosed ? 'not-allowed' : 'pointer',
+                      opacity: isConversationClosed ? 0.6 : 1,
+                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
+                      boxShadow: isConversationClosed ? 'none' : '0 1px 3px rgba(16, 185, 129, 0.08)',
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!isConversationClosed) e.currentTarget.style.background = 'rgba(16, 185, 129, 0.20)';
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!isConversationClosed) e.currentTarget.style.background = 'rgba(16, 185, 129, 0.12)';
+                    }}
+                  >
+                    <CheckCheck size={14} />
+                  </button>
                 )}
                 {!isMobile && selectedLead && (() => {
                   const isPinned = pinnedLeadIds.has(selectedLead.id);
@@ -9778,45 +9935,6 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     </button>
                   );
                 })()}
-                {!isMobile && !isLeadSpectator && (
-                  <button
-                    className="f5-chat-end"
-                    type="button"
-                    disabled={isConversationClosed}
-                    onClick={() => !isConversationClosed && handleEndConversation()}
-                    title={isConversationClosed ? "Conversa já encerrada. Aguardando nova mensagem para reabrir." : "Encerrar conversa (marca como respondida sem enviar mensagem ao cliente)"}
-                    aria-label={isConversationClosed ? 'Conversa encerrada' : 'Encerrar conversa'}
-                    style={{
-                      width: '30px',
-                      height: '30px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: 0,
-                      borderRadius: '8px',
-                      background: isConversationClosed
-                        ? (isDarkMode ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)')
-                        : 'rgba(16, 185, 129, 0.12)',
-                      border: isConversationClosed
-                        ? (isDarkMode ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.1)')
-                        : '1px solid rgba(16, 185, 129, 0.35)',
-                      color: isConversationClosed ? 'var(--adm-text-muted)' : '#10B981',
-                      cursor: isConversationClosed ? 'not-allowed' : 'pointer',
-                      opacity: isConversationClosed ? 0.6 : 1,
-                      transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease',
-                      boxShadow: isConversationClosed ? 'none' : '0 1px 3px rgba(16, 185, 129, 0.08)',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isConversationClosed) e.currentTarget.style.background = 'rgba(16, 185, 129, 0.20)';
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isConversationClosed) e.currentTarget.style.background = 'rgba(16, 185, 129, 0.12)';
-                    }}
-                  >
-                    <CheckCheck size={14} />
-                  </button>
-                )}
-
                 {/* Botão Único de Fechar Conversa (Estilo WhatsApp Web - Não fecha a tela geral) */}
                 {!isMobile && <button
                   type="button"
@@ -10258,6 +10376,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       disabled={!isOnline}
                       onClick={() => {
                         setSelectedSenderSourceId(src.id);
+                        if (commercialKey) answerCommercial(false);
                         if (selectedLead) {
                           manuallySelectedSenderLeadIdRef.current = selectedLead.id;
                           saveManualSender(selectedLead.id, src.id);
@@ -15549,6 +15668,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 setIsSenderDropdownOpen(prev => !prev);
                               }
                             }}
+                            className={commercialPending && !channelExclusiveSource ? 'f5-sender-blink' : undefined}
                             title={channelExclusiveSource ? (forcedSource ? 'Número fixo do Financeiro' : `Chip Dedicado do Setor "${activePostSaleChannel?.name}" (Fixo e Imutável)`) : 'Selecionar instância de envio'}
                             style={{
                               display: 'inline-flex',
@@ -15715,6 +15835,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     onClick={() => {
                                       if (!isOnline) return; // Impede selecionar desconectado
                                       setSelectedSenderSourceId(src.id);
+                                      if (commercialKey) answerCommercial(false);
                                       if (selectedLead) {
                                         manuallySelectedSenderLeadIdRef.current = selectedLead.id;
                                         saveManualSender(selectedLead.id, src.id);
@@ -16318,8 +16439,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             </>
                           )}
 
-                          {/* 5. Encerrar conversa (celular ou tela sem cabecalho) */}
-                          {(isMobile || compactHead) && !isLeadSpectator && (
+                          {/* 5. Encerrar conversa (só no celular; no computador o botão fica no topo, ao lado da ligação) */}
+                          {isMobile && !isLeadSpectator && (
                             <button
                               type="button"
                               disabled={isConversationClosed}
@@ -17022,6 +17143,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           pendingAttachmentCaption={pendingAttachment?.caption}
                           onSendMessageText={(text, isNote) => handleSendMessage(undefined, text, isNote)}
                           onTriggerComposing={triggerComposingPresence}
+                          canSend={() => {
+                            if (!commercialPending || channelExclusiveSource) return true;
+                            setIsCommercialAskOpen(true);
+                            return false;
+                          }}
                           onStartAudioRecording={startAudioRecording}
                         />
                       </form>
@@ -17392,6 +17518,23 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             })()}
           </div>
         </div>
+      )}
+
+      {isCommercialAskOpen && commercialPending && commercialSource && createPortal(
+        <div role="dialog" aria-modal="true" onClick={() => setIsCommercialAskOpen(false)}
+          style={{ position: 'fixed', inset: 0, zIndex: 100600, background: 'rgba(2, 6, 23, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: 'min(420px, 100%)', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 20, boxShadow: '0 24px 60px rgba(0,0,0,0.4)' }}>
+            <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 8 }}>A última mensagem desse cliente foi de um número comercial</div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)', marginBottom: 16, lineHeight: 1.5 }}>
+              Deseja continuar pela instância comercial ({getSourceCleanLabel(commercialSource).cleanName})?
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" onClick={() => answerCommercial(false)} style={{ flex: 1, height: 40, borderRadius: 10, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, cursor: 'pointer' }}>Não, usar o pós-venda</button>
+              <button type="button" onClick={() => answerCommercial(true)} style={{ flex: 1, height: 40, borderRadius: 10, border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Sim, usar o comercial</button>
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
 
       {mobileSale && (

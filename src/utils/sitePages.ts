@@ -32,5 +32,5 @@ export const SITE_PAGES: SitePageInfo[] = [
 ];
 
 export const BIO_PAGES: SitePageInfo[] = Object.entries(BIO_PEOPLE).map(([slug, person]) => (
-  { path: `/bio/${slug}`, url: `${BIO_ORIGIN}/${slug}`, title: `Bio do ${person.firstName}`, description: `Link da bio de ${person.name}.` }
+  { path: `/bio/${slug}`, url: `${BIO_ORIGIN}/${slug}`, title: `Bio do ${person.label || person.firstName}`, description: `Link da bio de ${person.name}.` }
 ));

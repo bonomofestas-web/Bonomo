@@ -123,8 +123,10 @@
 .rd-fold small { display: block; margin-top: 16px; color: #93858b; letter-spacing: .04em; }
 .rd-free { list-style: none; max-width: 920px; margin: 0 auto; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .rd-free li { padding: 24px 16px; text-align: center; border-radius: 18px; border: 1px solid rgba(240,69,90,.3); background: rgba(240,69,90,.06); }
-.rd-free s { display: block; color: #a8979d; font-size: .9rem; }
-.rd-free b { display: block; margin-top: 8px; color: #fff; font-size: 2.2rem; text-transform: uppercase; }
+.rd-free span { display: block; color: #d9cfd3; font-size: .9rem; }
+.rd-free b { display: block; margin-top: 8px; color: #fff; font-size: clamp(1.5rem, 6.4vw, 2.1rem); line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-free b.is-zero { color: #f0455a; text-transform: uppercase; }
+.rd-free s { display: block; margin-top: 4px; color: #93858b; font-size: .82rem; }
 .rd-end { text-align: center; background: radial-gradient(700px 360px at 50% 100%, rgba(192,31,56,.45), transparent 70%), #07050a !important; }
 .rd-end h2 { max-width: 22ch; margin: 0 auto 32px; color: #fff; font-size: clamp(1.9rem, 4.5vw, 3.2rem); line-height: 1.15; }
 .rd-pop { position: fixed; inset: 0; z-index: 200; overflow-y: auto; display: flex; padding: 72px 22px 32px; background: radial-gradient(700px 500px at 50% 0%, rgba(192,31,56,.35), transparent 70%), #07050a; color: #cfc6ca; }
@@ -191,3 +193,14 @@
 .pg-gaps li { display: flex; gap: 10px; align-items: center; color: #cbd5e8; line-height: 1.45; }
 .pg-gaps svg { flex: none; color: #38bdf8; }
 @media (max-width: 640px) { .pg-gaps ul { grid-template-columns: 1fr; } }
+
+/* Atendimento no celular: só a logo, no centro; o botão do topo fica no computador */
+@media (max-width: 860px) { .lp.pg-pain .lp-nav .lp-btn { display: none; } }
+
+/* Logo F5 RED: o mesmo símbolo da F5, pintado de vermelho */
+.rd-logo { display: inline-flex; align-items: center; gap: 9px; color: #f0455a; font-size: 1.6rem; font-weight: 800; letter-spacing: .04em; line-height: 1; }
+.rd-logo i { width: 30px; aspect-ratio: 192 / 202; background: #f0455a; -webkit-mask: url(/f5_mark.webp) center / contain no-repeat; mask: url(/f5_mark.webp) center / contain no-repeat; }
+.lp-footer .rd-logo { font-size: 1.3rem; }
+.lp-footer .rd-logo i { width: 24px; }
+/* RED no celular: só a logo, no centro */
+@media (max-width: 860px) { .lp.pg-red .lp-nav .lp-btn { display: none; } }

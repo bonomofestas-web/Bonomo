@@ -14,6 +14,7 @@ import { lazyNamed } from '../../utils/lazyWithReload';
 import { clearLoginSuccess, markLoginSuccess } from '../auth/LoginSuccess';
 import { isMobileDevice } from '../../utils/pwa';
 import { brandingService, brandSlugFromLocation, isLoginPreview, loginPreviewDraft, textOn, type Branding } from '../../services/brandingService';
+import { maskEmail } from '../../utils/maskContact';
 import { BrandArt, BrandLogos } from '../common/LoginBrand';
 // Leitor de QR (câmera) só é baixado por quem escolhe entrar pelo celular
 const QrLoginPanel = lazyNamed(() => import('../auth/QrLogin'), 'QrLoginPanel');
@@ -56,7 +57,13 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   }, [brandSlug]);
 
   // Auth Mode: login | first_access_email | first_access_code
-  const [authMode, setAuthMode] = useState<AuthMode>(fromInviteLink ? 'first_access_email' : 'login');
+  const [fromForgotPage] = useState(() => /^\/esqueci-senha\/?$/.test(window.location.pathname));
+  const [authMode, setAuthMode] = useState<AuthMode>(fromInviteLink || fromForgotPage ? 'first_access_email' : 'login');
+  // Voltou ao login: a URL deixa de ser a de recuperação
+  useEffect(() => {
+    if (!fromForgotPage || authMode !== 'login') return;
+    window.history.replaceState(null, '', '/' + window.location.search);
+  }, [authMode, fromForgotPage]);
   // A verificação da Cloudflare roda enquanto a pessoa digita: o clique em Entrar não espera por ela
   useEffect(() => { if (authMode === 'login' && !isLoginPreview()) prefetchCaptcha('login'); }, [authMode]);
 
@@ -80,7 +87,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
   const mmss = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
   const [isResending, setIsResending] = useState<boolean>(false);
   const [isDirectRecoverySession, setIsDirectRecoverySession] = useState<boolean>(false);
-  const [isResetMode, setIsResetMode] = useState<boolean>(false);
+  const [isResetMode, setIsResetMode] = useState<boolean>(fromForgotPage);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -180,7 +187,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
         });
       }
 
-      const activateEmail = urlParams.get('activate') || urlParams.get('email');
+      // Em /esqueci-senha o e-mail da URL só preenche o campo
+      const activateEmail = fromForgotPage ? null : urlParams.get('activate') || urlParams.get('email');
       const mode = urlParams.get('mode');
 
       if (activateEmail) {
@@ -971,8 +979,8 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
                 border: '1px solid rgba(15,23,42,0.08)',
                 marginTop: '8px',
               }}>
-                <div>Enviamos o código de segurança para:</div>
-                <strong style={{ color: 'var(--brand, #14A9D7)', display: 'block', margin: '3px 0' }}>{activationEmail}</strong>
+                <div>Enviamos o código de segurança para o e-mail que começa com:</div>
+                <strong style={{ color: 'var(--brand, #14A9D7)', display: 'block', margin: '3px 0' }}>{maskEmail(activationEmail)}</strong>
                 <button
                   type="button"
                   onClick={() => {

@@ -1,7 +1,7 @@
 // Central de Gestão da plataforma: só para admin da plataforma (o banco decide; ninguém mais vê esta tela).
 // Mostra NÚMEROS de todas as contas e a identificação dos usuários (nome, e-mail, foto, estado), nunca o conteúdo delas.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Globe, ChevronsUpDown,
+import { Globe, ArrowLeftRight,
   Activity, AlertTriangle, Package, ArrowLeft, Bot, Building2, CheckCircle2, Cloud, Database, FlaskConical, HardDrive, Headset, LayoutDashboard, Loader2,
   ArrowRight, LogOut, Wallet, Megaphone, MessageCircle, RefreshCw, Search, Server, Sliders, UserCog, Users, Wifi, FileSignature, UserPlus, ShieldCheck,
 } from 'lucide-react';
@@ -30,8 +30,7 @@ import { PlatformSite } from './PlatformSite';
 import { PlatformTeamAccess } from './PlatformTeamAccess';
 import { hasPlatformArea } from '../../../services/platformService';
 import { PlatformPrivacy } from './PlatformPrivacy';
-import { WorkspaceList } from '../spaces/WorkspaceList';
-import { spaceService, type MySpace } from '../../../services/spaceService';
+import { openSpacePicker } from '../spaces/SpaceGate';
 import { FinanceSummary } from './PlatformFinance';
 import { PlatformCashflow } from './PlatformCashflow';
 import { FioreAdminPanel } from '../fiore/FioreAdminPanel';
@@ -76,9 +75,6 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
     return { ...n, group: i === 0 || groupOf(list[i - 1].id) !== groupOf(n.id) ? groupOf(n.id) : undefined };
   });
   const [section, setSection] = useState<Section>('overview');
-  const [mySpaces, setMySpaces] = useState<MySpace[]>([]);
-  const [spacesOpen, setSpacesOpen] = useState(false);
-  useEffect(() => { void spaceService.mySpaces().then(setMySpaces).catch(() => setMySpaces([])); }, []);
   // A Central é sempre no modo claro (sem alternância).
   useEffect(() => {
     if (theme !== 'light') setTheme('light');
@@ -217,7 +213,7 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
       {/* navegação */}
       <aside style={{ width: 236, flexShrink: 0, borderRight: '1px solid rgba(212, 175, 55, 0.15)', background: '#0B090E', display: 'flex', flexDirection: 'column', height: '100%' }}>
         <div style={{ padding: '20px 16px 16px', display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 6 }}>
-          <img src="/f5_mark.webp" alt="F5 System" style={{ height: 38, width: 'auto', display: 'block', flexShrink: 0 }} />
+          <img src="/f5_mark.webp" alt="F5 System" style={{ height: 38, width: 38, boxSizing: 'border-box', padding: 5, borderRadius: 10, background: '#FFFFFF', objectFit: 'contain', display: 'block', flexShrink: 0 }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '-0.01em', color: '#FFFFFF', lineHeight: 1.2 }}>F5 System</div>
             <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#8096A8', marginTop: 2 }}>Central de Gestão</div>
@@ -225,26 +221,15 @@ export const PlatformConsole: React.FC<{ onEnterTests: () => void }> = ({ onEnte
         </div>
         {/* mesmo botão de troca da conta do cliente: fechado, abre a lista ao clicar */}
         <div style={{ padding: '4px 10px 6px', position: 'relative', flexShrink: 0 }}>
-          <button type="button" onClick={() => setSpacesOpen(v => !v)} aria-expanded={spacesOpen} title="Mudar de espaço de trabalho"
-            style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 10, cursor: 'pointer', textAlign: 'left', background: spacesOpen ? 'rgba(var(--brand-rgb, 20, 169, 215), 0.12)' : '#141118', border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)' }}>
-            <img src="/f5_mark.webp" alt="" style={{ width: 24, height: 24, objectFit: 'contain', flexShrink: 0 }} />
+          <button type="button" onClick={openSpacePicker} title="Trocar de workspace"
+            style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 10, cursor: 'pointer', textAlign: 'left', background: '#141118', border: '1px solid rgba(var(--brand-rgb, 20, 169, 215), 0.35)' }}>
+            <img src="/f5_mark.webp" alt="" style={{ width: 24, height: 24, boxSizing: 'border-box', padding: 3, borderRadius: 7, background: '#FFFFFF', objectFit: 'contain', flexShrink: 0 }} />
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: '0.58rem', textTransform: 'uppercase', color: 'var(--brand, #14A9D7)', fontWeight: 800, letterSpacing: '0.5px' }}>Espaço</span>
+              <span style={{ display: 'block', fontSize: '0.58rem', textTransform: 'uppercase', color: 'var(--brand, #14A9D7)', fontWeight: 800, letterSpacing: '0.5px' }}>Trocar de workspace</span>
               <span style={{ display: 'block', fontSize: '0.81rem', fontWeight: 700, color: '#FFFFFF' }}>Gestão</span>
             </span>
-            <ChevronsUpDown size={15} color="#94A3B8" />
+            <ArrowLeftRight size={15} color="#94A3B8" />
           </button>
-          {spacesOpen && (
-            <>
-              <div onClick={() => setSpacesOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 20 }} />
-              <div style={{ position: 'absolute', top: '100%', left: 10, right: 10, zIndex: 21, maxHeight: '60vh', overflowY: 'auto', background: '#141118', border: '1.5px solid rgba(var(--brand-rgb, 20, 169, 215), 0.45)', borderRadius: 12, padding: 6, display: 'flex', flexDirection: 'column', gap: 4, boxShadow: '0 12px 32px rgba(0,0,0,0.85)' }}>
-                <WorkspaceList spaces={mySpaces} isPlatformAdmin platformSpaceId={platformAccess?.space} inGestao onGestao={() => setSpacesOpen(false)} onActiveSpace={onEnterTests} />
-                {!mySpaces.some(sp => sp.isActive) && (
-                  <button type="button" onClick={onEnterTests} style={{ padding: '8px 10px', borderRadius: 8, border: 'none', cursor: 'pointer', background: 'transparent', color: '#FFFFFF', fontSize: '0.85rem', textAlign: 'left' }}>Acessar sistema</button>
-                )}
-              </div>
-            </>
-          )}
         </div>
         <nav style={{ flex: 1, padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto' }}>
           {nav.map(n => (

@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, CreditCard, Download, LifeBuoy, Loader2, Receipt, Undo2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { billingService, contactSupport, type BillingOverview } from '../../services/billingService';
-import { privacyService, type DeletionStatus } from '../../services/privacyService';
+import { privacyService, EXPORT_ENABLED, EXPORT_LOCKED_NOTE, type DeletionStatus } from '../../services/privacyService';
 import { openUpgrade } from '../../utils/upgrade';
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 24, boxShadow: 'var(--adm-shadow)' };
@@ -140,12 +140,13 @@ export const AdminBillingPanel: React.FC = () => {
               <li><strong>Passados os 30 dias:</strong> contatos, leads, conversas, arquivos, contratos, equipe e conexões de WhatsApp são apagados de vez, sem chance de recuperação. Ficam só o registro de cobranças e o comprovante da exclusão, sem conteúdo.</li>
             </ol>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button type="button" style={btn} onClick={() => void exportData()} disabled={busy !== null}>
+              <button type="button" title={EXPORT_ENABLED ? undefined : EXPORT_LOCKED_NOTE} style={{ ...btn, ...(EXPORT_ENABLED ? null : { opacity: 0.5, cursor: 'not-allowed' }) }} onClick={() => void exportData()} disabled={!EXPORT_ENABLED || busy !== null}>
                 {busy === 'export' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{busy === 'export' ? `Preparando ${progress}` : 'Baixar meus dados antes'}
               </button>
               <button type="button" style={btn} onClick={() => setStep(0)}>Voltar</button>
               <button type="button" style={danger} onClick={() => setStep(2)}>Continuar</button>
             </div>
+            {!EXPORT_ENABLED && <p style={{ ...muted, margin: '8px 0 0' }}>Baixar os dados: {EXPORT_LOCKED_NOTE.toLowerCase()}</p>}
           </>
         ) : (
           <>

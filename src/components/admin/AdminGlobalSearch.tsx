@@ -1,6 +1,6 @@
 import { markFirstStep } from '../../utils/firstSteps';
 import { Select } from '../ui';
-import { canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { canViewContractDocument, collaboratorsOfVenues, canAccessPartners } from '../../utils/accessPermissions';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search, X, Users, Briefcase, FileText,
@@ -103,6 +103,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
   const isNetworkViewer = !viewingAsCollaborator && Boolean(currentUser?.isDev || currentUser?.role === 'master');
   // Vendedor só encontra contrato aprovado em que está marcado
   const ownApprovedFor = canViewContractDocument(me) ? undefined : me?.id;
+  const canPartners = canAccessPartners(me as any);
   const searchContactVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('contacts');
   const searchSupplierVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('suppliers');
   const searchContractVenueIds = isNetworkViewer ? undefined : scopedVenueIdsFor('contracts');
@@ -234,6 +235,8 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
             search: searchQuery.trim(),
             venueIds: searchContactVenueIds,
             supplierVenueIds: searchSupplierVenueIds,
+            // colaboradores e fornecedores aparecem para quem tem pos-venda
+            filter: canPartners ? 'any' : 'all',
             limit: 20,
           }),
           contractService.getContracts({
@@ -244,7 +247,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
             limit: 20,
           }),
           // Totais REAIS no banco (a lista do painel mostra só as primeiras 20)
-          contactService.countContacts({ masterId: scopedMasterId, search: searchQuery.trim(), venueIds: searchContactVenueIds, supplierVenueIds: searchSupplierVenueIds }),
+          contactService.countContacts({ masterId: scopedMasterId, search: searchQuery.trim(), filter: canPartners ? 'any' : 'all', venueIds: searchContactVenueIds, supplierVenueIds: searchSupplierVenueIds }),
           contractService.countContracts({ masterId: scopedMasterId, search: searchQuery.trim(), venueIds: searchContractVenueIds, ownApprovedFor }),
         ]);
 
@@ -273,7 +276,9 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
     const q = settledQuery.toLowerCase().trim();
     const qDigits = q.replace(/\D/g, '');
 
+    const partnerHomes = canPartners ? null : new Set(funnels.filter(f => f.name === 'Colaboradores e Fornecedores').map(f => f.id));
     return leads.filter(l => {
+      if (partnerHomes && l.funnelId && partnerHomes.has(l.funnelId)) return false;
       // Filtro de Negócio
       if (selectedVenueFilter !== 'all' && l.venueId !== selectedVenueFilter) return false;
 
@@ -303,7 +308,7 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
 
       return matchName || matchPhone || matchCode || matchMsg || matchTag;
     }).slice(0, 30);
-  }, [leads, isOpen, settledQuery, selectedVenueFilter, selectedCollaboratorFilter, selectedTagFilter]);
+  }, [leads, isOpen, settledQuery, selectedVenueFilter, selectedCollaboratorFilter, selectedTagFilter, canPartners, funnels]);
 
   // Separação estrita: Leads Comerciais vs Clientes no Pós-Venda
   const { filteredCommercialLeads, filteredPostSaleClients } = useMemo(() => {
@@ -535,9 +540,9 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                                     {matchedLeads.map(l => (
                                       <span key={l.id}
                                         role="button"
-                                        title="Abrir este lead no funil"
+                                        title="Abrir a conversa"
                                         onClick={(e) => {
-                                          // O chip abre o LEAD no funil; o restante do card abre o contato
+                                          // O chip abre a CONVERSA; o restante do card abre o contato
                                           e.stopPropagation();
                                           onOpenLead(l.id, l.funnelId);
                                           handleClose();
@@ -935,7 +940,8 @@ export const AdminGlobalSearch: React.FC<AdminGlobalSearchProps> = ({
                           <div
                             key={p.id}
                             onClick={() => {
-                              onNavigateTab('post-sale-crm', p.funnelId, { clientId: ctr?.clientId });
+                              if (ctr?.clientId) onOpenLead(ctr.clientId);
+                              else onNavigateTab('contracts', undefined, { contractId: p.contractId });
                               handleClose();
                             }}
                             style={{

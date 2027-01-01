@@ -225,6 +225,8 @@ export interface ApptStats {
   resched: Delta;
   noShowRate: { current: number | null; previous: number | null; pct: number | null }; // faltas / finalizados
   today: { scheduled: number; done: number; noShow: number; pending: number; canceled: number; resched: number };
+  /** Periodo atual dividido: o que ficou no periodo, o que foi para depois e quem veio depois de remarcar */
+  split: { bookedHere: number; bookedLater: number; movedHere: number; movedLater: number; movedNoDate: number; movedAttended: number; doneAfterResched: number; noShowAfterResched: number };
 }
 export type ApptKind = 'all' | 'tasting' | 'visit';
 
@@ -904,7 +906,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
     /* Visitas e degustacoes: marcadas, agendadas, realizadas, faltas, canceladas e remarcadas */
     const todayISO = toISO(selection.preset === 'today' ? current.start : new Date());
     const isCanc = (e: (typeof events)[number]) => /cancel/i.test(e.status);
-    const isResched = (e: (typeof events)[number]) => /resched/i.test(e.status);
+    const isResched = (e: (typeof events)[number]) => e.moved || /resched/i.test(e.status);
     const isNoShow = (e: (typeof events)[number]) => e.status === 'no_show';
     const apptList = (kind: ApptKind) => events.filter(e => kind === 'all' || e.type === (kind === 'tasting' ? 'tasting' : 'visit'));
     const apptStatsFor = (kind: ApptKind): ApptStats => {
@@ -917,20 +919,36 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           booked: list.filter(e => e.booked && inRange(e.createdAt, r)).length,
           scheduled: inDate.filter(e => !isCanc(e) && !isResched(e)).length,
           done: inDate.filter(e => e.done).length,
-          noShow, canceled: inDate.filter(isCanc).length, resched: inDate.filter(isResched).length,
+          noShow, canceled: inDate.filter(e => isCanc(e) && !e.moved).length, resched: inDate.filter(isResched).length,
           rate: finished > 0 ? (noShow / finished) * 100 : null,
         };
       };
       const c = count(current);
       const p = count(compared);
+      const end = toISO(current.end);
+      const later = (date?: string) => String(date || '').slice(0, 10) > end;
+      const bookedNow = list.filter(e => e.booked && inRange(e.createdAt, current));
+      const movedNow = list.filter(e => inRange(e.date, current) && isResched(e));
+      const attendedChains = new Set(list.filter(e => e.done).map(e => e.chain));
+      const split = {
+        bookedHere: bookedNow.filter(e => !later(e.bookedFor)).length,
+        bookedLater: bookedNow.filter(e => later(e.bookedFor)).length,
+        movedHere: movedNow.filter(e => e.movedTo && !later(e.movedTo)).length,
+        movedLater: movedNow.filter(e => later(e.movedTo)).length,
+        movedNoDate: movedNow.filter(e => !e.movedTo).length,
+        movedAttended: new Set(movedNow.filter(e => attendedChains.has(e.chain)).map(e => e.chain)).size,
+        doneAfterResched: list.filter(e => e.done && e.afterResched && inRange(e.date, current)).length,
+        noShowAfterResched: list.filter(e => isNoShow(e) && e.afterResched && inRange(e.date, current)).length,
+      };
       const day = list.filter(e => String(e.date || '').slice(0, 10) === todayISO);
       return {
+        split,
         booked: delta(c.booked, p.booked), scheduled: delta(c.scheduled, p.scheduled), done: delta(c.done, p.done),
         noShow: delta(c.noShow, p.noShow), canceled: delta(c.canceled, p.canceled), resched: delta(c.resched, p.resched),
         noShowRate: { current: c.rate, previous: p.rate, pct: c.rate !== null && p.rate !== null ? pctDelta(c.rate, p.rate) : null },
         today: {
           scheduled: day.filter(e => !isCanc(e) && !isResched(e)).length, done: day.filter(e => e.done).length, noShow: day.filter(isNoShow).length,
-          pending: day.filter(e => !e.finished && !isCanc(e) && !isResched(e)).length, canceled: day.filter(isCanc).length, resched: day.filter(isResched).length,
+          pending: day.filter(e => !e.finished && !isCanc(e) && !isResched(e)).length, canceled: day.filter(e => isCanc(e) && !e.moved).length, resched: day.filter(isResched).length,
         },
       };
     };
@@ -1667,19 +1685,20 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           const inScope = (e: (typeof events)[number]) => today ? String(e.date || '').slice(0, 10) === todayISO : inRange(e.date, current);
           const label = a === 'tasting' ? 'Degustações' : a === 'visit' ? bySegment('Visitas', 'Reuniões e visitas') : bySegment('Visitas e degustações', 'Reuniões e visitas');
           const when = today ? 'de hoje' : 'do período';
-          const statusText = (e: (typeof events)[number]) => isNoShow(e) ? 'não compareceu' : isCanc(e) ? 'cancelado' : isResched(e) ? 'remarcado' : e.done ? 'realizado' : 'agendado';
+          const statusText = (e: (typeof events)[number]) => isResched(e) ? `${isNoShow(e) ? `não compareceu${e.afterResched ? ' após remarcação' : ''}, ` : ''}remarcado${e.movedTo ? ` para ${e.movedTo.slice(0, 10).split('-').reverse().slice(0, 2).join('/')}` : ''}` : isNoShow(e) ? (e.afterResched ? 'não compareceu após remarcação' : 'não compareceu') : isCanc(e) ? 'cancelado' : e.done ? (e.afterResched ? 'compareceu após remarcação' : 'realizado') : 'agendado';
           const withStatus = (e: (typeof events)[number]): DrillItem => { const it = eventItem(e); return { ...it, detail: `${it.detail} · ${statusText(e)}` }; };
           const pick: Record<string, [string, (e: (typeof events)[number]) => boolean]> = {
             scheduled: ['agendadas', e => inScope(e) && !isCanc(e) && !isResched(e)],
             done: ['realizadas', e => inScope(e) && e.done],
             noshow: ['sem comparecimento', e => inScope(e) && isNoShow(e)],
-            canceled: ['canceladas', e => inScope(e) && isCanc(e)],
+            canceled: ['canceladas', e => inScope(e) && isCanc(e) && !e.moved],
             resched: ['remarcadas', e => inScope(e) && isResched(e)],
             pending: ['ainda por acontecer', e => inScope(e) && !e.finished && !isCanc(e) && !isResched(e)],
           };
           if (b === 'booked') return mk(`${label} marcadas no período`, list.filter(e => e.booked && inRange(e.createdAt, current)).map(e => ({ ...withStatus(e), when: e.createdAt })), { note: 'Data = quando foi marcado.' });
           const hit = pick[b];
-          return hit ? mk(`${label} ${hit[0]} ${when}`, list.filter(hit[1]).map(withStatus)) : null;
+          if (!hit) return null;
+          return mk(`${label} ${hit[0]} ${when}`, list.filter(hit[1]).map(withStatus));
         }
         case 'org': {
           // org|<metrica>|<in ou before>
@@ -1955,7 +1974,7 @@ export const useCommercialDashboardData = (selection: PeriodSelection, venueScop
           event: e, leadId: e.leadId, bookedById: e.bookedById || '', creditId: creditOf(e) || '', createdAt: new Date(e.createdAt).getTime(),
           withAi: avatarIds.some(id => e.bookedById === id || (agentFirst.get(`${id}|${e.leadId}`) ?? Infinity) <= new Date(e.createdAt).getTime() + 300_000),
         })),
-        canceled: events.filter(e => /cancel|resched/i.test(e.status) && inRange(e.date, current)).map(e => ({ event: e, creditId: creditOf(e) || '' })),
+        canceled: events.filter(e => (e.moved || /cancel|resched/i.test(e.status)) && inRange(e.date, current)).map(e => ({ event: e, creditId: creditOf(e) || '' })),
         rebooked: events.filter(e => e.status === 'no_show' && inRange(e.date, current))
           .filter(n => events.some(o => o !== n && o.leadId === n.leadId && !/cancel/i.test(o.status) && String(o.date) > String(n.date)))
           .map(e => ({ event: e, creditId: creditOf(e) || '' })),

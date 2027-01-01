@@ -1507,7 +1507,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let partnerRole: 'colaborador' | 'fornecedor' | null = null;
         let partnerName: string | null = null;
         let partnerFunnelId: string | null = null;
-        if (tenantMasterId && targetVenueId && last8 && (matchedSource?.configuration as any)?.role !== 'financeiro') {
+        // Parceiro transformado em lead à mão: nos números do funil escolhido, a conversa é comercial
+        let promotedLeadId: string | null = null;
+        if (tenantMasterId && targetFunnelId && last8) {
+          const { data: promoted } = await supabase.from('leads').select('id, phone')
+            .eq('master_id', tenantMasterId)
+            .eq('custom_field_values->>promotedFunnelId', targetFunnelId)
+            .or(`phone.ilike.%${last8}%,phone.ilike.%${part1}%${part2}%`).limit(5);
+          promotedLeadId = (promoted || []).find((l: any) => isSamePhoneCandidate(l.phone, targetSearchPhone))?.id || null;
+        }
+        if (!promotedLeadId && tenantMasterId && targetVenueId && last8 && (matchedSource?.configuration as any)?.role !== 'financeiro') {
           try {
             const partner = await findPartnerContact(tenantMasterId, targetSearchPhone);
             if (partner) {
@@ -1547,7 +1556,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const leadSelect = 'id, name, phone, unread_count, venue_id, funnel_id, custom_field_values, master_id, is_client, last_message_at, source_id';
           let foundId: any = null;
           let findErr: any = null;
-          if (partnerFunnelId) {
+          if (promotedLeadId) {
+            foundId = promotedLeadId;
+          } else if (partnerFunnelId) {
             // Parceiro: só vale card do próprio funil de parceiros (nunca puxa lead comercial antigo)
             const { data: pRows } = await supabase.from('leads').select('id, phone').eq('funnel_id', partnerFunnelId).eq('master_id', tenantMasterId)
               .or(`phone.ilike.%${last8}%,phone.ilike.%${part1}%${part2}%`).limit(10);

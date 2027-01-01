@@ -5,8 +5,7 @@ import {
   Users, User, Plus, Phone, Mail, Briefcase,
   CheckCircle2, FileText, ExternalLink,
   Edit3, X, Clock, ShieldCheck, CheckSquare,
-  MessageSquare, Building2, Trash2, ArrowUpDown, CalendarRange, MapPin, Search, MoreVertical
-} from 'lucide-react';
+  MessageSquare, Building2, Trash2, ArrowUpDown, CalendarRange, MapPin, Search, MoreVertical, Target } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
 import { contactService, ContactDuplicateError } from '../../services/contactService';
 import { formatPhone, phoneView, isPhoneHidden } from '../../utils/phoneFormatter';
@@ -19,7 +18,7 @@ import { DateRangeField } from '../ui';
 import { useScreenSearch } from '../../utils/screenSearch';
 import { SupplierPanel } from './contacts/SupplierPanel';
 import { ConvertContactModal } from './contacts/ConvertContactModal';
-import { isUserDirector, canAccessFinance, canViewContractDocument, collaboratorsOfVenues } from '../../utils/accessPermissions';
+import { isUserDirector, canAccessFinance, canViewContractDocument, collaboratorsOfVenues, canAccessPartners } from '../../utils/accessPermissions';
 import { findPhoneConflict, duplicatePhoneMessage } from '../../utils/phoneDuplicates';
 import { ContractQuickViewModal } from './ContractQuickViewModal';
 
@@ -44,6 +43,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
 }) => {
   const {
     currentUser,
+    viewingAsCollaborator,
     venues,
     funnels,
     leads,
@@ -57,6 +57,11 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
   } = useAdminState();
 
   const isLight = theme === 'light';
+  // Fornecedores e colaboradores so aparecem para quem tem pos-venda
+  const canPartners = canAccessPartners((viewingAsCollaborator || currentUser) as any);
+  // sem esse acesso, quem virou lead aparece como um contato comum
+  const asSeen = useCallback((c: Contact): Contact => (canPartners ? c : { ...c, isSupplier: false, isCollaborator: false }), [canPartners]);
+  const fetchContacts = useCallback((p: Parameters<typeof contactService.getContacts>[0]) => contactService.getContacts(p).then(r => r.map(asSeen)), [asSeen]);
 
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
@@ -196,7 +201,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     setLoadingMore(true);
     try {
       if (serverMode) {
-        const next = await contactService.getContacts({
+        const next = await fetchContacts({
           masterId: scopedMasterId,
           ...listParams,
           search: activeSearchTerm,
@@ -209,7 +214,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
           return [...base, ...next.filter(c => !ids.has(c.id))];
         });
       } else {
-        const next = await contactService.getContacts({
+        const next = await fetchContacts({
           masterId: scopedMasterId,
           ...baseScope,
           limit: CONTACTS_PAGE_SIZE,
@@ -233,7 +238,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     setSearchLoading(true);
     const t = setTimeout(async () => {
       const [res, total] = await Promise.all([
-        contactService.getContacts({ masterId: scopedMasterId, search: activeSearchTerm, ...listParams, limit: CONTACTS_PAGE_SIZE }),
+        fetchContacts({ masterId: scopedMasterId, search: activeSearchTerm, ...listParams, limit: CONTACTS_PAGE_SIZE }),
         contactService.countContacts({ masterId: scopedMasterId, search: activeSearchTerm, filter: listFilter, venueIds: venueIdsFilter, supplierVenueIds: supplierScopeVenueIds, createdFrom: listParams.createdFrom, createdTo: listParams.createdTo }),
       ]);
       if (cancelled) return;
@@ -260,7 +265,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     if (!scopedMasterId) return;
     setLoading(true);
     try {
-      const res = await contactService.getContacts({
+      const res = await fetchContacts({
         masterId: scopedMasterId,
         ...baseScope,
         limit: CONTACTS_PAGE_SIZE,
@@ -304,9 +309,13 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
     (async () => {
       const found = await contactService.getContactById(initialContactId, scopedMasterId);
       if (cancelled) return;
-      if (found) {
+      const partner = Boolean(found && (found.isSupplier || found.isCollaborator));
+      if (found && partner && !canPartners && !(found.customFields || {}).promotedLead) {
+        toast.error('Você não tem acesso a fornecedores e colaboradores.');
+      } else if (found) {
         setLocalSearch('');
-        setSelectedContact(found);
+        if (partner && canPartners) setListFilter(found.isCollaborator ? 'collaborator' : 'supplier');
+        setSelectedContact(asSeen(found));
       } else {
         toast.error('Contato não encontrado.');
       }
@@ -774,7 +783,7 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                     { k: 'all', label: 'Todos', active: listFilter === 'all' },
                     { k: 'active_contract', label: 'Contrato ativo', active: listFilter === 'active_contract' },
                     { k: 'extras', label: 'Extras', active: listFilter === 'extras' || listFilter === 'supplier' || listFilter === 'collaborator' },
-                  ] as const).map(item => (
+                  ] as const).filter(item => item.k !== 'extras' || canPartners).map(item => (
                     <button key={item.k} type="button" onClick={() => setListFilter(item.k)}
                       style={{
                         flex: 1, padding: '6px 4px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, whiteSpace: 'nowrap',
@@ -1247,6 +1256,20 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                           gap: '3px',
                         }}
                       >
+                        {canPartners && (<>
+                        {(selectedContact.isSupplier || selectedContact.isCollaborator) && (
+                          <button
+                            type="button"
+                            onClick={() => { setIsHeaderMenuOpen(false); window.dispatchEvent(new CustomEvent('f5:promote-to-lead', { detail: { name: selectedContact.name, phone: selectedContact.primaryPhone } })); }}
+                            style={{
+                              display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '8px 10px', borderRadius: '7px', border: 'none', textAlign: 'left', cursor: 'pointer',
+                              background: 'transparent', color: isLight ? '#0F172A' : '#E2E8F0', fontSize: '0.78rem', fontWeight: 600,
+                            }}
+                          >
+                            <Target size={14} color="#3B82F6" />
+                            <span>Transformar em lead</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => { setIsHeaderMenuOpen(false); void toggleSupplier(selectedContact); }}
@@ -1292,6 +1315,8 @@ export const AdminContactsView: React.FC<AdminContactsViewProps> = ({
                             <span>Desmarcar Colaborador</span>
                           </button>
                         )}
+
+                        </>)}
 
                         <button
                           type="button"

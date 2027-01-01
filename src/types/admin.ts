@@ -61,6 +61,11 @@ export interface Proposal {
   eventShift?: EventShift;
   /** Proposta anterior que esta substitui (gerar nova proposta a partir de uma vencida) */
   replacesProposalId?: string | null;
+  /** Horário prometido (HH:mm) */
+  eventTime?: string | null;
+  /** A data prometida fica pré-reservada enquanto a oferta vale */
+  holdDate?: boolean;
+  paymentPlan?: import('../utils/paymentPlan').PaymentPlan | null;
   expiredAt?: string | null;
   lostReason?: string | null;
   convertedContractId?: string | null;
@@ -1600,7 +1605,7 @@ export interface SupplierQuote {
   createdAt: string;
 }
 
-export type ContactListFilter = 'all' | 'active_contract' | 'extras' | 'supplier' | 'collaborator';
+export type ContactListFilter = 'all' | 'active_contract' | 'extras' | 'supplier' | 'collaborator' | 'any'; // any: busca global, todos os tipos
 
 /** Tipos de dado que o Master pode compartilhar entre unidades (ordem = ordem de dependência). */
 export type ShareResource = 'contacts' | 'clients' | 'suppliers' | 'contracts' | 'connections';

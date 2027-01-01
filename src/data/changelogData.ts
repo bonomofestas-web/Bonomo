@@ -31,6 +31,28 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2027-01-01-v6-64-0',
+    version: 'v6.64.0',
+    date: '1 de Janeiro de 2027',
+    title: 'Parceiros, busca, workspaces e proposta simples',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'Parceiros voltam a aparecer e ganham atendimento próprio, a busca abre o lugar certo e há novas telas de workspace e senha.',
+    features: [
+      { name: 'Aba Parceiros', description: 'Corrigida a lista vazia. Filtros por colaborador e fornecedor, aviso de mensagem em aberto, assinatura de quem respondeu e cores por tipo.', status: 'improved', area: 'WhatsApp' },
+      { name: 'Seletor de funis', description: 'Marque Comercial, Pós-venda e Parceiros juntos, conforme o seu acesso.', status: 'improved', area: 'WhatsApp' },
+      { name: 'Número de resposta no pós-venda', description: 'A lista mostra os números do pós-venda. Responder por um número comercial pede confirmação.', status: 'improved', area: 'WhatsApp' },
+      { name: 'Transformar parceiro em lead', description: 'Nos três pontos da ficha, escolha o negócio e o funil. Também há o atalho para a ficha do contato.', status: 'new', area: 'Contatos' },
+      { name: 'Busca e acesso', description: 'A busca abre a conversa ou a ficha certa. Fornecedores e colaboradores aparecem só para quem tem pós-venda.', status: 'improved', area: 'Busca' },
+      { name: 'Escolha de workspace', description: 'Nova tela com o dono de cada espaço e a opção de sempre perguntar qual abrir.', status: 'improved', area: 'Acesso' },
+      { name: 'Senha e QR Code', description: 'Telas próprias para alterar e recuperar a senha, e histórico de acessos por QR Code no celular.', status: 'new', area: 'Segurança' },
+      { name: 'Exportação de dados', description: 'Suspensa até a dupla verificação existir.', status: 'improved', area: 'Segurança' },
+      { name: 'Proposta simples', description: 'A proposta exige só valor e validade.', status: 'improved', area: 'Vendas' },
+      { name: 'Fiore e avatares', description: 'O Fiore executa ações com aprovação. Tarefa pendente do avatar mantém o lead em Standby. O plano Fundador passa a se chamar RED.', status: 'improved', area: 'Avatares' },
+      { name: 'Remarcações no dashboard', description: 'Um compromisso remarcado conta uma vez só.', status: 'improved', kind: 'fix', area: 'Dashboard' },
+    ],
+  },
+  {
     id: 'deploy-2026-12-31-v6-63-0',
     version: 'v6.63.0',
     date: '31 de Dezembro de 2026',

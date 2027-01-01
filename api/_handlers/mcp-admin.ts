@@ -298,7 +298,7 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
           return send(res, 200, { id: sid });
         }
         const { data: planRow } = await db().from('saas_accounts').select('plan_id, saas_plans(code)').eq('master_id', m).maybeSingle();
-        if ((planRow as any)?.saas_plans?.code !== 'fundador') return send(res, 403, { error: 'Somente contas Fundador podem criar agentes personalizados.' });
+        if ((planRow as any)?.saas_plans?.code !== 'fundador') return send(res, 403, { error: 'Somente contas RED podem criar agentes personalizados.' });
         const area = String(b.area || '');
         if (!name) return send(res, 400, { error: 'Informe o nome do agente.' });
         if (!AREAS.includes(area as any)) return send(res, 400, { error: 'Área deve ser Comercial ou Pós-venda.' });

@@ -52,7 +52,7 @@ export const FioreSettingsPanel: React.FC = () => {
         <div style={{ flex: 1, minWidth: 240 }}>
           <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--adm-text-title)' }}>Pessoas com acesso ao Fiore</div>
           <p style={fx.hint}>
-            Cadastre quem pode conversar com o Fiore pelo WhatsApp. Diretor ou gerente vinculado ganha a central do Assistente no Workspace e vê só os negócios dele. Sem vínculo, o número enxerga a conta toda. Os resumos das conversas ficam guardados aqui.
+            Cadastre quem pode conversar com o Fiore pelo WhatsApp. Todo número fica ligado a um usuário com e-mail, que é para onde vai o código de confirmação. Diretor ou gerente ganha a central do Assistente no Workspace e vê só os negócios dele. Os resumos das conversas ficam guardados aqui.
             {!enabled && ' O Fiore ainda não foi ativado pela plataforma: os cadastros ficam salvos e passam a valer quando ele for ligado.'}
           </p>
         </div>
@@ -75,9 +75,8 @@ export const FioreSettingsPanel: React.FC = () => {
                   </div>
                   <Switch size="sm" checked={r.active} disabled={busy} onChange={e => void run(() => fioreService.setContactActive(r.id, e.target.checked))} aria-label="Ativo" />
                 </div>
-                <div style={fx.hint}>{nt} rotina(s) e {na} aviso(s) ativos{userLabel(r.collaborator_id) ? ` · vinculado a ${userLabel(r.collaborator_id)}` : ' · sem usuário vinculado'}</div>
-                <Select value={r.collaborator_id || ''} disabled={busy} onChange={e => void run(() => fioreService.setContactUser(r.id, e.target.value || null))} placeholder="Usuário vinculado">
-                  <option value="">Sem usuário vinculado</option>
+                <div style={fx.hint}>{nt} rotina(s) e {na} aviso(s) ativos{userLabel(r.collaborator_id) ? ` · vinculado a ${userLabel(r.collaborator_id)}` : ' · sem usuário: vincule um para receber o código'}</div>
+                <Select value={r.collaborator_id || ''} disabled={busy} onChange={e => { if (e.target.value) void run(() => fioreService.setContactUser(r.id, e.target.value)); }} placeholder="Usuário vinculado">
                   {team.map(t => <option key={t.id} value={t.id}>{t.self ? 'Eu' : t.name} · {t.role}</option>)}
                 </Select>
                 {builder && (
@@ -104,15 +103,14 @@ export const FioreSettingsPanel: React.FC = () => {
       <FioreHistoryCard />
 
       {adding && (
-        <FioreModal title="Adicionar pessoa" subtitle="Escolha o usuário (opcional) e confirme nome e WhatsApp." icon={<Plus size={18} />} onClose={() => setAdding(false)} width={520}
+        <FioreModal title="Adicionar pessoa" subtitle="Escolha o usuário e confirme nome e WhatsApp." icon={<Plus size={18} />} onClose={() => setAdding(false)} width={520}
           footer={<>
             <button type="button" style={fx.btnGhost} onClick={() => setAdding(false)}>Cancelar</button>
-            <button type="button" style={{ ...fx.btn, opacity: busy || !name.trim() || !phone.trim() ? 0.55 : 1 }} disabled={busy || !name.trim() || !phone.trim()}
-              onClick={() => void run(async () => { await fioreService.addContact(name, phone, link || null); setAdding(false); })}>{busy && <Loader2 size={15} className="spin" />} Salvar</button>
+            <button type="button" style={{ ...fx.btn, opacity: busy || !link || !name.trim() || !phone.trim() ? 0.55 : 1 }} disabled={busy || !link || !name.trim() || !phone.trim()}
+              onClick={() => void run(async () => { await fioreService.addContact(name, phone, link); setAdding(false); })}>{busy && <Loader2 size={15} className="spin" />} Salvar</button>
           </>}>
-          <Field label="Usuário do sistema" hint="Só diretor ou gerente. Preenche nome e telefone do cadastro dele.">
+          <Field label="Usuário do sistema" hint="Diretor ou gerente com e-mail cadastrado. Preenche nome e telefone.">
             <Select value={link} onChange={e => pickUser(e.target.value)} placeholder="Escolha o usuário">
-              <option value="">Outra pessoa (sem usuário)</option>
               {team.map(t => <option key={t.id} value={t.id}>{t.self ? 'Eu' : t.name} · {t.role}</option>)}
             </Select>
           </Field>

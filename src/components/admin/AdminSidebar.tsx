@@ -4,7 +4,7 @@ import { useMyBranding } from '../../services/brandingService';
 import { BrandLogos, BrandMark } from '../common/LoginBrand';
 import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
 import { useAgentSnapshot } from './aiAgents/agentStore';
-import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing, accessSectorsOf, isUserManager } from '../../utils/accessPermissions';
+import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing, accessSectorsOf, isUserManager, canAccessPartners } from '../../utils/accessPermissions';
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
@@ -18,10 +18,10 @@ import { Activity,
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, Repeat, FileCheck2, LogOut, MessageSquare, BarChart3,
-  CalendarDays, CalendarClock, LayoutGrid, Megaphone, ShoppingBag, Rocket, Plus, } from 'lucide-react';
+  CalendarDays, CalendarClock, LayoutGrid, Megaphone, ShoppingBag, Rocket, ArrowLeftRight, } from 'lucide-react';
 import { openSpacePicker } from './spaces/SpaceGate';
-import { WorkspaceList, workspaceHeading } from './spaces/WorkspaceList';
-import { askUpgrade } from '../../utils/upgrade';
+const workspaceHeading: React.CSSProperties = { fontSize: '0.58rem', textTransform: 'uppercase', color: '#94A3B8', fontWeight: 800, letterSpacing: '0.5px', padding: '2px 6px' };
+
 import { spaceService, type MySpace } from '../../services/spaceService';
 import { useTeamChatUnreadTotal } from '../../services/teamChatStore';
 import { SafeAvatar } from './SafeAvatar';
@@ -144,7 +144,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     postSaleMode,
     isInitialSyncComplete,
     isPlatformAdmin,
-    platformAccess,
+   
     scopedMasterId,
   } = useAdminState();
   // Marca própria: a logo do cliente no lugar da F5
@@ -163,9 +163,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   useEffect(() => { void spaceService.mySpaces().then(setMySpaces).catch(() => setMySpaces([])); }, [currentUser?.email]);
   const hasSpaceChoices = mySpaces.length > 1;
   // Criar espaço próprio só com vaga no plano (sem plano o limite é 0; com plano, no mínimo 1)
-  const wsLimit = entitlements?.limits?.workspaces;
-  const canAddSpace = wsLimit === null || (typeof wsLimit === 'number' && wsLimit > mySpaces.filter(sp => sp.role === 'master' && sp.kind !== 'traffic_manager').length);
-  const goPlatform = (mode: 'console' | 'tests') => { window.dispatchEvent(new CustomEvent('f5:platform-mode', { detail: mode })); setIsVenueDropdownOpen(false); };
   const canSeeDirectorate = isAccountOwner || isUserDirector((viewingAsCollaborator || currentUser) as any);
   const { titleOf: roleTitleOf } = useJobRoleCatalog(currentUser?.masterId || currentUser?.id);
 
@@ -212,6 +209,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     }
     return count;
   }, [currentUser, leads, collaborators]);
+
+  // Parceiros e fila da equipe (sem responsavel): conta as conversas que ainda ninguem respondeu
+  const partnerPendingCount = useMemo(() => {
+    const homes = new Set((funnels || []).filter(f => f.name === 'Colaboradores e Fornecedores'
+      && (!activeVenueId || activeVenueId === 'all' || activeVenueId === 'multi' || f.venueId === activeVenueId)).map(f => f.id));
+    if (!homes.size) return 0;
+    const team = new Set((collaborators || []).map(c => c.id));
+    return (leads || []).filter(l => l.funnelId && homes.has(l.funnelId) && getLeadPendingWaitingTime(l, team) > 0).length;
+  }, [funnels, leads, collaborators, activeVenueId]);
+  const pendingOf = (id: string) => (id === 'whatsapp' ? myPendingConversationsCount : id === 'partners' ? partnerPendingCount : 0);
 
   const [isVenueDropdownOpen, setIsVenueDropdownOpen] = useState(false);
   const venueDropdownRef = useRef<HTMLDivElement>(null);
@@ -1052,6 +1059,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (!isViewEnabled(entitlements, item.id)) {
       return null;
     }
+    // Fornecedores e colaboradores: so quem tem pos-venda
+    if (item.id === 'partners' && !canAccessPartners(effectiveUser)) {
+      return null;
+    }
     if (item.id === 'diretoria' && !isAccountOwner) {
       return null;
     }
@@ -1150,9 +1161,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {teamChatUnread > 99 ? '99+' : teamChatUnread}
             </span>
           )}
-          {item.id === 'whatsapp' && myPendingConversationsCount > 0 && (
+          {pendingOf(item.id) > 0 && (
             <span
-              title={`${myPendingConversationsCount} conversa(s) pendente(s) aguardando sua resposta`}
+              title={`${pendingOf(item.id)} conversa(s) aguardando resposta`}
               style={{
                 position: 'absolute',
                 top: '-2px',
@@ -1174,7 +1185,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 zIndex: 2,
               }}
             >
-              {myPendingConversationsCount > 99 ? '99+' : myPendingConversationsCount}
+              {pendingOf(item.id) > 99 ? '99+' : pendingOf(item.id)}
             </span>
           )}
           {isActive && (
@@ -1300,9 +1311,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {teamChatUnread > 99 ? '99+' : teamChatUnread}
             </span>
           )}
-          {item.id === 'whatsapp' && myPendingConversationsCount > 0 && (
+          {pendingOf(item.id) > 0 && (
             <span
-              title={`${myPendingConversationsCount} conversa(s) pendente(s) aguardando sua resposta`}
+              title={`${pendingOf(item.id)} conversa(s) aguardando resposta`}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1320,7 +1331,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 flexShrink: 0,
               }}
             >
-              {myPendingConversationsCount > 99 ? '99+' : myPendingConversationsCount}
+              {pendingOf(item.id) > 99 ? '99+' : pendingOf(item.id)}
             </span>
           )}
         </span>
@@ -1862,9 +1873,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 gap: '4px',
               }}
             >
-              {hasSpaceChoices && allowedVenues.length > 0 && !(isPlatformAdmin && mySpaces.find(sp => sp.isActive)?.spaceId === platformAccess?.space) && (
-                <div style={workspaceHeading}>{mySpaces.find(sp => sp.isActive)?.name}</div>
-              )}
+              {mySpaces.length > 0 && <div style={workspaceHeading}>{mySpaces.find(sp => sp.isActive)?.name}</div>}
               {allowedVenues.length > 1 && (
                 <button
                   type="button"
@@ -1927,19 +1936,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 );
               })}
               {(isPlatformAdmin || hasSpaceChoices || userRole === 'master') && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', paddingTop: '6px', marginTop: '2px', borderTop: '1px solid rgba(148,163,184,0.18)' }}>
-                  <WorkspaceList spaces={mySpaces} isPlatformAdmin={isPlatformAdmin} platformSpaceId={platformAccess?.space}
-                    onGestao={() => goPlatform('console')} onActiveSpace={() => setIsVenueDropdownOpen(false)} />
-                  {!isPlatformAdmin && (
-                    <button type="button" onClick={() => {
-                      setIsVenueDropdownOpen(false);
-                      // com vaga no plano: fluxo de criação (por ora feito pelo suporte); sem vaga ou sem plano: página de upgrade (provisório: suporte)
-                      if (canAddSpace) openSpacePicker(); else askUpgrade('workspaces');
-                    }}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px dashed rgba(148,163,184,0.4)', color: '#94A3B8', fontSize: '0.83rem', fontWeight: 600, textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Plus size={14} /><span style={{ flex: 1 }}>Adicionar novo espaço</span>
-                    </button>
-                  )}
+                <div style={{ paddingTop: '6px', marginTop: '2px', borderTop: '1px solid rgba(148,163,184,0.18)' }}>
+                  <button type="button" onClick={() => { setIsVenueDropdownOpen(false); openSpacePicker(); }}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'transparent', border: '1px solid transparent', color: '#FFFFFF', fontSize: '0.85rem', fontWeight: 600, textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <ArrowLeftRight size={14} /><span style={{ flex: 1 }}>Trocar de workspace</span>
+                  </button>
                 </div>
               )}
             </div>

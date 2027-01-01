@@ -150,6 +150,7 @@ const Profile: React.FC<{ person: BioPerson }> = ({ person }) => {
 
   const openForm = () => setForm(true);
   const closeForm = useCallback(() => setForm(false), []);
+  const { story } = person;
 
   const share = async () => {
     const url = window.location.href;
@@ -161,19 +162,49 @@ const Profile: React.FC<{ person: BioPerson }> = ({ person }) => {
     } catch { /* a pessoa fechou o compartilhamento */ }
   };
 
+  const shareButton = (
+    <button type="button" onClick={share} aria-label="Compartilhar">
+      {copied ? <Check size={17} /> : <Share2 size={17} />}
+    </button>
+  );
+
   return (
     <>
-    <div className="bio">
+    <div className={`bio ${story ? 'is-story' : ''}`}>
       <div className="bio-load" aria-hidden="true" />
       <div className="bio-aurora" aria-hidden="true"><i /><i /><i /></div>
 
       <main className="bio-col">
+        {story ? (
+          <>
+            <header ref={setHeroRef} className="bio-hero">
+              <div className="bio-top">
+                <img src="/f5_logo.webp" alt="F5 System" />
+                {shareButton}
+              </div>
+              <ul className="bio-photos">
+                {story.photos.map(([file, place]) => (
+                  <li key={file}><img src={`/landing/${file}.webp`} alt={`${person.name} em ${place}`} width={600} height={800} /><span>{place}</span></li>
+                ))}
+              </ul>
+              <div className="bio-id">
+                <h1>{person.name}</h1>
+                <p>{person.role}</p>
+              </div>
+            </header>
+            <Reveal className="bio-story">
+              <p className="bio-eyebrow">Minha história</p>
+              {story.before.map(t => <p key={t}>{t}</p>)}
+              <blockquote><p>{person.quote}</p></blockquote>
+              {story.after.map(t => <p key={t}>{t}</p>)}
+              <p className="bio-note">Relato pessoal sobre a própria operação. Cada empresa tem um contexto e não há garantia de resultado igual.</p>
+            </Reveal>
+          </>
+        ) : (
         <header ref={setHeroRef} className="bio-hero" onPointerMove={tilt}>
           <div className="bio-top">
             <img src="/f5_logo.webp" alt="F5 System" />
-            <button type="button" onClick={share} aria-label="Compartilhar">
-              {copied ? <Check size={17} /> : <Share2 size={17} />}
-            </button>
+            {shareButton}
           </div>
           <div ref={stage} className="bio-stage">
             <span className="bio-giant" aria-hidden="true">F5</span>
@@ -187,11 +218,12 @@ const Profile: React.FC<{ person: BioPerson }> = ({ person }) => {
             <p>{person.role}</p>
           </div>
         </header>
+        )}
 
         <section className="bio-block bio-pitch">
           <h2>O atendimento que <span>não tira folga.</span></h2>
           <p>A Luana, nosso Avatar de IA, atende melhor, custa bem menos que uma contratação e fica pronta em 72 horas.</p>
-          <button type="button" className="bio-cta" onClick={openForm}>Quero a Luana <ArrowRight size={18} /></button>
+          {!story && <button type="button" className="bio-cta" onClick={openForm}>Quero a Luana <ArrowRight size={18} /></button>}
         </section>
 
         <Reveal><RefreshKey /></Reveal>
@@ -204,6 +236,7 @@ const Profile: React.FC<{ person: BioPerson }> = ({ person }) => {
           <p className="bio-note">Conversa de exemplo, em um espaço de festas.</p>
         </Reveal>
 
+        {!story && (<>
         <Reveal>
           <p className="bio-eyebrow">Escala 5x2</p>
           <h2>Cobrir a semana ficou mais caro.</h2>
@@ -228,6 +261,7 @@ const Profile: React.FC<{ person: BioPerson }> = ({ person }) => {
             <strong>72h</strong>
           </div>
         </Reveal>
+        </>)}
 
         <Reveal>
           <p className="bio-eyebrow">Luana x atendimento comum</p>
@@ -237,7 +271,7 @@ const Profile: React.FC<{ person: BioPerson }> = ({ person }) => {
           </ul>
         </Reveal>
 
-        {person.quote && (
+        {!story && person.quote && (
           <Reveal>
             <blockquote>
               <p>{person.quote}</p>
@@ -249,7 +283,7 @@ const Profile: React.FC<{ person: BioPerson }> = ({ person }) => {
         <Reveal className="bio-final">
           <h2>Dê um F5 no seu comercial.</h2>
           <p>Responda poucas perguntas e a nossa equipe prepara o diagnóstico da sua empresa.</p>
-          <button type="button" className="bio-cta" onClick={openForm}>Fazer meu diagnóstico <ArrowRight size={18} /></button>
+          {!story && <button type="button" className="bio-cta" onClick={openForm}>Fazer meu diagnóstico <ArrowRight size={18} /></button>}
           <nav>
             <a href="/conheca">Conhecer a F5 por dentro <ArrowRight size={15} /></a>
             {person.whatsapp && <a href={`https://wa.me/${person.whatsapp}`} target="_blank" rel="noreferrer"><MessageCircle size={16} /> Falar com {person.firstName}</a>}
@@ -259,7 +293,7 @@ const Profile: React.FC<{ person: BioPerson }> = ({ person }) => {
         </Reveal>
       </main>
 
-      <button type="button" className={`bio-dock ${past ? 'is-on' : ''}`} onClick={openForm} tabIndex={past ? 0 : -1}>
+      <button type="button" className={`bio-dock ${story || past ? 'is-on' : ''}`} onClick={openForm} tabIndex={story || past ? 0 : -1}>
         Quero a Luana <ArrowRight size={17} />
       </button>
     </div>

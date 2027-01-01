@@ -1,8 +1,9 @@
 // Privacidade e dados: o que o sistema coleta, por quê, e (só o responsável principal) baixar os dados e apagar a conta.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, ExternalLink, Loader2, Lock, Undo2 } from 'lucide-react';
+import { ChevronRight, Download, FileText, Loader2, Lock, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { privacyService, type DeletionStatus } from '../../services/privacyService';
+import { privacyService, EXPORT_ENABLED, EXPORT_LOCKED_NOTE, type DeletionStatus } from '../../services/privacyService';
+import { LEGAL_PAGES } from '../public/legalText';
 
 const card: React.CSSProperties = { background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 24, boxShadow: 'var(--adm-shadow)' };
 const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-card)', color: 'var(--adm-text-title)', fontSize: '0.84rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' };
@@ -38,6 +39,18 @@ export const PrivacyPanel: React.FC = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={card}>
+        <h3 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Termos e políticas</h3>
+        <p style={{ ...muted, margin: '0 0 12px' }}>Toque em um documento para ler. Ele abre em outra aba.</p>
+        {LEGAL_PAGES.map(doc => (
+          <a key={doc.id} href={`/${doc.id}`} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0', borderTop: '1px solid var(--adm-border)', textDecoration: 'none', color: 'var(--adm-text-title)', fontSize: '0.86rem', fontWeight: 700 }}>
+            <FileText size={15} />
+            <span style={{ flex: 1 }}>{doc.title}</span>
+            <ChevronRight size={15} color="var(--adm-text-muted)" />
+          </a>
+        ))}
+      </div>
+
+      <div style={card}>
         <h3 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Privacidade e dados</h3>
         <p style={{ ...muted, margin: '0 0 16px' }}>O que o sistema guarda da sua empresa e para que serve cada coisa.</p>
         <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -47,10 +60,6 @@ export const PrivacyPanel: React.FC = () => {
               <div style={muted}>{c.why}</div>
             </div>
           ))}
-        </div>
-        <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
-          <a href="/termos" target="_blank" rel="noreferrer" style={{ ...btn, textDecoration: 'none' }}><ExternalLink size={14} />Termos de Uso</a>
-          <a href="/privacidade" target="_blank" rel="noreferrer" style={{ ...btn, textDecoration: 'none' }}><ExternalLink size={14} />Política de Privacidade</a>
         </div>
       </div>
 
@@ -65,10 +74,11 @@ export const PrivacyPanel: React.FC = () => {
           <div style={card}>
             <h3 style={{ margin: '0 0 4px', fontSize: '1rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Baixar meus dados</h3>
             <p style={{ ...muted, margin: '0 0 14px' }}>Gera um arquivo com todos os registros da empresa. Senhas e chaves de acesso não entram. Arquivos de mídia ficam de fora; só os registros são exportados.</p>
-            <button type="button" style={btn} onClick={doExport} disabled={busy !== null}>
+            <button type="button" style={{ ...btn, ...(EXPORT_ENABLED ? null : { opacity: 0.5, cursor: 'not-allowed' }) }} onClick={doExport} disabled={!EXPORT_ENABLED || busy !== null}>
               {busy === 'export' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
               {busy === 'export' ? `Preparando ${progress}` : 'Baixar arquivo'}
             </button>
+            {!EXPORT_ENABLED && <p style={{ ...muted, margin: '10px 0 0' }}>{EXPORT_LOCKED_NOTE}</p>}
           </div>
 
           <div style={card}>
@@ -106,11 +116,11 @@ export const AccountDeletionLock: React.FC<{ scheduledFor: string }> = ({ schedu
         <h2 style={{ margin: '12px 0 6px', fontSize: '1.15rem', color: 'var(--adm-text-title)' }}>Conta encerrada</h2>
         <p style={{ ...muted, margin: '0 0 18px' }}>
           Esta conta foi cancelada e fica guardada até {when(scheduledFor)}. Depois dessa data, todos os dados são apagados por completo e não há como recuperar.
-          {status?.is_owner ? ' Para voltar a usar, reative a conta abaixo. Antes, se quiser, baixe seus dados.' : ' Quem pode reativar é o responsável principal da empresa.'}
+          {status?.is_owner ? ` Para voltar a usar, reative a conta abaixo.${EXPORT_ENABLED ? ' Antes, se quiser, baixe seus dados.' : ' Para receber uma cópia dos dados, fale com o suporte.'}` : ' Quem pode reativar é o responsável principal da empresa.'}
         </p>
         {status?.is_owner && (
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <button type="button" style={btn} onClick={exportData} disabled={busy !== null}>
+            <button type="button" style={{ ...btn, ...(EXPORT_ENABLED ? null : { opacity: 0.5, cursor: 'not-allowed' }) }} onClick={exportData} disabled={!EXPORT_ENABLED || busy !== null}>
               {busy === 'export' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{busy === 'export' ? `Preparando ${progress}` : 'Baixar meus dados'}
             </button>
             <button type="button" style={{ ...btn, background: 'var(--adm-accent)', borderColor: 'var(--adm-accent)', color: '#fff' }} onClick={cancel} disabled={busy !== null}>

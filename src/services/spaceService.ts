@@ -22,6 +22,8 @@ export const PLATFORM_MODE_KEY = 'f5_platform_mode';
 /** Escolher um workspace pelo nome abre o sistema dele, nunca a Central de Gestão. */
 export const preferSystem = () => { try { sessionStorage.setItem(PLATFORM_MODE_KEY, 'tests'); } catch { /* sem sessionStorage */ } };
 
+export interface SpaceCard { total: number; logos: string[]; ownerName: string; ownerAvatar: string; isMine: boolean; isF5: boolean }
+
 export const spaceService = {
   async mySpaces(): Promise<MySpace[]> {
     const rows = await rpc<any[]>('my_spaces');
@@ -29,6 +31,11 @@ export const spaceService = {
       spaceId: r.space_id, name: r.name, kind: r.kind, role: r.role, collaboratorId: r.collaborator_id,
       isPriority: Boolean(r.is_priority), lastUsedAt: r.last_used_at, joinedAt: r.joined_at, isActive: Boolean(r.is_active),
     }));
+  },
+  /** Por workspace: negócios que eu acesso, primeiras logos, dono e se é o espaço da F5. */
+  async cards(): Promise<Record<string, SpaceCard>> {
+    const rows = await rpc<any[]>('my_space_cards');
+    return Object.fromEntries((rows || []).map(r => [r.space_id, { total: Number(r.total) || 0, logos: r.logos || [], ownerName: r.owner_name || '', ownerAvatar: r.owner_avatar || '', isMine: Boolean(r.is_mine), isF5: Boolean(r.is_f5) }]));
   },
   async myInvites(): Promise<SpaceInvite[]> {
     const rows = await rpc<any[]>('my_space_invites');
@@ -43,7 +50,13 @@ export const spaceService = {
     const rows = await rpc<any[]>('space_units', { p_space: spaceId });
     return (rows || []).map(r => ({ id: r.id, name: r.name }));
   },
-  async setPriority(spaceId: string, on: boolean): Promise<void> { await rpc('space_set_priority', { p_space: spaceId, p_on: on }); },
+  async setPriority(spaceId: string, on: boolean): Promise<void> {
+    await rpc('space_set_priority', { p_space: spaceId, p_on: on });
+    if (on) await rpc('space_set_login_ask', { p_on: false });
+  },
+  /** Perguntar o workspace a cada entrada, em vez de abrir o principal ou o mais antigo. */
+  async askOnLogin(): Promise<boolean> { return Boolean(await rpc<boolean>('space_login_ask')); },
+  async setAskOnLogin(on: boolean): Promise<void> { await rpc('space_set_login_ask', { p_on: on }); },
   async canCreate(): Promise<boolean> { return Boolean(await rpc<boolean>('space_can_create')); },
 
   /** Troca o espaço ativo: o servidor grava no token, a sessão é renovada e a tela recarrega do zero (sem sobras do espaço anterior). */

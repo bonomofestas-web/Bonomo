@@ -179,7 +179,7 @@ export const CompareTab: React.FC<Props> = ({ data, calls, proposals, masterId, 
   };
   const eventRows = (list: { event: (typeof compare.bookings)[number]['event'] }[]) => () => list.map(x => {
     const item = base.eventItem(x.event);
-    const status = x.event.done ? 'compareceu' : x.event.status === 'no_show' ? 'não compareceu' : /cancel/i.test(x.event.status) ? 'cancelado' : /resched/i.test(x.event.status) ? 'remarcado' : 'sem resultado';
+    const status = x.event.done ? 'compareceu' : x.event.status === 'no_show' ? 'não compareceu' : x.event.moved ? 'remarcado' : /cancel/i.test(x.event.status) ? 'cancelado' : /resched/i.test(x.event.status) ? 'remarcado' : 'sem resultado';
     return { ...item, detail: `${item.detail} · ${status}` };
   });
   const count = (list: unknown[], items: () => DrillItem[], sub?: string, note?: string): Cell => ({ value: list.length, text: int(list.length), sub, note, items: list.length ? items : undefined });

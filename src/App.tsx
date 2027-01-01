@@ -694,6 +694,7 @@ if (typeof window !== 'undefined' && !isSiteHost(window.location.host) && /^\/pr
 
 const LoginPreview = React.lazy(() => import('./components/admin/AdminLoginView').then(m => ({ default: m.AdminLoginView })));
 const QrApprovePage = React.lazy(() => import('./components/auth/QrApprovePage'));
+const ChangePasswordPage = React.lazy(() => import('./components/auth/ChangePasswordPage'));
 
 export default function App() {
   useEffect(() => publishSession(), []);
@@ -717,6 +718,13 @@ export default function App() {
   }
   if (/^\/qr\/?$/.test(window.location.pathname)) {
     return <React.Suspense fallback={null}><QrApprovePage /></React.Suspense>;
+  }
+  // Senha em tela própria, fora do sistema. No endereço da empresa, sai com a marca dela.
+  if (/^\/alterar-senha\/?$/.test(window.location.pathname)) {
+    return <React.Suspense fallback={null}><ChangePasswordPage /></React.Suspense>;
+  }
+  if (/^\/esqueci-senha\/?$/.test(window.location.pathname)) {
+    return <AdminStateProvider><AppToaster /><React.Suspense fallback={null}><LoginPreview /></React.Suspense></AdminStateProvider>;
   }
   const bioSlug = bioSlugFromLocation(window.location.host, window.location.pathname);
   if (bioSlug) {

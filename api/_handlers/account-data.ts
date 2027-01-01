@@ -20,6 +20,20 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUCKETS = ['media', 'media-fallback'];
 const PER_MASTER_FOLDERS = ['team-chat', 'agent-chat', 'whatsapp-stickers'];
 
+// Exportar exige dupla verificação ativa. Ela ainda não existe, então ninguém exporta.
+const DOUBLE_VERIFICATION_READY = false;
+// Credenciais nunca saem no arquivo, nem dentro de campos aninhados
+const EXPORT_SKIP = new Set(['password_reset_codes', 'fiore_identity_codes', 'collaborator_secrets', 'collaborator_api_keys', 'push_subscriptions']);
+const SECRET_KEY = /(password|secret|ciphertext|_enc$|token|api_?key)/i;
+const scrub = (value: unknown, table: string): unknown => {
+  if (Array.isArray(value)) return value.map(v => scrub(v, table));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value)
+    // em `sources`, o id da instância é o próprio token do WhatsApp
+    .filter(([k]) => !SECRET_KEY.test(k) && !(table === 'sources' && k === 'whatsapp_instance_id'))
+    .map(([k, v]) => [k, scrub(v, table)]));
+};
+
 const send = (res: VercelResponse, status: number, body: unknown) => {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json');
@@ -211,6 +225,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!user) return send(res, 401, { error: 'Entre na sua conta para continuar.' });
       // Só o responsável principal (Master) leva os dados da empresa
       if (user.id !== user.masterId) return send(res, 403, { error: 'Só o responsável principal da conta pode exportar os dados.' });
+      if (!DOUBLE_VERIFICATION_READY) return send(res, 403, { error: 'A exportação só é liberada com a dupla verificação ativa.' });
       const db = service();
 
       if (action === 'export-plan') {
@@ -220,16 +235,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ]);
         if (e1 || e2) return send(res, 500, { error: 'Não foi possível montar o mapa dos seus dados.' });
         const c = (counts || {}) as Record<string, number>;
-        return send(res, 200, { tables: ((tables || []) as Array<{ table_name: string }>).map(t => ({ table: t.table_name, rows: Number(c[t.table_name] || 0) })).filter(t => t.rows > 0) });
+        return send(res, 200, { tables: ((tables || []) as Array<{ table_name: string }>).map(t => ({ table: t.table_name, rows: Number(c[t.table_name] || 0) })).filter(t => t.rows > 0 && !EXPORT_SKIP.has(t.table)) });
       }
 
       const table = String(Array.isArray(req.query.table) ? req.query.table[0] : req.query.table || '');
       const offset = Math.max(0, parseInt(String(req.query.offset || '0'), 10) || 0);
       const { data: tables } = await db.rpc('f5_account_tables', { p_master: user.masterId });
-      if (!((tables || []) as Array<{ table_name: string }>).some(t => t.table_name === table)) return send(res, 404, { error: 'Tabela não encontrada.' });
+      if (EXPORT_SKIP.has(table) || !((tables || []) as Array<{ table_name: string }>).some(t => t.table_name === table)) return send(res, 404, { error: 'Tabela não encontrada.' });
       const { data, error } = await db.rpc('f5_account_export_page', { p_master: user.masterId, p_table: table, p_offset: offset, p_limit: 1000 });
       if (error) return send(res, 500, { error: 'Falha ao ler a tabela.' });
-      return send(res, 200, { rows: data || [], next: offset + 1000 });
+      return send(res, 200, { rows: scrub(data || [], table), next: offset + 1000 });
     }
 
     return send(res, 404, { error: 'Not found' });

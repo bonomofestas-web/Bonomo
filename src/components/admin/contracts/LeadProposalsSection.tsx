@@ -33,7 +33,7 @@ export const LeadProposalsSection: React.FC<Props> = ({ lead, onOpenContract, op
   const [form, setForm] = useState<{ kind: 'new' | 'convert' | 'renew'; proposal?: Proposal } | null>(null);
   const [extending, setExtending] = useState<string | null>(null);
   const extend = async (p: Proposal, days: number) => {
-    try { await proposalService.extend(p.id, scopedMasterId || '', plusDays(days)); toast.success('Oferta estendida: a data voltou a ficar pré-reservada.'); setExtending(null); void load(); }
+    try { await proposalService.extend(p.id, scopedMasterId || '', plusDays(days)); toast.success('Oferta estendida.'); setExtending(null); void load(); }
     catch (e: any) { toast.error(e.message); }
   };
   const cancel = async (p: Proposal) => {
@@ -84,12 +84,12 @@ export const LeadProposalsSection: React.FC<Props> = ({ lead, onOpenContract, op
             <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '2px 8px', borderRadius: 999, color: '#fff', background: STATUS[p.status].color }}>{STATUS[p.status].label}</span>
           </div>
           <div style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>
-            {p.proposalCode} · {money(p.totalAmount)} · gerada em {fmtDate(p.proposalDate || p.createdAt)}{p.eventDate ? ` · festa ${fmtDate(p.eventDate)}` : ''}
-            {p.validUntil && p.status === 'active' ? ` · data pré-reservada até ${fmtDate(p.validUntil)}` : ''}
-            {p.status === 'expired' ? ` · oferta venceu em ${fmtDate(p.validUntil)}, pré-reserva apagada` : ''}
+            {p.proposalCode} · {money(p.totalAmount)} · gerada em {fmtDate(p.proposalDate || p.createdAt)}{p.eventDate ? ` · data ${fmtDate(p.eventDate)}${p.eventTime ? ` às ${p.eventTime}` : ''}` : ''}
+            {p.validUntil && p.status === 'active' ? ` · ${p.holdDate && p.eventDate ? 'data pré-reservada' : 'válida'} até ${fmtDate(p.validUntil)}` : ''}
+            {p.status === 'expired' ? ` · oferta venceu em ${fmtDate(p.validUntil)}` : ''}
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            {p.fileUrl && <a href={p.fileUrl} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand, #0284C7)', textDecoration: 'none' }}><ExternalLink size={12} /> Arquivo</a>}
+            {(p.attachments.length ? p.attachments : p.fileUrl ? [{ name: 'Arquivo', url: p.fileUrl }] : []).map(a => <a key={a.url} href={a.url} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand, #0284C7)', textDecoration: 'none', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><ExternalLink size={12} /> {a.name}</a>)}
             {p.status === 'active' && canEdit && (
               <button type="button" onClick={() => setForm({ kind: 'convert', proposal: p })} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0, border: 'none', background: 'none', fontSize: '0.72rem', fontWeight: 800, color: 'var(--brand, #0284C7)', cursor: 'pointer' }}>
                 <FileSignature size={12} /> Virar contrato

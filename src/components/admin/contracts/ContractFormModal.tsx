@@ -1,15 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { collaboratorsOfVenues } from '../../../utils/accessPermissions';
-import { X, Building2, User, PartyPopper, Wallet, Users, FileText, Loader2, Save, Paperclip } from 'lucide-react';
+import { X, Building2, User, PartyPopper, Wallet, Users, FileText, Loader2, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { contractService } from '../../../services/contractService';
 import { proposalService } from '../../../services/proposalService';
-import { cloudflareR2Service } from '../../../lib/cloudflareR2';
+import { ProposalFormModal } from './ProposalFormModal';
 import { DateField, Select } from '../../ui';
 import { maskPhoneInput } from '../../../utils/phoneFormatter';
-import { supabase } from '../../../lib/supabase';
-import type { Contract, EventShift, Proposal } from '../../../types/admin';
+import type { Contract, Proposal } from '../../../types/admin';
 import { eventTypeKey } from '../../../utils/roleLabels';
 import { eventFieldOn, eventFieldRequired, eventTypeOf, getContractForm, prefillExtra, useContractForm, type ContractExtraValues } from '../../../utils/contractForm';
 import { ContractExtraFields } from './ContractExtraFields';
@@ -24,7 +23,6 @@ const parseCurrencyInput = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 const today = () => new Date().toLocaleDateString('en-CA');
-const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
 
 interface Props {
   mode: 'create' | 'edit';
@@ -71,11 +69,14 @@ const Field: React.FC<{ label: string; required?: boolean; error?: string; child
  * Registro manual de contrato (e edição dos dados básicos enquanto ele está em fechamento).
  * Só unidade, contratante, telefone, homenageada, tipo de evento e valor são obrigatórios; o resto se completa depois.
  */
-export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, onClose, onSaved, proposalMode, proposal: proposalProp, leadRef, onSavedProposal, renewFrom }) => {
-  // Nova proposta a partir de uma vencida: os dados vêm dela, mas é criada outra (não edita a antiga)
+export const ContractFormModal: React.FC<Props> = props => (props.proposalMode
+  ? <ProposalFormModal masterId={props.masterId} proposal={props.proposal} renewFrom={props.renewFrom} leadRef={props.leadRef} onClose={props.onClose} onSavedProposal={props.onSavedProposal} />
+  : <ContractForm {...props} />);
+
+const ContractForm: React.FC<Props> = ({ mode, contract, masterId, onClose, onSaved, proposal: proposalProp, leadRef }) => {
   const proposal = proposalProp ?? null;
-  const source = proposal ?? (proposalMode ? renewFrom ?? null : null);
-  const { venues, collaborators, currentUser, addTask, markLeadWon, leads } = useAdminState();
+  const source = proposal;
+  const { venues, collaborators, currentUser, markLeadWon, leads } = useAdminState();
   // Valores iniciais: do contrato (edicao) ou da proposta (edicao da proposta / conversao em contrato)
   const base: Partial<Contract> | null = contract ?? (source ? {
     venueId: source.venueId || '', eventType: source.eventType, eventDate: source.eventDate || undefined, guestCount: source.guestCount || undefined,
@@ -84,9 +85,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
   } : null);
   const snap = (contract?.clientSnapshot || source?.clientSnapshot || (leadRef ? { name: leadRef.name, phone: leadRef.phone } : {})) as Record<string, any>;
   const isEdit = mode === 'edit' && Boolean(contract);
-  const editingProposal = Boolean(proposalMode && proposal);
-  const converting = Boolean(!proposalMode && proposal);
-  const [proposalFile, setProposalFile] = useState<File | null>(null);
+  const converting = Boolean(proposal);
 
   const allowedVenues = useMemo(() => {
     const real = venues.filter(v => v.id && v.id !== 'all');
@@ -119,25 +118,6 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
   const [sdrId, setSdrId] = useState(base?.sdrId || '');
   const [closerId, setCloserId] = useState(base?.closerId || (!isEdit && selfIsCandidate ? currentUser!.id : ''));
   const [notes, setNotes] = useState(base?.notes || '');
-  // Oferta: validade (a data da festa fica pré-reservada até ela) e turno da festa
-  const [validUntil, setValidUntil] = useState((proposal?.validUntil || '').split('T')[0] || plusDays(7));
-  const [eventShift, setEventShift] = useState<EventShift>(source?.eventShift || 'noite');
-  const [dateTaken, setDateTaken] = useState(false);
-  useEffect(() => {
-    if (!proposalMode || !venueId || !eventDate || !masterId) { setDateTaken(false); return; }
-    let alive = true;
-    void (async () => {
-      const shifts = eventShift === 'dia_inteiro' ? ['manha', 'tarde', 'noite', 'dia_inteiro'] : [eventShift, 'dia_inteiro'];
-      let q = supabase.from('event_schedules').select('id').eq('master_id', masterId).eq('venue_id', venueId).eq('event_date', eventDate)
-        .in('status', ['pre_reserva', 'confirmado', 'em_andamento']).in('shift', shifts).limit(1);
-      if (proposal?.id) q = q.or(`proposal_id.is.null,proposal_id.neq.${proposal.id}`);
-      const { data } = await q;
-      if (alive) setDateTaken(Boolean(data?.length));
-    })();
-    return () => { alive = false; };
-  }, [proposalMode, venueId, eventDate, eventShift, masterId, proposal?.id]);
-  // Lembrete de retomada da proposta (vira tarefa de follow-up do responsavel)
-  const [reminderDays, setReminderDays] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const form = useContractForm();
   // campos adicionais: o que o contrato já tem; contrato novo começa com o que vem da ficha
@@ -153,12 +133,10 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
     if (!venueId) e.venueId = 'Escolha o negócio.';
     if (!payerName.trim()) e.payerName = 'Informe o nome do contratante.';
     if (phone.replace(/\D/g, '').length < 10) e.phone = 'Informe o telefone com DDD.';
-    if (!proposalMode && eventFieldRequired(form, 'honoree') && !honoreeName.trim()) e.honoreeName = 'Informe o nome.';
+    if (eventFieldRequired(form, 'honoree') && !honoreeName.trim()) e.honoreeName = 'Informe o nome.';
     if (eventFieldRequired(form, 'eventType') && !eventType) e.eventType = 'Escolha o tipo.';
     if (!(parseCurrencyInput(total) > 0)) e.total = 'Informe o valor da venda.';
-    if (proposalMode && show('eventDate') && !eventDate) e.eventDate = `A proposta precisa de: ${lbl('eventDate')}.`;
     if (converting && show('eventDate') && !eventDate) e.eventDate = 'Informe a data do evento para fechar a venda.';
-    if (proposalMode && (!validUntil || validUntil < today())) e.validUntil = 'Informe até quando vale a oferta.';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -180,47 +158,6 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
         birthdayPersonName: honoreeName.trim(),
         payerRelationship: snap.payerRelationship || 'Titular',
       };
-
-      if (proposalMode) {
-        // Proposta: ativo documental do comercial (nao conta como contrato fechado). O arquivo vai para o R2.
-        let fileUrl: string | undefined;
-        if (proposalFile) fileUrl = await cloudflareR2Service.uploadFile(proposalFile, 'propostas');
-        const title = `${honoreeName.trim() || payerName.trim()} · ${typeMeta.label}`;
-        const common = {
-          title, eventType, eventDate: eventDate || null, guestCount: Number(guestCount) || null, packageName: packageName.trim() || null,
-          totalAmount, clientSnapshot, notes: notes.trim() || null,
-          closerId: closerId || null, closerName: nameOf(closerId), sdrId: sdrId || null, sdrName: nameOf(sdrId),
-          validUntil, eventShift,
-        };
-        const saved = editingProposal && proposal
-          ? await proposalService.update(proposal.id, masterId, { ...common, venueId, ...(fileUrl ? { fileUrl } : {}) })
-          : await proposalService.create({
-            ...common, masterId, venueId, fileUrl, leadId: leadRef?.leadId, contactId: leadRef?.contactId, source: leadRef?.leadId ? 'lead' : 'manual',
-            createdByName: currentUser?.name, createdById: currentUser?.id, replacesProposalId: renewFrom?.id || null,
-          });
-        if (!editingProposal && Number(reminderDays) > 0) {
-          const due = new Date(); due.setDate(due.getDate() + Number(reminderDays));
-          addTask({
-            title: `Retomar proposta: ${title}`,
-            description: `Proposta ${saved.proposalCode} de ${payerName.trim()}. Retomar o contato com o cliente e saber se vai fechar.`,
-            dueDate: due.toLocaleDateString('en-CA'),
-            venueId,
-            assignedToIds: [closerId || currentUser?.id || ''].filter(Boolean),
-            databaseId: 'db_follow_ups',
-            leadId: leadRef?.leadId || undefined,
-            leadName: payerName.trim(),
-            createdById: currentUser?.id || 'admin',
-            createdByName: currentUser?.name || 'Administrador',
-            type: 'followup',
-            status: 'todo',
-            priority: 'medium',
-            customProperties: { isFollowUp: true, proposalId: saved.id, proposalCode: saved.proposalCode, leadPhone: phone },
-          } as any);
-        }
-        toast.success(editingProposal ? 'Proposta atualizada.' : 'Proposta registrada.');
-        onSavedProposal?.(saved);
-        return;
-      }
 
       if (isEdit && contract) {
         const res = await contractService.updateContractBasics({
@@ -278,6 +215,8 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
         approvalStatus: 'pending_approval',
         notes,
         extraFields: extra,
+        ...(proposal?.paymentPlan?.items.length ? { paymentTerms: { ...proposal.paymentPlan, source: 'venda' } } : {}),
+        ...(proposal?.attachments.length ? { attachments: proposal.attachments } : {}),
       });
       if (!created) throw new Error('Não foi possível registrar o contrato.');
       // A proposta morre ao virar contrato: fica convertida e ligada ao contrato que nasceu dela
@@ -306,12 +245,10 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
           <span style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(var(--brand-rgb, 2, 132, 199),0.12)', color: 'var(--brand, #0284C7)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><FileText size={19} /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>
-              {proposalMode ? (editingProposal ? 'Editar proposta' : 'Nova proposta') : converting ? 'Transformar proposta em pré-contrato' : isEdit ? 'Editar dados do pré-contrato' : 'Registrar pré-contrato'}
+              {converting ? 'Transformar proposta em pré-contrato' : isEdit ? 'Editar dados do pré-contrato' : 'Registrar pré-contrato'}
             </h2>
             <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--adm-text-muted)' }}>
-              {proposalMode
-                ? 'A proposta fica no lead e na etapa Proposta do quadro. Ela não conta como contrato fechado.'
-                : converting ? `${proposal?.proposalCode} · revise os dados. Ao salvar, a proposta é encerrada e o contrato nasce no fechamento.`
+              {converting ? `${proposal?.proposalCode} · revise os dados. Ao salvar, a proposta é encerrada e o contrato nasce no fechamento.`
                 : isEdit ? `${contract?.contractCode} · só enquanto está em fechamento` : 'Só o essencial para começar. O restante você completa durante o fechamento.'}
             </p>
           </div>
@@ -337,65 +274,30 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
             </div>
             <div style={grid3}>
               {show('eventDate') && (
-                <Field label={lbl('eventDate')} required={proposalMode || converting} error={errors.eventDate}>
+                <Field label={lbl('eventDate')} required={converting} error={errors.eventDate}>
                   <DateField value={eventDate} onChange={e => setEventDate(e.target.value)} className="adm-input" style={inputStyle} />
                 </Field>
               )}
-              {proposalMode ? (show('eventShift') && (
-                <Field label={lbl('eventShift')}>
-                  <Select value={eventShift} onChange={e => setEventShift(e.target.value as EventShift)} style={inputStyle}>
-                    {form.shifts.map(sh => <option key={sh.value} value={sh.value}>{sh.label}</option>)}
-                  </Select>
-                </Field>
-              )) : (show('eventTime') && (
+              {show('eventTime') && (
                 <Field label={lbl('eventTime')}>
                   <input type="time" value={eventTime} onChange={e => setEventTime(e.target.value)} style={{ ...inputStyle, colorScheme: 'light' }} />
                 </Field>
-              ))}
+              )}
               {show('guestCount') && (
                 <Field label={lbl('guestCount')}>
                   <input type="number" min={0} value={guestCount} onChange={e => setGuestCount(e.target.value)} placeholder="0" style={inputStyle} />
                 </Field>
               )}
             </div>
-            {proposalMode && (
-              <div style={grid2}>
-                <Field label="Oferta válida até" required error={errors.validUntil}>
-                  <DateField value={validUntil} onChange={e => setValidUntil(e.target.value)} className="adm-input" style={inputStyle} />
-                  <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                    {[7, 14, 21, 30].map(n => (
-                      <button key={n} type="button" onClick={() => setValidUntil(plusDays(n))}
-                        style={{ padding: '3px 9px', borderRadius: 999, border: '1px solid var(--adm-border)', background: validUntil === plusDays(n) ? 'var(--adm-accent-bg, #E0F2FE)' : 'transparent', color: 'var(--adm-text-title)', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}>
-                        {n === 7 ? '1 semana' : n === 14 ? '2 semanas' : n === 21 ? '3 semanas' : '30 dias'}
-                      </button>
-                    ))}
-                  </div>
-                </Field>
-                <div style={{ fontSize: '0.72rem', color: 'var(--adm-text-muted)', lineHeight: 1.45, alignSelf: 'center' }}>
-                  A data da festa fica pré-reservada no calendário até o fim da oferta. Vencida a oferta, a pré-reserva é apagada e você escolhe: estender, gerar nova proposta ou cancelar.
-                  {dateTaken && <div style={{ marginTop: 6, color: '#D97706', fontWeight: 700 }}>Atenção: esta data já tem festa ou pré-reserva neste turno.</div>}
-                </div>
-              </div>
-            )}
             <div style={grid2}>
               {form.packageField.on && (
                 <Field label={form.packageField.label}>
                   <input value={packageName} onChange={e => setPackageName(e.target.value)} placeholder="Ex.: Pacote Completo" style={inputStyle} />
                 </Field>
               )}
-              {proposalMode ? (
-                <Field label="Arquivo da proposta (PDF ou imagem)">
-                  <label style={{ ...inputStyle, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                    <Paperclip size={14} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{proposalFile ? proposalFile.name : proposal?.fileUrl ? 'Substituir o arquivo atual' : 'Anexar arquivo'}</span>
-                    <input type="file" accept="application/pdf,image/*" style={{ display: 'none' }} onChange={e => setProposalFile(e.target.files?.[0] || null)} />
-                  </label>
-                </Field>
-              ) : (
-                <Field label="Contrato fechado em">
-                  <DateField value={closedAt} onChange={e => setClosedAt(e.target.value)} className="adm-input" style={inputStyle} />
-                </Field>
-              )}
+              <Field label="Contrato fechado em">
+                <DateField value={closedAt} onChange={e => setClosedAt(e.target.value)} className="adm-input" style={inputStyle} />
+              </Field>
             </div>
           </Section>
 
@@ -421,13 +323,13 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
 
           {show('honoree') && (
             <Section icon={<PartyPopper size={15} />} title={lbl('honoree')}>
-              <Field label={typeMeta.person} required={!proposalMode && eventFieldRequired(form, 'honoree')} error={errors.honoreeName}>
+              <Field label={typeMeta.person} required={eventFieldRequired(form, 'honoree')} error={errors.honoreeName}>
                 <input value={honoreeName} onChange={e => setHonoreeName(e.target.value)} placeholder={typeMeta.personPlaceholder} style={inputStyle} />
               </Field>
             </Section>
           )}
 
-          {!proposalMode && form.fields.length > 0 && (
+          {form.fields.length > 0 && (
             <Section icon={<FileText size={15} />} title="Outros dados do contrato">
               <ContractExtraFields form={form} values={extra} onChange={setExtra} inputStyle={inputStyle} />
             </Section>
@@ -441,7 +343,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
             </div>
           </Section>
 
-          <Section icon={<Users size={15} />} title={proposalMode ? 'Responsáveis e lembrete' : 'Equipe da venda'}>
+          <Section icon={<Users size={15} />} title="Equipe da venda">
             <div style={grid2}>
               <Field label="Especialista (quem fechou)">
                 <Select value={closerId} onChange={e => setCloserId(e.target.value)} style={inputStyle}>
@@ -456,14 +358,6 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
                 </Select>
               </Field>
             </div>
-            {proposalMode && !editingProposal && (
-              <Field label="Lembrar de retomar esta proposta">
-                <Select value={reminderDays} onChange={e => setReminderDays(e.target.value)} style={inputStyle}>
-                  <option value="">Sem lembrete</option>
-                  {[1, 2, 3, 5, 7, 10, 15, 30].map(d => <option key={d} value={String(d)}>{d === 1 ? 'Em 1 dia' : `Em ${d} dias`}</option>)}
-                </Select>
-              </Field>
-            )}
             <Field label="Observações">
               <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Combinados com o cliente, detalhes da negociação..." style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} />
             </Field>
@@ -476,7 +370,7 @@ export const ContractFormModal: React.FC<Props> = ({ mode, contract, masterId, o
             <button type="button" onClick={onClose} disabled={saving} style={{ padding: '9px 16px', borderRadius: 9, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}>Cancelar</button>
             <button type="button" onClick={submit} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 20px', borderRadius: 9, border: 'none', background: 'var(--brand, #0284C7)', color: 'var(--brand-on, #fff)', fontWeight: 800, fontSize: '0.84rem', cursor: saving ? 'wait' : 'pointer', opacity: saving ? 0.7 : 1 }}>
               {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-              {proposalMode ? 'Salvar proposta' : converting ? 'Criar pré-contrato' : isEdit ? 'Salvar dados' : 'Registrar pré-contrato'}
+              {converting ? 'Criar pré-contrato' : isEdit ? 'Salvar dados' : 'Registrar pré-contrato'}
             </button>
           </div>
         </footer>

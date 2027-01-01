@@ -10,7 +10,7 @@ import { isFinanceSource } from './financeSource';
 import { isCallsOnlySource } from './callSharing';
 import {
   funnelSenders, leadCarriedSourceIds, lastIncomingSourceId, lastInteractionSourceId, lastSystemSentSourceId,
-  readManualSender, recommendSender,
+  readManualSender, recommendSender, isPostSaleCard, postSaleSenders, cardVenueIds, signForPartner,
 } from './senderResolver';
 import { cachedAttendantSourceId } from '../services/attendanceService';
 import { generateUuid } from './uuid';
@@ -43,6 +43,18 @@ export const resolveLeadSender = (lead: Lead, sources: Source[], funnels: any[],
   const byVenue = all.filter(s => carried.includes(s.id) || sourceServesFunnel(s, lead.funnelId) || ((venueId && venueId !== 'all' && venueId !== 'multi')
     ? expandSharedVenueIds(venueShareMembership, [venueId], 'connections').includes(s.venueId)
     : true));
+  // Cliente e parceiro: numeros do pos-venda do negocio, sugerindo o que a pessoa usou (comercial so pela conversa aberta)
+  if (isPostSaleCard(lead, funnels)) {
+    const venues = expandSharedVenueIds(venueShareMembership, cardVenueIds(lead, funnels), 'connections');
+    const post = postSaleSenders(all as any[], funnels, venues, () => true);
+    if (post.length) {
+      const incoming = lastIncomingSourceId(lead.activities);
+      const id = post.some(s => s.id === incoming) ? incoming : recommendSender(post.map(s => s.id), {
+        manualId: readManualSender(lead.id), attendantId, lastSentId: lastSystemSentSourceId(lead.activities), originId: lead.sourceId,
+      })?.id;
+      return (post.find(s => s.id === id) as Source) || null;
+    }
+  }
   const allowed = lead.funnelId
     ? funnelSenders(byVenue as any[], funnels.find(f => f.id === lead.funnelId) || { id: lead.funnelId }, () => true, carried)
     : byVenue;
@@ -109,7 +121,7 @@ export async function sendToLead(ctx: LeadMessagingCtx, lead: Lead, input: LeadS
   const phone = lead.phone;
   if (!phone) { toast.error('Lead sem telefone.'); return false; }
 
-  const body = (input.text || '').trim();
+  const body = signForPartner((input.text || '').trim(), lead, ctx.funnels, ctx.currentUser?.name);
   const isMedia = input.kind !== 'text';
   if (!isMedia && !body) return false;
 

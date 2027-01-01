@@ -1,4 +1,7 @@
 import { OPEN_UPGRADE_EVENT } from '../../utils/upgrade';
+import { toast } from 'sonner';
+import { contactService } from '../../services/contactService';
+import { PromoteToLeadModal, type PromoteTarget } from './PromoteToLeadModal';
 import { markFirstStep } from '../../utils/firstSteps';
 import { AgentPausePrompt } from './aiAgents/AgentPausePrompt';
 import { AgentReturnPrompt } from './aiAgents/AgentStatus';
@@ -20,7 +23,7 @@ import { BrandMark } from '../common/LoginBrand';
 import { PlanLimitNotice } from './PlanLimitNotice';
 import { BillingBanner, BillingLock, CancelNotice, LimitBanner } from './BillingNotice';
 import { SpaceGate, openSpacePicker } from './spaces/SpaceGate';
-import { PLATFORM_MODE_KEY } from '../../services/spaceService';
+import { PLATFORM_MODE_KEY, spaceService } from '../../services/spaceService';
 import { useViewPrefs } from '../../utils/viewPrefs';
 import { hasPlatformArea } from '../../services/platformService';
 import { TestBadge } from './TestBadge';
@@ -47,7 +50,7 @@ import { AdminErrorBoundary } from './AdminErrorBoundary';
 import { ComingSoonOverlay } from './ComingSoonOverlay';
 import { AdminGlobalSearch } from './AdminGlobalSearch';
 import { PinnedChatsBar } from './PinnedChatsBar';
-import { canUseCommunication, canUseMarketing } from '../../utils/accessPermissions';
+import { canUseCommunication, canUseMarketing, canAccessPartners } from '../../utils/accessPermissions';
 
 
 /** Carregamento de módulo dentro do portal: esqueleto leve no lugar da tela de abertura do sistema
@@ -189,8 +192,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   // Marca própria: a cor do cliente vale em todo o sistema
   const myBrand = useMyBranding(scopedMasterId);
   const [viewPrefs] = useViewPrefs();
-  const [platformMode, setPlatformMode] = useState<'console' | 'tests'>(() => (sessionStorage.getItem(PLATFORM_MODE_KEY) === 'tests' ? 'tests' : 'console'));
-  useEffect(() => { try { sessionStorage.setItem(PLATFORM_MODE_KEY, platformMode); } catch { /* sem sessionStorage */ } }, [platformMode]);
+  // null = entrada nova: a Gestão só abre sozinha se o espaço dela for o principal (ou o único)
+  const [platformMode, setPlatformMode] = useState<'console' | 'tests' | null>(() => {
+    const saved = sessionStorage.getItem(PLATFORM_MODE_KEY);
+    return saved === 'console' || saved === 'tests' ? saved : null;
+  });
+  useEffect(() => { try { if (platformMode) sessionStorage.setItem(PLATFORM_MODE_KEY, platformMode); } catch { /* sem sessionStorage */ } }, [platformMode]);
+  useEffect(() => {
+    if (!isPlatformAdmin || platformMode) return;
+    let alive = true;
+    // my_spaces vem em ordem: o principal primeiro, depois o mais antigo
+    // "sempre perguntar": entra no sistema, onde a tela de workspaces abre
+    void Promise.all([spaceService.mySpaces(), spaceService.askOnLogin().catch(() => false)])
+      .then(([list, ask]) => { if (alive) setPlatformMode(m => m || (!ask && (!list[0] || list[0].spaceId === platformAccess?.space) ? 'console' : 'tests')); })
+      .catch(() => { if (alive) setPlatformMode(m => m || 'tests'); });
+    return () => { alive = false; };
+  }, [isPlatformAdmin, platformMode, platformAccess?.space]);
   // O seletor de unidades (menu lateral) troca entre a Gestão e o F5 System
   useEffect(() => {
     const h = (e: Event) => { const m = (e as CustomEvent).detail; if (m === 'console' || m === 'tests') setPlatformMode(m); };
@@ -637,6 +654,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setCrmOpenLeadId(leadId); // depois do handleSelectTab, que limpa o lead quando não há funil
   };
 
+  // Busca e fichas: a pessoa achada abre na conversa (parceiro em Parceiros, os demais em Mensagens)
+  const [partnerLeadId, setPartnerLeadId] = useState<string | null>(null);
+  const openConversation = async (leadId: string, funnelId?: string) => {
+    const known = leads.find(l => l.id === leadId);
+    if (!known && !clients.some(c => c.id === leadId)) await ensureLead(leadId); // fora da carga inicial
+    const home = funnels.find(f => f.id === (funnelId || known?.funnelId));
+    if (home?.name === 'Colaboradores e Fornecedores' && canAccessPartners(accessUser)) {
+      handleSelectTab('partners');
+      setPartnerLeadId(leadId);
+      return;
+    }
+    handleOpenLeadInWhatsApp(leadId);
+  };
+
   // Central de notificações: clique marca como lida e leva ao destino resolvido pelo estado atual
   const openNotification = (n: AdminNotification) => {
     if (!n.id.startsWith('live:')) void notificationService.markRead([n.id]);
@@ -862,6 +893,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return () => window.removeEventListener('admin_switch_tab', handleSwitchTab);
   }, [handleOpenLeadInWhatsApp]);
 
+  // 3 pontinhos das fichas: "Ver ficha do contato" e "Transformar em lead"
+  const [promoteTarget, setPromoteTarget] = useState<PromoteTarget | null>(null);
+  useEffect(() => {
+    const onSheet = async (e: any) => {
+      const { contactId, name, phone, venueId } = e.detail || {};
+      const masterId = currentUser?.masterId || currentUser?.id || '';
+      let id: string | undefined = contactId;
+      if (!id && phone && masterId) {
+        id = (await contactService.findExisting(masterId, { phones: [phone], venueId }))?.id
+          || (await contactService.findOrCreateContact({ masterId, name, primaryPhone: phone, venueId })).contact.id;
+      }
+      if (!id) { toast.error('Esta ficha não tem contato com telefone.'); return; }
+      setOpenContactId(id);
+      handleSelectTab('contacts');
+    };
+    const onPromote = (e: any) => { if (e.detail?.phone) setPromoteTarget({ name: e.detail.name || 'Contato', phone: e.detail.phone }); };
+    window.addEventListener('f5:open-contact-sheet', onSheet);
+    window.addEventListener('f5:promote-to-lead', onPromote);
+    return () => {
+      window.removeEventListener('f5:open-contact-sheet', onSheet);
+      window.removeEventListener('f5:promote-to-lead', onPromote);
+    };
+  });
+
   // Abrir o contato (Central de Contatos) a partir da ficha do lead
   useEffect(() => {
     const onOpenContact = (e: any) => {
@@ -930,6 +985,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       <div className={theme === 'light' ? 'admin-theme-light' : 'admin-theme-dark'}>
         <AppUpdateNotice />
         <React.Suspense fallback={<ModuleSkeleton />}><PlatformConsole onEnterTests={() => setPlatformMode('tests')} /></React.Suspense>
+        {currentUser?.email && <SpaceGate userEmail={currentUser.email} />}
       </div>
     );
   }
@@ -1010,6 +1066,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       !isViewEnabled(entitlements, activeTab) ||
       (!allowCommunication && (activeTab === 'whatsapp' || activeTab === 'quick-messages' || activeTab === 'contacts')) ||
       ((activeTab === 'marketing-ads' || activeTab === 'sites') && !canUseMarketing(accessUser)) ||
+      (activeTab === 'partners' && !canAccessPartners(accessUser)) ||
       (activeTab === 'marketplace' && !isAccountOwner) ||
       (activeTab === 'usage' && !isAccountOwner) ||
       (activeTab === 'diretoria' && !(isAccountOwner || isUserDirector(accessUser as any))) ||
@@ -1289,6 +1346,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           <AdminWhatsAppWorkspaceView
             key={partnerFunnel.id}
             activeFunnelId={partnerFunnel.id}
+            initialLeadId={partnerLeadId || undefined}
+            onLeadOpened={() => setPartnerLeadId(null)}
             searchQuery={activeWhatsAppSearchQuery}
             onClose={() => handleSelectTab('home')}
           />
@@ -1978,7 +2037,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 }
               }}
               onOpenLead={(leadId, funnelId) => {
-                handleOpenLeadInFunnel(leadId, funnelId);
+                void openConversation(leadId, funnelId);
               }}
               onOpenContact={(contactId) => {
                 setOpenContactId(contactId);
@@ -2181,6 +2240,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     <AdminLeadDetailModal isOpen={Boolean(popupLead)} lead={popupLead} onClose={() => setPopupLeadId(null)} />
     <AgentReturnPrompt />
     <AgentPausePrompt />
+    {promoteTarget && (
+      <PromoteToLeadModal target={promoteTarget} onClose={() => setPromoteTarget(null)}
+        onDone={leadId => { setPromoteTarget(null); handleOpenLeadInWhatsApp(leadId); }} />
+    )}
       <FloatingChatDock autoHide={['whatsapp', 'crm', 'post-sale-crm'].includes(String(activeTab))} />
     </>
   );

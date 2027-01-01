@@ -1,4 +1,5 @@
 import { Select } from '../ui';
+import { contactService } from '../../services/contactService';
 import { bySegment } from '../../utils/segment';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -212,7 +213,14 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
         }
       }
 
+      // Telefone de fornecedor ou colaborador: só vira lead com confirmação
+      const masterId = currentUser?.masterId || currentUser?.id || '';
+      const person = masterId ? await contactService.findExisting(masterId, { phones: [cleanPhoneDigits] }) : null;
+      const role = person?.isSupplier ? 'fornecedor' : person?.isCollaborator ? 'colaborador' : null;
+      if (role && !window.confirm(`Essa pessoa é ${role}. Transformar em lead? As mensagens dela para os números deste funil passam a ser comerciais.`)) return;
+
       const newId = await createLead({
+        ...(role ? { customFieldValues: { partnerPromoted: true, promotedFunnelId: finalFunnelId } } : {}),
         name: cleanName,
         phone: cleanPhoneDigits,
         venueId: finalVenueId,
@@ -224,6 +232,8 @@ export const AdminNewLeadModal: React.FC<AdminNewLeadModalProps> = ({
         createdByName: currentUser?.name || 'Cadastro Manual',
         createdByAvatar: currentUser?.avatarUrl,
       });
+
+      if (role) await contactService.markPromotedLead(masterId, cleanPhoneDigits);
 
       if (onLeadCreated) {
         onLeadCreated(newId);

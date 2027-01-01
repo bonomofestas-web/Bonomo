@@ -873,7 +873,7 @@ async function dueTaskOf(masterId: string, leadId: string, taskId: string | null
   if (!data) return null;
   const { delegated_by, created_by_name, ...task } = data;
   if (delegated_by) return { ...task, delegated_by: created_by_name, next: `${created_by_name} (gestão) pediu que você faça o que está em "description" para este lead. Use o pacote (package) do lead, confira a conversa e envie UMA mensagem natural. O lead pode estar com a equipe: não mova de etapa, não troque o responsável e não use return_to_team. A tarefa já fica concluída no F5 quando você recebe este aviso. Se não fizer sentido enviar, não envie: registre o motivo com add_note.` };
-  return { ...task, next: 'A tarefa que você criou venceu. Use o pacote (package) do lead e faça o que ela pede; ao terminar, crie a próxima tarefa se houver.' };
+  return { ...task, next: 'A tarefa que você criou venceu. Use o pacote (package) do lead, confira a conversa (a equipe pode estar atendendo: só envie se ainda fizer sentido) e faça o que ela pede; ao terminar, crie a próxima tarefa se houver.' };
 }
 
 const BR_HM = () => {
@@ -903,7 +903,7 @@ export async function wakeDueTasks(): Promise<Map<string, string>> {
       if (t.due_date === today && (t.due_time || '00:00') > now) continue; // ainda não venceu
       const { data: lead } = await db().from('leads').select('id, stage, funnel_id, followup_opt_out_at').eq('id', t.lead_id).eq('master_id', t.master_id).maybeSingle();
       if (!lead) { await cancel(t.id, 'lead_removido'); continue; }
-      const { data: st } = await db().from('agent_lead_state').select('owner, agent_id, followup_streak').eq('lead_id', lead.id).eq('master_id', t.master_id).maybeSingle();
+      const { data: st } = await db().from('agent_lead_state').select('owner, state, agent_id, followup_streak').eq('lead_id', lead.id).eq('master_id', t.master_id).maybeSingle();
       const on: string[] = Array.isArray(t.cancel_on) ? t.cancel_on : [];
       if (on.includes('opt_out') && lead.followup_opt_out_at) { await cancel(t.id, 'pediu_para_parar'); continue; }
       // delegada por gestor: não depende de quem está com o lead; só respeita a janela de envio do funil
@@ -917,12 +917,14 @@ export async function wakeDueTasks(): Promise<Map<string, string>> {
         continue;
       }
       if (on.includes('closed') && FINAL_STAGES.includes(lead.stage)) { await cancel(t.id, 'lead_ganho_ou_perdido'); continue; }
-      if (on.includes('taken') && (!st || st.owner !== 'bot' || st.agent_id !== t.created_by_id)) { await cancel(t.id, 'equipe_assumiu'); continue; }
+      // em Standby a tarefa continua valendo: só quem tira o avatar do lead (cancelando a tarefa) a encerra
+      const held = !!st && (st.owner === 'bot' || st.state === 'standby') && st.agent_id === t.created_by_id;
+      if (on.includes('taken') && !held) { await cancel(t.id, 'equipe_assumiu'); continue; }
       if (on.includes('replied')) {
         const { data: inc } = await db().from('lead_activities').select('id').eq('lead_id', lead.id).eq('type', 'contact').ilike('title', '%recebid%').gt('timestamp', t.created_at).limit(1);
         if (inc?.length) { await cancel(t.id, 'cliente_respondeu'); continue; }
       }
-      if (!st || st.owner !== 'bot' || st.agent_id !== t.created_by_id) continue; // sem dono agora: espera (o cancelamento acima cobre quem pediu)
+      if (!st || !held) continue; // sem dono agora: espera (o cancelamento acima cobre quem pediu)
       const rules = await funnelRules(t.master_id, lead.funnel_id);
       if ((st.followup_streak || 0) >= (rules.followup_max_streak ?? 5)) { await cancel(t.id, 'limite_followups'); continue; }
       const from = rules.followup_window?.from || '09:00', to = rules.followup_window?.to || '21:00';
