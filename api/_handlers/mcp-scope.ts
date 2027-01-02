@@ -418,6 +418,7 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
     .select('type, title, text, author_name, timestamp')
     .eq('lead_id', lead.id)
     .neq('type', 'contact')
+    .is('metadata->>deletedAt', null) // nota apagada não orienta o avatar
     .order('timestamp', { ascending: false })
     .limit(15);
   const { data: tasks } = await db()

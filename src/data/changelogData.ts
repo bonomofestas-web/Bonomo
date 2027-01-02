@@ -31,6 +31,21 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2027-01-01-v6-66-0',
+    version: 'v6.66.0',
+    date: '1 de Janeiro de 2027',
+    title: 'Apagar notas, filtrar o histórico e levar a conversa',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Notas podem ser apagadas, o histórico ganhou filtros e a conversa pode acompanhar quem vira lead.',
+    features: [
+      { name: 'Apagar nota', description: 'A nota sai da conversa e fica riscada no histórico, com quem apagou. Quem escreveu apaga a própria; gerência, diretoria e Master, qualquer uma.', status: 'new', area: 'Conversas' },
+      { name: 'Filtros no histórico', description: 'Por colaborador e por tipo: notas, tarefas, pessoas e avatares ou automático.', status: 'new', area: 'Conversas' },
+      { name: 'Mais espaço nas abas', description: 'Ligações, Histórico e Tarefas usam o mesmo topo da aba Mensagem.', status: 'improved', area: 'Conversas' },
+      { name: 'Levar o histórico ao virar lead', description: 'Escolha o período e os números da conversa que vão para o lead.', status: 'new', area: 'Contatos' },
+    ],
+  },
+  {
     id: 'deploy-2027-01-01-v6-65-0',
     version: 'v6.65.0',
     date: '1 de Janeiro de 2027',

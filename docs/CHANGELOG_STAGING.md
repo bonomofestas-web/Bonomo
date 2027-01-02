@@ -7,6 +7,13 @@
 
 ---
 
+## Publicado na v6.66.0 (01/01/2027): notas, histórico e transformação em lead
+
+- Notas: ao apagar, saem da conversa e ficam riscadas no histórico com quem apagou; o avatar não lê nota apagada. Autor apaga a própria; gerência, diretoria e Master, qualquer uma.
+- Histórico com filtro por colaborador e por tipo.
+- Topo da conversa igual em Mensagem, Ligações, Histórico e Tarefas.
+- Transformar em lead: havendo conversa no negócio, pergunta se leva o histórico, de qual período e de quais números.
+
 ## Publicado na v6.65.0 (01/01/2027): parceiro transformado em lead
 
 - Correção: gravação parcial do lead (trocar SDR/closer) apagava os campos extras; agora junta com o banco.

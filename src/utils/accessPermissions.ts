@@ -423,3 +423,14 @@ export const canViewSensitiveClientData = (user?: Partial<Collaborator> | null):
   if ((user.role || '').toLowerCase() === 'financeiro' || (user.sectors || []).includes('financeiro')) return true;
   return (user.permissions || []).includes('view_sensitive_data');
 };
+
+/** Apagar notas: gerência, diretoria e Master apagam qualquer uma; os demais, só a própria. */
+export const canDeleteNote = (user?: Partial<Collaborator> | null, authorId?: string): boolean => {
+  if (!user) return false;
+  if (authorId && authorId === user.id) return true;
+  if (user.isDev || isUserDirector(user)) return true;
+  const role = (user.role || '').toLowerCase();
+  return role === 'admin' || role === 'gerencia' || user.department === 'gerencia'
+    || Boolean(user.sectors?.includes('gerencia'))
+    || Boolean((user as any).jobRoles?.some((r: string) => r.startsWith('gerencia:')));
+};

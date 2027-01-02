@@ -144,7 +144,7 @@ async function historyOf(masterId: string, leadId: string) {
     db().from('lead_stage_history').select('stage_name, entered_at').eq('lead_id', leadId).eq('master_id', masterId).order('entered_at', { ascending: true }).limit(60),
     db().from('appointments').select('title, commitment_type, date, time, status, notes, created_at, scheduled_by_name').eq('lead_id', leadId).order('created_at', { ascending: true }).limit(30),
     db().from('proposals').select('proposal_date, package_name, total_amount, status, payment_summary, notes').eq('lead_id', leadId).eq('master_id', masterId).order('created_at', { ascending: true }).limit(20),
-    db().from('lead_activities').select('timestamp, author_name, title, text, metadata').eq('lead_id', leadId).eq('type', 'note').order('timestamp', { ascending: false }).limit(40),
+    db().from('lead_activities').select('timestamp, author_name, title, text, metadata').eq('lead_id', leadId).eq('type', 'note').is('metadata->>deletedAt', null).order('timestamp', { ascending: false }).limit(40),
   ]);
   return {
     stages: stages.data || [],

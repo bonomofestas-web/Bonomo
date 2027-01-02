@@ -1,3 +1,4 @@
+import { canDeleteNote } from '../../utils/accessPermissions';
 import { isPromotedPartner, PARTNER_REMOVAL_WARNING } from '../../utils/senderResolver';
 import { financeService } from '../../services/financeService';
 import { PaymentPlanEditor, type CardTerminalOption } from './finance/PaymentPlanEditor';
@@ -570,6 +571,19 @@ const settleSwipeRow = (el: HTMLElement, open: boolean) => {
   el.style.transform = open ? 'translateX(168px)' : '';
   const actions = el.querySelector<HTMLElement>('[data-swipe-actions]');
   if (actions) actions.style.visibility = open ? 'visible' : 'hidden';
+};
+
+/** Classifica um registro do histórico (tarefa, avatar, automático ou nota escrita). */
+const historyKindOf = (act: any) => {
+  const title = act.title?.toLowerCase() || '';
+  const isTaskOrFollowUpNote = Boolean(act.type === 'task_completed' || act.type === 'task_created' || act.customProperties?.isFollowUp || act.customProperties?.taskId || act.taskId
+    || ['follow-up', 'tarefa', 'agendamento', 'reagendado'].some(word => title.includes(word)));
+  // registro feito por um agente de IA (nota, etapa alterada...): é dele, não do sistema
+  const isSummaryNote = act.metadata?.via === 'ai_summary';
+  const isAgentNote = act.metadata?.via === 'ai_agent';
+  const isAutomaticNote = !isTaskOrFollowUpNote && !isAgentNote && !isSummaryNote && (
+    act.type !== 'note' || (Boolean(act.title) && act.title !== 'Nota Interna' && act.title !== 'Observação registrada') || Boolean(act.isAutomatic));
+  return { isTaskOrFollowUpNote, isSummaryNote, isAgentNote, isAutomaticNote };
 };
 
 const isConversationNote = (a: any): boolean =>
@@ -1252,6 +1266,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     updateLeadActivity,
     archiveLead,
     addLeadNote,
+    deleteNote,
     addClientNote,
     updateLeadStage,
     closeLeadSaleWithValue,
@@ -4601,6 +4616,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     ? commercialSenderOf(lastIncomingSourceIdValue, (sources || []) as any[], funnels, cardVenues, usableSender) as Source | null
     : null), [postCard, lastIncomingSourceIdValue, sources, funnels, cardVenues, usableSender]);
   const commercialKey = commercialSource ? `${selectedLead?.id}|${commercialSource.id}` : '';
+  const [noteToDelete, setNoteToDelete] = useState<{ leadId: string; id: string } | null>(null);
   const [commercialAnswer, setCommercialAnswer] = useState<{ key: string; yes: boolean } | null>(null);
   const [isCommercialAskOpen, setIsCommercialAskOpen] = useState(false);
   useEffect(() => { setCommercialAnswer(null); setIsCommercialAskOpen(false); }, [selectedLead?.id]);
@@ -4755,7 +4771,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [selectedLead, isReadOnlyForPosVenda, isSectorViewOnly, isAgentLockedForMe, selectedLeadSector, effectiveUser, currentUser, viewingAsCollaborator, conversationsFull]);
 
   // Mais espaço na tela: sem cabeçalho só quando dá para agir pelo "+" (senão ligar e encerrar ficariam sem lugar)
-  const compactHead = viewPrefs.compactChat && !isMobile && !isLeadSpectator && composerTab === 'whatsapp';
+  const compactHead = viewPrefs.compactChat && !isMobile && !isLeadSpectator && ['whatsapp', 'calls', 'notes', 'tasks', 'appointments'].includes(composerTab);
   const plusItemStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10, background: 'transparent', border: 'none', color: isDarkMode ? '#e9edef' : '#111b21', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' };
   const plusIconStyle = (color: string): React.CSSProperties => ({ width: 28, height: 28, borderRadius: '50%', background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' });
 
@@ -6753,7 +6769,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     // Filtra estritamente apenas mensagens reais trocadas com o lead e marcadores transitórios de caixa de mensagem (visualização e encerramento de sessão)
     const chatOnly = effectiveLeadActivities.filter(a => {
-      if (isConversationNote(a)) return true;
+      // nota apagada sai da conversa (fica riscada no histórico)
+      if (isConversationNote(a)) return !(a.metadata as any)?.deletedAt;
       // 1. Rejeita tipos de eventos internos de CRM
       if (
         a.type === 'status_change' ||
@@ -7281,6 +7298,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [selectedLead?.activities]);
 
   const notesCount = useMemo(() => historyActivities.length, [historyActivities]);
+  const [historyAuthor, setHistoryAuthor] = useState('all');
+  const [historyType, setHistoryType] = useState('all');
+  useEffect(() => { setHistoryAuthor('all'); setHistoryType('all'); }, [selectedLeadId]);
+  const historyAuthors = useMemo(() => Array.from(new Set(historyActivities.map(a => a.authorName).filter(Boolean) as string[])).sort((a, b) => a.localeCompare(b)), [historyActivities]);
+  const visibleHistory = useMemo(() => historyActivities.filter(a => {
+    if (historyAuthor !== 'all' && a.authorName !== historyAuthor) return false;
+    const kind = historyKindOf(a);
+    if (historyType === 'note') return a.type === 'note' && !kind.isAutomaticNote;
+    if (historyType === 'task') return kind.isTaskOrFollowUpNote;
+    if (historyType === 'manual') return !kind.isAutomaticNote;
+    if (historyType === 'auto') return kind.isAutomaticNote;
+    return true;
+  }), [historyActivities, historyAuthor, historyType]);
 
   const icpRating = useMemo(() => {
     if (!selectedLead || !hasIcpConfigured(selectedLead)) return null;
@@ -10416,6 +10446,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 overflowY: 'auto',
                 overflowX: 'hidden',
                 padding: isMobile ? '12px 10px' : '16px 20px',
+                // sem o cabeçalho, o conteúdo das outras abas começa abaixo dos botões flutuantes
+                ...(compactHead && composerTab !== 'whatsapp' ? { paddingTop: 60 } : {}),
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '4px',
@@ -10950,6 +10982,12 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   ? <img src={act.authorAvatarUrl} alt="" style={{ width: 20, height: 20, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} onError={e => { e.currentTarget.style.display = 'none'; }} />
                                   : <span aria-hidden style={{ width: 20, height: 20, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.12)', fontWeight: 800, flexShrink: 0 }}>{(act.authorName || 'E').charAt(0).toUpperCase()}</span>}
                                 <span><strong>{act.authorName || 'Equipe'}</strong> · {(act as any).metadata?.via === 'ai_summary' ? 'Resumo da conversa' : (act as any).metadata?.via === 'ai_agent' ? 'Nota do agente' : 'Nota'} · {formattedTime}</span>
+                                {canDeleteNote(currentUser, act.authorId) && (
+                                  <button type="button" title="Apagar nota" aria-label="Apagar nota" onClick={() => setNoteToDelete({ leadId: act.leadId || selectedLead!.id, id: act.id })}
+                                    style={{ background: 'none', border: 'none', padding: 4, marginLeft: 2, cursor: 'pointer', color: 'inherit', display: 'inline-flex' }}>
+                                    <Trash2 size={13} />
+                                  </button>
+                                )}
                               </div>
                             </div>
                           </React.Fragment>
@@ -12342,30 +12380,24 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     <div style={{ fontSize: '0.74rem', marginTop: '4px' }}>Registre anotações privadas da equipe sobre este lead abaixo.</div>
                   </div>
                 ) : (
-                  historyActivities.map((act, idx) => {
-                    // Identifica se é nota advinda de Follow-up / Tarefa
-                    const isTaskOrFollowUpNote = Boolean(
-                      act.type === 'task_completed' ||
-                      act.type === 'task_created' ||
-                      (act as any).customProperties?.isFollowUp ||
-                      (act as any).customProperties?.taskId ||
-                      (act as any).taskId ||
-                      act.title?.toLowerCase().includes('follow-up') ||
-                      act.title?.toLowerCase().includes('tarefa') ||
-                      act.title?.toLowerCase().includes('agendamento') ||
-                      act.title?.toLowerCase().includes('reagendado')
-                    );
-
-                    // registro feito por um agente de IA (nota, etapa alterada...): é dele, não do sistema
-                    const isSummaryNote = (act as any).metadata?.via === 'ai_summary';
-                    const isAgentNote = (act as any).metadata?.via === 'ai_agent';
-
-                    // Identifica se é ação automática do sistema/auditoria
-                    const isAutomaticNote = !isTaskOrFollowUpNote && !isAgentNote && !isSummaryNote && (
-                      act.type !== 'note' ||
-                      (Boolean(act.title) && act.title !== 'Nota Interna' && act.title !== 'Observação registrada') ||
-                      Boolean((act as any).isAutomatic)
-                    );
+                  <>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <Select value={historyAuthor} onChange={e => setHistoryAuthor(e.target.value)}>
+                      <option value="all">Todos os colaboradores</option>
+                      {historyAuthors.map(name => <option key={name} value={name}>{name}</option>)}
+                    </Select>
+                    <Select value={historyType} onChange={e => setHistoryType(e.target.value)}>
+                      <option value="all">Todo o histórico</option>
+                      <option value="note">Notas</option>
+                      <option value="task">Tarefas e follow-ups</option>
+                      <option value="manual">Feito por pessoas e avatares</option>
+                      <option value="auto">Automático</option>
+                    </Select>
+                  </div>
+                  {visibleHistory.length === 0 && <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--adm-text-muted)', fontSize: '0.8rem' }}>Nada neste filtro.</div>}
+                  {visibleHistory.map((act, idx) => {
+                    const { isTaskOrFollowUpNote, isSummaryNote, isAgentNote, isAutomaticNote } = historyKindOf(act);
+                    const deletedAt = (act as any).metadata?.deletedAt as string | undefined;
 
                     // Identifica se é ação puramente robô/sistema sem colaborador humano
                     const isPureBotOrSystem =
@@ -12410,7 +12442,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       ? ''
                       : actDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-                    const prevAct = idx > 0 ? historyActivities[idx - 1] : null;
+                    const prevAct = idx > 0 ? visibleHistory[idx - 1] : null;
 
                     // Checagem de mudança de data estilo WhatsApp
                     const isDifferentDayFromPrev = (() => {
@@ -12691,9 +12723,16 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 <span style={{ fontSize: '0.62rem', color: 'var(--adm-text-muted)', whiteSpace: 'nowrap' }}>
                                   {timeStr}
                                 </span>
+                                {act.type === 'note' && !isAutomaticNote && !deletedAt && canDeleteNote(currentUser, act.authorId) && (
+                                  <button type="button" title="Apagar nota" aria-label="Apagar nota" onClick={() => setNoteToDelete({ leadId: act.leadId || selectedLead!.id, id: act.id })}
+                                    style={{ background: 'none', border: 'none', padding: 4, cursor: 'pointer', color: 'var(--adm-text-muted)', display: 'inline-flex' }}>
+                                    <Trash2 size={13} />
+                                  </button>
+                                )}
                               </div>
                             </div>
 
+                            <div style={deletedAt ? { textDecoration: 'line-through', opacity: 0.5 } : undefined}>
                             {/* Conteúdo da Anotação: Áudio, Imagem, Vídeo, Documento ou Texto */}
                             {act.mediaType === 'audio' || (act.mediaUrl && (act.mediaUrl.startsWith('data:audio') || act.mediaUrl.endsWith('.ogg') || act.mediaUrl.endsWith('.mp3') || act.mediaUrl.endsWith('.opus') || act.mediaUrl.endsWith('.wav') || act.mediaUrl.includes('.ogg?') || act.mediaUrl.includes('.mp3?'))) ? (
                               <div style={{ marginTop: '4px' }}>
@@ -12783,11 +12822,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                 {renderFormattedTextWithLinks(cleanText)}
                               </div>
                             )}
+                            </div>
+                            {deletedAt && (
+                              <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#EF4444' }}>
+                                Apagada por {(act as any).metadata?.deletedByName || 'Equipe'} em {new Date(deletedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </React.Fragment>
                     );
-                  })
+                  })}
+                  </>
                 )
               )}
 
@@ -17519,6 +17565,21 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
             })()}
           </div>
         </div>
+      )}
+
+      {noteToDelete && createPortal(
+        <div role="dialog" aria-modal="true" onClick={() => setNoteToDelete(null)}
+          style={{ position: 'fixed', inset: 0, zIndex: 100600, background: 'rgba(2, 6, 23, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: 'min(400px, 100%)', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 20, boxShadow: '0 24px 60px rgba(0,0,0,0.4)' }}>
+            <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 8 }}>Apagar esta nota?</div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)', lineHeight: 1.5, marginBottom: 16 }}>Ela sai da conversa e fica riscada no histórico, com o seu nome.</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" onClick={() => setNoteToDelete(null)} style={{ flex: 1, height: 40, borderRadius: 10, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
+              <button type="button" onClick={() => { const note = noteToDelete; setNoteToDelete(null); void deleteNote(note.leadId, note.id); }} style={{ flex: 1, height: 40, borderRadius: 10, border: 'none', background: '#EF4444', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Apagar nota</button>
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
 
       {isCommercialAskOpen && commercialPending && commercialSource && createPortal(

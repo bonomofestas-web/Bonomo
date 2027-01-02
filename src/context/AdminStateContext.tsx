@@ -1,3 +1,4 @@
+import { canDeleteNote } from '../utils/accessPermissions';
 import { isPromotedPartner } from '../utils/senderResolver';
 import { playNotificationSound } from '../utils/notificationSound';
 import { callShareOf, isCallsOnlySource } from '../utils/callSharing';
@@ -397,6 +398,7 @@ const DEFAULT_DEBUTANTES: DebutanteAccount[] = [];
 
 // ── Context Interface ─────────────────────────────────────────────────────────
 
+export interface PartnerMessage { id: string; at: string; sourceId: string }
 export type InviteData = Omit<Collaborator, 'id' | 'createdAt' | 'name' | 'phone' | 'avatarUrl'>;
 export interface InviteResult { success: boolean; message: string; collabId?: string; pendingInvite?: boolean; isNewPerson?: boolean; }
 
@@ -561,6 +563,9 @@ export interface AdminContextType {
   reassignMultipleLeadsFunnel: (leadIds: string[], destinationFunnelId: string, stageId?: string) => Promise<{ successCount: number; failedCount: number }>;
   updateLeadStage: (leadId: string, newStage: CrmStage, lossReason?: string, boardFunnelId?: string) => void;
   addLeadNote: (leadId: string, noteText: string) => void;
+  deleteNote: (leadId: string, activityId: string) => Promise<boolean>;
+  findPartnerHistory: (partnerLeadIds: string[]) => Promise<PartnerMessage[]>;
+  carryPartnerHistory: (activityIds: string[], toLeadId: string) => Promise<boolean>;
   validateLead: (leadId: string) => void;
   invalidateLead: (leadId: string) => void;
   createLeadFromReferral: (data: {
@@ -2458,6 +2463,12 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               emitLiveAlert('message', targetLead, newRow.text || '', `msg:${messageKey}`);
             }
           }
+        }
+
+        if (!targetLeadId && eventType === 'DELETE' && oldRow?.id) {
+          setLeads(prev => prev.some(l => l.activities?.some(x => x.id === oldRow.id))
+            ? prev.map(l => l.activities?.some(x => x.id === oldRow.id) ? { ...l, activities: l.activities.filter(x => x.id !== oldRow.id) } : l)
+            : prev);
         }
 
         if (targetLeadId) {
@@ -7769,6 +7780,82 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
   updateLeadStageRef.current = updateLeadStage;
+
+  /** A nota sai da conversa e fica riscada no histórico, com quem apagou. Nada é destruído. */
+  const deleteNote = async (leadId: string, activityId: string): Promise<boolean> => {
+    if (!canWriteLead(leadId)) return false;
+    // a conversa pode juntar cards da mesma pessoa: a nota é procurada pelo próprio id
+    const note = leadsRef.current.flatMap(l => l.activities || []).find(a => a.id === activityId);
+    if (!note || note.type !== 'note' || !canDeleteNote(currentUser, note.authorId)) {
+      toast.warning('Você só pode apagar as notas que você escreveu.');
+      return false;
+    }
+    const metadata = { ...((note.metadata as any) || {}), deletedAt: new Date().toISOString(), deletedById: currentUser?.id, deletedByName: currentUser?.name || 'Equipe' };
+    if (isSupabaseConfigured) {
+      const { data, error } = await supabase.from('lead_activities').update({ metadata }).eq('id', activityId).select('id');
+      if (error || !data?.length) {
+        toast.error('Não foi possível apagar a nota.');
+        return false;
+      }
+    }
+    setLeads(prev => {
+      const next = prev.map(l => !l.activities?.some(a => a.id === activityId) ? l
+        : { ...l, activities: l.activities.map(a => a.id === activityId ? { ...a, metadata } : a) });
+      leadsRef.current = next;
+      persistLeadsSoon(next);
+      return next;
+    });
+    return true;
+  };
+
+  /** Mensagens (não notas) dos cards de parceiro desta pessoa, com o número e a data de cada uma. */
+  const findPartnerHistory = async (partnerLeadIds: string[]): Promise<PartnerMessage[]> => {
+    if (!partnerLeadIds.length) return [];
+    const rows: any[] = [];
+    if (isSupabaseConfigured) {
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from('lead_activities').select('id, instance_id, metadata, timestamp')
+          .in('lead_id', partnerLeadIds).eq('type', 'contact').order('timestamp').range(from, from + 999);
+        if (error || !data) break;
+        rows.push(...data);
+        if (data.length < 1000) break;
+      }
+    } else {
+      rows.push(...leadsRef.current.filter(l => partnerLeadIds.includes(l.id)).flatMap(l => l.activities || []).filter(a => a.type === 'contact'));
+    }
+    return rows.map(a => ({
+      id: a.id,
+      at: a.timestamp,
+      sourceId: a.instance_id || a.instanceId || a.metadata?.senderSourceId || a.metadata?.instanceId || a.metadata?.sourceId || '',
+    }));
+  };
+
+  /** Leva essas mensagens para o card do lead. */
+  const carryPartnerHistory = async (activityIds: string[], toLeadId: string): Promise<boolean> => {
+    if (!activityIds.length || !canWriteLead(toLeadId)) return false;
+    const movedIds = new Set(activityIds);
+    let acts: LeadActivity[] = leadsRef.current.flatMap(l => l.activities || []).filter(a => movedIds.has(a.id));
+    if (isSupabaseConfigured) {
+      const moved: any[] = [];
+      for (let i = 0; i < activityIds.length; i += 100) {
+        const { data, error } = await supabase.from('lead_activities').update({ lead_id: toLeadId })
+          .in('id', activityIds.slice(i, i + 100)).select('*');
+        if (error) return false;
+        moved.push(...(data || []));
+      }
+      if (!moved.length) return false;
+      acts = moved.map(formatActivityFromDb);
+    }
+    setLeads(prev => {
+      const next = prev.map(l => l.id === toLeadId
+        ? { ...l, activities: mergeAndSortActivities(l.activities || [], acts, toLeadId) }
+        : l.activities?.some(a => movedIds.has(a.id)) ? { ...l, activities: l.activities.filter(a => !movedIds.has(a.id)) } : l);
+      leadsRef.current = next;
+      persistLeadsSoon(next);
+      return next;
+    });
+    return true;
+  };
 
   const addLeadNote = (leadId: string, noteText: string) => {
     if (!canWriteLead(leadId)) return;
@@ -13555,6 +13642,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       unconfiguredSourcesCount,
       updateLeadStage,
       addLeadNote,
+    deleteNote,
+    findPartnerHistory,
+    carryPartnerHistory,
       validateLead,
       invalidateLead,
       createLeadFromReferral,
