@@ -1245,6 +1245,14 @@ export const leadService = {
         }
       }
 
+      // Gravação parcial (trocar SDR, closer...) não pode apagar os outros campos do lead: junta com o que já está no banco
+      if (isUuid(lead.id) && payload.custom_field_values) {
+        const { data: current } = await supabase.from('leads').select('custom_field_values').eq('id', lead.id).maybeSingle();
+        if (current?.custom_field_values && typeof current.custom_field_values === 'object') {
+          payload.custom_field_values = { ...current.custom_field_values, ...payload.custom_field_values };
+        }
+      }
+
       // 1. Tenta por ID
       if (isUuid(lead.id)) {
         let updateQ = supabase.from('leads').update(payload).eq('id', lead.id);

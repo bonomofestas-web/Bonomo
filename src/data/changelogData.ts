@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2027-01-01-v6-65-0',
+    version: 'v6.65.0',
+    date: '1 de Janeiro de 2027',
+    title: 'Parceiro que vira lead: entrega corrigida e remoção',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'As mensagens do parceiro transformado em lead chegam ao card certo, e agora dá para removê-lo como lead.',
+    features: [
+      { name: 'Mensagens no card do lead', description: 'Trocar o responsável apagava campos do lead e as mensagens voltavam ao card de parceiro.', status: 'improved', kind: 'fix', area: 'WhatsApp' },
+      { name: 'Remover como lead', description: 'A ficha avisa que as próximas mensagens voltam a cair em Parceiros.', status: 'new', area: 'Contatos' },
+    ],
+  },
+  {
     id: 'deploy-2027-01-01-v6-64-0',
     version: 'v6.64.0',
     date: '1 de Janeiro de 2027',

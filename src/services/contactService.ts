@@ -421,6 +421,17 @@ export const contactService = {
     await supabase.from('contacts').update({ custom_fields: { ...(c.customFields || {}), promotedLead: 'true' } }).eq('id', c.id).eq('master_id', masterId);
   },
 
+  /** Deixou de ser lead: o contato volta a ser só parceiro. */
+  async unmarkPromotedLead(masterId: string, phone: string): Promise<void> {
+    const digits = (phone || '').replace(/\D/g, '');
+    if (!isSupabaseConfigured || !masterId || digits.length < 8) return;
+    const c = (await this.findByPhones(masterId, [digits], [])).get(digits);
+    if (!c) return;
+    const fields: Record<string, any> = { ...(c.customFields || {}) };
+    delete fields.promotedLead;
+    await supabase.from('contacts').update({ custom_fields: fields }).eq('id', c.id).eq('master_id', masterId);
+  },
+
   /** value null = "nao informado" (remove a marca do contato). */
   async setHasCreditCard(masterId: string, phone: string | null | undefined, value: boolean | null, venueId?: string | null): Promise<boolean> {
     const c = await this.findExisting(masterId, { phones: [phone], venueId });

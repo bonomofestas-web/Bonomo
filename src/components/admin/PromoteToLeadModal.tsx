@@ -13,7 +13,7 @@ export interface PromoteTarget { name: string; phone: string }
 
 /** Transforma um colaborador ou fornecedor em lead, só à mão. O contato continua parceiro. */
 export const PromoteToLeadModal: React.FC<{ target: PromoteTarget; onClose: () => void; onDone: (leadId: string) => void }> = ({ target, onClose, onDone }) => {
-  const { currentUser, venues, funnels, sources, leads, createLead, updateLeadData } = useAdminState();
+  const { currentUser, venues, funnels, sources, leads, createLead, updateLeadData, restoreLeadToFunnel } = useAdminState();
   const [venueId, setVenueId] = useState(venues.length === 1 ? venues[0].id : '');
   const [funnelId, setFunnelId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -29,6 +29,7 @@ export const PromoteToLeadModal: React.FC<{ target: PromoteTarget; onClose: () =
       const mark = { partnerPromoted: true, promotedFunnelId: funnelId };
       const existing = leads.find(l => l.funnelId === funnelId && isPhoneMatch(l.phone, target.phone));
       let leadId = existing?.id;
+      if (existing?.isRemovedFromFunnel) await restoreLeadToFunnel(existing.id);
       if (existing) updateLeadData(existing.id, { customFieldValues: { ...(existing.customFieldValues || {}), ...mark } });
       else leadId = await createLead({
         name: target.name, phone: target.phone.replace(/\D/g, ''), venueId, funnelId,

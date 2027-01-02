@@ -1,3 +1,4 @@
+import { isPromotedPartner, PARTNER_REMOVAL_WARNING } from '../../utils/senderResolver';
 import { financeService } from '../../services/financeService';
 import { PaymentPlanEditor, type CardTerminalOption } from './finance/PaymentPlanEditor';
 import { EMPTY_PLAN, expandPlan, validatePlan, type PaymentPlan } from '../../utils/paymentPlan';
@@ -2906,7 +2907,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       const homeFunnel = lead.funnelId ? funnels.find(f => f.id === lead.funnelId) : undefined;
       const isPartnerCard = homeFunnel?.name === PARTNER_FUNNEL_NAME;
       // parceiro transformado em lead a mao: o card dele e comercial como outro qualquer
-      const isPromoted = Boolean((lead.customFieldValues as any)?.partnerPromoted);
+      const isPromoted = isPromotedPartner(lead);
       if (isPartnerCard && !allowedGroups.partners) return false;
       const isSupplierMsg = lead.group === 'Fornecedor' || leadTagsLow.includes('fornecedor') || leadPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph)));
       const isCollaboratorMsg = lead.group === 'Colaborador' || leadTagsLow.includes('colaborador') || leadPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph)));
@@ -8611,7 +8612,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const rowMarks = [lead.group, ...(Array.isArray(lead.tags) ? lead.tags : [])].map(t => String(t || '').toLowerCase());
               const rowPhones = [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))];
               const rowFunnel = funnels.find(f => f.id === lead.funnelId);
-              const seesPartners = allowedGroups.partners && !(lead.customFieldValues as any)?.partnerPromoted;
+              const seesPartners = allowedGroups.partners && !isPromotedPartner(lead);
               const isSupRow = seesPartners && (rowMarks.includes('fornecedor') || rowPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph))));
               const isColRow = seesPartners && (rowMarks.includes('colaborador') || rowPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph))));
               const isPartnerRow = isSupRow || isColRow;
@@ -17647,7 +17648,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           }
         }}
         title="Excluir Lead"
-        message={`Tem certeza que deseja excluir o lead "${leadToDeleteDirectly?.name}"? Esta ação é irreversível.`}
+        message={`Tem certeza que deseja excluir o lead "${leadToDeleteDirectly?.name}"? Esta ação é irreversível.${isPromotedPartner(leadToDeleteDirectly) ? ` ${PARTNER_REMOVAL_WARNING}` : ''}`}
         confirmText="Sim, Excluir"
         cancelText="Cancelar"
         danger={true}

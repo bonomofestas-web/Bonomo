@@ -220,3 +220,9 @@ export const signForPartner = (text: string, lead: { funnelId?: string } | null 
   const name = (senderName || '').trim();
   return partner && name && text.trim() && !text.startsWith(`*${name}:*`) ? `*${name}:*\n${text}` : text;
 };
+
+/** Card de lead criado de um colaborador ou fornecedor. */
+export const PROMOTED_SOURCE_NAME = 'Parceiro transformado em lead';
+export const isPromotedPartner = (lead?: { customFieldValues?: Record<string, any>; sourceName?: string } | null) =>
+  Boolean(lead?.customFieldValues?.partnerPromoted || lead?.sourceName === PROMOTED_SOURCE_NAME);
+export const PARTNER_REMOVAL_WARNING = 'Ao remover como lead, as próximas mensagens desta pessoa para estes números voltam a cair em Parceiros. Ela continua colaborador ou fornecedor nos Contatos.';

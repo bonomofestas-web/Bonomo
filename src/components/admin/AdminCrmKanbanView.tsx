@@ -1,3 +1,4 @@
+import { isPromotedPartner, PARTNER_REMOVAL_WARNING } from '../../utils/senderResolver';
 import { limitReached, useLimitState } from '../../services/limitService';
 import { SmartVenueLogo } from '../common/SmartVenueLogo';
 import { FunnelRulesButton } from './aiAgents/FunnelRulesButton';
@@ -1093,7 +1094,7 @@ export const AdminCrmKanbanView: React.FC<AdminCrmKanbanViewProps> = ({
                                       {
                                         id: 'delete', label: 'Excluir lead', icon: <Trash2 size={14} />, iconColor: '#EF4444', danger: true, separatorBefore: true,
                                         hidden: !((isUserDirector(currentUser) || currentUser?.role === 'admin' || currentUser?.isDev) && lead.stage !== 'contract_signed' && (lead.stage as string) !== 'deal_closed' && lead.stage !== 'lost'),
-                                        onSelect: () => { if (confirm(`Deseja realmente excluir o lead "${lead.name}"?`)) deleteLead(lead.id); },
+                                        onSelect: () => { if (confirm(`Deseja realmente excluir o lead "${lead.name}"?${isPromotedPartner(lead) ? ` ${PARTNER_REMOVAL_WARNING}` : ''}`)) deleteLead(lead.id); },
                                       },
                                     ];
   // Ctrl/Cmd + clique no card: fixa o lead no Acesso Rápido (topo)

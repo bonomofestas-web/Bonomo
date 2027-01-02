@@ -1510,11 +1510,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Parceiro transformado em lead à mão: nos números do funil escolhido, a conversa é comercial
         let promotedLeadId: string | null = null;
         if (tenantMasterId && targetFunnelId && last8) {
-          const { data: promoted } = await supabase.from('leads').select('id, phone')
+          const { data: promoted } = await supabase.from('leads').select('id, phone, removed:custom_field_values->>is_removed_from_funnel')
             .eq('master_id', tenantMasterId)
-            .eq('custom_field_values->>promotedFunnelId', targetFunnelId)
+            // o nome da origem é a segunda prova, caso os campos do card sejam regravados
+            .or(`custom_field_values->>promotedFunnelId.eq.${targetFunnelId},and(funnel_id.eq.${targetFunnelId},source_name.eq."Parceiro transformado em lead")`)
             .or(`phone.ilike.%${last8}%,phone.ilike.%${part1}%${part2}%`).limit(5);
-          promotedLeadId = (promoted || []).find((l: any) => isSamePhoneCandidate(l.phone, targetSearchPhone))?.id || null;
+          // removido do funil deixa de valer: a conversa volta para Parceiros (excluído nem existe mais)
+          promotedLeadId = (promoted || []).find((l: any) => l.removed !== 'true' && isSamePhoneCandidate(l.phone, targetSearchPhone))?.id || null;
         }
         if (!promotedLeadId && tenantMasterId && targetVenueId && last8 && (matchedSource?.configuration as any)?.role !== 'financeiro') {
           try {

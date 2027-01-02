@@ -1,3 +1,4 @@
+import { isPromotedPartner, PARTNER_REMOVAL_WARNING } from '../../utils/senderResolver';
 import { LeadHandoffs } from './LeadHandoffs';
 import { ContactSheetActions, usePartnerRoles } from './ContactSheetActions';
 import { canAccessPartners } from '../../utils/accessPermissions';
@@ -2867,7 +2868,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                           style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '6px', border: 'none', background: 'transparent', color: '#EF4444', cursor: 'pointer', textAlign: 'left', fontSize: '0.78rem', fontWeight: 600 }}
                         >
                           <Trash2 size={14} color="#EF4444" />
-                          <span>{isManagerOrMaster ? 'Remover do funil ou excluir' : 'Remover do funil'}</span>
+                          <span>{isPromotedPartner(lead) ? (isManagerOrMaster ? 'Remover como lead ou excluir' : 'Remover como lead') : (isManagerOrMaster ? 'Remover do funil ou excluir' : 'Remover do funil')}</span>
                         </button>
                       </>
                     )}
@@ -7931,7 +7932,7 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   {deletePermanently ? 'Excluir Lead Permanentemente' : 'Remover Lead do Funil'}
                 </h3>
                 <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--adm-text-muted, #64748B)' }}>
-                  {deletePermanently ? 'Apaga definitivamente todos os dados do banco' : 'O lead não receberá mais mensagens'}
+                  {deletePermanently ? 'Apaga definitivamente todos os dados do banco' : isPromotedPartner(lead) ? 'Deixa de ser lead neste funil' : 'O lead não receberá mais mensagens'}
                 </p>
               </div>
             </div>
@@ -7940,9 +7941,15 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
               {deletePermanently ? (
                 <>Tem certeza que deseja excluir o lead <strong>"{lead.name}"</strong>? Todo o histórico de atendimentos, tarefas e dados associados serão removidos do sistema de forma irreversível.</>
               ) : (
-                <>O lead <strong>"{lead.name}"</strong> será removido da esteira comercial. Se chegarem novas mensagens desse número de WhatsApp, elas serão descartadas automaticamente.</>
+                <>O lead <strong>"{lead.name}"</strong> será removido da esteira comercial.{!isPromotedPartner(lead) && ' Se chegarem novas mensagens desse número de WhatsApp, elas serão descartadas automaticamente.'}</>
               )}
             </p>
+
+            {isPromotedPartner(lead) && (
+              <p style={{ margin: 0, padding: '10px 12px', borderRadius: 10, border: '1px solid rgba(245, 158, 11, 0.45)', background: 'rgba(245, 158, 11, 0.08)', fontSize: '0.78rem', lineHeight: 1.5, color: 'var(--adm-text-title)' }}>
+                {PARTNER_REMOVAL_WARNING}
+              </p>
+            )}
 
             {/* Checkbox para Master e Gerente */}
             {isManagerOrMaster && (

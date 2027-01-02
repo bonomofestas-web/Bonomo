@@ -7,6 +7,14 @@
 
 ---
 
+## Publicado na v6.65.0 (01/01/2027): parceiro transformado em lead
+
+- Correção: gravação parcial do lead (trocar SDR/closer) apagava os campos extras; agora junta com o banco.
+
+- A ficha mostra "Remover como lead ou excluir", com aviso de que as próximas mensagens voltam a cair em Parceiros.
+- Card removido do funil deixa de capturar as mensagens no webhook; restaurar volta a capturar.
+- O contato volta a ser só parceiro quando não resta outro card de lead ativo.
+
 ## Publicado na v6.64.0 (01/01/2027)
 
 Tudo o que está nas seções abaixo, até a v6.60.0, mais proposta simples, Fiore que executa ações, plano RED e telas de senha.

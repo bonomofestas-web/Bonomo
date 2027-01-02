@@ -1,3 +1,4 @@
+import { isPromotedPartner } from '../utils/senderResolver';
 import { playNotificationSound } from '../utils/notificationSound';
 import { callShareOf, isCallsOnlySource } from '../utils/callSharing';
 import { setPhoneHidden } from '../utils/phoneFormatter';
@@ -9824,6 +9825,13 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  // Parceiro que deixou de ser lead (sem outro card ativo) volta a ser só parceiro nos Contatos
+  const releasePromotedPartner = (gone: Lead) => {
+    if (!isPromotedPartner(gone) || !scopedMasterId) return;
+    const stillLead = leadsRef.current.some(l => l.id !== gone.id && isPromotedPartner(l) && !l.isRemovedFromFunnel && isPhoneMatch(l.phone, gone.phone));
+    if (!stillLead) void contactService.unmarkPromotedLead(scopedMasterId, gone.phone);
+  };
+
   const deleteLead = (leadId: string, reason?: string) => {
     if (!canWriteLead(leadId)) return;
     // 1. Validação de perfil / permissão
@@ -9869,6 +9877,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return next;
     });
 
+    releasePromotedPartner(targetLead);
     deletedLeadIdsRef.current.add(leadId);
     setLeads(prev => {
       const updated = prev.filter(l => l.id !== leadId);
@@ -9919,6 +9928,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     updateLeadData(leadId, leadUpdates);
+    releasePromotedPartner(targetLead);
 
     if (isSupabaseConfigured) {
       try {
@@ -9962,6 +9972,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
 
     updateLeadData(leadId, leadUpdates);
+    if (isPromotedPartner(targetLead) && scopedMasterId) void contactService.markPromotedLead(scopedMasterId, targetLead.phone);
 
     if (isSupabaseConfigured) {
       try {

@@ -1,3 +1,4 @@
+import { isPromotedPartner } from '../../utils/senderResolver';
 import React, { useEffect, useState } from 'react';
 import { Contact as ContactIcon, Target } from 'lucide-react';
 import { useAdminState } from '../../context/AdminStateContext';
@@ -47,7 +48,7 @@ export const ContactSheetActions: React.FC<{ lead: SheetPerson; partnerRoles?: P
       <button type="button" style={item} onClick={() => send('f5:open-contact-sheet')}>
         <ContactIcon size={14} /> Ver ficha do contato
       </button>
-      {canPartners && isPartner && !lead.customFieldValues?.partnerPromoted && (
+      {canPartners && isPartner && !isPromotedPartner(lead) && (
         <button type="button" style={item} onClick={() => send('f5:promote-to-lead')}>
           <Target size={14} color="#3B82F6" /> Transformar em lead
         </button>
