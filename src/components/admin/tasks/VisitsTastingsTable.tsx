@@ -15,6 +15,8 @@ interface Props {
   onStatus?: (id: string, status: VisitStatus) => void;
   onUpdate: (id: string, patch: { status?: VisitStatus; date?: string; time?: string; pax?: number; notes?: string }) => void;
   onOpenLead?: (leadId: string) => void;
+  /** Seletor do anfitrião no lugar do nome, para quem pode trocar */
+  renderHost?: (item: VisitOrTastingItem) => React.ReactNode;
   /** Tela cheia: ocupa toda a altura disponível */
   fullscreen?: boolean;
 }
@@ -38,7 +40,7 @@ const TextCell: React.FC<{ value: string; type?: string; width?: number; disable
   );
 };
 
-export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canEdit, canEditStatus, onStatus, onUpdate, onOpenLead, fullscreen }) => (
+export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canEdit, canEditStatus, onStatus, onUpdate, onOpenLead, renderHost, fullscreen }) => (
   <div style={{ overflow: 'auto', maxHeight: fullscreen ? '100%' : 'calc(100vh - 180px)', height: fullscreen ? '100%' : undefined, minHeight: 240 }} className="custom-scrollbar">
     <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
       <thead>
@@ -86,7 +88,7 @@ export const VisitsTastingsTable: React.FC<Props> = ({ groups, statusStyle, canE
                       {it.closerPhoto
                         ? <img loading="lazy" decoding="async" src={it.closerPhoto} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
                         : <span style={{ width: 22, height: 22, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: '0.56rem', fontWeight: 900, background: 'rgba(245,158,11,0.15)', color: '#D97706' }}>{it.closerAvatar}</span>}
-                      {it.closerName}
+                      {renderHost?.(it) || it.closerName}
                     </span>
                   </td>
                   <td style={td}><TextCell type="number" value={String(it.pax)} width={62} disabled={!edit} onCommit={v => { const n = Math.max(1, parseInt(v, 10) || 1); onUpdate(it.id, { pax: n }); }} /></td>

@@ -911,7 +911,7 @@ export const AdminAgendaAvailabilityModal: React.FC<AdminAgendaAvailabilityModal
   const dayItems = (date: string): DayItem[] => [
     ...eventsOnDay(venueEvents || [], selectedVenueId, date).map(ev => ({ id: ev.id, kind: 'party' as const, title: ev.title, time: ev.startTime })),
     ...(appointments || [])
-      .filter(a => a.date === date && a.venueId === selectedVenueId && !String(a.status).toLowerCase().startsWith('cancel'))
+      .filter(a => a.date === date && a.venueId === selectedVenueId && !/^(cancel|rescheduled$)/.test(String(a.status).toLowerCase()))
       .map(a => ({ id: a.id, kind: 'visit' as const, title: a.leadName ? `${a.title} · ${a.leadName}` : a.title, time: a.time })),
   ];
 

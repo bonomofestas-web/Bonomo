@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { AdminScheduleCommitmentModal } from '../AdminScheduleCommitmentModal';
-import { canManageCommercial } from '../../../utils/accessPermissions';
+import { canManageCommercial, canDeleteAppointment, collaboratorsOfVenues } from '../../../utils/accessPermissions';
+import { HostSelect } from './HostSelect';
 import { AdminAgendaAvailabilityModal } from '../AdminAgendaAvailabilityModal';
 import { AdminAppointmentReceiptModal } from '../AdminAppointmentReceiptModal';
 import type { CommercialCommitmentType } from '../../../types/admin';
@@ -94,6 +95,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     leads = [],
     updateAppointment,
     updateLeadData,
+    updateCommercialCommitment,
     addTask,
     appointmentTypes,
     typesForVenue,
@@ -387,6 +389,35 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
     void updateAppointment(it.id, { status: st } as any).then(ok => { if (ok === false) toast.error('Não foi possível salvar a alteração.'); else if (st === 'cancelled') toast.info('Tarefa de remarcação criada para o SDR.'); });
   };
 
+  // trocar o anfitrião direto pelo nome: só gerente geral, diretoria e Master
+  const canSwapHost = canDeleteAppointment(currentUser);
+  const hostIdOf = (it: VisitOrTastingItem) => {
+    const appt = (appointments || []).find(a => a.id === it.id);
+    return appt?.responsibleCollaboratorId || collaborators.find(c => c.name === it.closerName)?.id || '';
+  };
+  const hostOptions = (it: VisitOrTastingItem) => {
+    const current = hostIdOf(it);
+    const team = collaboratorsOfVenues(collaborators, it.venueId).filter(c => c.active !== false && !(c as any).isDev && c.role !== 'financeiro' && !String(c.email || '').endsWith('@agentes.f5system.local'));
+    const mine = collaborators.find(c => c.id === current);
+    return (mine && !team.some(c => c.id === current) ? [mine, ...team] : team).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  };
+  const changeHost = async (it: VisitOrTastingItem, hostId: string) => {
+    const host = collaborators.find(c => c.id === hostId);
+    if (!host || hostId === hostIdOf(it)) return;
+    const appt = (appointments || []).find(a => a.id === it.id);
+    const lead = it.leadId ? (leads || []).find(x => x.id === it.leadId) : undefined;
+    const commitment = it.type === 'visit' ? lead?.visitCommitment : it.type === 'tasting' ? lead?.tastingCommitment : undefined;
+    const patch = { responsibleCollaboratorId: host.id, responsibleName: host.name };
+    let ok = true;
+    // quando o agendamento é o da ficha do lead, a troca vale para os dois e fica no histórico
+    if (lead && commitment && (!appt || commitment.appointmentId === appt.id || commitment.date === appt.date)) {
+      ok = await updateCommercialCommitment(lead.id, it.type, { time: commitment.time || it.time, pax: commitment.pax || it.pax, ...patch });
+    } else if (appt) {
+      ok = await updateAppointment(appt.id, patch);
+    } else return;
+    if (ok) toast.success(`Anfitrião alterado para ${host.name}.`); else toast.error('Não foi possível trocar o anfitrião.');
+  };
+
   const handleResetFilters = () => {
     setSearchQuery('');
     setSelectedVenueFilter('all');
@@ -436,6 +467,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
         a.venueName.toLowerCase().includes(selectedVenueFilter.toLowerCase())
       );
     }
+
+    // remarcados e cancelados ficam somente na Tabela
+    if (viewMode !== 'table') result = result.filter(a => a.status !== 'rescheduled' && a.status !== 'cancelled');
 
     if (selectedStatusFilter !== 'all') {
       result = result.filter(a => a.status === selectedStatusFilter);
@@ -531,7 +565,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
       venueIds: venueId ? [venueId] : venues.map(v => v.id),
       venueId,
       type: currentTab.startsWith('type:') ? currentTab.slice(5) : undefined,
-      statuses: selectedStatusFilter !== 'all' ? [selectedStatusFilter] : currentTab === 'history' ? ['completed', 'cancelled', 'no_show', 'rescheduled'] : undefined,
+      statuses: selectedStatusFilter !== 'all' ? [selectedStatusFilter] : currentTab === 'history' ? ['completed', 'no_show'] : undefined,
       mine: selectedCloserFilter === 'mine',
       ownerId: closer,
       query: searchQuery.trim() || undefined,
@@ -544,7 +578,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
   const viewSwitch = (
     <div role="tablist" aria-label="Modo de visualização" style={{ display: 'inline-flex', padding: 3, borderRadius: 10, border: '1px solid var(--adm-border)', background: 'var(--adm-bg-input)', gap: 2 }}>
       {([['list', 'Lista', List], ['table', 'Tabela', Table2]] as const).map(([id, label, Icon]) => (
-        <button key={id} type="button" role="tab" aria-selected={viewMode === id} onClick={() => setViewMode(id)}
+        <button key={id} type="button" role="tab" aria-selected={viewMode === id} onClick={() => { setViewMode(id); if (id === 'list' && (selectedStatusFilter === 'rescheduled' || selectedStatusFilter === 'cancelled')) setSelectedStatusFilter('all'); }}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 800, background: viewMode === id ? 'var(--adm-accent)' : 'transparent', color: viewMode === id ? 'var(--brand-on, #fff)' : 'var(--adm-text-body)' }}>
           <Icon size={14} />{label}
         </button>
@@ -562,6 +596,7 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             onStatus={(id, st) => { const it = appointmentsList.find(x => x.id === id); if (it) changeItemStatus(it, st); }}
             onUpdate={(id, patch) => { const { status, ...rest } = patch; if (status) { const it = appointmentsList.find(x => x.id === id); if (it) changeItemStatus(it, status); } if (Object.keys(rest).length) updateItem(id, rest); }}
             onOpenLead={onOpenLead}
+            renderHost={canSwapHost ? (it => isEditableItem(it) ? <HostSelect name={it.closerName} value={hostIdOf(it)} options={hostOptions(it)} onChange={id => void changeHost(it, id)} /> : null) : undefined}
           />
   );
 
@@ -701,8 +736,8 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
             <option value="all">Todos os Status</option>
             <option value="confirmed">Confirmado</option>
             <option value="scheduled">Agendado</option>
-            <option value="rescheduled">Remarcado</option>
-            <option value="cancelled">Cancelado</option>
+            {viewMode === 'table' && <option value="rescheduled">Remarcado</option>}
+            {viewMode === 'table' && <option value="cancelled">Cancelado</option>}
             <option value="completed">Compareceu</option>
             <option value="no_show">Faltou</option>
           </Select>
@@ -1078,7 +1113,9 @@ export const AdminVisitsTastingsView: React.FC<AdminVisitsTastingsViewProps> = (
                                 </div>
                               </div>
                               <div>
-                                <div style={{ fontWeight: 700, color: 'var(--adm-text-title)', fontSize: '0.78rem' }}>{app.closerName}</div>
+                                {canSwapHost && isEditableItem(app)
+                                  ? <HostSelect name={app.closerName} value={hostIdOf(app)} options={hostOptions(app)} onChange={id => void changeHost(app, id)} />
+                                  : <div style={{ fontWeight: 700, color: 'var(--adm-text-title)', fontSize: '0.78rem' }}>{app.closerName}</div>}
                                 <div style={{ fontSize: '0.68rem', color: 'var(--adm-text-muted)' }}>Anfitrião Designado</div>
                               </div>
                             </div>

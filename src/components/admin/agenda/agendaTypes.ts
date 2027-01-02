@@ -93,12 +93,10 @@ export const VENUE_KINDS: { kind: 'party' | 'appointment' | 'tasting' | 'visit' 
   { kind: 'tasting', label: 'Degustações' },
   { kind: 'visit', label: 'Visitas' },
 ];
-/** Situacoes do agendamento que a pessoa liga e desliga na lateral (realizadas seguem em "Mostrar concluidos"). */
+/** Situacoes do agendamento que a pessoa liga e desliga na lateral (realizadas seguem em "Mostrar concluidos"). Remarcadas e canceladas nao aparecem no calendario. */
 export const STATUS_FILTERS: { key: string; label: string; color: string }[] = [
   { key: 'scheduled', label: 'Agendadas', color: '#3B82F6' },
   { key: 'confirmed', label: 'Confirmadas', color: '#16A34A' },
-  { key: 'rescheduled', label: 'Remarcadas', color: '#64748B' },
-  { key: 'cancelled', label: 'Canceladas', color: '#DC2626' },
   { key: 'no_show', label: 'Não compareceram', color: '#EA580C' },
 ];
 /** Situacoes listadas na setinha de "Degustacoes" (Minha agenda e cada unidade). */

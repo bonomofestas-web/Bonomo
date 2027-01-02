@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2027-01-02-v6-69-0',
+    version: 'v6.69.0',
+    date: '2 de Janeiro de 2027',
+    title: 'Agenda mais limpa e troca rápida de anfitrião',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Remarcados e cancelados ficam só na Tabela, e a gestão troca o anfitrião clicando no nome.',
+    features: [
+      { name: 'Lista e calendário limpos', description: 'Agendamentos remarcados e cancelados aparecem somente no modo Tabela.', status: 'improved', area: 'Agendamentos' },
+      { name: 'Troca de anfitrião pelo nome', description: 'Gerente geral, diretoria e Master clicam no nome, na lista ou na tabela, e escolhem outra pessoa.', status: 'new', area: 'Agendamentos' },
+    ],
+  },
+  {
     id: 'deploy-2027-01-02-v6-68-0',
     version: 'v6.68.0',
     date: '2 de Janeiro de 2027',

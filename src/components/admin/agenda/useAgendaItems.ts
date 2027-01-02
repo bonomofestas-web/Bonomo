@@ -186,7 +186,8 @@ export const useAgendaItems = (prefs: AgendaPrefs, visibleDates: string[], marks
       it.owners = it.ownerIds.map(id => collabById.get(id)).filter(Boolean).map((c: any) => ({ id: c.id, name: c.name, avatarUrl: c.avatarUrl }));
       if (it.venueId) { const a = accents.get(it.venueId); if (a) { it.venueColor = a.color; it.venueName = a.label; } }
     }
-    return items;
+    // remarcados e cancelados não entram no calendário (ficam na Tabela de agendamentos)
+    return items.filter(it => it.statusKey !== 'cancelled' && it.statusKey !== 'rescheduled');
   }, [tasks, appointments, venueEvents, leads, meId, venues, collaborators, sections, milestones, appointmentTypes, form, avatars, avatarIds]);
 
   const visible = useMemo(() => {
