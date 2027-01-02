@@ -235,6 +235,15 @@ function isSamePhoneCandidate(candidatePhone: string | undefined, searchPhone: s
   return a && b ? a === b : true;
 }
 
+/** Igualdade estrita: os dois lados preenchidos. Para quando o telefone, sozinho, define quem é a pessoa. */
+function isExactPhone(candidatePhone: string | undefined, searchPhone: string): boolean {
+  const a = phoneMatchKey(candidatePhone);
+  const b = phoneMatchKey(searchPhone);
+  if (a || b) return a === b;
+  const digits = String(candidatePhone || '').replace(/\D/g, '');
+  return digits.length >= 8 && digits === String(searchPhone || '').replace(/\D/g, '');
+}
+
 function isLidIdentifier(id?: string): boolean {
   if (!id) return false;
   if (typeof id === 'string' && id.includes('@lid')) return true;
@@ -506,7 +515,7 @@ async function findPartnerContact(masterId: string, phone: string): Promise<{ ro
     .or('is_supplier.eq.true,is_collaborator.eq.true')
     .or(`primary_phone.ilike.%${digits.slice(-4)}%,secondary_phone.ilike.%${digits.slice(-4)}%`)
     .limit(50);
-  const hit = (data || []).find((c: any) => isSamePhoneCandidate(c.primary_phone, phone) || isSamePhoneCandidate(c.secondary_phone, phone));
+  const hit = (data || []).find((c: any) => isExactPhone(c.primary_phone, phone) || isExactPhone(c.secondary_phone, phone));
   if (!hit) return null;
   return { role: hit.is_collaborator ? 'colaborador' : 'fornecedor', name: hit.name };
 }

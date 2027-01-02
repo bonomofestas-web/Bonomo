@@ -31,6 +31,19 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2027-01-02-v6-69-1',
+    version: 'v6.69.1',
+    date: '2 de Janeiro de 2027',
+    title: 'Conversas no lugar certo',
+    type: 'fix',
+    badge: 'Correção',
+    summary: 'Clientes e interessados deixam de cair na área de Parceiros, e a ficha passa a oferecer Transformar em lead.',
+    features: [
+      { name: 'Parceiros só com quem é parceiro', description: 'O sistema confere o telefone inteiro antes de tratar alguém como colaborador ou fornecedor.', status: 'improved', area: 'WhatsApp' },
+      { name: 'Transformar em lead na conversa', description: 'A opção aparece na ficha aberta pela conversa do parceiro.', status: 'improved', area: 'WhatsApp' },
+    ],
+  },
+  {
     id: 'deploy-2027-01-02-v6-69-0',
     version: 'v6.69.0',
     date: '2 de Janeiro de 2027',

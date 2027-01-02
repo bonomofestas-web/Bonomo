@@ -1,5 +1,5 @@
 import { Select, Checkbox } from '../ui';
-import { ContactSheetActions } from './ContactSheetActions';
+import { ContactSheetActions, usePartnerRoles } from './ContactSheetActions';
 import { usePresenceContext } from '../../hooks/usePresence';
 import { leadPersonName } from '../../utils/leadUtils';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
@@ -40,7 +40,7 @@ import { ContractPaymentsModule } from './finance/ContractPaymentsModule';
 import { EventRolesPanel } from './EventRolesPanel';
 import { AdminLinkContractorModal } from './AdminLinkContractorModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
-import { isUserMaster, isUserManager, canChangeLeadVenue } from '../../utils/accessPermissions';
+import { isUserMaster, isUserManager, canChangeLeadVenue, canAccessPartners } from '../../utils/accessPermissions';
 import { contractService } from '../../services/contractService';
 import { contactService } from '../../services/contactService';
 import { whatsappMediaService } from '../../services/whatsappMediaService';
@@ -625,6 +625,15 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
   const [isLinkContractorOpen, setIsLinkContractorOpen] = useState(false);
   const [isDeleteClientOpen, setIsDeleteClientOpen] = useState(false);
   const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
+  // Cartão de parceiro não tem cliente: os dados da pessoa vêm do próprio cartão
+  const sheetPerson = {
+    ...lead,
+    name: client?.payerName || client?.name || lead.name,
+    phone: client?.payerPhone || lead.phone,
+    venueId: client?.venueId || lead.venueId,
+    funnelId: client?.funnelId || lead.funnelId,
+  };
+  const partnerRoles = usePartnerRoles(sheetPerson, isQuickMenuOpen);
   const [isConvertToSupplierOpen, setIsConvertToSupplierOpen] = useState(false);
   const [isConvertingSupplier, setIsConvertingSupplier] = useState(false);
 
@@ -1034,7 +1043,7 @@ export const AdminClientDrawerInspector: React.FC<AdminClientDrawerInspectorProp
                     <div style={{ padding: '6px 8px 4px', fontSize: '0.66rem', fontWeight: 800, color: 'var(--adm-text-muted, #94A3B8)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                       Ações Rápidas
                     </div>
-                    <ContactSheetActions lead={{ name: client?.payerName || client?.name, phone: client?.payerPhone, venueId: client?.venueId }} onPick={() => setIsQuickMenuOpen(false)} />
+                    <ContactSheetActions lead={sheetPerson} partnerRoles={partnerRoles} canPartners={canAccessPartners(currentUser as any)} onPick={() => setIsQuickMenuOpen(false)} />
                     <button
                       type="button"
                       disabled={Boolean(linkedContract)}
