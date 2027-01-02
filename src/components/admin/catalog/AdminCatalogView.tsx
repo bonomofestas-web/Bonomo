@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Search, Package } from 'lucide-react';
+import { Plus, Search, Package, CheckCircle2 } from 'lucide-react';
 import { useAdminState } from '../../../context/AdminStateContext';
 import { catalogAccess, collaboratorVenueIds, isUserDirector, type CatalogArea } from '../../../utils/accessPermissions';
 import { productCatalogService, type CatalogItem } from '../../../services/productCatalogService';
 import { Select, SkeletonCards } from '../../ui';
 import { CatalogItemPage } from './CatalogItemPage';
 import { CatalogItemEditor } from './CatalogItemEditor';
-import { priceLabel, authorLine } from './catalogFormat';
+import { priceLabel } from './catalogFormat';
+import { CatalogPerson } from './CatalogPerson';
 import './catalog.css';
 
 /** Vitrine do catálogo (comercial ou pós-venda). O negócio vem do seletor do topo. */
@@ -45,6 +46,17 @@ export const AdminCatalogView: React.FC<{ area: CatalogArea }> = ({ area }) => {
   }, [scopedMasterId, area, venueKey]);
 
   useEffect(() => { setLoading(true); void load(); }, [load]);
+
+  const [busyId, setBusyId] = useState('');
+  const approve = async (i: CatalogItem) => {
+    setBusyId(i.id); setError('');
+    try {
+      const problem = await productCatalogService.approve(scopedMasterId || '', i.id);
+      await load();
+      if (problem) setError(`${i.name}: ${problem} Abra o item e toque em Editar.`);
+    } catch (e: any) { setError(e?.message || 'Não foi possível aprovar.'); }
+    finally { setBusyId(''); }
+  };
   useEffect(() => { setScreen({ mode: 'list' }); setCategory(''); }, [area, venueKey]);
 
   const categories = useMemo(() => Array.from(new Set(items.map(i => i.category).filter(Boolean) as string[])).sort(), [items]);
@@ -87,7 +99,7 @@ export const AdminCatalogView: React.FC<{ area: CatalogArea }> = ({ area }) => {
         {canEdit && <button type="button" className="pc-btn primary" style={{ marginLeft: 'auto' }} onClick={() => setScreen({ mode: 'edit', id: null })}><Plus size={15} />Novo item</button>}
       </div>
 
-      {error && <p className="pc-muted" role="alert">{error}</p>}
+      {error && <p className="pc-alert" role="alert">{error}</p>}
       {loading ? <SkeletonCards /> : filtered.length === 0 ? (
         <div className="pc-box" style={{ alignItems: 'center', textAlign: 'center', padding: 40 }}>
           <Package size={28} />
@@ -97,7 +109,8 @@ export const AdminCatalogView: React.FC<{ area: CatalogArea }> = ({ area }) => {
       ) : (
         <div className="pc-grid">
           {filtered.map(i => (
-            <button type="button" key={i.id} className="pc-card" onClick={() => setScreen({ mode: 'item', id: i.id })}>
+            <div key={i.id} className="pc-card">
+            <button type="button" className="pc-card-open" onClick={() => setScreen({ mode: 'item', id: i.id })}>
               <div className="pc-cover" style={i.cover_url ? { backgroundImage: `url("${i.cover_url}")` } : undefined}>
                 {!i.cover_url && <Package size={30} />}
                 <div className="pc-tags">
@@ -111,9 +124,15 @@ export const AdminCatalogView: React.FC<{ area: CatalogArea }> = ({ area }) => {
                 <h3>{i.name}</h3>
                 {i.summary && <p>{i.summary}</p>}
                 <span className="pc-price">{priceLabel(i)}</span>
-                <span className="pc-muted">{authorLine(i.updated_by_name, i.updated_at, 'Editado por')}</span>
+                <CatalogPerson label="Última edição" id={i.updated_by} name={i.updated_by_name} at={i.updated_at} />
               </div>
             </button>
+            {canEdit && i.status === 'rascunho' && (
+              <div className="pc-card-actions">
+                <button type="button" className="pc-btn primary" disabled={busyId === i.id} onClick={() => void approve(i)}><CheckCircle2 size={14} />Aprovar</button>
+              </div>
+            )}
+            </div>
           ))}
         </div>
       )}

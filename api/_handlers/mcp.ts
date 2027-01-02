@@ -220,9 +220,9 @@ const TOOLS: ToolDef[] = [
     scope: 'leads:write',
     inputSchema: obj({
       catalog_item_id: { type: 'string' }, file_id: { type: 'string' }, remove: { type: 'boolean' },
-      role: { type: 'string', enum: ['capa', 'galeria', 'tabela', 'material'], description: 'tabela = tabela de preço; material = arquivo de apoio (padrão)' },
+      role: { type: 'string', enum: ['capa', 'galeria', 'tabela', 'material'], description: 'galeria = fotos e vídeos (MP4 até 100 MB) que o time e os avatares podem enviar; tabela = tabela de preço; material = arquivo de apoio (padrão)' },
       url: { type: 'string' }, base64: { type: 'string' }, file_name: { type: 'string' }, content_type: { type: 'string' },
-      title: { type: 'string' }, how_to_use: { type: 'string', description: 'o que há no arquivo e para que serve' },
+      title: { type: 'string' }, how_to_use: { type: 'string', description: 'na galeria, a descrição da foto ou do vídeo (o que mostra); nos demais, o que há no arquivo e para que serve' },
       can_send_to_client: { type: 'boolean' }, text_content: { type: 'string', description: 'conteúdo em texto (planilha ou tabela), para leitura' },
     }, ['catalog_item_id']),
     run: (ctx: AgentCtx, a: any) => saveCatalogFile(ctx, a),

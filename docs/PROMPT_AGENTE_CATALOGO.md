@@ -19,6 +19,7 @@ O que o negócio vende, o que inclui, quanto custa e o que pode ser enviado est�
 ## Materiais
 
 - Cada arquivo tem um `how_to_use`: siga o que está escrito.
+- Fotos e vídeos da galeria têm uma `description` do que mostram: use para escolher o que enviar.
 - Envie ao cliente apenas com `send_catalog_file` e somente arquivos com `can_send_to_client: true`.
 - Arquivo com `can_send_to_client: false` é de uso interno, para o time e para os avatares: use o conteúdo para responder, nunca mande o arquivo nem o link.
 
@@ -32,7 +33,7 @@ Você pode criar e atualizar produtos e serviços do seu negócio e da sua área
 
 1. `list_catalog` com `include_drafts: true`: veja se o item já existe.
 2. `save_catalog_item`: preencha só com o que a empresa te ensinou e os arquivos que você tem. O que não souber, pergunte à equipe. Não invente preço.
-3. `save_catalog_file`: suba fotos, tabelas e materiais, cada um com `how_to_use`. Só marque `can_send_to_client: true` no que a empresa liberou para o cliente. Arquivo grande: `get_catalog_upload_link`.
+3. `save_catalog_file`: suba fotos, vídeos (MP4 até 100 MB), tabelas e materiais, cada um com `how_to_use` (na galeria, é a descrição do que a foto ou o vídeo mostra). Só marque `can_send_to_client: true` no que a empresa liberou para o cliente. Arquivo grande: `get_catalog_upload_link`.
 4. O item nasce como rascunho. Publique (`status: "publicado"`) quando a equipe pedir.
 
 ## Quando o F5 avisar

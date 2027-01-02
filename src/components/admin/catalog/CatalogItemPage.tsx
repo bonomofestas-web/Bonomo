@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Check, Edit3, ExternalLink, FileText, X } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, Edit3, ExternalLink, FileText, Trash2, X } from 'lucide-react';
 import { productCatalogService, type CatalogFile, type CatalogItem, type StockMovement } from '../../../services/productCatalogService';
 import { Linkify, Select } from '../../ui';
-import { priceLabel, authorLine } from './catalogFormat';
+import { priceLabel, authorLine, deleteQuestion, isVideo } from './catalogFormat';
+import { CatalogPerson } from './CatalogPerson';
 
 const REASONS: Record<StockMovement['reason'], string> = { entrada: 'Entrada', ajuste: 'Ajuste', venda: 'Venda', estorno: 'Estorno' };
 const isImage = (f: CatalogFile) => (f.mime_type || '').startsWith('image/') || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(f.url);
@@ -43,6 +44,23 @@ export const CatalogItemPage: React.FC<{
     finally { setBusy(false); }
   };
 
+  const approve = async () => {
+    setBusy(true); setError('');
+    try {
+      const problem = await productCatalogService.approve(masterId, id);
+      if (problem) setError(`${problem} Toque em Editar para completar.`);
+      else await load();
+    } catch (e: any) { setError(e?.message || 'Não foi possível aprovar.'); }
+    finally { setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (!data || !window.confirm(deleteQuestion(data.item.name))) return;
+    setBusy(true); setError('');
+    try { await productCatalogService.remove(masterId, id); onBack(); }
+    catch (e: any) { setError(e?.message || 'Não foi possível apagar.'); setBusy(false); }
+  };
+
   const back = <button type="button" className="pc-btn" onClick={onBack}><ArrowLeft size={15} />Catálogo</button>;
   if (!data) return <div className="pc-page"><div className="pc-bar">{back}</div><p className="pc-muted">{error || 'Carregando...'}</p></div>;
 
@@ -67,8 +85,14 @@ export const CatalogItemPage: React.FC<{
     <div className="pc-page">
       <div className="pc-bar">
         {back}
-        {canEdit && <button type="button" className="pc-btn primary" style={{ marginLeft: 'auto' }} onClick={onEdit}><Edit3 size={14} />Editar</button>}
+        {canEdit && (
+          <div className="pc-bar" style={{ marginLeft: 'auto' }}>
+            <button type="button" className={item.status === 'publicado' ? 'pc-btn primary' : 'pc-btn'} disabled={busy} onClick={onEdit}><Edit3 size={14} />Editar</button>
+            {item.status !== 'publicado' && <button type="button" className="pc-btn primary" disabled={busy} onClick={approve}><CheckCircle2 size={14} />Aprovar</button>}
+          </div>
+        )}
       </div>
+      {error && <p className="pc-alert" role="alert">{error}</p>}
 
       <div className="pc-hero" style={item.cover_url ? { backgroundImage: `url("${item.cover_url}")` } : undefined}>
         <div className="pc-hero-text">
@@ -89,7 +113,14 @@ export const CatalogItemPage: React.FC<{
             </div>
           )}
           {photos.length > 0 && (
-            <div className="pc-box"><h4>Fotos</h4><div className="pc-photos">{photos.map(f => <div key={f.url} className="pc-photo" role="button" tabIndex={0} aria-label="Ampliar foto" style={{ backgroundImage: `url("${f.url}")` }} onClick={() => setZoom(f.url)} />)}</div></div>
+            <div className="pc-box"><h4>Fotos e vídeos</h4><div className="pc-media">{photos.map(f => (
+              <figure key={f.url}>
+                {isVideo(f)
+                  ? <video src={f.url} controls preload="metadata" aria-label={f.how_to_use || 'Vídeo'} />
+                  : <div className="pc-photo" role="button" tabIndex={0} aria-label={`Ampliar: ${f.how_to_use || 'foto'}`} style={{ backgroundImage: `url("${f.url}")` }} onClick={() => setZoom(f.url)} />}
+                {f.how_to_use && <figcaption>{f.how_to_use}</figcaption>}
+              </figure>
+            ))}</div></div>
           )}
           {materials.length > 0 && <div className="pc-box"><h4>Materiais de apoio</h4><div className="pc-files">{materials.map(fileCard)}</div></div>}
           {item.faq.length > 0 && (
@@ -132,13 +163,13 @@ export const CatalogItemPage: React.FC<{
 
           <div className="pc-box">
             <h4>Registro</h4>
-            <span className="pc-muted">{authorLine(item.created_by_name, item.created_at, 'Criado por')}</span>
-            <span className="pc-muted">{authorLine(item.updated_by_name, item.updated_at, 'Editado por último por')}</span>
+            <CatalogPerson label="Criado por" id={item.created_by} name={item.created_by_name} at={item.created_at} />
+            <CatalogPerson label="Editado por último" id={item.updated_by} name={item.updated_by_name} at={item.updated_at} />
+            {canEdit && <button type="button" className="pc-delete" disabled={busy} onClick={remove}><Trash2 size={13} />Apagar item</button>}
           </div>
         </div>
       </div>
 
-      {error && <p className="pc-muted" role="alert">{error}</p>}
       {zoom && <div className="pc-lightbox" role="dialog" aria-label="Imagem ampliada" onClick={() => setZoom('')}><img src={zoom} alt="" /></div>}
     </div>
   );

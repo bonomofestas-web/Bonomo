@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Download, ExternalLink, FileText, Lock, Send, X } from 'lucide-react';
+import { Check, Download, ExternalLink, FileText, Lock, Send, X, Film } from 'lucide-react';
 import { productCatalogService, type CatalogFile, type CatalogItem } from '../../../services/productCatalogService';
 import { Linkify } from '../../ui';
-import { priceLabel } from './catalogFormat';
+import { priceLabel, isVideo } from './catalogFormat';
 import './catalog.css';
 
 const download = async (f: CatalogFile) => {
@@ -38,6 +38,7 @@ export const CatalogQuickView: React.FC<{ id: string; masterId: string; onClose(
 
   const item = data?.item;
   const docs = (data?.files || []).filter(f => f.role === 'tabela' || f.role === 'material');
+  const media = (data?.files || []).filter(f => f.role === 'galeria');
 
   return createPortal(
     // os cliques não podem chegar ao que está atrás (ficha, janela de fechamento)
@@ -53,6 +54,17 @@ export const CatalogQuickView: React.FC<{ id: string; masterId: string; onClose(
           <span className="pc-price">{priceLabel(item)}</span>
           {item.price_text && <p className="pc-text"><Linkify text={item.price_text} /></p>}
           {item.payment_terms && <p className="pc-text pc-muted">{item.payment_terms}</p>}
+          {media.length > 0 && <>
+            <h4>Fotos e vídeos para o cliente</h4>
+            {media.map(f => (
+              <div key={f.url} className="pc-sheet-file">
+                {isVideo(f) ? <Film size={20} /> : <span className="pc-thumb" style={{ backgroundImage: `url("${f.url}")` }} />}
+                <div><strong title={f.how_to_use || f.file_name || ''}>{f.how_to_use || f.file_name}</strong></div>
+                <a className="pc-btn icon" href={f.url} target="_blank" rel="noopener noreferrer" aria-label="Abrir" title="Abrir"><ExternalLink size={14} /></a>
+                <button type="button" className="pc-btn icon" aria-label="Baixar" title="Baixar" onClick={() => void download(f)}><Download size={14} /></button>
+              </div>
+            ))}
+          </>}
           <h4>Arquivos</h4>
           {docs.length === 0 && <p className="pc-muted">Nenhum arquivo neste item.</p>}
           {docs.map(f => (

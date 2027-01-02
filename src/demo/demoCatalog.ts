@@ -27,6 +27,11 @@ export function seedDemoCatalog(c: { masterId: string; venueId: string; now: str
     { item_id: 'demo-item-1', master_id: c.masterId, role: 'material', title: 'Roteiro de visita', how_to_use: 'Passo a passo interno para conduzir a visita e tratar objeções.', sendable: false, url: 'https://example.com/roteiro.pdf', mime_type: 'application/pdf', file_name: 'roteiro-visita.pdf', position: 2 },
   ];
   DEMO_TABLES.product_stock_movements = [];
+  DEMO_RPC.f5_catalog_delete = ({ p_item }) => {
+    DEMO_TABLES.product_items = DEMO_TABLES.product_items.filter(i => i.id !== p_item);
+    DEMO_TABLES.product_item_files = DEMO_TABLES.product_item_files.filter(f => f.item_id !== p_item);
+    return null;
+  };
   DEMO_RPC.f5_catalog_save = ({ p_item, p_files }) => {
     const items = DEMO_TABLES.product_items;
     const id = p_item.id || `demo-item-${items.length + 1}`;

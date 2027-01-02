@@ -13,6 +13,7 @@ export const AGENT_CATALOG_WRITE = true;
 const ROLES = ['capa', 'galeria', 'tabela', 'material'];
 const STATUS = ['rascunho', 'publicado', 'arquivado'];
 const MAX_BASE64 = 3 * 1024 * 1024;
+const MAX_VIDEO = 100 * 1024 * 1024;
 
 const venueOf = (ctx: AgentCtx) => {
   if (!ctx.funnel.venueId) throw new AgentError('Seu funil não está ligado a um negócio.');
@@ -128,14 +129,19 @@ async function storeFile(ctx: AgentCtx, role: string, a: any) {
     const key = mediaKeyFromUrl(url);
     if (!key || !ownKey(ctx, key)) throw new AgentError('Este link é de outro arquivo do sistema. Use get_catalog_upload_link.');
     const fileName = name || key.split('/').pop()!;
-    return { url, file_name: fileName, mime_type: mimeOf(a.content_type, fileName), size_bytes: null };
+    const { data: info, error } = await db().storage.from(MEDIA_BUCKET).info(key);
+    if (error || !info) throw new AgentError('O arquivo ainda não chegou. Faça o PUT no upload_url e tente de novo.');
+    const mime = mimeOf(a.content_type || info.contentType, key);
+    const size = Number(info.size) || null;
+    if (mime.startsWith('video/') && Number(size) > MAX_VIDEO) throw new AgentError('Vídeo acima de 100 MB: envie um menor.');
+    return { url, file_name: fileName, mime_type: mime, size_bytes: size };
   }
   let buf: Buffer;
   let mime: string;
   let base = name;
   if (url) {
     if (!/^https:\/\//i.test(url) || url.length > 2000) throw new AgentError('url deve ser um link https público do arquivo.');
-    const got = await download(url).catch(e => { throw new AgentError(e instanceof MediaError ? e.message : 'Não consegui baixar o arquivo.'); });
+    const got = await download(url).catch(e => { throw new AgentError(e instanceof MediaError ? e.message.replace('get_media_upload_link', 'get_catalog_upload_link') : 'Não consegui baixar o arquivo.'); });
     buf = got.buf;
     if (!base) { try { base = decodeURIComponent(new URL(url).pathname.split('/').pop() || ''); } catch { base = ''; } }
     mime = mimeOf(a.content_type || got.mime, base);

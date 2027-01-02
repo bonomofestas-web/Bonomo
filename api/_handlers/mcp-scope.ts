@@ -1350,7 +1350,7 @@ const asAgentError = (e: unknown) => (e instanceof MediaError ? new AgentError(e
  * padrão das mídias do chat (whatsapp/{número}/{AAAA-MM}), anexa na conversa e dispara pela UAZAPI com o NOSSO link.
  * Voz (`voice`) vai como nota de voz. Mesmas travas do texto; cada mídia conta no limite por hora.
  */
-export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { type: string; url?: string; base64?: string; caption?: string; fileName?: string; contentType?: string; numberId?: string }) {
+export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { type: string; url?: string; base64?: string; caption?: string; fileName?: string; contentType?: string; numberId?: string }, fromCatalog = false) {
   const type = String(p.type || '').toLowerCase() as (typeof MEDIA_TYPES)[number];
   if (!MEDIA_TYPES.includes(type)) throw new AgentError(`type deve ser um de: ${MEDIA_TYPES.join(', ')}.`);
   const rawUrl = String(p.url || '').trim();
@@ -1362,7 +1362,10 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
 
   // Já está no nosso armazenamento (ex.: enviado por get_media_upload_link)? Usa direto; senão guarda antes de enviar.
   let stored: StoredMedia;
-  if (rawUrl && !p.base64 && isOurStorageUrl(rawUrl)) {
+  if (fromCatalog) {
+    // arquivo do catálogo vai pelo próprio endereço (sem cópia) e sem chave, para a limpeza de conversas nunca apagá-lo
+    stored = { url: rawUrl, r2Key: null, mimetype: String(p.contentType || ''), fileName: String(p.fileName || 'arquivo'), sizeBytes: 0 };
+  } else if (rawUrl && !p.base64 && isOurStorageUrl(rawUrl)) {
     const name = decodeURIComponent(rawUrl.split('?')[0].split('/').pop() || '').replace(/^agent_\d+_/, '');
     stored = { url: rawUrl, r2Key: ourStorageKey(rawUrl), mimetype: String(p.contentType || ''), fileName: name, sizeBytes: 0 };
   } else {
@@ -1407,6 +1410,12 @@ export async function sendWhatsAppMedia(ctx: AgentCtx, leadRef: string, p: { typ
 /** Anúncio que trouxe o lead, aberto pelo F5: texto da página, imagem e vídeo guardados. Enriquece na hora quando ainda não foi aberto. */
 export async function getAd(ctx: AgentCtx, leadRef: string) {
   const lead = await loadLead(ctx, leadRef, 'id, master_id');
+  return adForLead(lead.id);
+}
+
+/** Abre o anúncio de um lead já conferido (conta e acesso) por quem chama. */
+export async function adForLead(leadId: string) {
+  const lead = { id: leadId };
   const { data: acts } = await db().from('lead_activities').select('id, metadata, timestamp').eq('lead_id', lead.id)
     .not('metadata->adReferral', 'is', null).order('timestamp', { ascending: true }).limit(1);
   const act = acts?.[0];

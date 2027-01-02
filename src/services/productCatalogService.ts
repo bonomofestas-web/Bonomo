@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { cloudflareR2Service } from '../lib/cloudflareR2';
 import type { CatalogArea } from '../utils/accessPermissions';
+import { publishProblem, MAX_VIDEO_MB } from '../components/admin/catalog/catalogFormat';
 
 /** Catálogo de Produtos e Serviços. Leitura direta (RLS por conta, setor e negócio); gravação só pelas funções do banco. */
 
@@ -42,8 +43,10 @@ export interface CatalogItem {
   /** pipelines com acesso (vazio = todas do negócio) */
   funnel_ids?: string[];
   cover_url: string | null;
+  created_by?: string | null;
   created_by_name: string | null;
   created_at: string;
+  updated_by?: string | null;
   updated_by_name: string | null;
   updated_at: string;
 }
@@ -57,7 +60,7 @@ export interface StockMovement {
   created_at: string;
 }
 
-const LIST_COLS = 'id, venue_id, area, kind, name, category, summary, price_mode, price, status, stock_qty, funnel_ids, cover_url, created_by_name, created_at, updated_by_name, updated_at';
+const LIST_COLS = 'id, venue_id, area, kind, name, category, summary, price_mode, price, status, stock_qty, funnel_ids, cover_url, created_by, created_by_name, created_at, updated_by, updated_by_name, updated_at';
 
 const fail = (error: { message: string } | null) => { if (error) throw new Error(error.message); };
 
@@ -117,7 +120,22 @@ export const productCatalogService = {
     return data as string;
   },
 
-  async remove(id: string): Promise<void> {
+  /** Publica um rascunho sem abrir o cadastro. Devolve o que falta quando não dá para publicar. */
+  async approve(masterId: string, id: string): Promise<string> {
+    const { item, files } = await this.get(masterId, id);
+    const problem = publishProblem(item, files);
+    if (!problem) await this.save({ ...item, status: 'publicado' }, files);
+    return problem;
+  },
+
+  /** Apaga de vez. Item publicado é arquivado antes, para os avatares serem avisados. */
+  async remove(masterId: string, id: string): Promise<void> {
+    const { item, files } = await this.get(masterId, id);
+    if (item.status === 'publicado') {
+      const { error } = await supabase.rpc('f5_catalog_save', { p_item: { ...item, status: 'arquivado' }, p_files: files });
+      fail(error);
+      await announce(id);
+    }
     const { error } = await supabase.rpc('f5_catalog_delete', { p_item: id });
     fail(error);
   },
@@ -138,6 +156,7 @@ export const productCatalogService = {
 
   /** Materiais vão para ".../documentos" (foto continua JPEG, que o WhatsApp aceita); capa e galeria podem virar WebP. */
   async upload(masterId: string, file: File, role: CatalogFileRole): Promise<CatalogFile> {
+    if (file.type.startsWith('video/') && file.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error(`Vídeo acima de ${MAX_VIDEO_MB} MB.`);
     const folder = `catalog/${masterId}/${role === 'material' || role === 'tabela' ? 'documentos' : 'fotos'}`;
     const url = await cloudflareR2Service.uploadFile(file, folder);
     return {

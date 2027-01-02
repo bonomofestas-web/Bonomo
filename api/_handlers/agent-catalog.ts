@@ -58,9 +58,10 @@ export async function getCatalogItem(ctx: AgentCtx, id: string) {
     faq: item.faq,
     files: (files || []).map((f: any) => ({
       file_id: f.id,
-      kind: f.role === 'tabela' ? 'price_table' : f.role === 'material' ? 'support_material' : 'photo',
+      kind: f.role === 'tabela' ? 'price_table' : f.role === 'material' ? 'support_material' : String(f.mime_type || '').startsWith('video/') ? 'video' : 'photo',
       title: f.title || f.file_name,
       how_to_use: f.how_to_use,
+      ...(f.role === 'capa' || f.role === 'galeria' ? { description: f.how_to_use } : {}),
       can_send_to_client: f.role === 'capa' || f.role === 'galeria' ? true : Boolean(f.sendable),
       url: f.url,
       mime_type: f.mime_type,
@@ -72,12 +73,14 @@ export async function getCatalogItem(ctx: AgentCtx, id: string) {
 export async function sendCatalogFile(ctx: AgentCtx, leadRef: string, itemId: string, fileId: string, caption?: string) {
   const item = await loadItem(ctx, itemId);
   if (!isUuid(fileId)) throw new AgentError('file_id inválido (use get_catalog_item).');
-  const { data: f } = await db().from('product_item_files').select('role, title, sendable, url, mime_type, file_name')
+  const { data: f } = await db().from('product_item_files').select('role, title, sendable, url, mime_type, file_name, size_bytes')
     .eq('id', fileId).eq('item_id', item.id).eq('master_id', ctx.masterId).maybeSingle();
   if (!f) throw new AgentError('Arquivo não encontrado neste item.');
   const photo = f.role === 'capa' || f.role === 'galeria';
   if (!photo && !f.sendable) throw new AgentError('Este material é de uso interno: não pode ser enviado ao cliente.');
   const mime = String(f.mime_type || '');
-  const type = photo || mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'document';
-  return sendWhatsAppMedia(ctx, leadRef, { type, url: f.url, caption, fileName: f.file_name || f.title || undefined, contentType: mime || undefined });
+  // vídeo só toca no WhatsApp como MP4 leve; o resto vai como arquivo
+  const type = mime.startsWith('video/') ? (mime === 'video/mp4' && Number(f.size_bytes || 0) <= 16 * 1024 * 1024 ? 'video' : 'document')
+    : photo || mime.startsWith('image/') ? 'image' : 'document';
+  return sendWhatsAppMedia(ctx, leadRef, { type, url: f.url, caption, fileName: f.file_name || f.title || undefined, contentType: mime || undefined }, true);
 }

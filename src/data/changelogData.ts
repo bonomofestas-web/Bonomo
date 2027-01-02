@@ -31,6 +31,22 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2027-01-02-v6-68-0',
+    version: 'v6.68.0',
+    date: '2 de Janeiro de 2027',
+    title: 'Catálogo mais completo e mensagens por funil',
+    type: 'improvement',
+    badge: 'Melhoria',
+    summary: 'Aprovar e apagar itens do catálogo, vídeos e descrições nas fotos, escolha de funis nas mensagens e o Resumidor enxergando o anúncio.',
+    features: [
+      { name: 'Aprovar e apagar no catálogo', description: 'O rascunho é aprovado em um clique; apagar fica dentro do item.', status: 'new', area: 'Comercial' },
+      { name: 'Fotos e vídeos do item', description: 'Cada um com descrição, vídeos de até 100 MB, prontos para enviar ao cliente.', status: 'new', area: 'Comercial' },
+      { name: 'Quem criou e quem editou', description: 'Foto, nome e data, com marcação quando foi uma IA.', status: 'new', area: 'Comercial' },
+      { name: 'Escolha de funis nas mensagens', description: 'No seletor do topo, um ou vários funis, com as conversas em aberto em vermelho. As abas de setor saíram.', status: 'improved', area: 'Conversas' },
+      { name: 'Resumo sabe do anúncio', description: 'O Resumidor vê o anúncio que trouxe o lead.', status: 'improved', area: 'Agentes de IA' },
+    ],
+  },
+  {
     id: 'deploy-2027-01-02-v6-67-0',
     version: 'v6.67.0',
     date: '2 de Janeiro de 2027',

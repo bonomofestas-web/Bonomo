@@ -1329,3 +1329,15 @@ Publicado em produção como v6.39.0 em 27/12/2026 (tudo acima, a partir da corr
 
 - Ajuste (02/01): a caixa de mensagens deixa os cartões coloridos; todas as conversas têm a mesma linha. Em "Tudo", etiqueta no topo (Lead, Cliente, Fornecedor, Colaborador); em Comercial e Pós-venda, sem etiqueta; fornecedor e colaborador sempre com etiqueta. Substitui a descrição de cartões acima.
 - (02/01) Catálogo: a etapa virou "Arquivos"; "uso interno" e "pode enviar" valem para o time e para os avatares. Avatares podem criar e editar itens e anexar arquivos a pedido da equipe (save_catalog_item, save_catalog_file, get_catalog_upload_link). Provisório até o Fiore assumir o cadastro.
+
+## 02/01/2027: aprovar e apagar no catálogo (PUBLICADO em 02/01/2027, v6.68.0)
+- "Aprovar" (publica o rascunho em um clique) na vitrine e na página do item. "Apagar item" (qualquer situação, com confirmação) só dentro do item.
+- Antes do deploy, aplicar em produção: `20270202100000_catalogo_apagar.sql`.
+- Galeria com descrição por foto e vídeos de até 100 MB (MP4/MOV), vistos na página do item e no "Ver pacote". Autoria com foto, nome, data e marca "IA".
+- Mensagens: saem as abas Tudo/Comercial/Pós-venda/Parceiros; o seletor de cima mostra em vermelho as conversas em aberto de cada seção; escolher um funil deixa só ele (dá para somar outros da mesma seção, com o traço na caixa da seção).
+
+## 02/01 — Resumidor enxerga o anúncio (PUBLICADO em 02/01/2027, v6.68.0)
+
+- Nova ferramenta `get_ad` no Resumidor (texto, imagem e vídeo do anúncio).
+- A conversa e o evento de encerramento passam a trazer `ad_origin`, uma orientação sobre a oferta do anúncio e `from_ad` na mensagem. Evita o resumo dizer que a oferta citada pelo lead não é da empresa.
+- Só servidor; sem migração.

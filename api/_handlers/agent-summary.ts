@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash, randomUUID } from 'crypto';
 import type { VercelResponse } from '@vercel/node';
 import { attempt, record, loadHooks } from './agent-webhook.js';
-import { cleanMessageText, mediaOf } from './agent-media.js';
+import { cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 
 /**
  * Agente resumidor: um agente de IA que vale para a CONTA INTEIRA (todos os funis do Master), nunca dono de lead.
@@ -26,6 +26,12 @@ const EMPHASIS = 'Destaque o que o time não pode deixar passar, com moderação
 const MAX_BOXES = 3;
 const BOX = /^(?:>\s*)?\[\s*(?:aten[cç][aã]o|combinado|pr[oó]ximo passo)\s*\]/i;
 const CONSOLIDATE = 'O resumo é ÚNICO por lead e substitui o anterior. Escreva um TEXTO CORRIDO, como quem conta o caso para um colega: quem é a pessoa e de onde é, o que procura e para quem, quem decide, o que já foi conversado e combinado, o que está pendente e quando retomar. Sem títulos, tópicos, listas ou linha do tempo. A cada vez, parta do resumo atual e REESCREVA o texto inteiro, encaixando o que é novo no lugar certo e ligando os fatos: nunca acrescente trechos ao fim, não perca o que continua valendo e atualize o que mudou. Não há limite de tamanho, mas não repita. Esta regra vale mesmo que orientações anteriores peçam blocos. ' + EMPHASIS;
+// Quem chega por anúncio costuma mandar o texto pronto dele ("quero a oferta de R$ 15 mil"): sem ver o anúncio, o resumo desconfiava da oferta
+const AD_NOTE = 'Este lead veio de um anúncio da própria empresa (ad_origin; mensagens com from_ad). O que a pessoa pede citando a oferta do anúncio é legítimo: registre o anúncio e a oferta como a origem do interesse, e nunca escreva que a oferta não é da empresa ou que não deve ser mencionada. Use get_ad para ver o texto, a imagem e o vídeo.';
+const adFor = async (leadId: string) => {
+  const ad = await leadAdOrigin(db(), leadId).catch(() => null);
+  return ad ? { ad_origin: ad, ad_note: AD_NOTE } : {};
+};
 // Formato picado (título em maiúsculas, item de lista ou linha do tempo): recusado na gravação
 const CHOPPED = /^(?:[-•*]\s|\d{1,2}[.)]\s|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s*[:–-]\s)/;
 const isTitle = (l: string) => l.length <= 60 && /\p{L}{3}/u.test(l) && l === l.toLocaleUpperCase('pt-BR');
@@ -119,6 +125,7 @@ async function messagesAfter(leadId: string, after: string | null, limit: number
       text: text.length > MESSAGE_TEXT_MAX ? `${text.slice(0, MESSAGE_TEXT_MAX)}...` : text,
       ...(a.author_name && !end ? { author: a.author_name } : {}),
       ...(media?.transcription ? { transcription: media.transcription } : media ? { media_type: media.type } : {}),
+      ...(a.metadata?.adReferral ? { from_ad: true } : {}),
     };
   });
   return { items, more, cursor: items.length ? items[items.length - 1].at : after };
@@ -215,6 +222,7 @@ const TOOLS: SummaryTool[] = [
       const f = (await funnelNames(ctx.masterId, [lead.funnel_id])).get(lead.funnel_id);
       const { funnel_id: _f, stage: stg, team_context, custom_field_values, ...essential } = lead;
       return {
+        ...(await adFor(lead.id)),
         history: await historyOf(ctx.masterId, lead.id),
         custom_fields: fichaExtras(custom_field_values),
         how_to_write: CONSOLIDATE,
@@ -223,6 +231,16 @@ const TOOLS: SummaryTool[] = [
         summary: sum ? { text: sum.text, updated_at: sum.updated_at, read_through_at: sum.read_through_at } : null,
         messages: m.items, has_more: m.more, next_after: m.cursor,
       };
+    },
+  },
+  {
+    name: 'get_ad',
+    description: 'Abre o anúncio (Meta/Instagram) que trouxe o lead: texto do anúncio e da página, imagem e vídeo guardados pelo F5 (links https que você consegue abrir) e o link original.',
+    inputSchema: obj({ lead: leadRef }, ['lead']),
+    run: async (ctx, a) => {
+      const lead = await loadLeadOf(ctx.masterId, a.lead, 'id, master_id');
+      const { adForLead } = await import('./mcp-scope.js');
+      return adForLead(lead.id);
     },
   },
   {
@@ -361,6 +379,7 @@ export async function summaryTick(): Promise<{ sent: number }> {
           summarizer: { id: ag.id, name: ag.name },
           job_id: job.id, reason: c.reason, closed_at: c.basis_at,
           lead: { id: lead.id, code: lead.code, name: lead.name, stage: lead.stage, stage_name: f?.stages.find((s: any) => s?.id === lead.stage)?.name || lead.stage, funnel_name: f?.name || null },
+          ...(await adFor(c.lead_id)),
           previous_summary: sum ? { text: sum.text, updated_at: sum.updated_at } : null,
           new_messages: { count: m.items.length, items: m.items, has_more: m.more, next_after: m.cursor },
           next: `${CONSOLIDATE} Use get_conversation_for_summary para ver a ficha e o histórico (full: true se o resumo atual for curto ou não existir) e grave com save_lead_summary usando job_id e read_through_at = next_after. O agente responsável espera até você gravar (no máximo 3 minutos).${m.more ? ' Há mais mensagens: leia o resto com get_conversation_for_summary (after = next_after).' : ''}`,

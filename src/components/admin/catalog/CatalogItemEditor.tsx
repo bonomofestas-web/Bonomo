@@ -4,7 +4,7 @@ import { productCatalogService, type CatalogFile, type CatalogFileRole, type Cat
 import type { CatalogArea } from '../../../utils/accessPermissions';
 import { DateField, MoneyField, MultiSelect, Select } from '../../ui';
 import { useAdminState } from '../../../context/AdminStateContext';
-import { money } from './catalogFormat';
+import { money, publishProblem, deleteQuestion, isVideo, MAX_VIDEO_MB } from './catalogFormat';
 
 type Draft = Partial<CatalogItem> & { includesText: string; excludesText: string };
 
@@ -13,7 +13,7 @@ const lines = (t: string) => t.split('\n').map(s => s.trim()).filter(Boolean);
 const STEPS = [
   { title: 'Básico', hint: 'O que é e quem vende', Icon: Tag },
   { title: 'Detalhes', hint: 'O que o cliente leva', Icon: ListChecks },
-  { title: 'Fotos', hint: 'A cara do item', Icon: ImageIcon },
+  { title: 'Fotos e vídeos', hint: 'A cara do item', Icon: ImageIcon },
   { title: 'Preço', hint: 'Quanto custa', Icon: HandCoins },
   { title: 'Arquivos', hint: 'Materiais e o que pode ir ao cliente', Icon: Paperclip },
   { title: 'Publicar', hint: 'Conferir e salvar', Icon: Rocket },
@@ -115,14 +115,8 @@ export const CatalogItemEditor: React.FC<{
   const save = async (status: CatalogItem['status']) => {
     if (!draft.venue_id) { setStep(0); setError('Escolha o negócio.'); return; }
     if (!draft.name?.trim()) { setStep(0); setError('Informe o nome.'); return; }
-    if (status === 'publicado' && draft.price_mode === 'fixo' && draft.price == null) { setStep(3); setError('Informe o preço, ou marque o preço como variável.'); return; }
-    if (status === 'publicado' && draft.price_mode === 'variavel' && !draft.price_text?.trim() && !files.some(f => f.role === 'tabela')) {
-      setStep(3); setError('Preço variável: explique o preço em texto ou anexe a tabela.'); return;
-    }
-    if (status === 'publicado' && draft.price_mode === 'variavel' && !draft.price_text?.trim()
-      && files.some(f => f.role === 'tabela') && files.filter(f => f.role === 'tabela').every(f => (f.mime_type || '').startsWith('image/'))) {
-      setStep(3); setError('A tabela é uma foto: escreva também uma explicação do preço em texto.'); return;
-    }
+    const problem = status === 'publicado' ? publishProblem(draft, files) : '';
+    if (problem) { setStep(3); setError(problem); return; }
     setBusy(true); setError('');
     try {
       const { includesText, excludesText, ...item } = draft;
@@ -137,9 +131,9 @@ export const CatalogItemEditor: React.FC<{
   };
 
   const remove = async () => {
-    if (!id || !window.confirm('Apagar este rascunho de vez?')) return;
+    if (!id || !window.confirm(deleteQuestion(draft.name || ''))) return;
     setBusy(true);
-    try { await productCatalogService.remove(id); onDeleted(); }
+    try { await productCatalogService.remove(masterId, id); onDeleted(); }
     catch (e: any) { setError(e?.message || 'Não foi possível apagar.'); setBusy(false); }
   };
 
@@ -192,7 +186,7 @@ export const CatalogItemEditor: React.FC<{
         <button type="button" className="pc-btn" onClick={onCancel}><ArrowLeft size={15} />Sair</button>
         <strong>{id ? draft.name || 'Editar item' : area === 'pos_venda' ? 'Novo item do pós-venda' : 'Novo item comercial'}</strong>
         <div className="pc-bar" style={{ marginLeft: 'auto' }}>
-          {id && savedStatus === 'rascunho' && <button type="button" className="pc-btn danger" disabled={busy} onClick={remove}><Trash2 size={14} />Apagar</button>}
+          {id && <button type="button" className="pc-btn danger" disabled={busy} onClick={remove}><Trash2 size={14} />Apagar</button>}
           {id && step < 5 && <button type="button" className="pc-btn" disabled={busy || uploading > 0} onClick={() => save(savedStatus as CatalogItem['status'])}>{busy ? 'Salvando...' : 'Salvar'}</button>}
         </div>
       </div>
@@ -235,20 +229,24 @@ export const CatalogItemEditor: React.FC<{
         </>}
 
         {step === 2 && <>
-          <div className="pc-two">
+          <div style={{ maxWidth: 520 }}>
             <div className="pc-field"><span>Capa</span>
               {cover
                 ? <div className="pc-photo big" style={{ backgroundImage: `url("${cover.url}")` }}><button type="button" className="pc-btn icon danger" aria-label="Remover capa" onClick={() => removeFile(cover.url)}><X size={14} /></button></div>
                 : <Drop label="Enviar a capa" hint="Arraste ou clique. Foto deitada fica melhor." accept="image/jpeg,image/png,image/webp" multiple={false} onFiles={l => void upload(l, 'capa')} />}
             </div>
-            <div className="pc-field"><span>Galeria</span>
-              <Drop label="Adicionar fotos" hint="Várias de uma vez" accept="image/jpeg,image/png,image/webp" onFiles={l => void upload(l, 'galeria')} />
-              {gallery.length > 0 && <div className="pc-photos">{gallery.map(f => (
-                <div key={f.url} className="pc-photo" style={{ backgroundImage: `url("${f.url}")`, cursor: 'default' }}>
-                  <button type="button" className="pc-btn icon danger" aria-label="Remover foto" onClick={() => removeFile(f.url)}><X size={13} /></button>
-                </div>
-              ))}</div>}
-            </div>
+          </div>
+          <div className="pc-field"><span>Galeria de fotos e vídeos</span>
+            <Drop label="Adicionar fotos e vídeos" hint={`Várias de uma vez. Vídeo MP4 ou MOV até ${MAX_VIDEO_MB} MB. Tudo da galeria pode ir ao cliente.`} accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" onFiles={l => void upload(l, 'galeria')} />
+            {uploading > 0 && <span className="pc-muted">Enviando... vídeos podem demorar alguns minutos.</span>}
+            {gallery.length > 0 && <div className="pc-media">{gallery.map(f => (
+              <figure key={f.url}>
+                {isVideo(f) ? <video src={f.url} controls preload="metadata" /> : <div className="pc-photo" style={{ backgroundImage: `url("${f.url}")`, cursor: 'default' }} />}
+                <button type="button" className="pc-btn icon danger" aria-label={isVideo(f) ? 'Remover vídeo' : 'Remover foto'} onClick={() => removeFile(f.url)}><X size={13} /></button>
+                <textarea className="pc-input" rows={2} value={f.how_to_use || ''} onChange={e => setFile(f.url, { how_to_use: e.target.value })}
+                  placeholder={isVideo(f) ? 'O que este vídeo mostra' : 'O que esta foto mostra'} aria-label="Descrição" />
+              </figure>
+            ))}</div>}
           </div>
         </>}
 
