@@ -3,6 +3,8 @@ import { AgreedCheck } from './tasks/AgreedCheck';
 import { isCommercialCollaborator } from '../../utils/funnelResponsibility';
 import { collaboratorsOfVenues } from '../../utils/accessPermissions';
 import { usePresenceContext } from '../../hooks/usePresence';
+import { leadAvatars, leadPeopleIds, onlyPeople, pipelinePeopleIds } from '../../utils/taskAssignees';
+import { agentStateOf, useAgentSnapshot } from './aiAgents/agentStore';
 import { useAvatars } from '../../hooks/useAvatars';
 import { toast } from 'sonner';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
@@ -117,6 +119,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
     currentUser, 
     collaborators, 
     leads,
+    funnels,
     clients,
     addTask,
     updateTask, 
@@ -916,10 +919,26 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
       .filter((c): c is Collaborator => Boolean(c));
   }, [assignedToIds, collaborators, avatars]);
 
+  // Tarefa de lead: SDR, especialista e o avatar dele. Tarefa comercial sem lead: só quem está em pipeline.
+  useAgentSnapshot();
+  const taskLead = leads.find(l => l.id === selectedLeadId);
+  const commercialContext = !selectedClientId && ['followup', 'visits_tastings', 'appointments'].includes(contextInfo.key);
+  const allowedPeople = taskLead ? leadPeopleIds(taskLead, funnels) : commercialContext ? pipelinePeopleIds(funnels) : new Set<string>();
+  const taskAvatars = taskLead ? leadAvatars(taskLead, avatars, agentStateOf(taskLead.id)?.agent_id) : [];
+  const defaultAssigneeId = taskLead && currentUser?.id && allowedPeople.size && !allowedPeople.has(currentUser.id)
+    ? taskLead.sdrId || taskLead.closerId || currentUser.id
+    : currentUser?.id;
+
+  // tarefa nova: quem cria só entra sozinho como responsável se puder ser o responsável daquele lead
+  useEffect(() => {
+    if (task || !currentUser?.id || !defaultAssigneeId || defaultAssigneeId === currentUser.id) return;
+    setAssignedToIds(prev => (prev.length === 1 && prev[0] === currentUser.id ? [defaultAssigneeId] : prev));
+  }, [task, currentUser?.id, defaultAssigneeId]);
+
   const sdrCollaborators = useMemo(() => {
-    // só quem é da unidade do lead da tarefa
+    // só quem é da unidade do lead da tarefa e está em alguma pipeline
     const leadVenue = leads.find(l => l.id === selectedLeadId)?.venueId;
-    return collaboratorsOfVenues(collaborators, leadVenue).filter(c => {
+    return onlyPeople(collaboratorsOfVenues(collaborators, leadVenue), pipelinePeopleIds(funnels)).filter(c => {
       if (!c.active) return false;
       if (c.role === 'master') return true;
       if (c.sectors && c.sectors.length > 0) {
@@ -927,7 +946,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
       }
       return ['comercial', 'sdr', 'closer', 'crm'].includes(c.role || '');
     });
-  }, [collaborators, leads, selectedLeadId]);
+  }, [collaborators, leads, selectedLeadId, funnels]);
 
   const selectedSdr = useMemo(() => {
     return collaborators.find(c => c.id === sdrAssigneeId);
@@ -2711,8 +2730,7 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                         {(() => {
                           // só Master, Diretoria e Gerência delegam, e só a avatar que atende o funil do lead
                           if (!isManagerOrAdmin && userRole !== 'diretor') return null;
-                          const lead = leads.find(l => l.id === selectedLeadId);
-                          const list = lead ? avatars.filter(a => a.active && a.funnelIds.includes(lead.funnelId || '') && a.name.toLowerCase().includes(collabSearchTerm.toLowerCase())) : [];
+                          const list = taskAvatars.filter(a => a.name.toLowerCase().includes(collabSearchTerm.toLowerCase()));
                           if (!list.length) return null;
                           return (
                             <>
@@ -2737,8 +2755,8 @@ export const AdminTaskDetailModal: React.FC<AdminTaskDetailModalProps> = ({
                             </>
                           );
                         })()}
-                        {collaborators
-                          .filter(c => (c?.name || '').toLowerCase().includes(collabSearchTerm.toLowerCase()))
+                        {onlyPeople(collaborators, allowedPeople)
+                          .filter(c => c.active !== false && (c?.name || '').toLowerCase().includes(collabSearchTerm.toLowerCase()))
                           .map(c => {
                             const isAssigned = assignedToIds.includes(c.id);
                             return (

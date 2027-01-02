@@ -4,7 +4,7 @@ import { generateBase36Code } from './contactService';
 import type { EventShift, Proposal, ProposalStatus } from '../types/admin';
 import { fallbackEventType } from '../utils/contractForm';
 
-const COLUMNS = 'id, master_id, proposal_code, venue_id, lead_id, contact_id, title, event_type, event_date, guest_count, package_name, total_amount, payment_summary, client_snapshot, file_url, attachments, notes, closer_id, closer_name, sdr_id, sdr_name, status, valid_until, event_shift, event_time, hold_date, payment_plan, replaces_proposal_id, expired_at, lost_reason, converted_contract_id, converted_at, source, proposal_date, created_by_id, created_by_name, created_at, updated_at';
+const COLUMNS = 'id, master_id, proposal_code, venue_id, lead_id, contact_id, title, event_type, event_date, guest_count, package_name, total_amount, payment_summary, client_snapshot, file_url, attachments, notes, closer_id, closer_name, sdr_id, sdr_name, status, product_item_id, valid_until, event_shift, event_time, hold_date, payment_plan, replaces_proposal_id, expired_at, lost_reason, converted_contract_id, converted_at, source, proposal_date, created_by_id, created_by_name, created_at, updated_at';
 
 const mapRow = (r: any): Proposal => ({
   id: r.id,
@@ -18,6 +18,7 @@ const mapRow = (r: any): Proposal => ({
   eventDate: r.event_date,
   guestCount: r.guest_count,
   packageName: r.package_name,
+  productItemId: r.product_item_id,
   totalAmount: Number(r.total_amount || 0),
   paymentSummary: r.payment_summary,
   clientSnapshot: r.client_snapshot || {},
@@ -57,6 +58,7 @@ export interface CreateProposalParams {
   eventDate?: string | null;
   guestCount?: number | null;
   packageName?: string | null;
+  productItemId?: string | null;
   totalAmount: number;
   paymentSummary?: string | null;
   clientSnapshot?: Record<string, any>;
@@ -130,6 +132,7 @@ export const proposalService = {
         event_date: params.eventDate || null,
         guest_count: params.guestCount ?? null,
         package_name: params.packageName || null,
+        product_item_id: params.productItemId || null,
         total_amount: params.totalAmount || 0,
         payment_summary: params.paymentSummary || null,
         client_snapshot: params.clientSnapshot || {},
@@ -158,7 +161,7 @@ export const proposalService = {
     throw new Error(lastError?.message || 'Não foi possível salvar a proposta.');
   },
 
-  async update(id: string, masterId: string, patch: Partial<Pick<CreateProposalParams, 'venueId' | 'title' | 'eventType' | 'eventDate' | 'guestCount' | 'packageName' | 'totalAmount' | 'paymentSummary' | 'clientSnapshot' | 'fileUrl' | 'notes' | 'closerId' | 'closerName' | 'sdrId' | 'sdrName' | 'validUntil' | 'eventShift' | 'eventTime' | 'holdDate' | 'paymentPlan' | 'attachments'>>): Promise<Proposal> {
+  async update(id: string, masterId: string, patch: Partial<Pick<CreateProposalParams, 'venueId' | 'title' | 'eventType' | 'eventDate' | 'guestCount' | 'packageName' | 'productItemId' | 'totalAmount' | 'paymentSummary' | 'clientSnapshot' | 'fileUrl' | 'notes' | 'closerId' | 'closerName' | 'sdrId' | 'sdrName' | 'validUntil' | 'eventShift' | 'eventTime' | 'holdDate' | 'paymentPlan' | 'attachments'>>): Promise<Proposal> {
     const row: Record<string, any> = { updated_at: new Date().toISOString() };
     if (patch.venueId !== undefined) row.venue_id = patch.venueId;
     if (patch.title !== undefined) row.title = patch.title;
@@ -166,6 +169,7 @@ export const proposalService = {
     if (patch.eventDate !== undefined) row.event_date = patch.eventDate || null;
     if (patch.guestCount !== undefined) row.guest_count = patch.guestCount;
     if (patch.packageName !== undefined) row.package_name = patch.packageName || null;
+    if (patch.productItemId !== undefined) row.product_item_id = patch.productItemId || null;
     if (patch.totalAmount !== undefined) row.total_amount = patch.totalAmount;
     if (patch.paymentSummary !== undefined) row.payment_summary = patch.paymentSummary || null;
     if (patch.clientSnapshot !== undefined) row.client_snapshot = patch.clientSnapshot;

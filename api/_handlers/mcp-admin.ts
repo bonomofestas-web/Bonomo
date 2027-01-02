@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { ALL_SCOPES, hashKey, isUuid } from './mcp-scope.js';
 import { encryptSecret, decryptSecret } from './agent-crypto.js';
 import { validateWebhookUrl, generateWebhookSecret, sendPing, clearWebhookCache } from './agent-webhook.js';
+import { deliverCatalogNotices } from './catalog-notify.js';
 import { activateLead, publishFunnelRules, releaseAgentLeads, signalCommitmentRecovery } from './agent-queue.js';
 import { campaignOp } from './followup-admin.js';
 import { activeMasterId } from './require-user.js';
@@ -209,6 +210,13 @@ export default async function mcpAdmin(req: VercelRequest, res: VercelResponse) 
     const { data: lead } = await db().from('leads').select('id').eq('id', String(b.lead_id)).eq('master_id', member.masterId).maybeSingle();
     if (!lead) return send(res, 404, { error: 'Lead não encontrado.' });
     return send(res, 200, await signalCommitmentRecovery({ masterId: member.masterId, leadId: String(b.lead_id) }));
+  }
+  // item do catálogo salvo: entrega o aviso aos avatares agora (o agendador repete o que falhar)
+  if (String(b.op || '') === 'catalog_notify') {
+    const member = await resolveMember(req);
+    if (!member) return send(res, 403, { error: 'Sessão inválida.' });
+    if (!isUuid(String(b.item_id || ''))) return send(res, 400, { error: 'item_id inválido.' });
+    return send(res, 200, { sent: await deliverCatalogNotices({ masterId: member.masterId, itemId: String(b.item_id) }) });
   }
   // conversa com o agente: qualquer pessoa da conta chega aqui; quem confere o acesso liberado é o próprio chat
   if (['agent_chat_send', 'agent_chat_close'].includes(String(b.op || ''))) {

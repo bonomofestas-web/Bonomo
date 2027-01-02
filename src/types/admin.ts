@@ -33,6 +33,7 @@ export type ProposalStatus = 'active' | 'expired' | 'converted' | 'lost';
  * ao evoluir vira contrato (status 'converted') e deixa de ficar ativa.
  */
 export interface Proposal {
+  productItemId?: string | null;
   id: string;
   masterId: string;
   proposalCode: string;
@@ -778,6 +779,9 @@ export interface Lead {
 
   dealValue?: number;    // Valor da venda em R$ (obrigatório ao fechar contrato)
   packageSold?: string;  // Pacote ou descrição do serviço contratado
+  /** item do catálogo escolhido (e quantidade, quando é produto) */
+  productItemId?: string | null;
+  productQty?: number | null;
   contractDate?: string; // Data em que a venda foi fechada
 
   // Histórico inteligente de participação
@@ -1000,6 +1004,9 @@ export interface ClientUpsellSale {
   title: string;
   category: 'foto_video' | 'decoracao' | 'atracoes' | 'bar_bebidas' | 'estrutura' | 'alimentacao' | 'outro' | string;
   value: number;
+  /** item do catálogo de pós-venda e quantidade (baixa o estoque no banco) */
+  productItemId?: string | null;
+  quantity?: number;
   saleDate: string;
   saleTime?: string;          // HH:mm da venda
   soldAt?: string;            // ISO timestamp completo da venda
@@ -1856,6 +1863,8 @@ export type AdminTabType =
   | 'vip-journey'
   | 'post-sale-appointments'
   | 'post-sale-visits-tastings'
+  | 'catalog'
+  | 'post-sale-catalog'
   | 'partners'
   | 'venue-events'
   | 'team'

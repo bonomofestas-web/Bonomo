@@ -563,7 +563,7 @@ export interface AdminContextType {
   reassignMultipleLeadsFunnel: (leadIds: string[], destinationFunnelId: string, stageId?: string) => Promise<{ successCount: number; failedCount: number }>;
   updateLeadStage: (leadId: string, newStage: CrmStage, lossReason?: string, boardFunnelId?: string) => void;
   addLeadNote: (leadId: string, noteText: string) => void;
-  deleteNote: (leadId: string, activityId: string) => Promise<boolean>;
+  deleteNote: (leadId: string, activityId: string, onlyChat?: boolean) => Promise<boolean>;
   findPartnerHistory: (partnerLeadIds: string[]) => Promise<PartnerMessage[]>;
   carryPartnerHistory: (activityIds: string[], toLeadId: string) => Promise<boolean>;
   validateLead: (leadId: string) => void;
@@ -7781,8 +7781,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
   updateLeadStageRef.current = updateLeadStage;
 
-  /** A nota sai da conversa e fica riscada no histórico, com quem apagou. Nada é destruído. */
-  const deleteNote = async (leadId: string, activityId: string): Promise<boolean> => {
+  /** onlyChat: sai só da conversa e segue normal no histórico. Senão, sai da conversa e fica riscada no histórico. Nada é destruído. */
+  const deleteNote = async (leadId: string, activityId: string, onlyChat = false): Promise<boolean> => {
     if (!canWriteLead(leadId)) return false;
     // a conversa pode juntar cards da mesma pessoa: a nota é procurada pelo próprio id
     const note = leadsRef.current.flatMap(l => l.activities || []).find(a => a.id === activityId);
@@ -7790,7 +7790,9 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       toast.warning('Você só pode apagar as notas que você escreveu.');
       return false;
     }
-    const metadata = { ...((note.metadata as any) || {}), deletedAt: new Date().toISOString(), deletedById: currentUser?.id, deletedByName: currentUser?.name || 'Equipe' };
+    const metadata = { ...((note.metadata as any) || {}), ...(onlyChat
+      ? { hiddenFromChat: true }
+      : { deletedAt: new Date().toISOString(), deletedById: currentUser?.id, deletedByName: currentUser?.name || 'Equipe' }) };
     if (isSupabaseConfigured) {
       const { data, error } = await supabase.from('lead_activities').update({ metadata }).eq('id', activityId).select('id');
       if (error || !data?.length) {
@@ -10634,6 +10636,8 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       eventType?: string;
       proposalId?: string;
       proposalCode?: string;
+      productItemId?: string | null;
+      productQty?: number | null;
       extraFields?: import('../utils/contractForm').ContractExtraValues;
     }
   ) => {
@@ -10695,6 +10699,7 @@ export const AdminStateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ...(wonParentFunnel ? { funnelId: wonParentFunnel.id } : {}),
         dealValue,
         packageSold,
+        ...(extraOptions?.productItemId !== undefined ? { productItemId: extraOptions.productItemId, productQty: extraOptions.productQty ?? null } : {}),
         contractDate: cDate,
         ...(extraOptions?.eventDate ? { eventDate: extraOptions.eventDate, partyDate: extraOptions.eventDate } : {}),
         ...(extraOptions?.eventType ? { eventType: extraOptions.eventType as Lead['eventType'] } : {}),

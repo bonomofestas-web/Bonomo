@@ -14,6 +14,7 @@ import { eventTypeKey } from '../../../utils/roleLabels';
 import { eventTypeOf, useContractForm } from '../../../utils/contractForm';
 import { EMPTY_PLAN, parsePlan, type PaymentPlan } from '../../../utils/paymentPlan';
 import type { EventShift, Proposal } from '../../../types/admin';
+import { CatalogField, catalogValue } from '../catalog/CatalogField';
 
 interface Props {
   masterId: string;
@@ -83,6 +84,8 @@ export const ProposalFormModal: React.FC<Props> = ({ masterId, proposal, renewFr
   const [eventType, setEventType] = useState(eventTypeKey(source?.eventType || lead?.eventType));
   const [guestCount, setGuestCount] = useState(String(source?.guestCount || lead?.estimatedGuests || ''));
   const [packageName, setPackageName] = useState(source?.packageName || '');
+  const [productItemId, setProductItemId] = useState<string | null>(source?.productItemId || null);
+  const [productQty, setProductQty] = useState(1);
   const [closerId, setCloserId] = useState(source?.closerId || lead?.closerId || (people.some(p => p.id === currentUser?.id) ? currentUser!.id : ''));
   const [sdrId, setSdrId] = useState(source?.sdrId || lead?.sdrId || '');
   const [reminderDays, setReminderDays] = useState('');
@@ -125,7 +128,7 @@ export const ProposalFormModal: React.FC<Props> = ({ masterId, proposal, renewFr
       const nameOf = (id: string) => people.find(p => p.id === id)?.name || null;
       const common = {
         title, eventType, eventDate: eventDate || null, eventTime: eventTime || null, eventShift: shiftOf(eventTime), holdDate: holdDate && Boolean(eventDate),
-        guestCount: Number(guestCount) || null, packageName: packageName.trim() || null, totalAmount: value, validUntil,
+        guestCount: Number(guestCount) || null, packageName: packageName.trim() || null, productItemId, totalAmount: value, validUntil,
         paymentPlan: plan.items.length ? plan : null, attachments, fileUrl: attachments[0]?.url || null, notes: notes.trim() || null,
         clientSnapshot: { ...snap, name: client, payerName: client, phone: phone || manualPhone },
         closerId: closerId || null, closerName: nameOf(closerId), sdrId: sdrId || null, sdrName: nameOf(sdrId),
@@ -253,7 +256,9 @@ export const ProposalFormModal: React.FC<Props> = ({ masterId, proposal, renewFr
                 <div style={grid}>
                   <Field label="Tipo"><Select value={eventType} onChange={e => setEventType(e.target.value)} style={inputStyle}>{form.eventTypes.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</Select></Field>
                   <Field label="Pessoas"><input type="number" min={0} value={guestCount} onChange={e => setGuestCount(e.target.value)} style={inputStyle} /></Field>
-                  {form.packageField.on && <Field label={form.packageField.label}><input value={packageName} onChange={e => setPackageName(e.target.value)} style={inputStyle} /></Field>}
+                  {form.packageField.on && <Field label={form.packageField.label}><CatalogField live area="comercial" venueId={venueId} value={packageName} itemId={productItemId} qty={productQty} style={inputStyle}
+                    onText={text => { setPackageName(text); setProductItemId(null); }}
+                    onPick={(item, qty) => { setPackageName(item.name); setProductItemId(item.id); setProductQty(qty); setTotal(catalogValue(item, qty) ? money(catalogValue(item, qty)) : ''); }} /></Field>}
                   <Field label="Especialista">{personSelect(closerId, setCloserId)}</Field>
                   <Field label="SDR">{personSelect(sdrId, setSdrId)}</Field>
                   {!proposal && (

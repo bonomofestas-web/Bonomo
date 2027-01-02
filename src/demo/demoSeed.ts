@@ -1,5 +1,6 @@
 import { buildDemoWorld } from './demoWorld';
 import { buildDemoServices } from './demoServices';
+import { seedDemoCatalog } from './demoCatalog';
 import { PARTY_CONTRACT_FORM } from '../utils/contractForm';
 // Dados fictícios da demonstração, no formato que o sistema real guarda (camelCase). Empresa inventada: nenhuma pessoa nem casa de verdade.
 const uid = () => (crypto as Crypto).randomUUID();
@@ -252,6 +253,7 @@ export function buildDemoStorage(who: 'dono' | 'colaborador', history = false, a
     }).filter(Boolean),
   } : null;
 
+  seedDemoCatalog({ masterId, venueId, now });
   const world: Record<string, unknown> = account ? buildDemoWorld({ masterId, venueId, venueName: venue.name, funnelId, funnel2Id, postFunnelId, sourceId, collaborators, leads }) : {};
 
   const services = account ? buildDemoServices({ masterId, partyVenueId: venueId, team: [collaborators[0], collaborators[2], collaborators[3]], now, baseForm: PARTY_CONTRACT_FORM }) : null;

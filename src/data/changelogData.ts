@@ -31,6 +31,24 @@ export interface ChangelogItem {
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
   {
+    id: 'deploy-2027-01-02-v6-67-0',
+    version: 'v6.67.0',
+    date: '2 de Janeiro de 2027',
+    title: 'Produtos e Serviços',
+    type: 'feature',
+    badge: 'Novidade',
+    summary: 'Catálogo de produtos e serviços para o time e para os avatares, e uma caixa de mensagens com todos os setores juntos.',
+    features: [
+      { name: 'Catálogo por negócio', description: 'Comercial e pós-venda, com preço, o que inclui, fotos, arquivos e estoque. Cadastro em etapas.', status: 'new', area: 'Comercial' },
+      { name: 'Arquivos de uso interno ou para o cliente', description: 'A mesma regra vale para o time e para os avatares.', status: 'new', area: 'Comercial' },
+      { name: 'Pacote na ficha, na proposta e na venda', description: 'O campo puxa o catálogo e abre o pacote com os arquivos.', status: 'new', area: 'CRM' },
+      { name: 'Avatares no catálogo', description: 'Consultam, enviam o que está liberado e cadastram itens quando a equipe pede.', status: 'new', area: 'Agentes de IA' },
+      { name: 'Mensagens em um só lugar', description: 'Abas Tudo, Comercial, Pós-venda e Parceiros, com etiqueta de quem é cada conversa.', status: 'improved', area: 'Conversas' },
+      { name: 'Subfunis com os avatares do funil principal', description: 'Avatares, regras e equipe passam a ser herdados.', status: 'improved', area: 'CRM' },
+      { name: 'Tarefas e agenda', description: 'Responsáveis só de quem atende o lead, e a janela do dia na visão Mês abre no ponto clicado.', status: 'improved', area: 'Workspace' },
+    ],
+  },
+  {
     id: 'deploy-2027-01-01-v6-66-0',
     version: 'v6.66.0',
     date: '1 de Janeiro de 2027',

@@ -1,12 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Copy, GripVertical, Link2, List, Lock, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, GripVertical, Link2, List, Lock, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Select, MultiSelect } from '../ui';
 import { useAdminState } from '../../context/AdminStateContext';
 import { funnelFieldService } from '../../services/funnelFieldService';
 import {
-  DEFAULT_EVENT_TYPES, DEFAULT_OPTION_LABELS, LEAD_FIELD_BY_KEY, NATIVE_KIND_LABEL, canChangeKind, deriveNativeValue, fieldTypeOf, isLockedField, nativeKind, resolveSheetLayout,
+  DEFAULT_EVENT_TYPES, DEFAULT_OPTION_LABELS, LEAD_FIELD_BY_KEY, NATIVE_KIND_LABEL, canChangeKind, deriveNativeValue, fieldTypeOf, isLockedField, isHideOnlyField, nativeKind, resolveSheetLayout,
   type SheetFieldType, type SheetLayout, type SheetLayoutField, type SheetLayoutSection,
 } from '../../utils/leadFieldCatalog';
 import type { CommercialFunnel, FunnelCustomField, FunnelFieldType } from '../../types/admin';
@@ -330,6 +330,8 @@ export const SheetLayoutEditor: React.FC<{ funnelId: string; onClose: () => void
                         {locked
                           ? <span title={f.key === 'dealValue' ? 'O valor da venda não pode ser retirado' : f.key === 'temperature' ? 'A temperatura não pode ser retirada' : 'O primeiro responsável não pode ser retirado'} style={{ display: 'inline-flex', color: 'var(--adm-text-muted)' }}><Lock size={14} /></span>
                           : custom ? null
+                          : isHideOnlyField(f.key)
+                            ? <button type="button" title={f.hidden ? 'Mostrar na ficha' : 'Ocultar da ficha (este campo não pode ser apagado)'} aria-pressed={Boolean(f.hidden)} style={iconBtn} onClick={() => patchField(f.key, { hidden: !f.hidden })}>{f.hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
                           : <button type="button" title="Apagar este campo do funil" style={iconBtn} onClick={() => void askRemoveNative(f.key, f.label ?? LEAD_FIELD_BY_KEY[f.key]?.label ?? f.key)}><Trash2 size={14} /></button>}
                       </span>
                     </div>

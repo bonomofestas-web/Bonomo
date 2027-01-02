@@ -19,7 +19,7 @@ import { useInboxMode, readInboxMode } from '../../utils/inboxMode';
 import { useViewPrefs } from '../../utils/viewPrefs';
 import { leadSearchScore } from '../../utils/leadSearch';
 import { useMessageSearch } from '../../hooks/useMessageSearch';
-import { useAgentSnapshot } from './aiAgents/agentStore';
+import { agentStateOf, useAgentSnapshot } from './aiAgents/agentStore';
 import { DateField, Select , MonthYearSwitcher, MultiSelect, SkeletonRows, DropdownMenu, Checkbox } from '../ui';
 import { AgentComposerStrip, AgentChip, AgentInboxFaces, AgentInboxLine, FormFillingLine, BOT_COLOR as AGENT_BOT_COLOR, isAgentLead } from './aiAgents/AgentStatus';
 import { createPortal } from 'react-dom';
@@ -50,7 +50,7 @@ import {
   Bot,
   CalendarCheck,
   Trophy,
-  LayoutList, Truck } from 'lucide-react';
+  LayoutList, Truck, IdCard, Briefcase } from 'lucide-react';
 import { setListPresence, getListPresence, subscribeListPresence, clearListPresence } from '../../utils/waListPresenceStore';
 import { WA_LABEL, documentLabel, labelKind, isAudioLabel, isStickerLabel, isDefaultMediaCaption, stripLabelEmoji } from '../../utils/whatsappMediaLabels';
 import { stickerService, type WhatsappSticker } from '../../services/stickerService';
@@ -128,6 +128,7 @@ import { CloseDealValueModal } from './CloseDealValueModal';
 import { AdminTransferLeadVenueModal } from './AdminTransferLeadVenueModal';
 import { AdminTaskDetailModal, renderTaskTypeLucideIcon } from './AdminTaskDetailModal';
 import { TaskAuthor } from './TaskAuthor';
+import { leadAvatars, leadPeopleIds, onlyPeople } from '../../utils/taskAssignees';
 import { useAvatars } from '../../hooks/useAvatars';
 import { AdminTaskCompletionModal } from './AdminTaskCompletionModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
@@ -159,6 +160,7 @@ import type { Client, Lead, LeadActivity, CrmStage, ClientStage, AdminTask, Task
 import { splitByContact, phoneTail, personByTail } from '../../utils/inboxContactRows';
 import { bySegment } from '../../utils/segment';
 import { isDemoAccount } from '../../demo/demoMode';
+import { CatalogField, catalogValue } from './catalog/CatalogField';
 /** Aba que desliza para dentro e para fora quando a seta troca o grupo mostrado. */
 const TabSlide: React.FC<{ show: boolean; children: React.ReactNode }> = ({ show, children }) => (
   <span style={{ display: 'inline-flex', flexShrink: 0, overflow: 'hidden', maxWidth: show ? 240 : 0, opacity: show ? 1 : 0, marginLeft: show ? 0 : -6, visibility: show ? 'visible' : 'hidden', transition: 'max-width 0.35s ease, opacity 0.25s ease, margin-left 0.35s ease, visibility 0.35s' }}>{children}</span>
@@ -203,11 +205,12 @@ export const formatWhatsAppDateDivider = (timestamp?: string | number | Date): s
 type InboxGroup = 'commercial' | 'post_sale' | 'partners';
 type InboxGroups = Record<InboxGroup, string | null>;
 const PARTNER_FUNNEL_NAME = PARTNER_FUNNEL;
+// Etiqueta no topo da conversa: a linha é igual para todos, só o rótulo muda
 const ROW_KINDS = {
-  lead: { label: 'Lead', rgb: '59, 130, 246', Icon: Target },
-  client: { label: 'Cliente', rgb: '22, 163, 74', Icon: UserCheck },
+  lead: { label: 'Lead', rgb: '59, 130, 246', Icon: Filter },
+  client: { label: 'Cliente', rgb: '13, 148, 136', Icon: IdCard },
   supplier: { label: 'Fornecedor', rgb: '217, 119, 6', Icon: Truck },
-  collab: { label: 'Colaborador', rgb: '124, 58, 237', Icon: Users },
+  collab: { label: 'Colaborador', rgb: '124, 58, 237', Icon: Briefcase },
 };
 
 interface AdminWhatsAppWorkspaceViewProps {
@@ -1878,6 +1881,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   const [upsellTitle, setUpsellTitle] = useState('');
   const [upsellCategory, setUpsellCategory] = useState<string>('foto_video');
   const [upsellValue, setUpsellValue] = useState<string>('');
+  const [upsellItemId, setUpsellItemId] = useState<string | null>(null);
+  const [upsellQty, setUpsellQty] = useState(1);
   const [upsellDate, setUpsellDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [upsellTime, setUpsellTime] = useState<string>(() => new Date().toTimeString().slice(0, 5));
   const [upsellResponsibleId, setUpsellResponsibleId] = useState<string>(() => currentUser?.id || '');
@@ -3227,17 +3232,47 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     if (idx >= visibleCount) setVisibleCount(idx + INBOX_STEP);
   }, [selectedLeadId, filteredLeads]); // eslint-disable-line react-hooks/exhaustive-deps
   // Uma linha por contato com conversa; todas abrem a mesma ficha
+  const rowKindOf = (lead: Lead): keyof typeof ROW_KINDS => {
+    const marks = [lead.group, ...(Array.isArray(lead.tags) ? lead.tags : [])].map(t => String(t || '').toLowerCase());
+    const phones = [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))];
+    const f = funnels.find(x => x.id === lead.funnelId);
+    if (allowedGroups.partners && !isPromotedPartner(lead)) {
+      if (marks.includes('colaborador') || phones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph)))) return 'collab';
+      if (marks.includes('fornecedor') || phones.some(ph => supplierPhoneKeys.has(phoneKey(ph)))) return 'supplier';
+      if (f?.name === PARTNER_FUNNEL_NAME) return String(f.stages?.find(st => st.id === lead.stage)?.name || '').toLowerCase().includes('fornecedor') ? 'supplier' : 'collab';
+    }
+    return lead.isClient || marks.includes('pós-venda') || f?.isPostSale || f?.category === 'Pós-Venda' ? 'client' : 'lead';
+  };
+
+  // Central única: com mais de um setor marcado, abas para ver cada um sem o comercial encobrir os outros
+  const [sectorTab, setSectorTab] = useState<'all' | InboxGroup>('all');
+  const showSectorTabs = selectedFunnelId === 'multi' && !isEmbeddedInFunnel && !isPartnerInbox;
+  const activeSector = showSectorTabs && sectorTab !== 'all' && groups[sectorTab] ? sectorTab : 'all';
+  const sectorOf = (lead: Lead): InboxGroup => {
+    const k = rowKindOf(lead);
+    return k === 'lead' ? 'commercial' : k === 'client' ? 'post_sale' : 'partners';
+  };
+  const sectorUnread = { all: 0, commercial: 0, post_sale: 0, partners: 0 };
+  if (showSectorTabs) for (const l of filteredLeads) if ((l.unreadCount || 0) > 0 || getLeadPendingClientCount(l) > 0) { sectorUnread.all++; sectorUnread[sectorOf(l)]++; }
+  const sectorLeads = activeSector === 'all' ? filteredLeads : filteredLeads.filter(l => sectorOf(l) === activeSector);
+  // ao abrir a aba, traz as conversas antigas dos funis daquele setor (a carga inicial só tem as recentes)
+  useEffect(() => {
+    if (activeSector !== 'post_sale' && activeSector !== 'partners') return;
+    const ids = postSaleFunnels.filter(f => (f.name === PARTNER_FUNNEL_NAME) === (activeSector === 'partners')).map(f => f.id);
+    if (ids.length) void loadFunnelLeads(ids);
+  }, [activeSector, postSaleFunnels]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const visibleLeads = useMemo(() => {
-    const rows = filteredLeads.slice(0, visibleCount).flatMap(splitByContact);
+    const rows = sectorLeads.slice(0, visibleCount).flatMap(splitByContact);
     if (!activeSearch.trim() && (localSortBy === 'recent' || localSortBy === 'message_recent')) rows.sort((a, b) => getLeadConversationTime(b) - getLeadConversationTime(a));
     if (!openedLeadId || activeSearch.trim()) return rows;
     const opened = rows.filter(r => r.id === openedLeadId);
     if (!opened.length) {
-      const lead = filteredLeads.find(l => l.id === openedLeadId);
+      const lead = sectorLeads.find(l => l.id === openedLeadId);
       return lead ? [...splitByContact(lead), ...rows] : rows;
     }
     return [...opened, ...rows.filter(r => r.id !== openedLeadId)];
-  }, [filteredLeads, visibleCount, localSortBy, openedLeadId, activeSearch]);
+  }, [filteredLeads, activeSector, visibleCount, localSortBy, openedLeadId, activeSearch]);
   const pendingContactRef = useRef<{ leadId: string; tails: string[] } | null>(null);
   useEffect(() => {
     void prefetchLeadConversations(filteredLeads.slice(0, visibleCount).map(l => l.id), 10);
@@ -3254,7 +3289,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
   }, [inboxSentinelEl, visibleCount, filteredLeads.length]);
 
   // ── A carga traz só as conversas recentes: ao chegar ao fim da lista, busca as anteriores ──
-  const { loadOlderConversations, ensureLead } = useAdminState();
+  const { loadOlderConversations, ensureLead, loadFunnelLeads } = useAdminState();
   const [hasOlder, setHasOlder] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderEl, setOlderEl] = useState<HTMLDivElement | null>(null);
@@ -4481,8 +4516,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     const initialStatus: TaskStatus = 'todo';
     const customStatusId = isFuture ? 'st_scheduled' : 'st_todo';
 
+    // responsável: o escolhido, se vale para este lead; senão você ou o SDR dele
+    const allowed = isPostSaleFunnel || selectedLead.isClient ? new Set<string>() : leadPeopleIds(selectedLead, funnels);
+    const meId = currentUser?.id || '';
+    const assigneeId = avatars.some(a => a.id === quickAssigneeId) || (quickAssigneeId && (!allowed.size || allowed.has(quickAssigneeId)))
+      ? quickAssigneeId
+      : !allowed.size || allowed.has(meId) ? meId : selectedLead.sdrId || selectedLead.closerId || meId;
+
     // tarefa de avatar: ele precisa saber o que fazer e quando
-    if (avatars.some(a => a.id === quickAssigneeId)) {
+    if (avatars.some(a => a.id === assigneeId)) {
       if (!quickFollowupNote.trim()) { toast.warning('Escreva o que o avatar deve fazer.'); return; }
       if (!quickFollowupTime || new Date(`${quickFollowupDate}T${quickFollowupTime}:00`).getTime() < Date.now()) { toast.warning('Escolha um dia e horário no futuro para o avatar.'); return; }
     }
@@ -4504,7 +4546,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
         isFollowUp: true,
         createdById: currentUser?.id || 'admin',
         createdByName: currentUser?.name || 'Equipe',
-        assignedToIds: (quickAssigneeId || currentUser?.id) ? [quickAssigneeId || currentUser!.id] : [],
+        assignedToIds: assigneeId ? [assigneeId] : [],
         venueId: selectedLead.venueId,
         customProperties: {
           observations: quickFollowupNote.trim() || undefined,
@@ -4616,7 +4658,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     ? commercialSenderOf(lastIncomingSourceIdValue, (sources || []) as any[], funnels, cardVenues, usableSender) as Source | null
     : null), [postCard, lastIncomingSourceIdValue, sources, funnels, cardVenues, usableSender]);
   const commercialKey = commercialSource ? `${selectedLead?.id}|${commercialSource.id}` : '';
-  const [noteToDelete, setNoteToDelete] = useState<{ leadId: string; id: string } | null>(null);
+  const [noteToDelete, setNoteToDelete] = useState<{ leadId: string; id: string; inChat: boolean } | null>(null);
   const [commercialAnswer, setCommercialAnswer] = useState<{ key: string; yes: boolean } | null>(null);
   const [isCommercialAskOpen, setIsCommercialAskOpen] = useState(false);
   useEffect(() => { setCommercialAnswer(null); setIsCommercialAskOpen(false); }, [selectedLead?.id]);
@@ -5695,6 +5737,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     if (editingUpsell) {
       updateClientUpsellSale(clientId, editingUpsell.id, {
         title: upsellTitle.trim(),
+        productItemId: upsellItemId,
+        quantity: upsellItemId ? upsellQty : undefined,
         category: upsellCategory,
         value: numVal,
         saleDate: finalDate,
@@ -5709,6 +5753,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     } else {
       addClientUpsellSale(clientId, {
         title: upsellTitle.trim(),
+        productItemId: upsellItemId,
+        quantity: upsellItemId ? upsellQty : undefined,
         category: upsellCategory,
         value: numVal,
         venueId: currentClient?.venueId || selectedLead?.venueId,
@@ -5726,6 +5772,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
     setIsUpsellModalOpen(false);
     setEditingUpsell(null);
     setUpsellTitle('');
+    setUpsellItemId(null);
+    setUpsellQty(1);
     setUpsellValue('');
     setUpsellNotes('');
     setUpsellPlan(EMPTY_PLAN);
@@ -6769,8 +6817,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
 
     // Filtra estritamente apenas mensagens reais trocadas com o lead e marcadores transitórios de caixa de mensagem (visualização e encerramento de sessão)
     const chatOnly = effectiveLeadActivities.filter(a => {
-      // nota apagada sai da conversa (fica riscada no histórico)
-      if (isConversationNote(a)) return !(a.metadata as any)?.deletedAt;
+      // nota apagada, ou tirada só da conversa, não aparece aqui
+      if (isConversationNote(a)) return !(a.metadata as any)?.deletedAt && !(a.metadata as any)?.hiddenFromChat;
       // 1. Rejeita tipos de eventos internos de CRM
       if (
         a.type === 'status_change' ||
@@ -7773,7 +7821,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             textAlign: 'left',
                           }}
                         >
-                          <Target size={13} color="var(--adm-accent)" />
+                          <Filter size={13} color="var(--adm-accent)" />
                           <span>Funis Comerciais</span>
                         </button>
                         <button
@@ -7901,7 +7949,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                             textAlign: 'left',
                           }}
                         >
-                          <Users size={13} color="#06B6D4" />
+                          <IdCard size={13} color="#06B6D4" />
                           <span>Pós-Venda</span>
                         </button>
                         <button
@@ -8056,7 +8104,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           textAlign: 'left',
                         }}
                       >
-                        <Users size={13} color="#F59E0B" />
+                        <Truck size={13} color="#F59E0B" />
                         <span>Parceiros</span>
                       </button>
                       <button
@@ -8458,11 +8506,30 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
           </div>
         )}
 
+        {showSectorTabs && inboxChoices.length > 1 && (
+          <div role="tablist" aria-label="Setor" style={{ display: 'flex', gap: 2, padding: '6px', borderBottom: '1px solid var(--adm-border)', overflowX: 'auto', flexShrink: 0 }}>
+            {([['all', 'Tudo', MessageSquare, '100, 116, 139'], ['commercial', 'Comercial', ROW_KINDS.lead.Icon, ROW_KINDS.lead.rgb],
+              ['post_sale', 'Pós-venda', ROW_KINDS.client.Icon, ROW_KINDS.client.rgb], ['partners', 'Parceiros', Truck, ROW_KINDS.supplier.rgb]] as const)
+              .filter(([id]) => id === 'all' || groups[id])
+              .map(([id, label, Icon, rgb]) => {
+                const on = activeSector === id;
+                return (
+                  <button key={id} type="button" role="tab" aria-selected={on} onClick={() => setSectorTab(id)}
+                    style={{ flex: '1 1 auto', minWidth: 0, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3, padding: '5px 3px', borderRadius: 8, cursor: 'pointer', fontSize: '0.64rem', fontWeight: 800,
+                      border: `1px solid ${on ? `rgb(${rgb})` : 'transparent'}`, background: on ? `rgba(${rgb}, 0.12)` : 'transparent', color: on ? `rgb(${rgb})` : 'var(--adm-text-muted)' }}>
+                    {id !== 'all' && <Icon size={11} style={{ flexShrink: 0 }} />}{label}
+                    {sectorUnread[id] > 0 && <span style={{ minWidth: 15, padding: '0 4px', borderRadius: 999, background: `rgb(${rgb})`, color: '#fff', fontSize: '0.6rem', lineHeight: '15px' }}>{sectorUnread[id]}</span>}
+                  </button>
+                );
+              })}
+          </div>
+        )}
+
         {/* Leads Conversations Scrollable List */}
         <div ref={animateList} className="f5-inbox-list" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain', touchAction: isMobile ? 'pan-y' : undefined, display: 'flex', flexDirection: 'column', paddingBottom: isMobile ? 'var(--f5-nav-space, 0px)' : undefined }}>
-          {filteredLeads.length === 0 && !isInitialSyncComplete && !hasCachedData && leads.length === 0 ? (
+          {sectorLeads.length === 0 && !isInitialSyncComplete && !hasCachedData && leads.length === 0 ? (
             <SkeletonRows />
-          ) : filteredLeads.length === 0 ? (
+          ) : sectorLeads.length === 0 ? (
             <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--adm-text-muted)' }}>
               <MessageSquare size={32} style={{ opacity: 0.3, marginBottom: '8px' }} />
               <div style={{ fontSize: '0.86rem', fontWeight: 700 }}>Nenhuma conversa encontrada</div>
@@ -8638,35 +8705,29 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
               const contractMark = isPostSaleFunnel && contractClientIds && contractClientIds.size > 0
                 ? (linkedContract && contractClientIds.has(linkedContract.id) ? 'contract' : (linkedContract as any)?.noContract ? null : 'loose')
                 : null;
-              // Tipo da pessoa: o card muda de cor e ganha ícone, além da etiqueta
-              const rowMarks = [lead.group, ...(Array.isArray(lead.tags) ? lead.tags : [])].map(t => String(t || '').toLowerCase());
-              const rowPhones = [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))];
-              const rowFunnel = funnels.find(f => f.id === lead.funnelId);
-              const seesPartners = allowedGroups.partners && !isPromotedPartner(lead);
-              const isSupRow = seesPartners && (rowMarks.includes('fornecedor') || rowPhones.some(ph => supplierPhoneKeys.has(phoneKey(ph))));
-              const isColRow = seesPartners && (rowMarks.includes('colaborador') || rowPhones.some(ph => collaboratorPhoneKeys.has(phoneKey(ph))));
-              const isPartnerRow = isSupRow || isColRow;
-              const rowKind = isColRow ? ROW_KINDS.collab : isSupRow ? ROW_KINDS.supplier
-                : (lead.isClient || rowMarks.includes('pós-venda') || rowFunnel?.isPostSale || rowFunnel?.category === 'Pós-Venda') ? ROW_KINDS.client : ROW_KINDS.lead;
+              // Tipo da pessoa: parceiro sempre leva etiqueta; lead e cliente só quando os setores estão juntos
+              const kindId = rowKindOf(lead);
+              const isPartnerRow = kindId === 'supplier' || kindId === 'collab';
+              const alsoSupplier = kindId === 'collab' && ([lead.group, ...(Array.isArray(lead.tags) ? lead.tags : [])].some(t => String(t || '').toLowerCase() === 'fornecedor')
+                || [lead.phone, ...((lead.contacts || []).map(ct => ct.phone))].some(ph => supplierPhoneKeys.has(phoneKey(ph))));
+              const rowTags = isPartnerRow || (showSectorTabs && activeSector === 'all')
+                ? [ROW_KINDS[kindId], ...(alsoSupplier ? [ROW_KINDS.supplier] : [])]
+                : [];
               const itemBg = (isMultiSelectMode && isLeadSelectedInMulti)
                 ? 'rgba(99, 102, 241, 0.12)'
-                : isPartnerRow
-                  ? `rgba(${rowKind.rgb}, ${isSelected ? 0.18 : 0.09})`
                 : cardAgentLead && !hasSlaAlert
                   ? (isSelected ? 'rgba(139, 92, 246, 0.17)' : 'rgba(139, 92, 246, 0.08)')
                   : hasSlaAlert
                   ? (isSelected ? (sla.level === 'red' ? 'rgba(239, 68, 68, 0.12)' : sla.level === 'orange' ? 'rgba(249, 115, 22, 0.10)' : 'rgba(234, 179, 8, 0.08)') : sla.cardBg)
-                  : (isSelected ? 'var(--adm-accent-bg)' : contractMark === 'contract' ? 'rgba(212, 175, 55, 0.09)' : rowKind === ROW_KINDS.client ? `rgba(${rowKind.rgb}, 0.06)` : 'transparent');
+                  : (isSelected ? 'var(--adm-accent-bg)' : contractMark === 'contract' ? 'rgba(212, 175, 55, 0.09)' : 'transparent');
 
               const itemBorderLeft = (isMultiSelectMode && isLeadSelectedInMulti)
                 ? '3px solid var(--adm-accent, #6366F1)'
-                : isPartnerRow
-                  ? `4px solid rgb(${rowKind.rgb})`
                 : cardAgentLead && !hasSlaAlert
                   ? `3px solid ${AGENT_BOT_COLOR}`
                   : hasSlaAlert
                   ? (isSelected ? `4px solid ${sla.color}` : `3px solid ${sla.color}`)
-                  : (isSelected ? '3px solid var(--adm-accent)' : contractMark === 'contract' ? '4px solid #D4AF37' : contractMark === 'loose' ? '3px dashed #94A3B8' : `3px solid rgba(${rowKind.rgb}, 0.75)`);
+                  : (isSelected ? '3px solid var(--adm-accent)' : contractMark === 'contract' ? '4px solid #D4AF37' : contractMark === 'loose' ? '3px dashed #94A3B8' : '3px solid transparent');
 
               const isOpenRow = isSelected && !isMultiSelectMode;
               const swipeOpen = isMobile && swipeOpenLeadId === lead.rowKey;
@@ -8821,13 +8882,19 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       size={isMobile ? 44 : 38}
                     />
                   </ChannelAvatar>
-                    <span title={rowKind.label} style={{ position: 'absolute', top: -3, left: -3, width: 16, height: 16, borderRadius: '50%', background: `rgb(${rowKind.rgb})`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1.5px solid var(--adm-bg-card)', zIndex: 2 }}>
-                      <rowKind.Icon size={9} strokeWidth={2.6} />
-                    </span>
                   </span>
 
                   {/* Info Column */}
                   <div className="f5-lead-info" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: isMobile ? '3px' : '5px' }}>
+                    {rowTags.length > 0 && (
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        {rowTags.map(tag => (
+                          <span key={tag.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '1px 6px', borderRadius: 999, background: `rgba(${tag.rgb}, 0.12)`, color: `rgb(${tag.rgb})`, fontSize: '0.6rem', fontWeight: 800, lineHeight: '14px', whiteSpace: 'nowrap' }}>
+                            <tag.Icon size={10} strokeWidth={2.4} />{tag.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {/* 1. Linha Superior: Nome do Usuário + Contrato Vinculado (Pequenininho) + Menu 3 Pontinhos + Horário no Topo Direito */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
@@ -9300,12 +9367,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                           );
                         })()}
 
-                        {/* 2º Badge: tipo de parceiro (cada um uma vez) e o negócio */}
-                        {[isColRow && ROW_KINDS.collab, isSupRow && ROW_KINDS.supplier].map(kind => kind ? (
-                          <span key={kind.label} style={{ height: '20px', boxSizing: 'border-box', fontSize: '0.60rem', fontWeight: 800, padding: '0 6px', borderRadius: '4px', background: `rgba(${kind.rgb}, 0.14)`, color: `rgb(${kind.rgb})`, border: `1px solid rgba(${kind.rgb}, 0.35)`, display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                            {kind.label}
-                          </span>
-                        ) : null)}
+                        {/* 2º Badge: o negócio */}
                         {(() => {
                           if (!venue) return null;
                           const venueColor = venueAccentMap.get(venue.id)?.color || '#3B82F6';
@@ -9880,7 +9942,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                     </span>
                   </>
                 )}
-                {!isMobile && !isLeadSpectator && (
+                {/* encerrar conversa só faz sentido na aba Mensagem */}
+                {!isMobile && !isLeadSpectator && composerTab === 'whatsapp' && (
                   <button
                     className="f5-chat-end"
                     type="button"
@@ -10983,7 +11046,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   : <span aria-hidden style={{ width: 20, height: 20, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.12)', fontWeight: 800, flexShrink: 0 }}>{(act.authorName || 'E').charAt(0).toUpperCase()}</span>}
                                 <span><strong>{act.authorName || 'Equipe'}</strong> · {(act as any).metadata?.via === 'ai_summary' ? 'Resumo da conversa' : (act as any).metadata?.via === 'ai_agent' ? 'Nota do agente' : 'Nota'} · {formattedTime}</span>
                                 {canDeleteNote(currentUser, act.authorId) && (
-                                  <button type="button" title="Apagar nota" aria-label="Apagar nota" onClick={() => setNoteToDelete({ leadId: act.leadId || selectedLead!.id, id: act.id })}
+                                  <button type="button" title="Apagar nota" aria-label="Apagar nota" onClick={() => setNoteToDelete({ leadId: act.leadId || selectedLead!.id, id: act.id, inChat: true })}
                                     style={{ background: 'none', border: 'none', padding: 4, marginLeft: 2, cursor: 'pointer', color: 'inherit', display: 'inline-flex' }}>
                                     <Trash2 size={13} />
                                   </button>
@@ -12724,7 +12787,7 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                   {timeStr}
                                 </span>
                                 {act.type === 'note' && !isAutomaticNote && !deletedAt && canDeleteNote(currentUser, act.authorId) && (
-                                  <button type="button" title="Apagar nota" aria-label="Apagar nota" onClick={() => setNoteToDelete({ leadId: act.leadId || selectedLead!.id, id: act.id })}
+                                  <button type="button" title="Apagar nota" aria-label="Apagar nota" onClick={() => setNoteToDelete({ leadId: act.leadId || selectedLead!.id, id: act.id, inChat: isConversationNote(act) && !(act as any).metadata?.hiddenFromChat })}
                                     style={{ background: 'none', border: 'none', padding: 4, cursor: 'pointer', color: 'var(--adm-text-muted)', display: 'inline-flex' }}>
                                     <Trash2 size={13} />
                                   </button>
@@ -14023,6 +14086,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                     onClick={() => {
                                       setEditingUpsell(sale);
                                       setUpsellTitle(sale.title);
+                                      setUpsellItemId(sale.productItemId || null);
+                                      setUpsellQty(sale.quantity || 1);
                                       setUpsellCategory(sale.category);
                                       setUpsellValue(String(sale.value));
                                       setUpsellDate(sale.saleDate);
@@ -14862,6 +14927,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                       onClick={() => {
                         setEditingUpsell(null);
                         setUpsellTitle('');
+                        setUpsellItemId(null);
+                        setUpsellQty(1);
                         setUpsellCategory('foto_video');
                         setUpsellValue('');
                         setUpsellPaymentStatus('pago');
@@ -15264,12 +15331,15 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                         {/* Responsavel (no lugar do microfone): SDR humano so cria para si; gestao escolhe a equipe */}
                         {(() => {
                           const meId = currentUser?.id || '';
-                          const selId = quickAssigneeId || meId;
-                          const leadAvatars = isManagerOrMaster || isUserDirector(effectiveUser) ? avatars.filter(a => a.active && selectedLead?.funnelId && a.funnelIds.includes(selectedLead.funnelId)) : [];
-                          const selCollab: { name?: string; avatarUrl?: string } | null | undefined = (collaborators || []).find(c => c.id === selId) || leadAvatars.find(a => a.id === selId) || (selId === meId ? (currentUser as any) : null);
+                          const allowed = !selectedLead || isPostSaleFunnel || selectedLead.isClient ? new Set<string>() : leadPeopleIds(selectedLead, funnels);
+                          const iaOptions = selectedLead && (isManagerOrMaster || isUserDirector(effectiveUser)) ? leadAvatars(selectedLead, avatars, agentStateOf(selectedLead.id)?.agent_id) : [];
+                          const selId = iaOptions.some(a => a.id === quickAssigneeId) || (quickAssigneeId && (!allowed.size || allowed.has(quickAssigneeId)))
+                            ? quickAssigneeId
+                            : !allowed.size || allowed.has(meId) ? meId : selectedLead?.sdrId || selectedLead?.closerId || meId;
+                          const selCollab: { name?: string; avatarUrl?: string } | null | undefined = (collaborators || []).find(c => c.id === selId) || iaOptions.find(a => a.id === selId) || (selId === meId ? (currentUser as any) : null);
                           const canPick = isManagerOrMaster || isUserDirector(effectiveUser);
                           const options = canPick
-                            ? (collaborators || []).filter(c => c.active !== false && (!selectedLead?.venueId || selectedLead.venueId === 'all' || !c.venueIds?.length || c.venueIds.includes(selectedLead.venueId)))
+                            ? onlyPeople(collaborators || [], allowed).filter(c => c.active !== false && (!selectedLead?.venueId || selectedLead.venueId === 'all' || !c.venueIds?.length || c.venueIds.includes(selectedLead.venueId)))
                             : [];
                           return (
                             <div style={{ position: 'relative', flexShrink: 0, marginLeft: 'auto' }}>
@@ -15299,8 +15369,8 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                                         {c.id === selId && <Check size={16} />}
                                       </button>
                                     ))}
-                                    {leadAvatars.length > 0 && <div style={{ padding: '8px 10px 4px', fontSize: '0.74rem', fontWeight: 800, color: '#7C3AED', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Avatares de IA</div>}
-                                    {leadAvatars.map(a => (
+                                    {iaOptions.length > 0 && <div style={{ padding: '8px 10px 4px', fontSize: '0.74rem', fontWeight: 800, color: '#7C3AED', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Avatares de IA</div>}
+                                    {iaOptions.map(a => (
                                       <button
                                         key={a.id}
                                         type="button"
@@ -17570,13 +17640,18 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
       {noteToDelete && createPortal(
         <div role="dialog" aria-modal="true" onClick={() => setNoteToDelete(null)}
           style={{ position: 'fixed', inset: 0, zIndex: 100600, background: 'rgba(2, 6, 23, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div onClick={e => e.stopPropagation()} style={{ width: 'min(400px, 100%)', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 20, boxShadow: '0 24px 60px rgba(0,0,0,0.4)' }}>
-            <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)', marginBottom: 8 }}>Apagar esta nota?</div>
-            <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)', lineHeight: 1.5, marginBottom: 16 }}>Ela sai da conversa e fica riscada no histórico, com o seu nome.</div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" onClick={() => setNoteToDelete(null)} style={{ flex: 1, height: 40, borderRadius: 10, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
-              <button type="button" onClick={() => { const note = noteToDelete; setNoteToDelete(null); void deleteNote(note.leadId, note.id); }} style={{ flex: 1, height: 40, borderRadius: 10, border: 'none', background: '#EF4444', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Apagar nota</button>
+          <div onClick={e => e.stopPropagation()} style={{ width: 'min(400px, 100%)', background: 'var(--adm-bg-card)', border: '1px solid var(--adm-border)', borderRadius: 16, padding: 20, boxShadow: '0 24px 60px rgba(0,0,0,0.4)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--adm-text-title)' }}>Apagar nota</div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--adm-text-muted)', lineHeight: 1.5, marginBottom: 8 }}>
+              {noteToDelete.inChat
+                ? 'Só da conversa: ela continua normal no histórico. Apagar a nota: sai da conversa e fica riscada no histórico, com o seu nome.'
+                : 'Ela fica riscada no histórico, com o seu nome.'}
             </div>
+            {noteToDelete.inChat && (
+              <button type="button" onClick={() => { const note = noteToDelete; setNoteToDelete(null); void deleteNote(note.leadId, note.id, true); }} style={{ height: 40, borderRadius: 10, border: 'none', background: 'var(--adm-accent)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Só da conversa</button>
+            )}
+            <button type="button" onClick={() => { const note = noteToDelete; setNoteToDelete(null); void deleteNote(note.leadId, note.id); }} style={{ height: 40, borderRadius: 10, border: 'none', background: '#EF4444', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Apagar a nota</button>
+            <button type="button" onClick={() => setNoteToDelete(null)} style={{ height: 40, borderRadius: 10, border: '1px solid var(--adm-border)', background: 'transparent', color: 'var(--adm-text-title)', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
           </div>
         </div>,
         document.body,
@@ -18125,15 +18200,11 @@ export const AdminWhatsAppWorkspaceView: React.FC<AdminWhatsAppWorkspaceViewProp
                 <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)', marginBottom: '5px' }}>
                   Título / Nome do Serviço Extra:
                 </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Cabine de Fotos 360, Bar Premium, Robô de LED..."
-                  value={upsellTitle}
-                  onChange={(e) => setUpsellTitle(e.target.value)}
-                  className="adm-input"
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', fontSize: '0.82rem' }}
-                />
+                <CatalogField live area="pos_venda" venueId={selectedLead?.venueId} funnelId={selectedLead?.funnelId} value={upsellTitle} itemId={upsellItemId} qty={upsellQty}
+                placeholder="Ex: Cabine de Fotos 360, Bar Premium, Robô de LED..." style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', fontSize: '0.82rem' }} className="adm-input"
+                onText={text => { setUpsellTitle(text); setUpsellItemId(null); }}
+                onPick={(item, qty) => { setUpsellTitle(item.name); setUpsellItemId(item.id); setUpsellQty(qty); const v = catalogValue(item, qty); setUpsellValue(v ? String(v) : ''); }}
+              />
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>

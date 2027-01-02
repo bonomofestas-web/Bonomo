@@ -7,6 +7,11 @@
 
 ---
 
+## Apagar nota só da conversa (local, sem publicar)
+
+- Volta a opção "Só da conversa" (a nota segue normal no histórico), ao lado de "Apagar a nota" (fica riscada).
+- O botão de encerrar conversa aparece só na aba Mensagem.
+
 ## Publicado na v6.66.0 (01/01/2027): notas, histórico e transformação em lead
 
 - Notas: ao apagar, saem da conversa e ficam riscadas no histórico com quem apagou; o avatar não lê nota apagada. Autor apaga a própria; gerência, diretoria e Master, qualquer uma.
@@ -26,7 +31,7 @@
 
 Tudo o que está nas seções abaixo, até a v6.60.0, mais proposta simples, Fiore que executa ações, plano RED e telas de senha.
 
-## 01/01/2027: Parceiros, mensagens, busca e tela de workspace (local e staging, sem publicar)
+## 01/01/2027: Parceiros, mensagens, busca e tela de workspace (PUBLICADO em 02/01/2027, v6.67.0)
 
 - Correção (pode subir sozinha, v6.63.1): a aba Parceiros ficava vazia.
 - Parceiros: botões Todos/Colaboradores/Fornecedores, fila sem responsável, bolinha enquanto aguarda resposta, assinatura com o nome de quem respondeu e cartões com cor por tipo.
@@ -1300,3 +1305,27 @@ Publicado em produção como v6.39.0 em 27/12/2026 (tudo acima, a partir da corr
 - Migração 20270201560000 (preferência "sempre perguntar") aplicada no staging; em produção vai antes do código.
 - Escolha de workspace em cartões: logos sobrepostas (3 + "+N"), nome e quantos negócios a pessoa acessa. Migração 20270201570000 (staging; produção antes do código).
 - Cartões de workspace redesenhados (tela sempre escura). F5 System e Gestão viraram um cartão só, que abre a Gestão.
+
+## Produtos e Serviços, fase 1 (PUBLICADO em 02/01/2027, v6.67.0)
+- Catálogo por negócio em duas áreas (comercial e pós-venda): vitrine, página do item e cadastro, com preço fixo ou variável, o que inclui e não inclui, fotos, materiais com "Como usar" e permissão de envio, perguntas, estoque de produto e autoria.
+- Gerente edita só a própria área; diretoria e master editam tudo. Pós-venda consulta o comercial sem editar.
+- Migração `20270201590000_catalogo_produtos_e_servicos.sql` aplicada no staging. Produção precisa dela ANTES do deploy.
+- Faltam: fase 2 (acesso dos avatares, webhook, orientação base, conversão de planilha Excel em texto) e fase 3 (ficha, proposta, venda e baixa de estoque).
+
+## 01/01/2027: Produtos e Serviços (fases 2 e 3), tarefas, subfunis e calendário (PUBLICADO em 02/01/2027, v6.67.0)
+- Avatares consultam o catálogo, enviam material liberado e recebem aviso (webhook) a cada mudança em item publicado. Orientação base em `docs/PROMPT_AGENTE_CATALOGO.md`.
+- Pacote da ficha, proposta e venda puxa o catálogo; preço fixo preenche, variável zera; estoque baixa na venda e volta se desfeita. O campo não é obrigatório e, no editor da ficha, só pode ser ocultado.
+- Cada item escolhe as pipelines que têm acesso.
+- Responsáveis de tarefa de lead: só o SDR, o especialista e o avatar do lead. Sem lead, no comercial, só quem está em alguma pipeline.
+- Subfunil de etapa herda avatares, regras e equipe do funil principal; o número do principal já vem ligado. Subfunil do pós-venda (funil inteiro) não muda.
+- Agenda, visão Mês: a janela do dia abre no ponto clicado, rola junto e usa uma linha por item.
+- Antes do deploy, aplicar em produção: `20270201590000`, `20270201600000`, `20270201610000`, `20270201620000`. A última sobrescreve as regras dos subfunis FUP pelas do funil principal: guardar cópia antes.
+
+## 02/01/2027: cadastro em etapas, acesso ao pacote e central de mensagens (PUBLICADO em 02/01/2027, v6.67.0)
+- Cadastro de produto/serviço em 6 etapas; cada arquivo é "Só a IA consulta" ou "Pode enviar ao cliente".
+- Ficha, fechamento, proposta e upsell ganham "Ver pacote e arquivos" (abrir e baixar).
+- Mensagens: abas Tudo, Comercial, Pós-venda e Parceiros na visão conjunta; ícones distintos; cliente e parceiro em cartão próprio.
+- Catálogo de exemplo no staging (conta do Yuri, Rio Lounge), com documentos fictícios. Não vai para produção.
+
+- Ajuste (02/01): a caixa de mensagens deixa os cartões coloridos; todas as conversas têm a mesma linha. Em "Tudo", etiqueta no topo (Lead, Cliente, Fornecedor, Colaborador); em Comercial e Pós-venda, sem etiqueta; fornecedor e colaborador sempre com etiqueta. Substitui a descrição de cartões acima.
+- (02/01) Catálogo: a etapa virou "Arquivos"; "uso interno" e "pode enviar" valem para o time e para os avatares. Avatares podem criar e editar itens e anexar arquivos a pedido da equipe (save_catalog_item, save_catalog_file, get_catalog_upload_link). Provisório até o Fiore assumir o cadastro.

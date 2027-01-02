@@ -1,6 +1,6 @@
 // Subfunis: um funil pode viver dentro de uma etapa de outro (um nível só).
-// Principal e subfunis valem como um funil para busca e contagem. Numeros e agentes NAO se herdam:
-// cada funil usa os seus, e o subfunil so usa um numero do principal quando alguem liga na configuracao.
+// Principal e subfunis valem como um funil para busca e contagem. Subfunil de etapa herda avatares, regras e equipe
+// do principal, e o numero do principal ja vem ligado (gatilhos no banco: 20270201620000).
 
 interface FunnelLike { id: string; parentFunnelId?: string | null; parentStageId?: string | null; isPostSale?: boolean; duplicateRuleConfig?: { _parentSourceIds?: string[]; _linkWon?: boolean; _linkLost?: boolean } | null }
 

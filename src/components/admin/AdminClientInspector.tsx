@@ -27,6 +27,7 @@ import { toast } from 'sonner';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { isMessagingPaused, MESSAGING_PAUSED_TEXT } from '../../utils/messagingPause';
 import { bySegment } from '../../utils/segment';
+import { CatalogField, catalogValue } from './catalog/CatalogField';
 
 interface AdminClientInspectorProps {
   clientId: string | null;
@@ -180,6 +181,8 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
   const [upsellTitle, setUpsellTitle] = useState('');
   const [upsellCategory, setUpsellCategory] = useState<string>('foto_video');
   const [upsellValue, setUpsellValue] = useState<string>('');
+  const [upsellItemId, setUpsellItemId] = useState<string | null>(null);
+  const [upsellQty, setUpsellQty] = useState(1);
   const [upsellDate, setUpsellDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [upsellTime, setUpsellTime] = useState<string>(() => new Date().toTimeString().slice(0, 5));
   const [upsellPaymentMethod, setUpsellPaymentMethod] = useState<string>('PIX');
@@ -586,6 +589,8 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
       title: upsellTitle.trim(),
       category: upsellCategory,
       value: numericVal,
+      productItemId: upsellItemId,
+      quantity: upsellItemId ? upsellQty : undefined,
       venueId: client.venueId,
       saleDate: finalDate,
       saleTime: finalTime,
@@ -602,6 +607,8 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
     setIsUpsellModalOpen(false);
     setUpsellTitle('');
     setUpsellValue('');
+    setUpsellItemId(null);
+    setUpsellQty(1);
     setUpsellNotes('');
     setUpsellTime(new Date().toTimeString().slice(0, 5));
     setUpsellCategory('foto_video');
@@ -3715,20 +3722,17 @@ export const AdminClientInspector: React.FC<AdminClientInspectorProps> = ({
               <label style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>
                 Item / Serviço Contratado *
               </label>
-              <input
-                type="text"
-                value={upsellTitle}
-                onChange={(e) => setUpsellTitle(e.target.value)}
-                placeholder="Ex: Cabine 360 Graus, Coreografia Especial, Open Bar..."
-                required
-                style={{
+              <CatalogField live area="pos_venda" venueId={client.venueId} value={upsellTitle} itemId={upsellItemId} qty={upsellQty}
+                placeholder="Ex: Cabine 360 Graus, Coreografia Especial, Open Bar..." style={{
                   background: 'var(--adm-bg-input)',
                   border: '1px solid var(--adm-border)',
                   borderRadius: '8px',
                   padding: '9px 12px',
                   color: 'var(--adm-text-title)',
                   fontSize: '0.82rem',
-                }}
+                }} 
+                onText={text => { setUpsellTitle(text); setUpsellItemId(null); }}
+                onPick={(item, qty) => { setUpsellTitle(item.name); setUpsellItemId(item.id); setUpsellQty(qty); const v = catalogValue(item, qty); setUpsellValue(v ? String(v) : ''); }}
               />
             </div>
 

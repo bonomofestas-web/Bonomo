@@ -33,6 +33,8 @@ if (isDemoMode) {
   const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    // O catálogo lê direto do banco: responde pelas tabelas fictícias em qualquer demonstração
+    if (/supabase\.co\/rest\/v1\/(rpc\/f5_catalog|product_)/.test(url)) { const r = handleRest(url, init); if (r) return Promise.resolve(r); }
     if (isDemoAccount) {
       if (/^https?:\/\/[^/]*supabase\.co\/rest\/v1\//.test(url)) { const r = handleRest(url, init); if (r) return Promise.resolve(r); }
       // Envio do WhatsApp de mentira: responde como o servidor responderia e avisa o simulador (a conversa ganha vida)

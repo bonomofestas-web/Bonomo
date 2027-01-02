@@ -16,6 +16,7 @@ import type { Lead } from '../../types/admin';
 import { toast } from 'sonner';
 import { samePhone } from '../../utils/phoneDuplicates';
 import { formatEventType } from '../../utils/roleLabels';
+import { CatalogField, catalogValue } from './catalog/CatalogField';
 
 interface CloseDealValueModalProps {
   isOpen: boolean;
@@ -29,6 +30,8 @@ interface CloseDealValueModalProps {
     closerNotes: string,
     extraOptions?: {
       contractTitle?: string;
+      productItemId?: string | null;
+      productQty?: number | null;
       downPayment?: number;
       installmentsCount?: number;
       paymentPlan?: import('../../utils/paymentPlan').PaymentPlan;
@@ -178,6 +181,8 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
   const extraValues = extraEdit && extraEdit.leadId === lead?.id ? extraEdit.values : prefillExtra(form, { lead: lead as any });
   const [guestCount, setGuestCount] = useState<number>(() => fichaGuests(lead));
   const [eventYear, setEventYear] = useState<string>(() => fichaYear(lead));
+  const [productItemId, setProductItemId] = useState<string | null>(lead?.productItemId || null);
+  const [productQty, setProductQty] = useState(lead?.productQty || 1);
   const [packageSold, setPackageSold] = useState(() => {
     if (!lead) return '';
     return lead.packageSold || lead.interestService || '';
@@ -222,6 +227,8 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
       setPlan(parsePlan((lead as any)?.customFieldValues?.paymentPlan) || EMPTY_PLAN);
       setDownStr(lead.downPayment ? String(lead.downPayment).replace('.', ',') : '');
       setPackageSold(lead.packageSold || lead.interestService || '');
+      setProductItemId(lead.productItemId || null);
+      setProductQty(lead.productQty || 1);
       setHasCreditCard(fichaCard(lead));
       setGuestCount(fichaGuests(lead));
       setEventYear(fichaYear(lead));
@@ -300,6 +307,7 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
     if (!p) return;
     if (p.totalAmount > 0) setDealValueStr(String(p.totalAmount).replace('.', ','));
     if (p.packageName) setPackageSold(p.packageName);
+    if (p.productItemId) setProductItemId(p.productItemId);
     if (p.guestCount) setGuestCount(p.guestCount);
     if (p.eventDate) { setEventDate(p.eventDate.slice(0, 10)); setEventYear(p.eventDate.slice(0, 4)); }
     if (p.eventType) setEventType(p.eventType);
@@ -382,6 +390,8 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
 
     onConfirmSale(lead.id, valueNum, packageSold.trim(), closerNotes.trim(), {
       contractTitle: contractTitle.trim() || undefined,
+      productItemId,
+      productQty: productItemId ? productQty : null,
       downPayment: downNum > 0 ? downNum : undefined,
       installmentsCount: hasPlan ? Number(plannedInstallments) || 1 : undefined,
       paymentPlan: hasPlan ? { ...plan, source: 'venda' } : undefined,
@@ -804,18 +814,12 @@ export const CloseDealValueModal: React.FC<CloseDealValueModalProps> = ({
             </label>
             <div style={{ position: 'relative' }}>
               <Package size={14} color="var(--adm-accent)" style={{ position: 'absolute', left: '12px', top: '11px' }} />
-              <input
-                type="text"
-                value={packageSold}
-                onChange={(e) => {
-                  setPackageSold(e.target.value);
-                  setError('');
-                }}
+              <CatalogField
+                live area="comercial" venueId={lead.venueId} funnelId={lead.funnelId} value={packageSold} itemId={productItemId} qty={productQty}
                 placeholder={bySegment('Ex: Pacote Ouro Real 200 Convidados', 'Ex: Plano de gestão de tráfego')}
-                style={{
-                  ...inputStyle,
-                  paddingLeft: '34px',
-                }}
+                style={{ ...inputStyle, paddingLeft: '34px' }}
+                onText={text => { setPackageSold(text); setProductItemId(null); setError(''); }}
+                onPick={(item, qty) => { setPackageSold(item.name); setProductItemId(item.id); setProductQty(qty); const v = catalogValue(item, qty); setDealValueStr(v ? String(v).replace('.', ',') : ''); setError(''); }}
               />
             </div>
             {isF5Space && plusItems.length > 0 && (

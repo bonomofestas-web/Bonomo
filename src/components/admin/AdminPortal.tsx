@@ -110,6 +110,7 @@ const TeamChatView = lazyNamed(() => import('./teamChat/TeamChatView'), 'TeamCha
 const AdminTasksWorkspaceView = lazyNamed(() => import('./AdminTasksWorkspaceView'), 'AdminTasksWorkspaceView');
 const AgendaView = lazyNamed(() => import('./agenda/AgendaView'), 'AgendaView');
 const AdminQuickMessagesView = lazyNamed(() => import('./AdminQuickMessagesView'), 'AdminQuickMessagesView');
+const AdminCatalogView = lazyNamed(() => import('./catalog/AdminCatalogView'), 'AdminCatalogView');
 const AdminMqlConfigView = lazyNamed(() => import('./AdminMqlConfigView'), 'AdminMqlConfigView');
 const AdminUserSettingsView = lazyNamed(() => import('./AdminUserSettingsView'), 'AdminUserSettingsView');
 const AdminDevFeatureFlagsView = lazyNamed(() => import('./AdminDevFeatureFlagsView'), 'AdminDevFeatureFlagsView');
@@ -147,7 +148,7 @@ const AdminDebutanteModal = lazyOnOpen(() => import('./AdminDebutanteModal'), 'A
 const AdminLeadDetailModal = lazyOnOpen(() => import('./AdminLeadDetailModal'), 'AdminLeadDetailModal');
 
 /** Telas que podem vir da URL/navegador. Qualquer outro valor é ignorado (vai para Início). */
-const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'sites', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'produtividade', 'work-schedule', 'agentes-ia', 'assistente', 'my-goals']);
+const VALID_TABS = new Set<string>(['upgrade', 'marketplace', 'coming-soon', 'usage', 'home', 'agenda', 'tasks', 'quick-messages', 'team-calendar', 'dashboard', 'crm', 'contacts', 'leads', 'contracts', 'followups', 'whatsapp', 'post-sale-crm', 'post-sale-clients', 'vip-journey', 'post-sale-appointments', 'post-sale-visits-tastings', 'partners', 'venue-events', 'team', 'sources', 'sites', 'mql', 'sla-settings', 'debutantes', 'venue-goals', 'tv-mode', 'surveys', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow', 'finance-calendar', 'finance-dre', 'finance-settings', 'master-dashboard', 'system-settings', 'venues', 'benefits', 'collaborators', 'templates', 'appointments', 'notifications', 'settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support', 'opentask', 'diretoria', 'produtividade', 'work-schedule', 'agentes-ia', 'assistente', 'my-goals', 'catalog', 'post-sale-catalog']);
 const isValidTab = (t: string | null | undefined): t is AdminTabType => Boolean(t && VALID_TABS.has(t));
 /** Ids aceitos na URL: UUID ou código do sistema (LEAD-XXXXXXXX, CTR-AAAA-XXXXXX...). Qualquer outra coisa é descartada. */
 const isSafeEntityId = (v: string | null | undefined): v is string =>
@@ -155,7 +156,7 @@ const isSafeEntityId = (v: string | null | undefined): v is string =>
 
 /** Telas que trabalham com o que já está carregado; todas as outras pedem a base inteira ao serem abertas. */
 const LIGHT_LEAD_VIEWS = new Set<AdminTabType>(['home', 'dashboard', 'crm', 'post-sale-crm', 'whatsapp', 'tasks', 'followups', 'team-calendar', 'agenda', 'post-sale-appointments',
-  'quick-messages', 'notifications', 'templates', 'venue-events', 'marketing-ads', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow',
+  'quick-messages', 'catalog', 'post-sale-catalog', 'notifications', 'templates', 'venue-events', 'marketing-ads', 'finance', 'finance-approval', 'finance-payables', 'finance-cashflow',
   'finance-calendar', 'finance-dre', 'finance-settings', 'dev-features', 'dev-users', 'dev-announcements', 'dev-support']);
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({
@@ -1245,6 +1246,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         );
       case 'quick-messages':
         return <AdminQuickMessagesView />;
+      case 'catalog':
+        return <AdminCatalogView key="catalog" area="comercial" />;
+      case 'post-sale-catalog':
+        return <AdminCatalogView key="post-sale-catalog" area="pos_venda" />;
       case 'team-calendar':
         return <AdminTasksWorkspaceView onOpenLead={handleOpenLeadFromTask} workspaceContext="all" />;
       case 'dashboard':
@@ -1753,6 +1758,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               else if (activeTab === 'whatsapp') { category = 'Ferramentas'; title = 'Mensagens'; }
               else if (activeTab === 'quick-messages') { category = 'Ferramentas'; title = 'Mensagens Rápidas'; }
               else if (activeTab === 'followups') { category = 'Ferramentas'; title = 'Central de Tarefas'; }
+              else if (activeTab === 'catalog') { category = 'Comercial'; title = 'Produtos e Serviços'; }
+              else if (activeTab === 'post-sale-catalog') { category = 'Operação'; title = 'Produtos e Serviços'; }
               else if (activeTab === 'post-sale-crm') { category = 'Operação'; title = 'Pós-venda'; }
               else if (activeTab === 'debutantes') { category = 'Operação'; title = 'App Aniversariantes'; }
               else if (activeTab === 'vip-journey') { category = 'Operação'; title = 'Jornada VIP'; }

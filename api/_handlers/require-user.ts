@@ -41,7 +41,7 @@ export async function requireUser(req: VercelRequest): Promise<SessionUser | nul
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Pastas separadas por conta: o primeiro UUID do caminho é o Master dono. */
-const PER_MASTER = ['team-chat', 'agent-chat', 'whatsapp-stickers', 'agenda-covers', 'avatars', 'leads', 'sites', 'branding'];
+const PER_MASTER = ['team-chat', 'agent-chat', 'whatsapp-stickers', 'agenda-covers', 'avatars', 'leads', 'sites', 'branding', 'catalog'];
 
 /** Documentos: o nome é sempre sorteado pelo servidor. Escolher o nome permitiria gravar por cima de um já enviado. */
 const RANDOM_NAME_ONLY = ['contracts', 'contracts_pending', 'contratos', 'propostas', 'proposals', 'client_documents'];

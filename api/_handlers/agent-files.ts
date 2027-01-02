@@ -30,7 +30,7 @@ const EXT_MIME: Record<string, string> = { ...Object.fromEntries(Object.entries(
 const folderOf = (sourceId: string) => `whatsapp/${String(sourceId || 'default').replace(/[^A-Za-z0-9_-]/g, '_')}/${new Date().toISOString().slice(0, 7)}`;
 
 /** Nome seguro (sem caminho): letras, números, ponto, hífen e sublinhado. */
-function safeName(raw: string, mime: string): string {
+export function safeName(raw: string, mime: string): string {
   const base = String(raw || '').split(/[\\/]/).pop() || '';
   let name = base.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._]+/, '').slice(0, 100);
   const ext = MIME_EXT[mime];
@@ -39,7 +39,7 @@ function safeName(raw: string, mime: string): string {
   return name;
 }
 
-function mimeOf(contentType: unknown, fileName: string): string {
+export function mimeOf(contentType: unknown, fileName: string): string {
   const ct = String(contentType || '').split(';')[0].trim().toLowerCase();
   if (/^[a-z]+\/[a-z0-9.+-]+$/.test(ct) && ct !== 'application/octet-stream') return ct;
   return EXT_MIME[(fileName.split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
@@ -55,7 +55,7 @@ export function isOurStorageUrl(url: string): boolean {
 export const ourStorageKey = (url: string): string | null => (url.startsWith(`${mediaPublicBase()}/`) ? mediaKeyFromUrl(url) : null);
 
 /** Baixa um link https público com teto de tamanho (sem seguir redirecionamento). */
-async function download(url: string): Promise<{ buf: Buffer; mime: string }> {
+export async function download(url: string): Promise<{ buf: Buffer; mime: string }> {
   const err = await validateWebhookUrl(url);
   if (err) throw new MediaError(`Link não permitido: ${err}`);
   const abort = new AbortController();

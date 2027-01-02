@@ -62,6 +62,8 @@ export function mapLeadToDatabase(lead: Partial<Lead>): Record<string, any> {
   
   if (lead.dealValue !== undefined) payload.deal_value = lead.dealValue;
   if (lead.packageSold !== undefined) payload.package_sold = lead.packageSold;
+  if (lead.productItemId !== undefined) payload.product_item_id = lead.productItemId || null;
+  if (lead.productQty !== undefined) payload.product_qty = lead.productQty || null;
   if (lead.contractDate !== undefined) {
     const cd = typeof lead.contractDate === 'string' ? lead.contractDate.trim() : '';
     payload.contract_date = cd && cd !== 'null' && cd !== 'undefined' ? cd : null;
@@ -436,6 +438,8 @@ export function formatLeadFromDb(row: any, leadActivities: LeadActivity[] = [], 
     assignedTo: row.assigned_to,
     dealValue: row.deal_value ? Number(row.deal_value) : 0,
     packageSold: row.package_sold,
+    productItemId: row.product_item_id,
+    productQty: row.product_qty,
     contractDate: row.contract_date,
     partyDate: row.party_date,
     funnelEnteredAt: row.funnel_entered_at || row.created_at || new Date().toISOString(),

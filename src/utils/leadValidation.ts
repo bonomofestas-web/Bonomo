@@ -50,12 +50,7 @@ export function getMissingLeadFieldKeys(lead: Lead): Set<string> {
     missing.add('estimatedBudget');
   }
 
-  // 8. Pacote
-  const hasPackage = Boolean(lead.packageSold?.trim() || lead.interestService?.trim());
-  if (!hasPackage) {
-    missing.add('packageSold');
-    missing.add('interestService');
-  }
+  // Pacote não é obrigatório.
 
   // 9. Forma de Pagamento
   if (!lead.paymentMethod?.trim()) {

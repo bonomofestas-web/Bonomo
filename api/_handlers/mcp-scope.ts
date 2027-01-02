@@ -39,7 +39,7 @@ const notFound = () => new AgentError('Lead não encontrado no seu funil.');
 export const ALL_SCOPES = ['leads:read', 'leads:write', 'activities:write', 'tasks:write', 'whatsapp:read', 'whatsapp:send', 'agenda:write'] as const;
 export type Scope = typeof ALL_SCOPES[number];
 
-export interface FunnelStage { id: string; name: string; order?: number; isLoss?: boolean; isWon?: boolean; allowedCollaboratorIds?: string[] }
+export interface FunnelStage { id: string; name: string; hint?: string; order?: number; isLoss?: boolean; isWon?: boolean; allowedCollaboratorIds?: string[] }
 
 export interface AgentCtx {
   keyId: string;
@@ -144,7 +144,7 @@ export async function resolveAgentByKey(rawKey: string): Promise<AgentCtx | null
     : { data: [] as Array<{ id: string; stages: unknown }> };
   const toStages = (list: unknown) => (Array.isArray(list) ? list : [])
     .filter((x: any) => x && typeof x.id === 'string')
-    .map((x: any) => ({ id: x.id, name: String(x.name || x.id), order: x.order, isLoss: x.isLoss === true, isWon: x.isWon === true, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] }));
+    .map((x: any) => ({ id: x.id, name: String(x.name || x.id), hint: String(x.hints || '').trim(), order: x.order, isLoss: x.isLoss === true, isWon: x.isWon === true, allowedCollaboratorIds: Array.isArray(x.allowedCollaboratorIds) ? x.allowedCollaboratorIds : [] }));
   const toFunnel = (funnel: any): AgentFunnel => ({
     id: funnel.id,
     name: funnel.name,
@@ -192,7 +192,7 @@ export async function audit(ctx: AgentCtx, tool: string, args: unknown, status: 
 /* ───────────────────────────── Leads do funil ───────────────────────────── */
 
 const LEAD_LIST_COLS = 'id, code, name, phone, stage, temperature, unread_count, last_message_text, last_message_at, last_message_direction, event_date, is_archived';
-const LEAD_DETAIL_COLS = `${LEAD_LIST_COLS}, email, primary_contact_role, event_type, estimated_guests, desired_period, interest_service, estimated_budget, profession, notes, tags, custom_field_values, created_at, venue_id, source_id, contact_id, sdr_id, sdr_name, closer_name, assigned_to, event_year, decision_makers, debutante_name, debutante_birth_date, party_date, contacts, visit_commitment, tasting_commitment`;
+const LEAD_DETAIL_COLS = `${LEAD_LIST_COLS}, email, primary_contact_role, event_type, estimated_guests, desired_period, interest_service, estimated_budget, profession, notes, tags, custom_field_values, created_at, venue_id, source_id, contact_id, sdr_id, sdr_name, closer_name, assigned_to, event_year, decision_makers, debutante_name, debutante_birth_date, party_date, contacts, visit_commitment, tasting_commitment, product_item_id`;
 
 /** Lead do funil do agente (por UUID ou código LEAD-...). Fora do funil = erro "não encontrado". */
 export async function loadLead(ctx: AgentCtx, leadRef: string, cols = 'id'): Promise<any> {
@@ -436,8 +436,11 @@ export async function getLead(ctx: AgentCtx, leadRef: string) {
   // anúncio que trouxe o lead (link, título, texto): serve para personalizar o atendimento
   const adOrigin = await leadAdOrigin(db(), lead.id).catch(() => null);
   const gate = await stageGate(ctx, lead.id, lead.funnel_id, lead.stage);
+  const { data: product } = lead.product_item_id
+    ? await db().from('product_items').select('id, name').eq('id', lead.product_item_id).eq('master_id', ctx.masterId).maybeSingle()
+    : { data: null };
   const out = {
-    ...lead, ...(gate ? { stage_gate: gate } : {}), stage_name: stageName(ctx, lead, lead.stage), funnel_name: funnelOf(ctx, lead).name, atendimento: owners.get(lead.id) || 'sem_vinculo',
+    ...lead, ...(product ? { catalog_item: { catalog_item_id: product.id, name: product.name } } : {}), ...(gate ? { stage_gate: gate } : {}), stage_name: stageName(ctx, lead, lead.stage), funnel_name: funnelOf(ctx, lead).name, atendimento: owners.get(lead.id) || 'sem_vinculo',
     // já é cliente: contrato fechado com a casa (mesmo dado que aparece na ficha do lead)
     is_client: contracts.length > 0, client_contracts: contracts,
     ...(contracts.length ? { client_tip: 'Esta pessoa já é cliente: cumprimente pelo nome, como quem já conhece, cite a festa (aniversariante e data) e pergunte como pode ajudar. Ela pode querer outro setor (pós-venda, financeiro): entenda o pedido e use handoff_to_human se não for comercial.' } : {}),

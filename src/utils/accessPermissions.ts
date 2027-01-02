@@ -293,6 +293,20 @@ export const canAccessPartners = (user?: Partial<Collaborator> | null): boolean 
   return sectorAccess(user, 'pos_venda') !== 'none';
 };
 
+export type CatalogArea = 'comercial' | 'pos_venda';
+
+/** Catálogo (Produtos e Serviços): quem vê e quem edita cada área. Espelha f5_catalog_level() no banco. */
+export const catalogAccess = (user: Partial<Collaborator> | null | undefined, area: CatalogArea): SectorAccessLevel | 'edit' => {
+  if (!user) return 'none';
+  if (isUserDirector(user) || (user as { isDev?: boolean }).isDev) return 'edit';
+  const role = (user.role || '').toLowerCase();
+  const jobs = ((user as any).jobRoles || []) as string[];
+  if (jobs.some(j => jobSector(j) === 'gerencia') || ((role === 'admin' || role === 'gerencia') && jobs.length === 0) || jobs.includes(`${area}:gerente`)) return 'edit';
+  const sectors = accessSectorsOf(user);
+  if (sectors.includes('gerencia') || sectors.includes('pos_venda')) return 'view';
+  return area === 'comercial' && sectors.includes('comercial') ? 'view' : 'none';
+};
+
 export const SECTOR_LABELS: Record<AccessSector, string> = {
   comercial: 'Comercial', pos_venda: 'Pós-venda', financeiro: 'Financeiro', marketing: 'Marketing', gerencia: 'Gerência',
 };

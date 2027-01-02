@@ -141,16 +141,24 @@ export async function bookPostSaleCommitment(ctx: AgentCtx, leadRef: string, p: 
 }
 
 /** Registra uma venda de upsell no cliente (mesmo formato da tela: clients.upsell_sales). */
-export async function registerUpsell(ctx: AgentCtx, leadRef: string, p: { title: unknown; value: unknown; category?: unknown; payment_method?: unknown; payment_status?: unknown; installments?: unknown; notes?: unknown; first_due_date?: unknown; entry_amount?: unknown; entry_date?: unknown }) {
+export async function registerUpsell(ctx: AgentCtx, leadRef: string, p: { title: unknown; value: unknown; category?: unknown; payment_method?: unknown; payment_status?: unknown; installments?: unknown; notes?: unknown; first_due_date?: unknown; entry_amount?: unknown; entry_date?: unknown; catalog_item_id?: unknown; quantity?: unknown }) {
   const { lead, client } = await leadAndClient(ctx, leadRef);
-  const title = String(p.title || '').trim().slice(0, 120);
-  const value = Number(p.value);
+  const quantity = Math.max(1, Math.trunc(Number(p.quantity) || 1));
+  let item: any = null;
+  if (p.catalog_item_id) {
+    const id = String(p.catalog_item_id);
+    ({ data: item } = /^[0-9a-f-]{36}$/i.test(id) ? await db().from('product_items').select('id, name, price, price_mode')
+      .eq('id', id).eq('master_id', ctx.masterId).eq('venue_id', ctx.funnel.venueId || '').eq('area', 'pos_venda').eq('status', 'publicado').maybeSingle() : { data: null });
+    if (!item) throw new AgentError('Item não encontrado no catálogo de pós-venda (use list_catalog).');
+  }
+  const title = String(p.title || item?.name || '').trim().slice(0, 120);
+  const value = Number(p.value || (item?.price_mode === 'fixo' ? Number(item.price) * quantity : 0));
   if (!title) throw new AgentError('Informe o que foi vendido (title).');
   if (!isFinite(value) || value <= 0) throw new AgentError('Informe o valor da venda (value), maior que zero.');
   const status = ['pago', 'pendente', 'parcelado'].includes(String(p.payment_status)) ? String(p.payment_status) : 'pendente';
   const now = new Date();
   const sale = {
-    id: randomUUID(), clientId: client.id, venueId: client.venue_id || undefined, title,
+    id: randomUUID(), clientId: client.id, venueId: client.venue_id || undefined, title, ...(item ? { productItemId: item.id, quantity } : {}),
     category: String(p.category || 'outro').slice(0, 40), value: Math.round(value * 100) / 100,
     saleDate: todayBr(), soldAt: now.toISOString(), paymentMethod: p.payment_method ? String(p.payment_method).slice(0, 30) : undefined,
     paymentStatus: status, installmentsCount: p.installments ? Math.max(1, Math.min(60, Number(p.installments) || 1)) : undefined,

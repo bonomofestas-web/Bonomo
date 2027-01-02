@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { attempt, record, loadHooks, clearWebhookCache, sendPing, type HookRow } from './agent-webhook.js';
+import { deliverCatalogNotices } from './catalog-notify.js';
 import { adOf, cleanMessageText, leadAdOrigin, mediaOf } from './agent-media.js';
 import { dispatchDue, followupNotSent, followupPayload, handleReplies } from './followup-engine.js';
 import { summaryTick } from './agent-summary.js';
@@ -544,6 +545,7 @@ export async function tick(): Promise<{ expired: number; agents: number; taken: 
   await handleReplies().catch(e => console.error('[agent-queue] respostas de campanha', e));
   const released = await dispatchDue().catch(e => { console.error('[agent-queue] campanhas', e); return new Map<string, string>(); });
   await summaryTick().catch(e => console.error('[agent-queue] resumos', e?.message));
+  await deliverCatalogNotices().catch(e => console.error('[agent-queue] catálogo', e?.message));
   const woken = await wakeDueTasks().catch(e => { console.error('[agent-queue] tarefas vencidas', e); return new Map<string, string>(); });
   const { data } = await db().from('agent_queue').select('master_id, agent_id').eq('status', 'queued').lte('available_at', new Date().toISOString()).limit(200);
   const agents = new Map<string, string>((data || []).map((x: any) => [x.agent_id, x.master_id]));

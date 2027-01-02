@@ -4,7 +4,7 @@ import { useMyBranding } from '../../services/brandingService';
 import { BrandLogos, BrandMark } from '../common/LoginBrand';
 import { isModuleEnabled, isViewEnabled } from '../../utils/entitlements';
 import { useAgentSnapshot } from './aiAgents/agentStore';
-import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing, accessSectorsOf, isUserManager, canAccessPartners } from '../../utils/accessPermissions';
+import { canAccessFinance, isUserDirector, canUseCommunication, canUseMarketing, accessSectorsOf, isUserManager, canAccessPartners, catalogAccess } from '../../utils/accessPermissions';
 import React, { useLayoutEffect, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useJobRoleCatalog } from '../../hooks/useJobRoleCatalog';
 import { motion } from 'motion/react';
@@ -18,7 +18,9 @@ import { Activity,
   ShieldCheck, Star, X, AlertTriangle, Sliders, Headset, Settings,
   Gift, Calendar, CalendarCheck2, GripVertical, UserCheck, Zap,
   Contact as ContactIcon, Repeat, FileCheck2, LogOut, MessageSquare, BarChart3,
-  CalendarDays, CalendarClock, LayoutGrid, Megaphone, ShoppingBag, Rocket, ArrowLeftRight, } from 'lucide-react';
+  CalendarDays, CalendarClock, LayoutGrid, Megaphone, ShoppingBag, Rocket, ArrowLeftRight,
+  Package,
+} from 'lucide-react';
 import { openSpacePicker } from './spaces/SpaceGate';
 const workspaceHeading: React.CSSProperties = { fontSize: '0.58rem', textTransform: 'uppercase', color: '#94A3B8', fontWeight: 800, letterSpacing: '0.5px', padding: '2px 6px' };
 
@@ -56,6 +58,8 @@ export type AdminTabType =
   | 'vip-journey'
   | 'post-sale-appointments'
   | 'post-sale-visits-tastings'
+  | 'catalog'
+  | 'post-sale-catalog'
   | 'partners'
   | 'venue-events'
   | 'team'
@@ -413,6 +417,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
     { id: 'crm', label: 'Pipeline', icon: <SquareKanban size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] },
     { id: 'post-sale-visits-tastings', label: 'Agendamentos', icon: <Calendar size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
+    { id: 'catalog', label: 'Produtos e Serviços', icon: <Package size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer', 'pos_venda'] },
     // Quem é só do Comercial não vê o bloco Pós-Venda: os contratos (até "Preenchido") precisam aparecer aqui
     ...(effectiveSectors.includes('pos_venda') || postSaleMode === 'client_only' ? [] : [{ id: 'contracts' as AdminTabType, label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'crm', 'sdr', 'closer'] }]),
   ];
@@ -422,6 +427,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'post-sale-crm', label: 'Pós-venda', icon: <Target size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     ...(postSaleMode === 'client_only' ? [] : [{ id: 'contracts' as AdminTabType, label: 'Contratos', icon: <FileCheck2 size={15} />, roles: ['master', 'admin', 'pos_venda', 'closer', 'sdr'] }]),
     { id: 'partners', label: 'Parceiros', icon: <Users size={15} />, roles: ['master', 'admin', 'pos_venda'] },
+    { id: 'post-sale-catalog', label: 'Produtos e Serviços', icon: <Package size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     { id: 'debutantes', label: 'App Aniversariantes', icon: <Gift size={15} />, roles: ['master', 'admin', 'pos_venda'] },
     // Só para quem não tem o módulo Financeiro (nos fundadores o calendário já fica em Financeiro)
   ];
@@ -789,7 +795,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
     if (sector === 'comercial') {
       accentColor = 'var(--brand, #14A9D7)';
-      isSectorActive = isPinnedCommercialActive || ['dashboard', 'crm', 'contacts', 'leads', 'post-sale-visits-tastings'].includes(activeTab);
+      isSectorActive = isPinnedCommercialActive || ['dashboard', 'crm', 'contacts', 'leads', 'post-sale-visits-tastings', 'catalog'].includes(activeTab);
       // Ícone dinâmico do Comercial
       switch (activeTab) {
         case 'dashboard':
@@ -813,7 +819,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       }
     } else if (sector === 'pos_venda') {
       accentColor = 'var(--brand, #06B6D4)';
-      isSectorActive = isPinnedPostSaleActive || ['post-sale-crm', 'contracts', 'post-sale-clients', 'debutantes', 'post-sale-appointments', 'venue-events'].includes(activeTab);
+      isSectorActive = isPinnedPostSaleActive || ['post-sale-crm', 'contracts', 'post-sale-clients', 'debutantes', 'post-sale-appointments', 'venue-events', 'post-sale-catalog'].includes(activeTab);
       // Ícone dinâmico do Pós-Venda
       switch (activeTab) {
         case 'post-sale-crm':
@@ -1061,6 +1067,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     }
     // Fornecedores e colaboradores: so quem tem pos-venda
     if (item.id === 'partners' && !canAccessPartners(effectiveUser)) {
+      return null;
+    }
+    if ((item.id === 'catalog' && catalogAccess(effectiveUser, 'comercial') === 'none') || (item.id === 'post-sale-catalog' && catalogAccess(effectiveUser, 'pos_venda') === 'none')) {
       return null;
     }
     if (item.id === 'diretoria' && !isAccountOwner) {

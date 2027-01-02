@@ -90,6 +90,7 @@ import type { CommercialFunnel,
 import { MQL_BAND_STYLE, buildMqlSnapshot, computeMqlScore, mqlBand, mqlLevelFromScore } from '../../utils/mqlScore';
 import { MqlScoreBar } from './MqlScoreBar';
 import { formatEventType } from '../../utils/roleLabels';
+import { CatalogField, catalogValue } from './catalog/CatalogField';
 
 interface AdminLeadInspectorProps {
   lead: Lead;
@@ -5147,14 +5148,13 @@ const AdminLeadInspectorComponent: React.FC<AdminLeadInspectorProps> = ({
                   {lbl('packageSold', bySegment('Pacote', 'Produto/serviço'))} {isFieldMissing('packageSold') && <span style={{ color: '#EF4444' }}>*</span>}
                 </span>
                 <div style={cardValueStyle}>
-                  <input
-                    type="text"
+                  <CatalogField
+                    area="comercial" venueId={lead.venueId} funnelId={lead.funnelId} value={draftPackageSold} itemId={lead.productItemId} qty={lead.productQty}
                     disabled={effectiveReadOnly}
                     placeholder={bySegment('Ex: Pacote Ouro, Completo, Buffet...', 'Ex: Plano de gestão de tráfego')}
-                    value={draftPackageSold}
-                    onChange={(e) => setDraftPackageSold(e.target.value)}
-                    onBlur={() => handleUpdate({ packageSold: draftPackageSold.trim() || undefined, interestService: draftPackageSold.trim() || undefined })}
                     style={seamlessInputStyle}
+                    onText={text => { const v = text.trim() || undefined; setDraftPackageSold(text); handleUpdate({ packageSold: v, interestService: v, productItemId: null, productQty: null }); }}
+                    onPick={(item, qty) => { setDraftPackageSold(item.name); handleUpdate({ packageSold: item.name, interestService: item.name, productItemId: item.id, productQty: qty, dealValue: catalogValue(item, qty) }); }}
                   />
                 </div>
               </div>

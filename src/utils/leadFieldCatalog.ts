@@ -170,8 +170,11 @@ type FunnelLike = Pick<CommercialFunnel, 'customFields'> & { sheetLayout?: Sheet
 /** Travados: o primeiro responsável (SDR), o valor da venda e a temperatura. Podem ser renomeados, nunca retirados. */
 export const isLockedField = (key: string) => key === 'sdrId' || key === 'dealValue' || key === 'temperature';
 
+/** Pacote (liga a ficha ao catálogo): pode ser ocultado, nunca apagado. */
+export const isHideOnlyField = (key: string) => key === 'packageSold';
+
 const enforceLocked = (sections: SheetLayoutSection[]): SheetLayoutSection[] =>
-  sections.map(s => ({ ...s, fields: s.fields.map(f => (isLockedField(f.key) ? { ...f, hidden: false } : f)) }));
+  sections.map(s => ({ ...s, fields: s.fields.map(f => (isLockedField(f.key) ? { ...f, hidden: false } : isHideOnlyField(f.key) && f.removed ? { ...f, removed: false, hidden: true } : f)) }));
 
 /** Layout salvo do funil, completado: campo novo do catálogo ou personalizado que não está no layout entra no fim (nada some sem querer). */
 export function resolveSheetLayout(funnel?: FunnelLike | null): SheetLayout {

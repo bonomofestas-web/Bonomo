@@ -1,9 +1,8 @@
 // Visões da Agenda (Mês, grade de horas para Dia/3/4 dias/Semana, Programação e Ano). Somente leitura.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fromLocalDateStr, toLocalDateStr } from '../../../utils/dateUtils';
 import { CalendarClock, Check, CheckSquare, FileCheck, Flag, MapPin, PartyPopper, Plus, Sparkles, UserRound, Utensils, X } from 'lucide-react';
 import { SafeAvatar } from '../SafeAvatar';
-import { PopoverPanel } from '../../ui/Popover';
 import { PartyBanner, partyIcon } from './PartyBanner';
 import { artOf, coverById, partyCover, zoomStyle } from './coverCatalog';
 import type { AgendaItem, AgendaItemKind } from './agendaTypes';
@@ -174,11 +173,54 @@ const DAY_GROUPS: { label: string; kinds: AgendaItemKind[] }[] = [
   { label: 'Compromissos', kinds: ['appointment'] },
   { label: 'Tarefas', kinds: ['task'] },
 ];
+/** Uma linha por item na janela do dia: hora, nome, situação e responsáveis. */
+const CompactRow: React.FC<{ it: AgendaItem; onOpen: OnOpen; venue: boolean }> = ({ it, onOpen, venue }) => (
+  <div role="button" tabIndex={0} className="f5-agenda-row" onClick={() => onOpen(it)} title={[it.venueName, timeText(it), it.title, statusOf(it)?.label].filter(Boolean).join(' · ')}
+    style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '28px', padding: '2px 6px', borderRadius: '6px', borderLeft: `3px solid ${it.color}`, marginBottom: '2px', cursor: 'pointer', color: TITLE, fontSize: '0.76rem', opacity: it.inactive ? 0.55 : 1 }}>
+    {!it.allDay && <span style={{ ...TIME, width: '34px' }}>{it.startTime}</span>}
+    <span style={{ ...ELLIPSIS, fontWeight: 600 }}>{shortTitle(it)}</span>
+    {venue && it.venueName && <span style={{ fontSize: '0.64rem', color: it.venueColor || MUTED, fontWeight: 700, maxWidth: '84px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{it.venueName}</span>}
+    {it.ai && <AiMark iconOnly />}
+    <Signal it={it} />
+    <OwnerAvatars it={it} size={16} inline />
+  </div>
+);
+
+/** Janela presa ao ponto clicado: fica dentro do calendário e rola junto com ele. */
+const PinnedPanel: React.FC<{ at: { x: number; y: number }; onClose: () => void; children: React.ReactNode }> = ({ at, onClose, children }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const wrap = el?.offsetParent as HTMLElement | null;
+    if (!el || !wrap) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const clickOnScreen = wrap.getBoundingClientRect().top + at.y;
+    // abre para baixo; sem espaço na tela, para cima
+    const up = clickOnScreen + h + 12 > window.innerHeight && clickOnScreen - h - 12 > 0;
+    setPos({ top: Math.max(0, up ? at.y - h - 6 : at.y + 6), left: Math.max(4, Math.min(at.x - 24, wrap.clientWidth - w - 4)) });
+  }, [at]);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey, true);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey, true); };
+  }, [onClose]);
+  return (
+    <div ref={ref} className="f5-pop-in" style={{ position: 'absolute', top: pos?.top ?? at.y, left: pos?.left ?? 4, opacity: pos ? 1 : 0, width: '340px', maxWidth: 'calc(100% - 8px)', maxHeight: 'min(420px, 70vh)', zIndex: 40, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: CARD, border: BORDER, borderRadius: '12px', boxShadow: '0 18px 40px -6px rgba(0,0,0,0.35)' }}>
+      {children}
+    </div>
+  );
+};
+
 /** Tudo do dia, agrupado, sem sair do mês. */
 const DayPanel: React.FC<{ date: string; items: AgendaItem[]; onOpen: OnOpen; onOpenDay: () => void; onClose: () => void }> = ({ date, items, onOpen, onOpenDay, onClose }) => {
   const dt = fromLocalDateStr(date)!;
   const list = items.filter(i => !i.blockOf);
   const blocks = items.filter(i => i.blockOf && i.blockOf !== 'blocked');
+  const multiVenue = new Set(list.map(i => i.venueId).filter(Boolean)).size > 1;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', borderBottom: BORDER, flexShrink: 0 }}>
@@ -195,7 +237,7 @@ const DayPanel: React.FC<{ date: string; items: AgendaItem[]; onOpen: OnOpen; on
           return (
             <div key={g.label} style={{ marginTop: '6px' }}>
               <div style={{ fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: MUTED, marginBottom: '4px' }}>{g.label} ({rows.length})</div>
-              {rows.map(it => (it.milestone ? <Cover key={it.id} it={it} onOpen={onOpen} height={it.compact ? 76 : 96} /> : <DetailRow key={it.id} it={it} onOpen={onOpen} narrow />))}
+              {rows.map(it => <CompactRow key={it.id} it={it} onOpen={onOpen} venue={multiVenue} />)}
             </div>
           );
         })}
@@ -213,8 +255,8 @@ export const MonthView: React.FC<{ cursor: string; byDate: Map<string, AgendaIte
   const cells = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)).filter(d => cols.includes(d.getDay()));
   const today = toLocalDateStr();
   const max = 5; // linhas por dia, fora a das tarefas
-  const panelAnchor = useRef<HTMLElement | null>(null);
-  const [panel, setPanel] = useState<string | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [panel, setPanel] = useState<{ date: string; x: number; y: number } | null>(null);
   // Celular: calendário compacto com pontos; o dia escolhido aparece em lista logo abaixo
   if (mobile) {
     const dayItems = new Map([[cursor, byDate.get(cursor) || []]]);
@@ -247,11 +289,11 @@ export const MonthView: React.FC<{ cursor: string; byDate: Map<string, AgendaIte
   const multiVenue = new Set(shownCells.flatMap(d => (byDate.get(toLocalDateStr(d)) || []).map(i => i.venueId).filter(Boolean))).size > 1;
   const openPanel = (e: React.MouseEvent, key: string) => {
     e.stopPropagation();
-    panelAnchor.current = (e.currentTarget as HTMLElement).closest('[data-day]') as HTMLElement | null;
-    setPanel(key);
+    const box = wrapRef.current!.getBoundingClientRect();
+    setPanel({ date: key, x: e.clientX - box.left, y: e.clientY - box.top });
   };
   return (
-    <>
+    <div ref={wrapRef} style={{ position: 'relative', flexShrink: 0 }}>
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))`, gridTemplateRows: `auto repeat(${weeks}, 184px)`, border: BORDER, borderRadius: '12px', overflow: 'clip', background: CARD, flexShrink: 0 }}>
         {cols.map(w => <div key={w} style={{ padding: '6px', fontSize: '0.68rem', fontWeight: 700, textAlign: 'center', color: MUTED, borderBottom: BORDER, position: 'sticky', top: 0, zIndex: 5, background: CARD }}>{WEEKDAYS_SHORT[w]}</div>)}
         {shownCells.map(d => {
@@ -312,10 +354,12 @@ export const MonthView: React.FC<{ cursor: string; byDate: Map<string, AgendaIte
           );
         })}
       </div>
-      <PopoverPanel key={panel || 'fechado'} anchorRef={panelAnchor} open={Boolean(panel)} onClose={() => setPanel(null)} width={380} maxHeight={480} sheetTitle="Dia">
-        {panel && <DayPanel date={panel} items={byDate.get(panel) || []} onClose={() => setPanel(null)} onOpen={it => { setPanel(null); onOpen(it); }} onOpenDay={() => { setPanel(null); onPickDay(panel); }} />}
-      </PopoverPanel>
-    </>
+      {panel && (
+        <PinnedPanel key={`${panel.date}-${panel.x}-${panel.y}`} at={panel} onClose={() => setPanel(null)}>
+          <DayPanel date={panel.date} items={byDate.get(panel.date) || []} onClose={() => setPanel(null)} onOpen={it => { setPanel(null); onOpen(it); }} onOpenDay={() => { setPanel(null); onPickDay(panel.date); }} />
+        </PinnedPanel>
+      )}
+    </div>
   );
 };
 

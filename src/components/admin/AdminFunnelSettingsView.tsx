@@ -2279,8 +2279,23 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
               })()}
           </SettingsSection>
 
+          {/* Subfunil de etapa: o avatar e as regras vêm do funil principal (travado no banco) */}
+          {!isPostSale && activeFunnel?.parentFunnelId && activeFunnel.parentStageId && (
+            <SettingsSection
+              title="Avatar de IA"
+              icon={<Sparkles size={16} />}
+              summary={`Herdado do ${funnels.find(f => f.id === activeFunnel.parentFunnelId)?.name || 'funil principal'}`}
+              open={openSection === 'agent'}
+              onToggle={() => toggleSection('agent')}
+            >
+              <p style={{ fontSize: '0.74rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.5 }}>
+                {funnelAgents.length ? `${funnelAgents.map(a => a.name).join(', ')}. ` : ''}Este subfunil usa os mesmos avatares, regras e equipe do funil principal. Para mudar, ajuste o funil principal.
+              </p>
+            </SettingsSection>
+          )}
+
           {/* Agente de IA do funil: ativacao automatica e prioridade na fila */}
-          {!isPostSale && (
+          {!isPostSale && !(activeFunnel?.parentFunnelId && activeFunnel.parentStageId) && (
             <SettingsSection
               title="Avatar de IA"
               icon={<Sparkles size={16} />}
@@ -2432,7 +2447,7 @@ export const AdminFunnelSettingsView: React.FC<AdminFunnelSettingsViewProps> = (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--adm-border)', paddingTop: 8 }}>
                             <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--adm-text-title)' }}>Números do {parent.name} neste subfunil</span>
                             <p style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)', margin: 0, lineHeight: 1.45 }}>
-                              Desligados por padrão. Ligado, este subfunil também pode enviar pelo número do funil principal. Os avatares do principal não atuam aqui, a não ser que sejam adicionados a este subfunil.
+                              Já vêm ligados quando o subfunil é criado. Desmarque para este subfunil não enviar por esse número.
                             </p>
                             {numbers.length === 0 && <span style={{ fontSize: '0.7rem', color: 'var(--adm-text-muted)' }}>O funil principal não tem número de WhatsApp.</span>}
                             {numbers.map(n => (
